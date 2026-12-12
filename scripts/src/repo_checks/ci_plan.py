@@ -83,6 +83,12 @@ SERVICES_TESTS = frozenset(
         "scripts/uv.lock",
     }
 )
+# The end-to-end suite and the stack it runs on (ADR-0101). Neither is a job of a pull request: the
+# suite runs in the merge queue only, in a workflow of its own (ADR-0043). A pull request checks
+# the suite's lint and types, which `lint` and `typecheck` run, and the tests that read its files.
+E2E_SUITE_FOLDER = "e2e/"
+E2E_STACK_FOLDER = "infra/e2e/"
+E2E_STACK_JOBS = frozenset({"unit"})
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -97,6 +103,14 @@ def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
 
 def _is_migration_path(changed_path: str) -> bool:
     return changed_path.startswith("backend/migrations/") or changed_path in MIGRATION_FILES
+
+
+def _is_image_path(changed_path: str) -> bool:
+    return (
+        changed_path in IMAGE_FILES
+        or changed_path in IMAGE_TESTS
+        or changed_path.startswith("scripts/tests/fixtures/vulnerable-image/")
+    )
 
 
 def _jobs_for_path(changed_path: str) -> frozenset[str]:
@@ -115,22 +129,25 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         return ALL_JOBS
     if changed_path == RENOVATE_CONFIGURATION:
         return RENOVATE_JOBS
-    if (
-        changed_path in IMAGE_FILES
-        or changed_path in IMAGE_TESTS
-        or changed_path.startswith("scripts/tests/fixtures/vulnerable-image/")
-    ):
+    if _is_image_path(changed_path):
         return IMAGE_JOBS | CHECKS_JOBS
+    if changed_path.startswith(".github/"):
+        return WORKFLOW_JOBS
+    return _jobs_for_service_path(changed_path)
+
+
+def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
+    """The services, the stack of the end-to-end suite, and the tests that read their files."""
     if changed_path.startswith(IMAGE_SERVICE_PATHS):
         return SERVICES_JOBS | IMAGE_JOBS
     if changed_path in IMAGE_TEST_SUPPORT:
         return SERVICES_JOBS | IMAGE_JOBS | CHECKS_JOBS
     if changed_path in SERVICES_TESTS:
         return SERVICES_JOBS | CHECKS_JOBS
+    if changed_path.startswith((E2E_STACK_FOLDER, E2E_SUITE_FOLDER)):
+        return E2E_STACK_JOBS if changed_path.startswith(E2E_STACK_FOLDER) else CHECKS_JOBS
     if changed_path.startswith("infra/") or changed_path in SERVICES_FILES:
         return SERVICES_JOBS
-    if changed_path.startswith(".github/"):
-        return WORKFLOW_JOBS
     return _jobs_for_code_path(changed_path)
 
 

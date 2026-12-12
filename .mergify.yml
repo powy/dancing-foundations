@@ -20,9 +20,10 @@ queue_rules:
       # the queue only to be refused at the merge. The ruleset is what blocks (ADR-0095).
       - check-success = CodeQL
     # Asked again on the combined code. The draft's title is Mergify's own, so the text
-    # check is not.
+    # check is not. The end-to-end suite runs only here, on the draft (ADR-0043).
     merge_conditions:
       - check-success = checks
+      - check-success = end-to-end
     # One merge commit per pull request, "<title> (#<number>)" then the description
     # (ADR-0048).
     merge_method: merge

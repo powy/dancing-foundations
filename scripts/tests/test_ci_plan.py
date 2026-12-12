@@ -147,7 +147,7 @@ def test_a_change_to_another_workflow_needs_no_type_check(changed_path: str) -> 
         pytest.param(".github/workflows/ci.yml", id="the workflow that runs the jobs"),
         pytest.param("mise.toml", id="the tool versions and commands"),
         pytest.param(".gitignore", id="a root file no rule names"),
-        pytest.param("e2e/smoke.spec.ts", id="a folder no rule names"),
+        pytest.param("tools/anything.sh", id="a folder no rule names"),
         pytest.param("docs.py", id="a name that only starts like the documents folder"),
         pytest.param("scripts.txt", id="a name that only starts like the checks folder"),
     ],
@@ -300,3 +300,26 @@ def test_a_migration_is_part_of_the_image(changed_path: str) -> None:
 
 def test_a_script_for_the_migration_checks_alone_does_not_build_the_image() -> None:
     assert "image" not in jobs_for_changed_paths([".squawk.toml"])
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "e2e/tests/smoke.spec.ts",
+        "e2e/playwright.config.ts",
+        "e2e/package.json",
+        "e2e/pnpm-lock.yaml",
+    ],
+)
+def test_a_change_to_the_end_to_end_suite_checks_its_lint_and_types_and_no_stack(
+    changed_path: str,
+) -> None:
+    # The suite runs in the merge queue only (ADR-0043): no job of a pull request starts it.
+    assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "unit", "security"}
+
+
+@pytest.mark.parametrize("changed_path", ["infra/e2e/docker-compose.yml", "infra/e2e/Caddyfile"])
+def test_a_change_to_the_end_to_end_stack_runs_the_tests_that_read_its_files(
+    changed_path: str,
+) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {"unit", "security"}
