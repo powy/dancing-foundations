@@ -1,0 +1,51 @@
+"""create the project identity
+
+The one-row table the start-up check reads to refuse another project's database (ADR-0080),
+with the name of this project. A project derived from this foundation changes the name in
+this revision before its first deployment (docs/starting-a-project.md).
+
+Revision ID: accad2b8bbbd
+Revises:
+Create Date: 2026-12-12 13:08:49.620069
+"""
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+
+from app.core.config import load_settings
+
+revision: str = "accad2b8bbbd"
+down_revision: str | Sequence[str] | None = None
+branch_labels: str | Sequence[str] | None = ("app",)
+depends_on: str | Sequence[str] | None = None
+
+PROJECT_NAME = "snacky"
+
+
+def upgrade() -> None:
+    op.create_table(
+        "project_identity",
+        sa.Column("singleton", sa.Boolean(), server_default=sa.text("true"), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.CheckConstraint("singleton", name=op.f("ck_project_identity_single_row")),
+        sa.PrimaryKeyConstraint("singleton", name=op.f("pk_project_identity")),
+    )
+    op.execute(
+        sa.text("INSERT INTO project_identity (name) VALUES (:name)").bindparams(name=PROJECT_NAME)
+    )
+    # Rights are explicit (ADR-0081): the application role reads the name, nothing more.
+    op.execute(f"GRANT SELECT ON project_identity TO {_application_role()}")
+
+
+def downgrade() -> None:
+    op.drop_table("project_identity")
+
+
+def _application_role() -> str:
+    role = load_settings().database_application_role
+    if role is None:
+        raise RuntimeError("APP_DATABASE_APPLICATION_ROLE is not set: rights go to that role")
+    # The name is quoted as an identifier: it comes from configuration, not from this file.
+    return sa.sql.compiler.IdentifierPreparer(sa.dialects.postgresql.dialect()).quote(role)
