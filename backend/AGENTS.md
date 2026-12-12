@@ -12,7 +12,7 @@ Run them from the repository root, through `mise` (ADR-0035).
 | `mise run lint` | Ruff over every Python file, then the Import Linter contracts of `backend/` |
 | `mise run typecheck` | mypy, strict, on `scripts/` and `backend/` |
 | `mise run test:unit` | The tests of `scripts/` and of `backend/`: no database or service |
-| `mise run test` | The backend tests, those marked `database` included, after starting the test services |
+| `mise run test` | The backend tests, those marked `database` included, after starting the test services; one worker per core |
 | `mise run migrate` | Apply every series of migrations to the development database, as the owner role (`alembic upgrade heads`) |
 | `mise run db:revision -- -m "<message>"` | Generate a migration from the models, into the application's series |
 | `mise run db:check` | Fail when the models and the migrated development database differ (`alembic check`) |
@@ -30,6 +30,15 @@ Run them from the repository root, through `mise` (ADR-0035).
 - `db/models.py`: imports every model, for the migrations; a new model is imported here. Only this module may import a platform module's models.
 - `alembic.ini` and `migrations/`: the migrations (ADR-0011). `env.py` runs them as the owner role from `APP_MIGRATION_DATABASE_URL`, one transaction per revision (`transaction_per_migration`), each connection with `lock_timeout` 5 s and `statement_timeout` 60 s (ADR-0075), and reads the application role's name from `APP_DATABASE_APPLICATION_ROLE` for the grants. The application's series is `migrations/app/versions/`, labeled `app`; a second series adds its folder to `version_locations`. A revision grants what its tables need to the application role, never more (ADR-0081). Never call `alembic revision` directly: `mise run db:revision` names the series. Read the generated file: autogeneration misses renames and some constraints.
 - `main.py`: `create_app(settings)` builds the application; `app` is built from the environment at import and starts nothing, so the OpenAPI schema is produced by importing it, with no database (ADR-0029).
+
+## Test databases
+
+A test that needs a database carries the `database` marker and asks for `cloned_database`: its own database, migrated to every head, dropped afterwards (ADR-0031). `empty_database` is the same with the roles and no tables, for a test that runs the migrations. Both are cloned from a per-worker template (`tests/conftest.py`), itself cloned from a migrated template that the server keeps, named after a hash of every series of migrations and of `migrations/env.py`: a changed migration builds a new one, a second run reuses it. Never connect to the development database from a test.
+
+- `tests/database_clones.py`: the clone and drop helper. It refuses a server that is the development one or keeps its data safe, and a name it does not give; it only drops a database it created (it writes a comment on each), ends the sessions left on a source before cloning it, never retries a clone, and serializes clones of a shared template with an advisory lock. Never create or drop a database in a test by another route.
+- A test never assumes the name of its database, nor a generated identifier.
+- The run ends with a line giving the number and time of the clones. `tests/measure_clones.py` compares the two clone strategies.
+- Older migrated templates stay on the server until it stops: the test server forgets them (ADR-0032).
 
 ## What the tools refuse
 
