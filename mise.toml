@@ -7,6 +7,7 @@ min_version = "2026.12.5"
 
 [tools]
 betterleaks = "1.10.1"
+"github:sbdchd/squawk" = "2.75.0"
 lefthook = "2.3.2"
 osv-scanner = "2.7.1"
 uv = "0.13.13"
@@ -80,6 +81,27 @@ depends = ["services:test"]
 # worker per core, each with its own databases (ADR-0031); `--numprocesses` is not set in
 # the project's pytest options, so `mise run test:unit` stays in one process.
 run = "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database'"
+
+# The code of `main` against the schema of this pull request (ADR-0075): during a deployment the
+# deployed code, which is `main`'s, runs on the new schema. `MAIN_CHECKOUT` is a checkout of
+# `main` (CI makes it with `git worktree add`); it receives this checkout's revisions, and its own
+# tests run on that schema. The tests of the migrations themselves are the pull request's, and
+# not run there. One worker per core, as in `test`.
+[tasks."test:main-on-new-schema"]
+description = "Run the tests of the code on main (MAIN_CHECKOUT) against this checkout's migrations"
+depends = ["services:test"]
+run = [
+  'uv run --locked --project scripts python -m repo_checks.schema_overlay . "$MAIN_CHECKOUT"',
+  'uv sync --locked --directory "$MAIN_CHECKOUT/backend"',
+  "uv run --locked --directory \"$MAIN_CHECKOUT/backend\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py",
+]
+
+# Squawk reads the SQL of each revision the change adds or modifies, written with
+# `alembic upgrade --sql` (ADR-0075). `BASE` is the commit the change starts from: the first
+# parent of the merge in CI, `origin/main` locally. Needs no database.
+[tasks."lint:migrations"]
+description = "Lint the SQL of the new migrations with Squawk (BASE: the commit the change starts from)"
+run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "${BASE:-origin/main}"'
 
 # `fastapi dev` runs uvicorn with reload (ADR-0087). The application is told it is a
 # development one: without a setting it takes the safest reading, production.

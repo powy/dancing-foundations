@@ -245,9 +245,88 @@ jobs:
           path: postgres-test.log
           if-no-files-found: warn
 
+  # The SQL of the revisions the pull request adds, read by Squawk for what blocks a live
+  # database (ADR-0075). It needs no database: Alembic writes the SQL.
+  migrations:
+    name: migrations
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'migrations') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # `fetch-depth: 2` brings the merge and its parents: the first parent is the base
+      # branch, which is where the revisions the pull request adds start.
+      - name: Check out the merge commit and its parents
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Lint the SQL of the new migrations
+        env:
+          BASE: HEAD^1
+        run: mise run lint:migrations
+
+  # The code deployed while a migration runs is `main`'s: its tests must pass on the schema
+  # of the pull request, expansions and contractions alike (ADR-0075). The checkout is the
+  # merge of the pull request; its first parent is `main`, checked out beside it.
+  compatibility:
+    name: compatibility
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'compatibility') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the merge commit and its parents
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Check out main beside the merge commit
+        env:
+          MAIN_CHECKOUT: ${{ runner.temp }}/main
+        run: git worktree add --detach "$MAIN_CHECKOUT" HEAD^1
+
+      # Before the first backend reaches `main`, there is no code to run.
+      - name: Run the tests of main on the schema of the pull request
+        env:
+          MAIN_CHECKOUT: ${{ runner.temp }}/main
+        run: |
+          if [ -f "$MAIN_CHECKOUT/backend/pyproject.toml" ]; then
+            mise run test:main-on-new-schema
+          else
+            echo "main has no backend yet: nothing to run on the new schema."
+          fi
+
+      - name: Collect the log of the test database server
+        if: ${{ always() }}
+        run: mise exec -- docker compose logs --no-color postgres-test > postgres-test.log
+
+      - name: Keep the log of the test database server
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compatibility-postgres-test-log
+          path: postgres-test.log
+          if-no-files-found: warn
+
   checks:
     name: checks
-    needs: [changes, lint, typecheck, unit, security, renovate, services, database]
+    needs:
+      [changes, lint, typecheck, unit, security, renovate, services, database, migrations, compatibility]
     # Without `always()`, GitHub skips this job when one it depends on fails or is
     # canceled, and a skipped required check counts as passed.
     if: ${{ always() }}
