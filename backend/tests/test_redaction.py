@@ -69,3 +69,28 @@ def test_the_password_of_a_url_is_removed() -> None:
 )
 def test_the_value_of_a_secret_pair_in_a_message_is_removed(text: str) -> None:
     assert "hunter2" not in redact_text(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Authorization: Basic hunter2",
+        '{"password": "hunter2"}',
+        "GET /f?X-Amz-Signature=hunter2&x=1",
+        "cookie=hunter2",
+    ],
+)
+def test_more_shapes_of_a_secret_pair_are_removed(text: str) -> None:
+    assert "hunter2" not in redact_text(text)
+
+
+def test_an_object_that_is_not_a_plain_value_is_redacted_through_its_text() -> None:
+    class Holder:
+        def __str__(self) -> str:
+            return "holder password=hunter2"
+
+    assert "hunter2" not in str(redact(Holder()))
+
+
+def test_a_long_run_of_name_characters_is_redacted_in_linear_time() -> None:
+    redact_text("a-" * 50_000)

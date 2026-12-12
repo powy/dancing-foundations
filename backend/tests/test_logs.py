@@ -115,3 +115,9 @@ def test_the_address_of_an_outgoing_call_is_not_logged_by_the_http_client(
     logging.getLogger("httpx").info("HTTP Request: GET https://storage/file?signature=%s", SECRET)
 
     assert SECRET not in output.getvalue()
+
+
+def test_a_log_call_whose_arguments_do_not_fit_does_not_raise(output: io.StringIO) -> None:
+    logging.getLogger("app.test").info("two %s and %s", "only one")
+
+    assert len(lines(output)) == 1

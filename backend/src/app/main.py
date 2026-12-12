@@ -1,5 +1,6 @@
 """Assembles the application: its settings, routers and, later, adapters and error handlers."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -13,10 +14,10 @@ from app.core.readiness import ShutdownFlag
 from app.core.request_context import RequestContextMiddleware
 from app.core.startup import run_startup_checks
 from app.core.telemetry import (
+    flush_telemetry,
     instrument_application,
     instrument_engine,
     start_telemetry,
-    stop_telemetry,
 )
 
 
@@ -32,13 +33,16 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     start_telemetry(settings)
     engine = create_database_engine(settings)
     application.state.engine = engine
-    instrument_engine(engine)
     try:
+        instrument_engine(engine)
         await run_startup_checks(engine)
         yield
     finally:
-        await engine.dispose()
-        stop_telemetry()
+        try:
+            await engine.dispose()
+        finally:
+            # Network I/O: off the event loop, and bounded (ADR-0009, ADR-0080).
+            await asyncio.to_thread(flush_telemetry)
 
 
 def create_app(settings: Settings) -> FastAPI:

@@ -15,7 +15,7 @@ from typing import IO, override
 
 from opentelemetry import trace
 
-from app.core.redaction import redact, redact_text
+from app.core.redaction import redact_field, redact_text
 from app.core.request_id import current_request_id
 
 # The attributes every record has: whatever else is on it was passed with `extra=`.
@@ -48,10 +48,15 @@ class RedactionFilter(logging.Filter):
 
     @override
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg = redact_text(record.getMessage())
+        try:
+            message = record.getMessage()
+        except TypeError, ValueError:
+            # A call with arguments that do not fit its format must not fail the request.
+            message = f"{record.msg} [log arguments dropped: they do not fit the message]"
+        record.msg = redact_text(message)
         record.args = None
         for name in set(record.__dict__) - _STANDARD_ATTRIBUTES - set(_CONTEXT_FIELDS):
-            record.__dict__[name] = redact({name: record.__dict__[name]})[name]  # type: ignore[index]
+            record.__dict__[name] = redact_field(name, record.__dict__[name])
         return True
 
 

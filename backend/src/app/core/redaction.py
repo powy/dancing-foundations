@@ -36,9 +36,13 @@ SENSITIVE_KEY_PARTS: tuple[str, ...] = (
 )
 
 _CREDENTIALS_IN_URL = re.compile(r"(://[^/\s:@]*:)[^@\s/]+(@)")
+# `name=value`, `name: value` and `"name": "value"`, for every name of `SENSITIVE_KEY_PARTS`,
+# with the scheme word of an `Authorization` value (`Bearer`, `Basic`) kept out of the match.
 _SECRET_PAIR = re.compile(
-    r"(?i)\b([\w-]*(?:password|passwd|secret|token|api[_-]?key|authorization)[\w-]*)"
-    r"(\s*[=:]\s*)(?:bearer\s+)?[^\s&,;\"']+"
+    r"(?i)\b([\w-]{0,64}(?:"
+    + "|".join(p.replace("_", "[_-]?") for p in SENSITIVE_KEY_PARTS)
+    + r")[\w-]{0,64}"
+    r"[\"']?\s*[=:]\s*)[\"']?(?:(?:bearer|basic|digest)\s+)?[^\s&,;\"'}]+"
 )
 _MAXIMUM_DEPTH = 8
 
@@ -51,7 +55,12 @@ def is_sensitive_key(key: str) -> bool:
 def redact_text(text: str) -> str:
     """Return `text` without the password of a URL and without the value of a `secret=…` pair."""
     without_url_password = _CREDENTIALS_IN_URL.sub(rf"\1{REDACTED}\2", text)
-    return _SECRET_PAIR.sub(rf"\1\2{REDACTED}", without_url_password)
+    return _SECRET_PAIR.sub(rf"\1{REDACTED}", without_url_password)
+
+
+def redact_field(name: str, value: object) -> object:
+    """Return `value`, redacted, as the value of the field `name`."""
+    return REDACTED if is_sensitive_key(name) else redact(value)
 
 
 def redact(value: object, _depth: int = 0) -> object:
@@ -71,4 +80,7 @@ def redact(value: object, _depth: int = 0) -> object:
         }
     if isinstance(value, (list, tuple, set, frozenset)):
         return [redact(item, _depth + 1) for item in value]
-    return value
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    # Any other object (a URL, a model) is written by `str`: redact what that says.
+    return redact_text(str(value))

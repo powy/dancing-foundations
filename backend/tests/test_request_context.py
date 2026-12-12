@@ -124,3 +124,33 @@ def test_the_span_holds_the_route_template_and_the_request_identifier(
     assert span.attributes["app.request_id"] == "request-abcd"
     assert MARKER not in repr(dict(span.attributes))
     assert MARKER not in span.name
+
+
+def test_an_unhandled_exception_leaves_its_message_out_of_the_span(
+    spans: InMemorySpanExporter,
+) -> None:
+    application = create_app(Settings(environment=Environment.TEST))
+
+    @application.get("/fails")
+    def fails() -> None:
+        raise ValueError(f"submitted {MARKER}")
+
+    TestClient(application, raise_server_exceptions=False).get("/fails")
+
+    [span] = spans.get_finished_spans()
+    assert MARKER not in repr(span.events)
+    assert MARKER not in repr(span.status)
+    assert [event.name for event in span.events] == ["exception"]
+    assert span.events[0].attributes is not None
+    assert span.events[0].attributes["exception.type"] == "ValueError"
+    assert "fails" in str(span.events[0].attributes["exception.stacktrace"])
+
+
+def test_the_span_holds_neither_the_address_nor_the_client(
+    traced_client: TestClient, spans: InMemorySpanExporter
+) -> None:
+    traced_client.get("/items/one", headers={"User-Agent": MARKER})
+
+    [span] = spans.get_finished_spans()
+    assert MARKER not in repr(dict(span.attributes or {}))
+    assert "testclient" not in repr(dict(span.attributes or {}))
