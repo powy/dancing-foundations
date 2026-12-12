@@ -8,8 +8,16 @@ from fastapi import FastAPI
 from app.core import health, readiness
 from app.core.config import Environment, Settings, load_settings
 from app.core.database import create_database_engine
+from app.core.logs import configure_logging
 from app.core.readiness import ShutdownFlag
+from app.core.request_context import RequestContextMiddleware
 from app.core.startup import run_startup_checks
+from app.core.telemetry import (
+    instrument_application,
+    instrument_engine,
+    start_telemetry,
+    stop_telemetry,
+)
 
 
 @asynccontextmanager
@@ -19,13 +27,18 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     This runs when the server starts, never at import (ADR-0029): the OpenAPI schema is
     produced with no database. An engine is closed even when a check refuses the start.
     """
-    engine = create_database_engine(application.state.settings)
+    settings: Settings = application.state.settings
+    configure_logging(settings.log_level)
+    start_telemetry(settings)
+    engine = create_database_engine(settings)
     application.state.engine = engine
+    instrument_engine(engine)
     try:
         await run_startup_checks(engine)
         yield
     finally:
         await engine.dispose()
+        stop_telemetry()
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -43,6 +56,10 @@ def create_app(settings: Settings) -> FastAPI:
     application.state.shutdown_flag = ShutdownFlag()
     application.include_router(health.router)
     application.include_router(readiness.router)
+    # The request context goes in first and the tracing last, which makes tracing the outer
+    # layer: the request's span is open when the identifier is read.
+    application.add_middleware(RequestContextMiddleware)
+    instrument_application(application)
     return application
 
 

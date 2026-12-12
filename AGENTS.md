@@ -21,6 +21,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run test:web` | Frontend tests |
 | `mise run test:unit` | Unit tests only, backend and `scripts/`: no database or service |
 | `mise run services:dev` / `mise run services:test` | Start the development or the disposable test database, with Mailpit, and wait until healthy (ADR-0032) |
+| `mise run services:observability` | Start the optional observability stack (Grafana, traces, logs, metrics) on the loopback; nothing else needs it (ADR-0050) |
 | `mise run test:services` | Check the Compose services and the database roles against real services, in their own throwaway copy (needs Docker) |
 | `mise run e2e` | End-to-end tests |
 | `mise run lint` / `mise run typecheck` | Linters / type checks, as CI runs them |
