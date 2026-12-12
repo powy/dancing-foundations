@@ -26,14 +26,17 @@ function apiTarget(value: string | undefined): string {
 // The router plugin comes before the React one, as its documentation asks: it writes
 // `src/routeTree.gen.ts` from the files of `src/routes/`.
 //
-// Paraglide compiles the messages when Vite starts and again when a catalog changes. Development
+// Paraglide compiles the messages when Vite starts (a change to a catalog needs a restart). Development
 // and tests also compile the French draft and the pseudo-locale; a build compiles the enabled
 // languages only (`tools/messages-project.ts`, ADR-0076).
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     paraglideVitePlugin(
-      prepareProject({ pseudo: mode !== "production", enabled: process.env.ENABLED_LOCALES }),
+      prepareProject({
+        pseudo: command === "serve" || mode === "test",
+        enabled: process.env.ENABLED_LOCALES,
+      }),
     ),
     react(),
     tailwindcss(),

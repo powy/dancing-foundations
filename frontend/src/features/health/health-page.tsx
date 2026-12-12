@@ -12,10 +12,10 @@ export function HealthPage() {
   const liveness = useQuery(getLivenessOptions());
   const readiness = useQuery(getReadinessOptions());
 
-  const process: Answer = liveness.isPending ? undefined : (liveness.data?.status ?? null);
+  const alive: Answer = liveness.isPending ? undefined : (liveness.data?.status ?? null);
   const ready = readinessAnswer(readiness);
   const failing = [
-    [process, "ok"],
+    [alive, "ok"],
     [ready, "ready"],
   ].filter(([answer, expected]) => answer !== undefined && answer !== expected).length;
 
@@ -23,7 +23,7 @@ export function HealthPage() {
     <main className="mx-auto max-w-md p-6">
       <h1 className="text-xl font-semibold">{m.health_title()}</h1>
       <ul className="mt-4 space-y-2">
-        <li>{m.health_process({ status: shown(process) })}</li>
+        <li>{m.health_process({ status: shown(alive) })}</li>
         <li>{m.health_readiness({ status: shown(ready) })}</li>
       </ul>
       {failing > 0 && <p className="mt-4">{m.health_failing({ count: failing })}</p>}

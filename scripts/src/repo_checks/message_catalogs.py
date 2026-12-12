@@ -103,7 +103,7 @@ def problems_in_declarations(
         for language in sorted(languages - statuses.keys())
     ]
     problems += [
-        f"{MESSAGES_FOLDER}/{STATUS_FILE}: {language} has a catalog and no status"
+        f"{MESSAGES_FOLDER}/{STATUS_FILE}: {language} has a status and no catalog"
         for language in sorted(statuses.keys() - languages)
     ]
     problems += [

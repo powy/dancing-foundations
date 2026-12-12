@@ -294,6 +294,21 @@ const faults: readonly Fault[] = [
     files: { "src/features/a/title.tsx": "export const Title = () => <h1>Settings</h1>;\n" },
   },
   {
+    name: "a visible text written in the code, on a line of its own",
+    tool: "biome",
+    reported: "A visible text is written in the code",
+    files: {
+      "src/features/a/title.tsx": [
+        "export const Title = () => (",
+        "  <h1>",
+        "    Settings of the organization",
+        "  </h1>",
+        ");",
+        "",
+      ].join("\n"),
+    },
+  },
+  {
     name: "a visible text written in the code, in an attribute",
     tool: "biome",
     reported: "A visible text is written in the code",

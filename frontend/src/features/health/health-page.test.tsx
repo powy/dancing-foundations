@@ -147,7 +147,7 @@ describe("the health page in another language", () => {
       (await screen.findByRole("link")).parentElement as HTMLElement,
     ];
     for (const element of texts) {
-      expect(element.textContent).toMatch(/\[.*·\]/);
+      expect(element.textContent).toMatch(/^\[.*·\]$/);
     }
   });
 });

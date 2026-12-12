@@ -69,7 +69,9 @@ export function prepareProject(
     pseudo: options.pseudo,
     enabled: enabledLocales(options.enabled),
   });
-  rmSync(DERIVED_FOLDER, { recursive: true, force: true });
+  // The catalogs are rewritten; the folder stays, since it holds Paraglide's cache of its plugin,
+  // which a compile without the network falls back on.
+  rmSync(join(DERIVED_FOLDER, "messages"), { recursive: true, force: true });
   mkdirSync(join(DERIVED_FOLDER, "project.inlang"), { recursive: true });
   mkdirSync(join(DERIVED_FOLDER, "messages"), { recursive: true });
   writeFileSync(
