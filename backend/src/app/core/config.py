@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     explicitly.
     """
 
-    model_config = SettingsConfigDict(env_prefix="APP_", frozen=True)
+    model_config = SettingsConfigDict(env_prefix="APP_", frozen=True, hide_input_in_errors=True)
 
     environment: Environment = Environment.PRODUCTION
 

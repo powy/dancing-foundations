@@ -18,7 +18,9 @@ from app.core.config import load_settings
 from app.main import create_app
 from app.serve import build_config, serve
 
-BUSY_SECONDS = 3.0
+# Longer than the draining delay of the test, so the request is still in progress when the
+# server stops accepting connections.
+BUSY_SECONDS = 5.0
 
 application = create_app(load_settings())
 

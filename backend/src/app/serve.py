@@ -36,7 +36,8 @@ class DrainingServer(uvicorn.Server):
         self._draining = False
 
     def handle_exit(self, sig: int, frame: FrameType | None) -> None:
-        # A second signal while draining skips the wait, as one while stopping forces the exit.
+        # A second signal while draining skips the wait; once stopping, uvicorn's own rule
+        # applies (a second SIGINT forces the exit).
         if self._draining or self.should_exit:
             super().handle_exit(sig, frame)
             return
@@ -71,6 +72,8 @@ def build_config(application: FastAPI, settings: Settings) -> Config:
         app=application,
         host=settings.host,
         port=settings.port,
+        ws="none",
+        server_header=False,
         proxy_headers=True,
         forwarded_allow_ips=settings.trusted_proxy_addresses,
         timeout_keep_alive=settings.keep_alive_timeout_seconds,

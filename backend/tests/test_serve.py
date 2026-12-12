@@ -1,5 +1,6 @@
 """The production entry point, without a process or a database (ADR-0080, ADR-0087)."""
 
+import asyncio
 import inspect
 import signal
 
@@ -56,7 +57,7 @@ def test_the_configuration_comes_from_the_settings() -> None:
     assert not config.reload
 
 
-def test_a_first_signal_sets_the_flag_and_does_not_stop_the_server_at_once() -> None:
+def test_a_signal_with_no_loop_sets_the_flag_and_stops_at_once() -> None:
     settings = Settings(environment=Environment.TEST)
     application = create_app(settings)
     flag = application.state.shutdown_flag
@@ -80,3 +81,19 @@ def test_the_drain_and_the_timeout_stay_below_the_platforms_grace_period() -> No
             shutdown_timeout_seconds=15,
             platform_grace_period_seconds=30,
         )
+
+
+def test_with_a_loop_the_first_signal_waits_and_a_second_one_stops() -> None:
+    settings = Settings(environment=Environment.TEST)
+    application = create_app(settings)
+    flag = application.state.shutdown_flag
+    server = DrainingServer(build_config(application, settings), flag, drain_seconds=60)
+
+    async def send_two_signals() -> tuple[bool, bool, bool]:
+        server.handle_exit(signal.SIGTERM, None)
+        await asyncio.sleep(0.05)  # the loop runs the scheduled wait
+        after_first = (flag.shutting_down, server.should_exit)
+        server.handle_exit(signal.SIGTERM, None)
+        return (*after_first, server.should_exit)
+
+    assert asyncio.run(send_two_signals()) == (True, False, True)

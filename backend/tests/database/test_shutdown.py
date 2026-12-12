@@ -5,6 +5,7 @@ Each test starts the application as its own process, on its own database, and se
 can break silently, and only a process that really receives the signal shows it.
 """
 
+import contextlib
 import signal
 import socket
 import subprocess
@@ -36,6 +37,9 @@ class Observed:
 
     probe_statuses: list[int] = field(default_factory=list)
     probe_refused: bool = False
+    signal_sent_at: float = 0.0
+    refused_at: float = 0.0
+    busy_done_at: float = 0.0
     busy_status: int | None = None
     busy_body: str | None = None
     stream_ended: bool = False
@@ -67,11 +71,10 @@ def running(
         deadline = time.monotonic() + START_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
             assert process.poll() is None, log.read_text()
-            try:
+            with contextlib.suppress(httpx.TransportError):
                 if httpx.get(f"http://127.0.0.1:{port}/readyz", timeout=1.0).status_code == 200:
                     break
-            except httpx.TransportError:
-                time.sleep(0.1)
+            time.sleep(0.1)
         else:
             pytest.fail(f"the process was not ready in time:\n{log.read_text()}")
         yield process
@@ -87,9 +90,13 @@ def probe_until_refused(port: int, observed: Observed) -> None:
     while time.monotonic() < deadline:
         try:
             response = httpx.get(f"http://127.0.0.1:{port}/readyz", timeout=1.0)
-        except httpx.TransportError:
+        except httpx.ConnectError:
             observed.probe_refused = True
+            observed.refused_at = time.monotonic()
             return
+        except httpx.TransportError:
+            time.sleep(0.05)  # a slow answer is neither a status nor a refusal
+            continue
         observed.probe_statuses.append(response.status_code)
         time.sleep(0.05)
 
@@ -106,6 +113,7 @@ def stop_while_serving(
         response = httpx.get(f"{base}/busy", timeout=EXIT_TIMEOUT_SECONDS)
         observed.busy_status = response.status_code
         observed.busy_body = response.text
+        observed.busy_done_at = time.monotonic()
 
     def stream_request() -> None:
         with httpx.stream("GET", f"{base}/stream", timeout=EXIT_TIMEOUT_SECONDS) as response:
@@ -120,6 +128,7 @@ def stop_while_serving(
         for client in clients:
             client.start()
         time.sleep(0.5)  # both requests are in progress
+        observed.signal_sent_at = time.monotonic()
         process.send_signal(signal.SIGTERM)
         probe_until_refused(port, observed)
         for client in clients:
@@ -146,6 +155,10 @@ def test_readiness_fails_before_connections_are_refused_and_requests_finish(
     first_failure = observed.probe_statuses.index(503)
     assert set(observed.probe_statuses[first_failure:]) == {503}
     assert observed.probe_refused
+    # The draining delay was waited: the server kept accepting connections for its length.
+    assert observed.refused_at - observed.signal_sent_at >= DRAIN_SECONDS - 0.3
+    # The request was still in progress when connections were refused, and it finished.
+    assert observed.busy_done_at > observed.refused_at
     assert observed.busy_status == 200
     assert observed.busy_body == "finished"
     assert observed.stream_ended
