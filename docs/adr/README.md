@@ -170,6 +170,7 @@ Calls the application makes to third-party services (ADR-0065), and calls third-
 | [ADR-0032](0032-postgres-for-tests.md) | Postgres for tests | docker compose service | Same image as development; durability is turned off only on the separate test server. | Accepted |
 | [ADR-0033](0033-frontend-tests.md) | Frontend tests | Vitest + Testing Library + MSW | The natural runner for a Vite project, with the same configuration. | Accepted |
 | [ADR-0034](0034-end-to-end-tests.md) | End-to-end tests | Playwright (TypeScript) | Robust end-to-end tests with access to the generated client types. | Accepted |
+| [ADR-0101](0101-end-to-end-stack.md) | The end-to-end stack | Caddy with its internal authority as the HTTPS proxy, in the test stack only; Playwright in its official container, in the proxy's network namespace so the address stays `https://localhost`; the suite runs in the merge queue only | A proxy that makes its own certificate needs no script and no installation; one environment on every machine and in CI. | Proposed |
 
 ## Tooling, CI/CD and license
 
