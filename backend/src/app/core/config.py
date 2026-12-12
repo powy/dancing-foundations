@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from pydantic import SecretStr
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,13 +33,14 @@ class Settings(BaseSettings):
     database_application_role: str | None = None
 
     # Explicit pool settings (ADR-0009): a request waiting for a connection fails after
-    # `database_pool_timeout_seconds` instead of showing as unexplained latency.
-    database_pool_size: int = 10
-    database_max_overflow: int = 5
-    database_pool_timeout_seconds: float = 5.0
+    # `database_pool_timeout_seconds` instead of showing as unexplained latency. SQLAlchemy
+    # reads a size of 0 and an overflow of -1 as "no limit", so the types refuse them.
+    database_pool_size: PositiveInt = 10
+    database_max_overflow: NonNegativeInt = 5
+    database_pool_timeout_seconds: PositiveFloat = 5.0
     # A connection older than this is replaced, so one dropped by a firewall or a
     # restarted server is not handed out.
-    database_pool_recycle_seconds: int = 1800
+    database_pool_recycle_seconds: PositiveInt = 1800
 
 
 def load_settings() -> Settings:

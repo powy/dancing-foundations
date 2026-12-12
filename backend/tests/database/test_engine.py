@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.config import Environment, Settings
 from app.core.database import create_database_engine, create_session_factory
 
-pytestmark = pytest.mark.database
+pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 
 def engine_for(url: str, **pool: float) -> AsyncEngine:

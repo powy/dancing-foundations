@@ -17,24 +17,23 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from alembic.util import CommandError
-from database_server import ClonedDatabase
+from database_server import ClonedDatabase, TestServer
 from sqlalchemy.exc import DataError, ProgrammingError
 
 from app.core.database import Base
 
-pytestmark = pytest.mark.database
+pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-APPLICATION_ROLE = "app_user"
 
 
 @pytest.fixture
 def migrations_environment(
-    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+    cloned_database: ClonedDatabase, test_server: TestServer, monkeypatch: pytest.MonkeyPatch
 ) -> ClonedDatabase:
     """Point the settings that `migrations/env.py` reads at the test's database, as the owner."""
     monkeypatch.setenv("APP_MIGRATION_DATABASE_URL", cloned_database.owner_url)
-    monkeypatch.setenv("APP_DATABASE_APPLICATION_ROLE", APPLICATION_ROLE)
+    monkeypatch.setenv("APP_DATABASE_APPLICATION_ROLE", test_server.db_app_user)
     return cloned_database
 
 
@@ -92,9 +91,22 @@ def test_the_application_role_reads_the_identity_and_nothing_more(
     command.upgrade(alembic_config, "heads")
     url = migrations_environment.application_url
 
+    granted = {
+        privilege
+        for privilege in (
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "REFERENCES",
+            "TRIGGER",
+        )
+        if run_query(url, f"SELECT has_table_privilege('project_identity', '{privilege}')")
+        == [(True,)]
+    }
+    assert granted == {"SELECT"}
     assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
-    with pytest.raises(ProgrammingError, match="permission denied"):
-        run_query(url, "UPDATE project_identity SET name = 'other'")
     with pytest.raises(ProgrammingError, match="permission denied"):
         run_query(url, "CREATE TABLE intruder (id integer)")
 
@@ -269,7 +281,7 @@ def test_a_changed_model_autogenerates_exactly_that_change(
 
 
 def test_the_upgrade_can_be_written_as_sql_for_the_linter(
-    migrations_environment: ClonedDatabase, alembic_config: Config
+    migrations_environment: ClonedDatabase, alembic_config: Config, test_server: TestServer
 ) -> None:
     buffer = io.StringIO()
     alembic_config.output_buffer = buffer
@@ -278,7 +290,7 @@ def test_the_upgrade_can_be_written_as_sql_for_the_linter(
 
     script = buffer.getvalue()
     assert "CREATE TABLE project_identity" in script
-    assert f"GRANT SELECT ON project_identity TO {APPLICATION_ROLE}" in script
+    assert f"GRANT SELECT ON project_identity TO {test_server.db_app_user}" in script
 
 
 def test_the_revision_task_writes_into_the_application_series_under_its_label(

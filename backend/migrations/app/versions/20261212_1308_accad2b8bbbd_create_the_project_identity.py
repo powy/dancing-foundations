@@ -14,8 +14,6 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-from app.core.config import load_settings
-
 revision: str = "accad2b8bbbd"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = ("app",)
@@ -44,8 +42,10 @@ def downgrade() -> None:
 
 
 def _application_role() -> str:
-    role = load_settings().database_application_role
+    # `env.py` reads the name from the configuration and hands it over (ADR-0081).
+    configuration = op.get_context().config
+    role = None if configuration is None else configuration.attributes.get("application_role")
     if role is None:
         raise RuntimeError("APP_DATABASE_APPLICATION_ROLE is not set: rights go to that role")
-    # The name is quoted as an identifier: it comes from configuration, not from this file.
-    return sa.sql.compiler.IdentifierPreparer(sa.dialects.postgresql.dialect()).quote(role)
+    # Quoted as an identifier: the name comes from configuration, not from this file.
+    return op.get_context().dialect.identifier_preparer.quote(role)

@@ -2,11 +2,16 @@
 
 Migrations run as the owner role, from `APP_MIGRATION_DATABASE_URL`; the application role
 cannot create a table. The metadata is the one of every model of the application.
+
+A revision never reads the application's settings: this module reads what a revision needs
+and hands it over in `config.attributes` (`application_role`), so a later change to the
+settings cannot break a revision written before it.
 """
+
+from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import NullPool, create_engine
-from sqlalchemy.engine import Connection
 
 from app.core.config import load_settings
 from app.core.database import UTC_CONNECTION_OPTIONS
@@ -20,11 +25,17 @@ MIGRATION_CONNECTION_OPTIONS = (
     f"{UTC_CONNECTION_OPTIONS} -c lock_timeout=5s -c statement_timeout=60s"
 )
 
-target_metadata = Base.metadata
+config = context.config
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
+
+settings = load_settings()
+# The name of the role the revisions grant rights to (ADR-0081); None when not configured.
+config.attributes["application_role"] = settings.database_application_role
 
 
 def migration_database_url() -> str:
-    url = load_settings().migration_database_url
+    url = settings.migration_database_url
     if url is None:
         raise RuntimeError(
             "APP_MIGRATION_DATABASE_URL is not set: migrations run as the owner role"
@@ -32,24 +43,17 @@ def migration_database_url() -> str:
     return url.get_secret_value()
 
 
-def configure_context(**options: object) -> None:
-    context.configure(
-        target_metadata=target_metadata,
-        # `upgrade heads` applies every series; each pending revision commits on its own, so
-        # a failure leaves the earlier ones applied and the later ones replayable (ADR-0075).
-        transaction_per_migration=True,
-        compare_type=True,
-        compare_server_default=True,
-        **options,  # type: ignore[arg-type]
-    )
-
-
 def run_migrations_offline() -> None:
-    """Write the SQL instead of running it (`alembic upgrade heads --sql`), for Squawk."""
-    configure_context(
-        url=migration_database_url(),
+    """Write the SQL instead of running it (`alembic upgrade heads --sql`), for Squawk.
+
+    It needs a dialect, not a server, so no credential is read.
+    """
+    context.configure(
+        dialect_name="postgresql",
+        target_metadata=Base.metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        transaction_per_migration=True,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -62,14 +66,18 @@ def run_migrations_online() -> None:
         connect_args={"options": MIGRATION_CONNECTION_OPTIONS},
     )
     with engine.connect() as connection:
-        run_with_connection(connection)
-    engine.dispose()
-
-
-def run_with_connection(connection: Connection) -> None:
-    configure_context(connection=connection)
-    with context.begin_transaction():
-        context.run_migrations()
+        context.configure(
+            connection=connection,
+            target_metadata=Base.metadata,
+            # `upgrade heads` applies every series; each pending revision commits on its
+            # own, so a failure leaves the earlier ones applied and the later ones
+            # replayable (ADR-0075).
+            transaction_per_migration=True,
+            compare_type=True,
+            compare_server_default=True,
+        )
+        with context.begin_transaction():
+            context.run_migrations()
 
 
 if context.is_offline_mode():

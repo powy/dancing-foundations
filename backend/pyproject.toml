@@ -39,7 +39,7 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code"]
 plugins = ["pydantic.mypy"]
-files = ["src", "tests"]
+files = ["src", "tests", "migrations"]
 # Where `app` is, for a file checked on its own.
 mypy_path = "src"
 

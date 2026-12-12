@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from sqlalchemy.pool import QueuePool
 
 from app.core.config import Environment, Settings
@@ -70,3 +70,17 @@ def test_the_migration_task_applies_every_series(repository_root: Path) -> None:
     tasks = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tasks"]
 
     assert tasks["migrate"]["run"].endswith("alembic upgrade heads")
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"database_pool_size": 0},
+        {"database_max_overflow": -1},
+        {"database_pool_timeout_seconds": 0},
+        {"database_pool_recycle_seconds": 0},
+    ],
+)
+def test_a_pool_setting_that_removes_a_limit_is_refused(setting: dict[str, int]) -> None:
+    with pytest.raises(ValidationError):
+        settings_with_pool(**setting)
