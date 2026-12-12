@@ -81,10 +81,11 @@ run = [
   "pnpm --dir e2e run typecheck",
 ]
 
-# `web:install`: the tests of the git hooks run the frontend's installed Biome and tsc.
+# `web:install` and `e2e:install`: the tests of the git hooks run the installed Biome and tsc of the
+# frontend and of the end-to-end suite.
 [tasks."test:unit"]
 description = "Run the tests that need no database or service"
-depends = ["web:install"]
+depends = ["web:install", "e2e:install"]
 run = [
   "uv run --locked --directory scripts pytest",
   "uv run --locked --directory backend pytest",

@@ -16,4 +16,4 @@ dist/
 
 # The messages derived for the build (ADR-0076)
 frontend/.messages/
-test-results/
+e2e/test-results/
