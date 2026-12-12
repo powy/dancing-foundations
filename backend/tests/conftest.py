@@ -30,9 +30,12 @@ def test_settings() -> Settings:
 
 
 @pytest.fixture
-def client(test_settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(test_settings)) as test_client:
-        yield test_client
+def client(test_settings: Settings) -> TestClient:
+    """A client that does not run the lifespan, so it needs no database.
+
+    The start-up checks need one: their tests (`tests/database/test_startup.py`) run it.
+    """
+    return TestClient(create_app(test_settings))
 
 
 DATABASE_VARIABLES = (

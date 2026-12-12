@@ -9,6 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Environment, Settings
+from app.core.database import DatabaseNotConfiguredError
+from app.core.startup import PROJECT_NAME
 from app.main import create_app
 
 
@@ -25,18 +27,33 @@ def test_the_application_keeps_the_settings_it_was_built_from(test_settings: Set
     assert application.state.settings is test_settings
 
 
-def test_the_openapi_schema_lists_the_health_check(client: TestClient) -> None:
+def test_the_openapi_schema_lists_the_health_checks(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()
 
     assert schema["paths"]["/healthz"]["get"]["operationId"] == "get_liveness"
+    assert schema["paths"]["/readyz"]["get"]["operationId"] == "get_readiness"
+
+
+def test_an_application_with_no_database_url_refuses_to_start(test_settings: Settings) -> None:
+    # A process with nothing to check must not take traffic (ADR-0080).
+    with pytest.raises(DatabaseNotConfiguredError):
+        with TestClient(create_app(test_settings)):
+            pass
+
+
+def test_the_application_code_and_the_first_migration_name_the_same_project(
+    backend_root: Path,
+) -> None:
+    revision_files = sorted((backend_root / "migrations/app/versions").glob("*.py"))
+    assert revision_files
+    assert f'PROJECT_NAME = "{PROJECT_NAME}"' in revision_files[0].read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 def test_a_production_application_does_not_serve_its_documentation(path: str) -> None:
     production_application = create_app(Settings(environment=Environment.PRODUCTION))
 
-    with TestClient(production_application) as production_client:
-        assert production_client.get(path).status_code == 404
+    assert TestClient(production_application).get(path).status_code == 404
     assert "/healthz" in production_application.openapi()["paths"]
 
 
