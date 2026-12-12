@@ -1,8 +1,16 @@
 """The application's settings, read once at start into a typed, immutable value (ADR-0047)."""
 
 from enum import StrEnum
+from typing import Self
 
-from pydantic import NonNegativeInt, PositiveFloat, PositiveInt, SecretStr
+from pydantic import (
+    NonNegativeFloat,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    SecretStr,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -45,6 +53,35 @@ class Settings(BaseSettings):
     # `/readyz` waits this long for the database (ADR-0080: one to two seconds), so a slow
     # database fails the probe instead of hanging it.
     readiness_timeout_seconds: PositiveFloat = 1.5
+
+    # Where the production entry point listens. One process per container (ADR-0087).
+    host: str = "127.0.0.1"
+    port: PositiveInt = 8000
+    # Proxy headers are trusted only from these addresses, comma-separated (ADR-0087).
+    trusted_proxy_addresses: str = "127.0.0.1,::1"
+    # Shorter than the proxy's own idle timeout, so the proxy never reuses a connection the
+    # server is closing (ADR-0087).
+    keep_alive_timeout_seconds: PositiveInt = 5
+
+    # The stop sequence (ADR-0080): `/readyz` fails, the process waits `shutdown_drain_seconds`
+    # so the load balancer sees it, then requests in progress have `shutdown_timeout_seconds`
+    # to finish. Both together stay below the platform's grace period, which leaves room to
+    # close the database pool.
+    shutdown_drain_seconds: NonNegativeFloat = 5.0
+    shutdown_timeout_seconds: PositiveInt = 15
+    platform_grace_period_seconds: PositiveInt = 30
+
+    @model_validator(mode="after")
+    def _shutdown_fits_the_grace_period(self) -> Self:
+        if self.shutdown_drain_seconds + self.shutdown_timeout_seconds >= (
+            self.platform_grace_period_seconds
+        ):
+            message = (
+                "APP_SHUTDOWN_DRAIN_SECONDS plus APP_SHUTDOWN_TIMEOUT_SECONDS must stay below "
+                "APP_PLATFORM_GRACE_PERIOD_SECONDS, or the platform kills the process mid-shutdown"
+            )
+            raise ValueError(message)
+        return self
 
 
 def load_settings() -> Settings:
