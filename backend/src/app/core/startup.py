@@ -4,6 +4,7 @@ The decisions are pure functions (`decide_start`); the reads of the code's migra
 the database are separate, so the worker reuses all of it (Stage 1). Nothing runs at import.
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,10 @@ PROJECT_NAME = "snacky"
 
 # `alembic.ini` sits at the root of `backend/`, two folders above `src/app/core`'s package.
 DEFAULT_ALEMBIC_CONFIG = Path(__file__).resolve().parents[3] / "alembic.ini"
+
+
+# A database that silently drops packets must end in a refusal, not a hung start.
+READ_TIMEOUT_SECONDS = 30
 
 
 class StartupRefusedError(Exception):
@@ -150,8 +155,16 @@ async def run_startup_checks(
     alembic_config_path: Path = DEFAULT_ALEMBIC_CONFIG,
 ) -> None:
     """Refuse to start (raise) on a wrong or late database; warn when it is ahead."""
-    state = await read_database_state(engine)
-    decision = decide_start(load_code_series(alembic_config_path), state, expected_identity)
+    try:
+        async with asyncio.timeout(READ_TIMEOUT_SECONDS):
+            state = await read_database_state(engine)
+    except TimeoutError as error:
+        raise StartupRefusedError(
+            f"the database did not answer within {READ_TIMEOUT_SECONDS} s: check APP_DATABASE_URL"
+        ) from error
+    # Alembic reads and imports the migration files: synchronous work, off the event loop.
+    series = await asyncio.to_thread(load_code_series, alembic_config_path)
+    decision = decide_start(series, state, expected_identity)
     match decision:
         case Refuse(reason=reason):
             raise StartupRefusedError(reason)

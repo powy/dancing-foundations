@@ -57,18 +57,28 @@ def compare_series(
     """
     known = frozenset().union(*(each.revisions for each in series))
     unknown = database_revisions - known
-    return tuple(_compare_one(each, database_revisions, unknown) for each in series)
+    # Series with nothing of their own recorded: each can explain one unknown revision. When
+    # there are more of them than unknown revisions, one was never applied and which one
+    # cannot be told, so all of them are read as behind (the cautious reading).
+    unrecorded = sum(1 for each in series if not database_revisions & each.revisions)
+    never_applied_possible = unrecorded > len(unknown)
+    return tuple(
+        _compare_one(each, database_revisions, unknown, never_applied_possible) for each in series
+    )
 
 
 def _compare_one(
-    series: CodeSeries, database_revisions: frozenset[str], unknown: frozenset[str]
+    series: CodeSeries,
+    database_revisions: frozenset[str],
+    unknown: frozenset[str],
+    never_applied_possible: bool,
 ) -> SeriesResult:
     recorded = database_revisions & series.revisions
     if series.head in recorded:
         return AtCodeRevision(series.label)
     if recorded:
         return BehindCode(series.label, min(recorded), series.head)
-    if unknown:
+    if unknown and not never_applied_possible:
         return AheadOfCode(series.label, unknown)
     # Nothing of this series is recorded: it was never applied.
     return BehindCode(series.label, None, series.head)

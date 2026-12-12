@@ -6,6 +6,7 @@ an error detail would publish the state of the infrastructure.
 """
 
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -15,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -39,7 +41,9 @@ async def database_answers(engine: AsyncEngine, timeout_seconds: float) -> bool:
     try:
         async with asyncio.timeout(timeout_seconds), engine.connect() as connection:
             await connection.execute(text("SELECT 1"))
-    except TimeoutError, SQLAlchemyError, OSError:
+    except (TimeoutError, SQLAlchemyError, OSError) as error:
+        # The class only: the message may carry connection details.
+        logger.warning("readiness: the database did not answer (%s)", type(error).__name__)
         return False
     return True
 

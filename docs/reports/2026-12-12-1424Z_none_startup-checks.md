@@ -25,7 +25,8 @@ The API now checks its database before it takes traffic, as ADR-0080 decides. Wh
 
 ## Open points
 - The comparison is tested with two series on plain values only; two real series arrive with the authentication package.
-- `/readyz` was checked with the database stopped on the development server, not under a timeout caused by a slow database.
+- When there are more series with nothing recorded than unknown revisions, the comparison cannot tell which series was never applied, so it reads all of them as behind and refuses: the cautious reading.
+- The read of the database at start is bounded at 30 seconds, then refuses; the migration files are read in a thread. A failed readiness probe logs the exception class only.
 - The same checks in the worker come with the worker.
 
 ## How to check
@@ -36,8 +37,8 @@ From a fresh checkout of the branch, with the tools installed (`mise install`) a
 
 ## Verification
 - `mise run lint`: passes. `mise run typecheck`: no issues in 34 and 36 files.
-- `mise run test:unit`: 471 passed in `scripts/`; 82 passed in the backend (16 comparison and decision tests on plain values, two series included).
-- `mise run test` (test database up): 119 passed, among them 8 new tests of the start-up checks and `/readyz` on real databases. With the identity comparison disabled on purpose, 2 tests failed and the rest passed; the comparison restored, all pass.
+- `mise run test:unit`: 471 passed in `scripts/`; 85 passed in the backend (comparison and decision tests on plain values, two series included, reading series from files, the probe timeout against a silent socket).
+- `mise run test` (test database up): 122 passed, among them 8 new tests of the start-up checks and `/readyz` on real databases. With the identity comparison disabled on purpose, 2 tests failed and the rest passed; the comparison restored, all pass.
 - On the development database, run as `dev:api`: `/healthz` 200 and `/readyz` 200; with `postgres` stopped, `/healthz` 200 and `/readyz` 503; after restart, 200.
 - Red-test gate: the tests were written with the code and not approved by the arbiter beforehand; they were seen failing on the deliberate fault above.
-- Not done: the review skill's parallel reviewers were not run in this session.
+- Review: one correctness reviewer read the diff. Its blocking finding (a series never applied hidden behind another that is ahead) was fixed with a test; its minor findings (a test of reading a multi-revision series, reading files off the event loop, a bound on the start-up read, a log line on a failed probe, a test of the probe's timeout) were fixed. Not run: the design and risk reviewers, and the arbiter.

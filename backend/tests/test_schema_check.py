@@ -107,6 +107,6 @@ def test_a_database_with_no_identity_refuses() -> None:
     assert "no project identity" in decision.reason
 
 
-@pytest.mark.parametrize("revisions", [set(), {"a2"}])
+@pytest.mark.parametrize("revisions", [set(), {"a2"}, {"a9"}])
 def test_a_series_never_applied_refuses(revisions: set[str]) -> None:
     assert isinstance(decide_start(BOTH, state(revisions), "snacky"), Refuse)
