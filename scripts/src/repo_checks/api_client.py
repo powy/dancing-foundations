@@ -14,6 +14,8 @@ import tempfile
 from pathlib import Path
 
 CLIENT_FOLDER = Path("frontend/src/lib/api/generated")
+# Each command takes seconds; a hung tool must fail the check, not hold the job.
+TIMEOUT_SECONDS = 180
 NO_TYPE_CHECK = "// @ts-nocheck\n"
 SCHEMA_COMMAND = [
     "uv",
@@ -52,13 +54,18 @@ def differences(committed: Path, fresh: Path) -> list[str]:
 
 def generate(root: Path, output: Path) -> None:
     """Write the client for the application's current schema into the folder `output`."""
-    schema = subprocess.run(  # noqa: S603
+    exported = subprocess.run(  # noqa: S603
         SCHEMA_COMMAND,  # noqa: S607
         cwd=root,
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
+        check=False,
+        timeout=TIMEOUT_SECONDS,
+    )
+    if exported.returncode != 0:
+        # The reason (an import error, a bad setting) is in the child's standard error.
+        raise RuntimeError(f"The schema export failed:\n{exported.stderr}")
+    schema = exported.stdout
     with tempfile.TemporaryDirectory() as scratch:
         schema_file = Path(scratch) / "openapi.json"
         schema_file.write_text(schema, encoding="utf-8")
@@ -80,6 +87,7 @@ def generate(root: Path, output: Path) -> None:
             ],
             cwd=root,
             check=True,
+            timeout=TIMEOUT_SECONDS,
         )
     mark_generated_files_unchecked(output)
 
@@ -100,7 +108,8 @@ def write_client(root: Path) -> None:
     with tempfile.TemporaryDirectory() as scratch:
         fresh = Path(scratch) / "client"
         generate(root, fresh)
-        shutil.rmtree(root / CLIENT_FOLDER, ignore_errors=True)
+        if (root / CLIENT_FOLDER).exists():
+            shutil.rmtree(root / CLIENT_FOLDER)
         shutil.copytree(fresh, root / CLIENT_FOLDER)
 
 

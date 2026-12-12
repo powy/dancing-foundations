@@ -1,32 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
-import { getLivenessOptions, getReadinessOptions } from "@/lib/api";
+import { getLivenessOptions, getReadinessOptions, zReadiness } from "@/lib/api";
 
-type State = "loading" | "ok" | "failed";
-
-function stateOf(query: { isPending: boolean; isError: boolean }): State {
-  if (query.isPending) {
-    return "loading";
-  }
-  return query.isError ? "failed" : "ok";
-}
+type Line = { label: string; text: string };
 
 // Visible text is written directly until the translation catalog arrives (ADR-0076).
 export function HealthPage() {
   const liveness = useQuery(getLivenessOptions());
   const readiness = useQuery(getReadinessOptions());
 
-  const checks = [
-    { label: "Process", state: stateOf(liveness), status: liveness.data?.status },
-    { label: "Ready to serve", state: stateOf(readiness), status: readiness.data?.status },
+  const lines: Line[] = [
+    { label: "Process", text: liveness.isPending ? CHECKING : (liveness.data?.status ?? FAILED) },
+    { label: "Ready to serve", text: readinessText(readiness) },
   ];
 
   return (
     <main className="mx-auto max-w-md p-6">
       <h1 className="text-xl font-semibold">API health</h1>
       <ul className="mt-4 space-y-2">
-        {checks.map((check) => (
-          <li key={check.label} data-state={check.state}>
-            {check.label}: {describe(check.state, check.status)}
+        {lines.map((line) => (
+          <li key={line.label}>
+            {line.label}: {line.text}
           </li>
         ))}
       </ul>
@@ -34,13 +27,19 @@ export function HealthPage() {
   );
 }
 
-function describe(state: State, status: string | undefined): string {
-  switch (state) {
-    case "loading":
-      return "checking…";
-    case "ok":
-      return status ?? "";
-    case "failed":
-      return "not answering";
+const CHECKING = "checking…";
+const FAILED = "not answering";
+
+// A 503 from `/readyz` carries a body that says why; any other failure is "not answering".
+function readinessText(query: {
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  data: unknown;
+}): string {
+  if (query.isPending) {
+    return CHECKING;
   }
+  const answered = zReadiness.safeParse(query.isError ? query.error : query.data);
+  return answered.success ? answered.data.status : FAILED;
 }

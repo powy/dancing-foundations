@@ -150,7 +150,7 @@ run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "$
 
 # The API and the frontend together, once the services are healthy and the database is migrated
 # (the API refuses to start on a database that is behind, ADR-0080). The frontend's development
-# server forwards the API's addresses to `dev:api`. Both stop when one does (Ctrl-C stops both).
+# server forwards the API's addresses to `dev:api`. Ctrl-C stops both.
 [tasks.dev]
 description = "Run the API and the frontend with development services"
 depends = ["migrate"]

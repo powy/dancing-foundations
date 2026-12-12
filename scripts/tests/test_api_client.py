@@ -2,7 +2,10 @@
 
 from pathlib import Path
 
-from repo_checks.api_client import differences
+import pytest
+
+from repo_checks import api_client
+from repo_checks.api_client import differences, mark_generated_files_unchecked
 
 
 def write(folder: Path, name: str, content: str) -> None:
@@ -38,3 +41,29 @@ def test_a_client_that_was_never_committed_is_all_missing(tmp_path: Path) -> Non
     write(fresh, "sdk.gen.ts", "new")
 
     assert differences(tmp_path / "absent", fresh) == ["missing: sdk.gen.ts"]
+
+
+def test_every_generated_file_is_marked_so_tsc_skips_it(tmp_path: Path) -> None:
+    write(tmp_path, "sdk.gen.ts", "export const a = 1;\n")
+    write(tmp_path, "core/utils.gen.ts", "export const b = 2;\n")
+
+    mark_generated_files_unchecked(tmp_path)
+
+    for name in ("sdk.gen.ts", "core/utils.gen.ts"):
+        assert (tmp_path / name).read_text(encoding="utf-8").startswith("// @ts-nocheck\nexport")
+
+
+def test_check_exits_1_with_the_files_that_differ_and_0_when_fresh(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(api_client, "check_client", lambda root: ["changed: sdk.gen.ts"])
+    assert api_client.main(["check"]) == 1
+    assert "changed: sdk.gen.ts" in capsys.readouterr().err
+
+    monkeypatch.setattr(api_client, "check_client", lambda root: [])
+    assert api_client.main(["check"]) == 0
+
+
+def test_an_unknown_command_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
+    assert api_client.main(["publish"]) == 2
+    assert "usage" in capsys.readouterr().err

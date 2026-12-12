@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REQUEST_ID_HEADER } from "@/lib/api";
-import { client } from "@/lib/api/generated/client.gen";
+import { HttpResponse, http } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
+import { client, REQUEST_ID_HEADER } from "@/lib/api";
+import { server } from "../../../tests/server";
 import { HealthPage } from "./health-page";
 
 // A browser resolves the client's relative addresses against the page; the test environment's
@@ -10,24 +11,6 @@ import { HealthPage } from "./health-page";
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
 });
-
-function answer(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-// The generated client calls the global `fetch` when a request is made, so a test replaces it.
-function stubApi(answers: Record<string, Response>) {
-  const calls: Request[] = [];
-  vi.stubGlobal("fetch", async (request: Request) => {
-    calls.push(request);
-    const response = answers[new URL(request.url).pathname];
-    return response ?? answer({}, 404);
-  });
-  return calls;
-}
 
 function renderPage() {
   render(
@@ -39,13 +22,12 @@ function renderPage() {
   );
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("the health page", () => {
   it("shows the status the API answers, through the generated client", async () => {
-    stubApi({ "/healthz": answer({ status: "ok" }), "/readyz": answer({ status: "ready" }) });
+    server.use(
+      http.get("*/healthz", () => HttpResponse.json({ status: "ok" })),
+      http.get("*/readyz", () => HttpResponse.json({ status: "ready" })),
+    );
 
     renderPage();
 
@@ -53,23 +35,34 @@ describe("the health page", () => {
     expect(await screen.findByText("Ready to serve: ready")).toBeInTheDocument();
   });
 
-  it("says so when the API is not ready", async () => {
-    stubApi({
-      "/healthz": answer({ status: "ok" }),
-      "/readyz": answer({ status: "not_ready" }, 503),
-    });
+  it("shows that the API is up but not ready", async () => {
+    server.use(
+      http.get("*/healthz", () => HttpResponse.json({ status: "ok" })),
+      http.get("*/readyz", () => HttpResponse.json({ status: "not_ready" }, { status: 503 })),
+    );
 
     renderPage();
 
-    expect(await screen.findByText("Ready to serve: not answering")).toBeInTheDocument();
+    expect(await screen.findByText("Ready to serve: not_ready")).toBeInTheDocument();
     expect(await screen.findByText("Process: ok")).toBeInTheDocument();
   });
 
+  it("says the API is not answering when the request fails", async () => {
+    server.use(
+      http.get("*/healthz", () => HttpResponse.error()),
+      http.get("*/readyz", () => HttpResponse.json({ status: "ready" })),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("Process: not answering")).toBeInTheDocument();
+  });
+
   it("refuses an answer that does not match the API's schema", async () => {
-    stubApi({
-      "/healthz": answer({ status: "surprising" }),
-      "/readyz": answer({ status: "ready" }),
-    });
+    server.use(
+      http.get("*/healthz", () => HttpResponse.json({ status: "surprising" })),
+      http.get("*/readyz", () => HttpResponse.json({ status: "ready" })),
+    );
 
     renderPage();
 
@@ -77,16 +70,22 @@ describe("the health page", () => {
   });
 
   it("sends a request identifier the API accepts with every request", async () => {
-    const calls = stubApi({
-      "/healthz": answer({ status: "ok" }),
-      "/readyz": answer({ status: "ready" }),
-    });
+    const identifiers: (string | null)[] = [];
+    server.use(
+      http.get("*/healthz", ({ request }) => {
+        identifiers.push(request.headers.get(REQUEST_ID_HEADER));
+        return HttpResponse.json({ status: "ok" });
+      }),
+      http.get("*/readyz", ({ request }) => {
+        identifiers.push(request.headers.get(REQUEST_ID_HEADER));
+        return HttpResponse.json({ status: "ready" });
+      }),
+    );
 
     renderPage();
     await screen.findByText("Process: ok");
     await screen.findByText("Ready to serve: ready");
 
-    const identifiers = calls.map((call) => call.headers.get(REQUEST_ID_HEADER));
     expect(identifiers).toHaveLength(2);
     for (const identifier of identifiers) {
       expect(identifier).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
