@@ -18,6 +18,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run dev` | Run API, worker and frontend with development services |
 | `mise run test` | Backend tests (local disk storage, no S3 emulator) |
 | `mise run test:storage` | S3 contract tests against the emulator (ADR-0057) |
+| `mise run dev:web` / `mise run build:web` | Run the frontend with hot reload / build it (`frontend/AGENTS.md`) |
 | `mise run test:web` | Frontend tests |
 | `mise run test:unit` | Unit tests only, backend and `scripts/`: no database or service |
 | `mise run services:dev` / `mise run services:test` | Start the development or the disposable test database, with Mailpit, and wait until healthy (ADR-0032) |
