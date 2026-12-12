@@ -6,11 +6,16 @@
       "**",
       "!src/routeTree.gen.ts",
       "!src/lib/api/generated",
+      "!src/lib/paraglide",
       "!pnpm-lock.yaml",
       "!**/*.md"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "plugins": [
+    "./biome-plugins/no-hardcoded-text.grit",
+    "./biome-plugins/no-hardcoded-attribute-text.grit"
+  ],
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "css": { "parser": { "tailwindDirectives": true } },
   "linter": {

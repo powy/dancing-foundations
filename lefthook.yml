@@ -43,4 +43,5 @@ pre-push:
       run: uv run --locked mypy
     - name: tsc-frontend
       root: "frontend/"
-      run: pnpm exec tsc --noEmit
+      # The `typecheck` script compiles the messages first: their typed functions are not committed.
+      run: pnpm run typecheck

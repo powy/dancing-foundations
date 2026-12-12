@@ -1,0 +1,8 @@
+// A visible attribute written as a plain string (ADR-0076). The message says what to do; a
+// proper name or text written by people is the one exception.
+language js(jsx)
+
+JsxAttribute() as $attribute where {
+  $attribute <: r"(?:title|alt|placeholder|aria-label|aria-description)=(?:\"[^\"]*\p{L}[^\"]*\"|'[^']*\p{L}[^']*')",
+  register_diagnostic(span=$attribute, message="A visible text is written in the code. Add a message to messages/en.json and its French draft to messages/fr.json, and use it (ADR-0076). A proper name or a text written by people is the only exception: `// biome-ignore lint/plugin: <reason>`.", severity="error")
+}

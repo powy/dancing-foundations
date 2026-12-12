@@ -36,10 +36,16 @@ async function makeProject(files: Files): Promise<string> {
   for (const name of ["package.json", "tsconfig.json", ".dependency-cruiser.cjs"]) {
     await cp(join(projectRoot, name), join(folder, name));
   }
+  // The plugin of the visible texts, and the compiled messages the type check reads (the build
+  // compiles them before every tool, so they exist here).
+  await cp(join(projectRoot, "biome-plugins"), join(folder, "biome-plugins"), { recursive: true });
+  await cp(join(projectRoot, "src/lib/paraglide"), join(folder, "src/lib/paraglide"), {
+    recursive: true,
+  });
   // The project's rules, without the version-control link: the temporary folder is no repository.
   const biomeConfiguration = JSON.parse(await readFile(join(projectRoot, "biome.json"), "utf-8"));
   biomeConfiguration.vcs = { enabled: false };
-  biomeConfiguration.files = { includes: ["src/**"] };
+  biomeConfiguration.files = { includes: ["src/**", "!src/lib/paraglide"] };
   biomeConfiguration.$schema = undefined;
   await writeFile(join(folder, "biome.json"), JSON.stringify(biomeConfiguration));
   for (const [name, content] of Object.entries(files)) {
@@ -282,6 +288,47 @@ const faults: readonly Fault[] = [
     },
   },
   {
+    name: "a visible text written in the code, in JSX text",
+    tool: "biome",
+    reported: "A visible text is written in the code",
+    files: { "src/features/a/title.tsx": "export const Title = () => <h1>Settings</h1>;\n" },
+  },
+  {
+    name: "a visible text written in the code, in an attribute",
+    tool: "biome",
+    reported: "A visible text is written in the code",
+    files: {
+      "src/features/a/field.tsx": '<input placeholder="Your name" />;\nexport const Field = 1;\n',
+    },
+  },
+  {
+    name: "a message that does not exist",
+    tool: "tsc",
+    reported: "TS2339",
+    files: {
+      "src/features/a/title.ts":
+        'import { m } from "@/lib/paraglide/messages";\nexport const title = m.no_such_message();\n',
+    },
+  },
+  {
+    name: "a message called without its parameter",
+    tool: "tsc",
+    reported: "TS2345",
+    files: {
+      "src/features/a/title.ts":
+        'import { m } from "@/lib/paraglide/messages";\nexport const title = m.health_process({});\n',
+    },
+  },
+  {
+    name: "a message called with a misnamed parameter",
+    tool: "tsc",
+    reported: "TS2353",
+    files: {
+      "src/features/a/title.ts":
+        'import { m } from "@/lib/paraglide/messages";\nexport const title = m.health_process({ state: "ok" });\n',
+    },
+  },
+  {
     name: "an unchecked index access",
     tool: "tsc",
     reported: "TS2532",
@@ -335,6 +382,13 @@ const cleanProject: Files = {
   "src/features/a/format.ts": [
     "export const formatDate = (date: Date, language: string): string =>",
     "  new Intl.DateTimeFormat(language).format(date);",
+    "",
+  ].join("\n"),
+  "src/features/a/title.tsx": [
+    'import { m } from "@/lib/paraglide/messages";',
+    "export const Title = () => (",
+    "  <h1 title={m.health_title()}>{m.health_process({ status: m.health_checking() })}</h1>",
+    ");",
     "",
   ].join("\n"),
   "src/features/b/index.ts": "export const b = 1;\n",

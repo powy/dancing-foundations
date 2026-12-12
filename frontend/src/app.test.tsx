@@ -22,8 +22,10 @@ describe("the application", () => {
   });
 
   it("renders a shared component with the text it is given", () => {
-    render(<Button variant="outline">Save</Button>);
+    const label = "Save";
 
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    render(<Button variant="outline">{label}</Button>);
+
+    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
   });
 });

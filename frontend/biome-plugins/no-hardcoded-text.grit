@@ -1,0 +1,8 @@
+// JSX text with a letter in it (ADR-0076). The message says what to do; a proper name or a text
+// written by people is the one exception.
+language js(jsx)
+
+JsxText() as $text where {
+  $text <: r".*\p{L}.*",
+  register_diagnostic(span=$text, message="A visible text is written in the code. Add a message to messages/en.json and its French draft to messages/fr.json, and use it (ADR-0076). A proper name or a text written by people is the only exception: `// biome-ignore lint/plugin: <reason>`.", severity="error")
+}

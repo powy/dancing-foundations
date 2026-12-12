@@ -13,3 +13,6 @@ __pycache__/
 node_modules/
 dist/
 .tanstack/
+
+# The messages derived for the build (ADR-0076)
+frontend/.messages/
