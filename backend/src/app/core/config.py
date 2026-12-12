@@ -78,8 +78,8 @@ class Settings(BaseSettings):
     shutdown_timeout_seconds: PositiveInt = 15
     platform_grace_period_seconds: PositiveInt = 30
 
-    # The release flags that are on (ADR-0089). Not read from an `APP_*` variable: each flag has
-    # its own `FLAG_<NAME>`, resolved by `load_settings`.
+    # The release flags that are on (ADR-0089). Each flag has its own `FLAG_<NAME>`, resolved by
+    # `load_settings`, which overwrites this field: do not set it from the environment.
     enabled_flags: frozenset[str] = frozenset()
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"

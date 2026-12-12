@@ -73,8 +73,17 @@ def test_the_placeholder_of_the_guides_is_not_a_comment() -> None:
     assert cleanup_comments(files) == {}
 
 
+def test_a_comment_with_nothing_to_remove_is_not_a_comment() -> None:
+    files = {"backend/a.py": f"# {MARKER}(a_flag)\n# {MARKER}(a_flag):\n"}
+
+    assert cleanup_comments(files) == {}
+
+
 def test_the_documents_and_the_tests_of_the_check_are_not_read() -> None:
     files = {
+        "backend/AGENTS.md": comment("example"),
+        "infra/docker-compose.yml": comment("example"),
+        ".env.example": comment("example"),
         "docs/adr/0089-feature-flags.md": comment("example"),
         "scripts/tests/test_flag_cleanup.py": comment("example"),
     }

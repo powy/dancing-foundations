@@ -73,9 +73,9 @@ def resolve_enabled_flags(
         value = environ.get(variable_name(definition))
         if value is None:
             is_on = all_on or definition.default
-        elif value.strip().lower() in _TRUE_VALUES:
+        elif (word := value.strip().lower()) in _TRUE_VALUES:
             is_on = True
-        elif value.strip().lower() in _FALSE_VALUES:
+        elif word in _FALSE_VALUES:
             is_on = False
         else:
             message = f"{variable_name(definition)} must be true, false, 1 or 0"
@@ -93,7 +93,16 @@ def flag_state(definitions: Iterable[FlagDefinition], enabled: frozenset[str]) -
 def log_flag_state(definitions: Iterable[FlagDefinition], enabled: frozenset[str]) -> None:
     """Write the flags' state to the start-up log (ADR-0050): who changed what is in the deployment."""
     state = flag_state(definitions, enabled)
-    logger.info("feature flags: %d declared", len(state), extra={"flags": state})
+    # Two lists of names, not a mapping: the redaction filter hides the value of a key whose
+    # name looks sensitive, and a flag's name must not decide whether its state is logged.
+    logger.info(
+        "feature flags: %d declared",
+        len(state),
+        extra={
+            "flags_on": [name for name, is_on in state.items() if is_on],
+            "flags_off": [name for name, is_on in state.items() if not is_on],
+        },
+    )
 
 
 def require_flag(definition: FlagDefinition) -> Callable[[Request], None]:

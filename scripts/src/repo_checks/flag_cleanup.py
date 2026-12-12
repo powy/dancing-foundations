@@ -19,9 +19,12 @@ DEFINITION_CLASS = "FlagDefinition"
 MAX_AGE = timedelta(weeks=8)
 # The decision record and the guides write the pattern with a placeholder (`<name>`), which
 # this does not match; the tests of this check build their examples at run time.
-CLEANUP_COMMENT = re.compile(r"FLAG-CLEANUP\((?P<name>[A-Za-z0-9_-]+)\)")
+CLEANUP_COMMENT = re.compile(r"FLAG-CLEANUP\((?P<name>[A-Za-z0-9_-]+)\):\s*\S")
 # Where the pattern is written to explain it, and the tests of this check.
-EXCLUDED_PREFIXES = ("docs/", "scripts/tests/")
+# Also the files whose change starts no lint job (`ci_plan.py`): a comment there would be read
+# by a later pull request that did not write it.
+EXCLUDED_PREFIXES = ("docs/", "scripts/tests/", "infra/", ".env.example", "renovate.json")
+EXCLUDED_SUFFIXES = (".md",)
 
 
 def declared_flags(flags_source: str) -> list[str]:
@@ -52,7 +55,7 @@ def cleanup_comments(files: Mapping[str, str]) -> dict[str, list[str]]:
     """Return, for each flag name a cleanup comment cites, the places (`path:line`) that cite it."""
     places: dict[str, list[str]] = {}
     for path in sorted(files):
-        if path.startswith(EXCLUDED_PREFIXES):
+        if path.startswith(EXCLUDED_PREFIXES) or path.endswith(EXCLUDED_SUFFIXES):
             continue
         for number, line in enumerate(files[path].splitlines(), start=1):
             for comment in CLEANUP_COMMENT.finditer(line):
@@ -120,6 +123,8 @@ def first_declaration_dates(repository_root: Path, names: list[str]) -> dict[str
     """
     dates: dict[str, datetime] = {}
     for name in names:
+        # The double quotes are part of the search text (no shell reads them): the name as a
+        # text literal, so a flag whose name is the start of another's is not matched by it.
         history = _git(
             repository_root,
             "log",

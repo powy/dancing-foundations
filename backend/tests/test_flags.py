@@ -3,6 +3,8 @@
 No flag is declared yet, so the flag used here exists in these tests only.
 """
 
+import io
+import json
 import logging
 
 import pytest
@@ -18,6 +20,7 @@ from app.core.flags import (
     require_flag,
     resolve_enabled_flags,
 )
+from app.core.logs import configure_logging
 from app.main import create_app
 
 UNFINISHED = FlagDefinition(
@@ -83,7 +86,19 @@ def test_the_state_of_every_declared_flag_is_written_to_the_start_up_log(
         log_flag_state((UNFINISHED, ON_BY_DEFAULT), frozenset({ON_BY_DEFAULT.name}))
 
     (record,) = caplog.records
-    assert record.__dict__["flags"] == {UNFINISHED.name: False, ON_BY_DEFAULT.name: True}
+    assert record.__dict__["flags_on"] == [ON_BY_DEFAULT.name]
+    assert record.__dict__["flags_off"] == [UNFINISHED.name]
+
+
+def test_a_flag_with_a_sensitive_looking_name_is_still_logged_by_name() -> None:
+    sensitive = FlagDefinition(name="token_refresh", description="d", reference="r")
+    stream = io.StringIO()
+    configure_logging("INFO", stream)
+
+    log_flag_state((sensitive,), frozenset())
+
+    line = json.loads(stream.getvalue().splitlines()[-1])
+    assert line["flags_off"] == ["token_refresh"]
 
 
 def test_the_state_follows_the_declaration_order() -> None:
@@ -135,13 +150,17 @@ def test_the_settings_of_a_test_process_have_every_declared_flag_on(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("APP_ENVIRONMENT", "test")
+    monkeypatch.setattr("app.core.config.FLAGS", (UNFINISHED, ON_BY_DEFAULT))
 
-    assert load_settings({}).enabled_flags == frozenset(flag.name for flag in FLAGS)
+    settings = load_settings({"FLAG_ALREADY_RELEASED": "false"})
+
+    assert settings.enabled_flags == {UNFINISHED.name}
 
 
 def test_the_settings_of_a_production_process_take_the_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("APP_ENVIRONMENT", raising=False)
+    monkeypatch.setattr("app.core.config.FLAGS", (UNFINISHED, ON_BY_DEFAULT))
 
-    assert load_settings({}).enabled_flags == frozenset(flag.name for flag in FLAGS if flag.default)
+    assert load_settings({}).enabled_flags == {ON_BY_DEFAULT.name}
