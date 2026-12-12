@@ -35,8 +35,10 @@ CHECKS_JOBS = frozenset({"lint", "typecheck", "unit"})
 # The backend's tests that need the test database, with its migrations (ADR-0011, ADR-0075).
 BACKEND_JOBS = CHECKS_JOBS | {"database"}
 # The frontend: its lint (Biome, dependency-cruiser) and types run in the `lint` and `typecheck`
-# jobs through `mise run lint` and `typecheck`; the `web` job builds it and runs its tests.
-FRONTEND_JOBS = frozenset({"lint", "typecheck", "web"})
+# jobs through `mise run lint` and `typecheck`; the `web` job builds it and runs its tests. The
+# unit tests of the git hooks run Biome and tsc from a copy of the frontend's configuration, so a
+# change to it can break them.
+FRONTEND_JOBS = frozenset({"lint", "typecheck", "unit", "web"})
 # The revisions of a pull request: Squawk reads their SQL, and the tests of `main` run on the
 # schema they build (ADR-0075). Anything else in the backend cannot change that schema.
 MIGRATION_JOBS = BACKEND_JOBS | {"migrations", "compatibility"}

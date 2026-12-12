@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname, "..");
 const SLOW_TOOL_TIMEOUT_MS = 60_000;
+const TOOL_TIMEOUT_MS = 45_000;
 
 type Tool = "biome" | "tsc" | "depcruise";
 type Files = Readonly<Record<string, string>>;
@@ -54,13 +55,13 @@ async function run(tool: Tool, folder: string): Promise<Outcome> {
     const { stdout, stderr } = await execFileAsync(
       join(projectRoot, "node_modules/.bin", command),
       [...args],
-      { cwd: folder, env: { ...process.env, NO_COLOR: "1" } },
+      { cwd: folder, env: { ...process.env, NO_COLOR: "1" }, timeout: TOOL_TIMEOUT_MS },
     );
     return { exitCode: 0, output: stdout + stderr };
   } catch (error) {
-    const failure = error as { code?: number; stdout?: string; stderr?: string };
+    const failure = error as { code?: number | string; stdout?: string; stderr?: string };
     return {
-      exitCode: failure.code ?? 1,
+      exitCode: typeof failure.code === "number" ? failure.code : 1,
       output: `${failure.stdout ?? ""}${failure.stderr ?? ""}`,
     };
   }
@@ -179,6 +180,104 @@ const faults: readonly Fault[] = [
       "src/components/ui/card.ts":
         'import { a } from "../../features/a";\nexport const card = a;\n',
       "src/features/a/index.ts": "export const a = 1;\n",
+    },
+  },
+  {
+    name: "a feature importing another feature through the @ alias",
+    tool: "depcruise",
+    reported: "feature-imports-feature",
+    files: {
+      "src/features/a/index.ts": 'import { b } from "@/features/b";\nexport const a = b;\n',
+      "src/features/b/index.ts": "export const b = 1;\n",
+    },
+  },
+  {
+    name: "a feature importing a route",
+    tool: "depcruise",
+    reported: "feature-imports-route",
+    files: {
+      "src/features/a/index.ts":
+        'import { page } from "../../routes/page";\nexport const a = page;\n',
+      "src/routes/page.ts": "export const page = 1;\n",
+    },
+  },
+  {
+    name: "lib importing a component",
+    tool: "depcruise",
+    reported: "lib-imports-upper-level",
+    files: {
+      "src/lib/util.ts":
+        'import { card } from "../components/ui/card";\nexport const util = card;\n',
+      "src/components/ui/card.ts": "export const card = 1;\n",
+    },
+  },
+  {
+    name: "a feature importing the application root",
+    tool: "depcruise",
+    reported: "level-imports-application-root",
+    files: {
+      "src/features/a/index.ts":
+        'import { router } from "../../router";\nexport const a = router;\n',
+      "src/router.ts": "export const router = 1;\n",
+    },
+  },
+  {
+    name: "an import that resolves to nothing, an undeclared package included (pnpm installs only what package.json declares)",
+    tool: "depcruise",
+    reported: "not-to-unresolvable",
+    files: {
+      "src/lib/util.ts": 'import { missing } from "./missing";\nexport const util = missing;\n',
+    },
+  },
+  {
+    name: "a misused promise",
+    tool: "biome",
+    reported: "noMisusedPromises",
+    files: {
+      "src/lib/check.ts": [
+        "async function allowed(): Promise<boolean> {",
+        "  return true;",
+        "}",
+        "export function check(): string {",
+        '  return allowed() ? "yes" : "no";',
+        "}",
+        "",
+      ].join("\n"),
+    },
+  },
+  {
+    name: "moment",
+    tool: "biome",
+    reported: "noRestrictedImports",
+    files: { "src/lib/format.ts": 'import moment from "moment";\nexport const now = moment;\n' },
+  },
+  {
+    name: "a subpath of a date library",
+    tool: "biome",
+    reported: "noRestrictedImports",
+    files: {
+      "src/lib/format.ts": 'import { format } from "date-fns/format";\nexport const f = format;\n',
+    },
+  },
+  {
+    name: "markup written as an HTML string",
+    tool: "biome",
+    reported: "noDangerouslySetInnerHtml",
+    files: {
+      "src/features/a/raw.tsx": [
+        "export function Raw({ html }: { html: string }) {",
+        "  return <div dangerouslySetInnerHTML={{ __html: html }} />;",
+        "}",
+        "",
+      ].join("\n"),
+    },
+  },
+  {
+    name: "an unchecked index access",
+    tool: "tsc",
+    reported: "TS2532",
+    files: {
+      "src/lib/typed.ts": "export const first = (values: number[]): number => values[0] + 1;\n",
     },
   },
   {

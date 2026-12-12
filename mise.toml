@@ -76,6 +76,7 @@ run = [
   "pnpm --dir frontend run typecheck",
 ]
 
+# `web:install`: the tests of the git hooks run the frontend's installed Biome and tsc.
 [tasks."test:unit"]
 description = "Run the tests that need no database or service"
 depends = ["web:install"]
@@ -84,13 +85,13 @@ run = [
   "uv run --locked --directory backend pytest",
 ]
 
-# `--frozen-lockfile` fails when `package.json` and the lockfile disagree (ADR-0028). pnpm blocks the
-# install scripts of dependencies unless `package.json` allows them, so nothing runs on install.
+# `--frozen-lockfile` fails when `package.json` and the lockfile disagree (ADR-0028). pnpm refuses the
+# install scripts of dependencies that `frontend/pnpm-workspace.yaml` does not allow.
 [tasks."web:install"]
 description = "Install the frontend dependencies from the lockfile"
 run = "pnpm install --frozen-lockfile --dir frontend"
 
-# Vite serves the frontend with hot reload, on the port Vite chooses by default.
+# Vite serves the frontend with hot reload, on `WEB_PORT` (5173 by default); a busy port is an error.
 [tasks."dev:web"]
 description = "Run the frontend with hot reload"
 depends = ["web:install"]

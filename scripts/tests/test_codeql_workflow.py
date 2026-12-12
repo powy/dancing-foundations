@@ -14,7 +14,7 @@ import pytest
 from workflows import read_workflow
 
 CODEQL_ACTION = re.compile(r"github/codeql-action/(?P<part>init|analyze)@(?P<commit>[0-9a-f]{40})")
-# The languages the repository holds today; JavaScript and TypeScript come with the frontend.
+# The languages the repository holds.
 LANGUAGES = {"actions", "javascript-typescript", "python"}
 
 

@@ -46,7 +46,7 @@ Three facts of this repository weigh on the choice:
 - The queue waits for the check named `CodeQL`, which GitHub adds to a pull request once its results are in (`.mergify.yml`): a pull request that fails it is not queued, instead of being tested for nothing and refused at the merge. The ruleset stays what blocks, and may be stricter: the check follows its own failure threshold, a setting of GitHub, so a lesser alert can pass it, be queued and be refused at the merge.
 - A false alarm is dismissed on GitHub, with a reason and by a person, and has no expiry date: CodeQL offers nothing closer to the dated exceptions of ADR-0078. Dismissed alerts are listed in the repository's Security tab.
 - The ruleset is sent to GitHub only after the workflow has run once on `main`; before the first results, the rule blocks every pull request.
-- A pull request waits for two more jobs.
+- A pull request waits for one job per language.
 - On a private repository without GitHub Code Security, the workflow and the ruleset are removed (ADR-0078); `docs/starting-a-project.md` lists what goes with them.
 - GitHub's default setup stays off: while it is on, GitHub refuses the results of a workflow.
 - To confirm on GitHub: that a pull request from a fork, whose token is read-only, has its results accepted; that the rule stops the merge queue; and that the results of a pull request still count after `main` has moved, or after GitHub has retargeted a stacked pull request to `main`, since neither starts a new analysis.

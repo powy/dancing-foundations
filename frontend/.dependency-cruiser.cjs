@@ -41,6 +41,14 @@ module.exports = {
       to: { path: "^src/(components|features|routes)/" },
     },
     {
+      name: "level-imports-application-root",
+      comment:
+        "The files at the root of src/ assemble the application (router, client, entry point); no level imports them.",
+      severity: "error",
+      from: { path: "^src/(features|components|lib)/" },
+      to: { path: "^src/(main|router|routeTree\\.gen|query-client)\\.tsx?$" },
+    },
+    {
       name: "not-to-unresolvable",
       comment: "An import that resolves to nothing fails the build.",
       severity: "error",

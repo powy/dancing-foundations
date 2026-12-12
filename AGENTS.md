@@ -2,7 +2,7 @@
 
 Instructions for coding agents and humans working in this repository. This file is a map: it lists commands, structure and the rules no tool fully checks. Every rule cites its decision; the full reasoning is in `docs/adr/`. Rules that linters, type checks, tests or CI already enforce are not repeated here: when one fails, its message says what to fix.
 
-**Until what they describe is built**, the commands, the "Checked automatically" list, `backend/AGENTS.md`, `frontend/AGENTS.md` and the `features/items/` reference below describe the target state: the checks and the code do not exist yet.
+**Until what they describe is built**, the commands, the "Checked automatically" list, `backend/AGENTS.md` and the `features/items/` reference below describe the target state: the checks and the code do not exist yet.
 
 `backend/AGENTS.md` and `frontend/AGENTS.md` add rules specific to each side; read them when working there.
 

@@ -19,8 +19,8 @@ pre-commit:
       # Biome formats, sorts the imports and lints the staged files of the frontend, from
       # inside it: the pinned tool reads the frontend's own configuration (ADR-0027).
       root: "frontend/"
-      glob: "*.{ts,tsx,json,css}"
-      run: pnpm exec biome check --write --no-errors-on-unmatched -- {staged_files}
+      glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc,css}"
+      run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
       stage_fixed: true
     - name: secrets
       # An inline allow comment is not an accepted exception (ADR-0092).

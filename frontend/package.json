@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "lint": "biome check .",
+    "build": "pnpm run typecheck && vite build",
+    "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "boundaries": "depcruise --config .dependency-cruiser.cjs src"

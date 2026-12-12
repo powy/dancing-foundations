@@ -80,9 +80,16 @@ def test_a_change_to_the_backend_also_needs_the_database_tests(changed_path: str
         "frontend/.dependency-cruiser.cjs",
     ],
 )
-def test_a_change_to_the_frontend_needs_its_lint_types_and_build(changed_path: str) -> None:
-    # The lint and types of the frontend run in the jobs of `mise run lint` and `typecheck`.
-    assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "web", "security"}
+def test_a_change_to_the_frontend_needs_its_checks_build_and_hook_tests(changed_path: str) -> None:
+    # Its lint and types run in the jobs of `mise run lint` and `typecheck`; the hook tests of
+    # `scripts/` read its configuration, so the unit job runs too.
+    assert jobs_for_changed_paths([changed_path]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "web",
+        "security",
+    }
 
 
 @pytest.mark.parametrize(
