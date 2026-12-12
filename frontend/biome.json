@@ -2,7 +2,13 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
   "files": {
-    "includes": ["**", "!src/routeTree.gen.ts", "!pnpm-lock.yaml", "!**/*.md"]
+    "includes": [
+      "**",
+      "!src/routeTree.gen.ts",
+      "!src/lib/api/generated",
+      "!pnpm-lock.yaml",
+      "!**/*.md"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },

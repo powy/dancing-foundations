@@ -65,6 +65,7 @@ run = [
   "zizmor --offline --pedantic --no-progress .github",
   "pnpm --dir frontend run lint",
   "pnpm --dir frontend run boundaries",
+  "uv run --locked --project scripts python -m repo_checks.api_client check",
 ]
 
 [tasks.typecheck]
@@ -145,7 +146,22 @@ run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "$
 [tasks."dev:api"]
 description = "Run the API with reload"
 env = { APP_ENVIRONMENT = "development" }
-run = "uv run --locked --directory backend fastapi dev src/app/main.py"
+run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
+
+# The API and the frontend together, once the services are healthy and the database is migrated
+# (the API refuses to start on a database that is behind, ADR-0080). The frontend's development
+# server forwards the API's addresses to `dev:api`. Both stop when one does (Ctrl-C stops both).
+[tasks.dev]
+description = "Run the API and the frontend with development services"
+depends = ["migrate"]
+run = [{ tasks = ["dev:api", "dev:web"] }]
+
+# The client is committed and never edited by hand (ADR-0029): the schema comes from the
+# imported application, so no service is needed. `lint` runs `check`, so a stale client fails CI.
+[tasks."generate:client"]
+description = "Regenerate the frontend API client from the API's schema"
+depends = ["web:install"]
+run = "uv run --locked --project scripts python -m repo_checks.api_client generate"
 
 # The production entry point (ADR-0087): one uvicorn process whose stop signal is answered in
 # ADR-0080's order. It reads its settings from `APP_*` and takes the safest reading without them.
