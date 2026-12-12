@@ -22,6 +22,9 @@ REVISION_FILE = re.compile(r"backend/migrations/[^/]+/versions/[^/]+\.py")
 VERSION_TABLE = re.compile(r"CREATE TABLE alembic_version \(.*?\);\n", re.DOTALL)
 
 
+NOT_A_LITERAL = object()
+
+
 @dataclass(frozen=True)
 class Revision:
     identifier: str
@@ -54,11 +57,14 @@ def _literal(node: ast.expr) -> object:
     try:
         return ast.literal_eval(node)
     except ValueError:
-        return None
+        # Not a literal: unknown, never read as "no parent", which would lint the whole history.
+        return NOT_A_LITERAL
 
 
 def _parents(down_revision: object) -> tuple[str, ...]:
     match down_revision:
+        case _ if down_revision is NOT_A_LITERAL:
+            raise ValueError("`down_revision` is not a literal: write the identifier itself")
         case None:
             return ()
         case str():
@@ -78,6 +84,23 @@ def alembic_range(revision: Revision) -> str | None:
             return f"{parent}:{revision.identifier}"
         case _:
             return None
+
+
+def merge_has_operations(source: str) -> bool:
+    """Tell whether the `upgrade()` of a merge does anything: it should only join two heads."""
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef) and node.name == "upgrade":
+            return any(
+                not (
+                    isinstance(statement, ast.Pass)
+                    or (
+                        isinstance(statement, ast.Expr)
+                        and isinstance(statement.value, ast.Constant)
+                    )
+                )
+                for statement in node.body
+            )
+    return False
 
 
 def without_bookkeeping(sql: str) -> str:
@@ -119,7 +142,16 @@ def squawk_passes(sql: str, squawk_configuration: Path, file_name: str) -> bool:
 def changed_revision_files(base: str, repository: Path) -> list[str]:
     """List the revision files a change adds or modifies since `base` (a commit)."""
     completed = subprocess.run(  # noqa: S603
-        ["git", "diff", "--no-renames", "--name-only", "--diff-filter=AM", "-z", base],  # noqa: S607
+        [  # noqa: S607
+            "git",
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "--diff-filter=AM",
+            "-z",
+            "--merge-base",
+            base,
+        ],
         cwd=repository,
         capture_output=True,
         text=True,
@@ -140,10 +172,18 @@ def main(arguments: list[str]) -> int:
         return 0
     all_pass = True
     for file in files:
-        revision = parse_revision((repository / file).read_text(encoding="utf-8"))
+        source = (repository / file).read_text(encoding="utf-8")
+        revision = parse_revision(source)
         revision_range = alembic_range(revision)
         if revision_range is None:
-            sys.stdout.write(f"{file}: a merge of heads, no SQL to lint.\n")
+            # A merge writes no SQL of its own range: it is accepted only when it does nothing.
+            if merge_has_operations(source):
+                sys.stdout.write(
+                    f"{file}: a merge that changes the schema; put that in its own revision.\n"
+                )
+                all_pass = False
+            else:
+                sys.stdout.write(f"{file}: a merge of heads, no SQL to lint.\n")
             continue
         sql = without_bookkeeping(sql_of(revision_range, repository / "backend"))
         passed = squawk_passes(sql, repository / ".squawk.toml", file)

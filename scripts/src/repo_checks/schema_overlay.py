@@ -4,7 +4,9 @@ The deployed code runs against the new schema during a deployment, before it is 
 the tests of `main` must still pass on that schema. The schema is what the revisions build,
 so the revisions of the pull request (`alembic.ini`, which names the series' folders, and every
 `versions/` folder) replace those of the `main` checkout; its `env.py`, its models and its tests
-stay. The tests of the migrations themselves belong to the pull request's code and are not run.
+stay: a change to `env.py` is checked by the pull request's own database tests, and a pull
+request that needs a new `env.py` for its revisions fails here, which is the safe direction.
+The tests of the migrations themselves belong to the pull request's code and are not run.
 """
 
 import shutil
@@ -24,16 +26,29 @@ def versions_folders(root: Path) -> list[Path]:
     )
 
 
-def overlay(pull_request: Path, main: Path) -> list[Path]:
-    """Replace the revisions of `main` by those of `pull_request`; return the folders copied."""
-    for old_folder in versions_folders(main):
-        shutil.rmtree(main / old_folder)
-    shutil.copy2(pull_request / BACKEND / "alembic.ini", main / BACKEND / "alembic.ini")
+def is_same_or_nested(first: Path, second: Path) -> bool:
+    first, second = first.resolve(), second.resolve()
+    return first == second or first in second.parents or second in first.parents
+
+
+def overlay(pull_request: Path, main_root: Path) -> list[Path]:
+    """Replace the revisions of `main_root` by those of `pull_request`; return the folders copied.
+
+    It deletes revisions, so it refuses a target that is, contains or lies inside the pull
+    request's own checkout, and a folder that is not a backend.
+    """
+    if is_same_or_nested(pull_request, main_root):
+        raise ValueError(f"{main_root} is the pull request's checkout or lies in it: refused")
+    if not (main_root / BACKEND / "alembic.ini").is_file():
+        raise ValueError(f"{main_root} holds no backend to receive the revisions: refused")
     copied = versions_folders(pull_request)
+    for old_folder in versions_folders(main_root):
+        shutil.rmtree(main_root / old_folder)
+    shutil.copy2(pull_request / BACKEND / "alembic.ini", main_root / BACKEND / "alembic.ini")
     for folder in copied:
         shutil.copytree(
             pull_request / folder,
-            main / folder,
+            main_root / folder,
             ignore=shutil.ignore_patterns("__pycache__"),
         )
     return copied
@@ -44,7 +59,11 @@ def main(arguments: list[str]) -> int:
         sys.stderr.write("usage: python -m repo_checks.schema_overlay <pull request> <main>\n")
         return 2
     pull_request, main_checkout = Path(arguments[0]), Path(arguments[1])
-    copied = overlay(pull_request, main_checkout)
+    try:
+        copied = overlay(pull_request, main_checkout)
+    except ValueError as refusal:
+        sys.stderr.write(f"schema overlay: {refusal}\n")
+        return 1
     sys.stdout.write(
         f"schema overlay: {len(copied)} series of revisions copied to {main_checkout}\n"
     )

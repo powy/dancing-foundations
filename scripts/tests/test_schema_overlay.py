@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from repo_checks.schema_overlay import overlay, versions_folders
 
 
@@ -43,3 +45,24 @@ def test_the_revisions_of_the_pull_request_replace_those_of_main(tmp_path: Path)
 
 def test_a_checkout_without_migrations_has_no_folder_of_revisions(tmp_path: Path) -> None:
     assert versions_folders(tmp_path) == []
+
+
+def test_the_overlay_refuses_to_delete_the_revisions_of_the_pull_request_itself(
+    tmp_path: Path,
+) -> None:
+    write(tmp_path, "backend/alembic.ini", "ini")
+    write(tmp_path, "backend/migrations/app/versions/first.py", "first")
+
+    for target in (tmp_path, tmp_path / "backend", tmp_path / "inside"):
+        with pytest.raises(ValueError, match="refused"):
+            overlay(tmp_path, target)
+
+    assert (tmp_path / "backend/migrations/app/versions/first.py").is_file()
+
+
+def test_the_overlay_refuses_a_folder_that_holds_no_backend(tmp_path: Path) -> None:
+    pull_request = tmp_path / "pull-request"
+    write(pull_request, "backend/alembic.ini", "ini")
+
+    with pytest.raises(ValueError, match="no backend"):
+        overlay(pull_request, tmp_path / "empty")

@@ -60,8 +60,11 @@ def drift_probe_table() -> Iterator[sa.Table]:
     Base.metadata.remove(table)
 
 
-# What a migration may leave behind, read from the catalogs: every object a revision creates
-# is in one of these, whatever its name. Alembic's own table is not the project's schema.
+# What a migration may leave behind, read from the catalogs: the objects of the `public` schema
+# (tables, their columns, indexes, constraints, sequences and views as relations, types,
+# functions, triggers) and the table-level rights. Extensions, other schemas, column and
+# sequence rights are not compared: add a query when a revision first creates one. Alembic's
+# own table is not the project's schema.
 SCHEMA_QUERIES = {
     "columns": """
         SELECT table_name, column_name, data_type, is_nullable, column_default
@@ -334,6 +337,9 @@ def test_the_upgrade_can_be_written_as_sql_for_the_linter(
     command.upgrade(alembic_config, "heads", sql=True)
 
     script = buffer.getvalue()
+    # The linter must see the timeouts every online connection sets.
+    assert script.startswith("SET lock_timeout = '5s';")
+    assert "SET statement_timeout = '60s';" in script
     assert "CREATE TABLE project_identity" in script
     assert f"GRANT SELECT ON project_identity TO {test_server.db_app_user}" in script
 

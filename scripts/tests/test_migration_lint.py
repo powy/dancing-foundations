@@ -9,6 +9,7 @@ import pytest
 from repo_checks.migration_lint import (
     Revision,
     alembic_range,
+    merge_has_operations,
     parse_revision,
     revision_files,
     squawk_command,
@@ -146,3 +147,22 @@ def test_a_safe_revision_passes(repository_root: Path) -> None:
     )
 
     assert squawk(repository_root, sql).returncode == 0
+
+
+def test_a_merge_that_only_joins_the_heads_has_no_operation() -> None:
+    source = 'def upgrade() -> None:\n    """Join."""\n    pass\n\n\ndef downgrade() -> None:\n    pass\n'
+
+    assert not merge_has_operations(source)
+
+
+def test_a_merge_that_changes_the_schema_is_not_waved_through() -> None:
+    source = 'def upgrade() -> None:\n    op.execute("CREATE INDEX i ON t (a)")\n'
+
+    assert merge_has_operations(source)
+
+
+def test_a_parent_that_is_not_a_literal_is_refused_rather_than_read_as_none() -> None:
+    source = 'revision = "b"\ndown_revision = previous_revision()\n'
+
+    with pytest.raises(ValueError, match="not a literal"):
+        parse_revision(source)
