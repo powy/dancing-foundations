@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from app.core import health, readiness
 from app.core.config import Environment, Settings, load_settings
 from app.core.database import create_database_engine
+from app.core.flags import FLAGS, log_flag_state
 from app.core.logs import configure_logging
 from app.core.readiness import ShutdownFlag
 from app.core.request_context import RequestContextMiddleware
@@ -30,6 +31,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """
     settings: Settings = application.state.settings
     configure_logging(settings.log_level)
+    log_flag_state(FLAGS, settings.enabled_flags)
     start_telemetry(settings)
     engine = create_database_engine(settings)
     application.state.engine = engine
