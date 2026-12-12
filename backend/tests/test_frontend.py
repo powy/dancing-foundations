@@ -82,29 +82,72 @@ def test_an_unknown_address_under_api_is_never_the_page(served: TestClient, path
     assert PAGE not in response.text
 
 
-@pytest.mark.parametrize("method", ["get", "head"])
-@pytest.mark.parametrize("path", ["/healthz", "/readyz", "/docs", "/openapi.json"])
-def test_a_reserved_address_is_never_the_page(served: TestClient, method: str, path: str) -> None:
-    response = getattr(served, method)(path)
+@pytest.mark.parametrize(
+    "path",
+    ["/healthz", "/readyz", "/docs", "/redoc", "/openapi.json", "/healthz/", "/docs/anything"],
+)
+def test_a_reserved_address_the_frontend_receives_is_never_the_page(
+    served: TestClient, path: str
+) -> None:
+    # What lies under a reserved address reaches the frontend's route: the answer is the
+    # backend's `405`, not the page.
+    response = served.get(path.rstrip("/") + "/x")
 
+    assert response.status_code == 405
     assert response.text != PAGE
+
+
+@pytest.mark.parametrize("path", ["/healthz", "/readyz"])
+def test_head_on_a_health_check_is_not_answered_with_the_page(
+    served: TestClient, path: str
+) -> None:
+    # The health routes take `GET` only, so `HEAD` reaches the frontend's route.
+    assert served.head(path).status_code == 405
 
 
 def test_an_unsupported_method_is_not_answered_with_the_page(served: TestClient) -> None:
     assert served.post("/healthz").status_code == 405
     assert served.post("/health").status_code == 405
-    assert served.post("/api/unknown").status_code == 405
+
+
+@pytest.mark.parametrize("method", ["get", "post", "patch", "delete"])
+@pytest.mark.parametrize("path", ["/api/unknown", "http://testserver//api/unknown", "/api"])
+def test_an_unknown_api_address_is_a_404_whatever_the_method(
+    served: TestClient, method: str, path: str
+) -> None:
+    assert getattr(served, method)(path).status_code == 404
+
+
+@pytest.mark.parametrize(("path", "status"), [("/%00", 200), ("/assets/a%00.js", 404)])
+def test_a_null_byte_in_the_path_is_answered_not_an_error(
+    served: TestClient, path: str, status: int
+) -> None:
+    response = served.get(path)
+
+    assert response.status_code == status
+    assert "content-security-policy" in response.headers
+
+
+def test_the_frontend_route_is_the_last_one(built_frontend: Path) -> None:
+    settings = Settings(environment=Environment.TEST, frontend_directory=built_frontend)
+    last_router = create_app(settings).router.routes[-1].original_router  # type: ignore[attr-defined]
+
+    assert last_router.routes[-1].path == "/{path:path}"
 
 
 @pytest.mark.parametrize(
-    "path", ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt"]
+    "path", ["/%2e%2e/secret.txt", "/assets/%2e%2e/%2e%2e/secret.txt", "/%2e%2e%2fsecret.txt"]
 )
 def test_a_path_cannot_leave_the_built_folder(
     built_frontend: Path, served: TestClient, path: str
 ) -> None:
     (built_frontend.parent / "secret.txt").write_text("secret", encoding="utf-8")
 
-    assert "secret" not in served.get(path).text
+    response = served.get(path)
+
+    assert "secret" not in response.text
+    assert response.status_code in {404, 200}
+    assert response.text in {PAGE, '{"detail":"Not Found"}'}
 
 
 def test_the_health_check_answers_before_the_frontend(served: TestClient) -> None:
@@ -152,7 +195,7 @@ def test_every_response_carries_the_security_headers(served: TestClient, path: s
     response = served.get(path)
 
     assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
-    assert response.headers["strict-transport-security"].startswith("max-age=")
+    assert response.headers["strict-transport-security"] == "max-age=63072000; includeSubDomains"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "no-referrer"
@@ -163,6 +206,14 @@ def test_an_api_response_without_the_frontend_carries_them_too(client: TestClien
 
     assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
     assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_the_policy_is_the_one_of_the_record() -> None:
+    assert CONTENT_SECURITY_POLICY == (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    )
 
 
 def test_the_policy_opens_nothing_to_another_origin() -> None:

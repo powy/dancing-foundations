@@ -14,9 +14,11 @@ page answers first. What reaches it is an address no route took, and it answers 
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
+PAGE_METHODS = frozenset({"GET", "HEAD"})
+ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 INDEX_FILE = "index.html"
 ASSETS_FOLDER = "assets"
 
@@ -34,7 +36,7 @@ class FrontendNotBuiltError(RuntimeError):
 
 def is_reserved(path: str, reserved_paths: frozenset[str]) -> bool:
     """Whether a request path (no leading slash) belongs to the backend."""
-    return path in reserved_paths or path == "api" or path.startswith("api/")
+    return any(path == reserved or path.startswith(f"{reserved}/") for reserved in reserved_paths)
 
 
 def is_fingerprinted(relative_path: str) -> bool:
@@ -50,8 +52,12 @@ def wants_a_file(path: str) -> bool:
 
 def find_file(root: Path, path: str) -> Path | None:
     """The built file at `path` under `root`, or `None` for a missing one or a way out of `root`."""
-    candidate = (root / path).resolve()
-    if not candidate.is_relative_to(root) or not candidate.is_file():
+    try:
+        candidate = (root / path).resolve()
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            return None
+    except ValueError, OSError:
+        # A null byte or an over-long name: no such file.
         return None
     return candidate
 
@@ -69,10 +75,17 @@ def create_frontend_router(root: Path, reserved_paths: frozenset[str]) -> APIRou
     router = APIRouter()
 
     # A plain function, so FastAPI runs it in a thread: it reads the disk (ADR-0009).
-    @router.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
-    def serve_frontend(path: str) -> Response:
-        if is_reserved(path, reserved_paths):
+    @router.api_route("/{path:path}", methods=ALL_METHODS, include_in_schema=False)
+    def serve_frontend(request: Request, path: str) -> Response:
+        # `//api/x` reaches here as `/api/x`: it is the backend's address all the same.
+        path = path.lstrip("/")
+        if path == "api" or path.startswith("api/"):
             raise not_found()
+        if is_reserved(path, reserved_paths):
+            # A backend route that does not take this method: its own answer is a 405.
+            raise HTTPException(status_code=405, headers={"Allow": "GET"})
+        if request.method not in PAGE_METHODS:
+            raise HTTPException(status_code=405, headers={"Allow": "GET, HEAD"})
         built_file = find_file(resolved_root, path) if path else None
         if built_file is not None:
             relative = built_file.relative_to(resolved_root).as_posix()
