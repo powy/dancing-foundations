@@ -83,7 +83,7 @@ def test_a_clone_succeeds_while_a_session_is_held_open_on_its_template(
     with administrator(test_server) as connection, connect(owner_url) as session:
         session.execute("SELECT 1")
 
-        clone = clone_database(connection, test_server, template, "test_clone_held_open")
+        clone = clone_database(connection, test_server, template, unique_name("test_clone_"))
         try:
             assert database_exists(test_server, clone.name)
         finally:
@@ -104,24 +104,27 @@ def test_two_workers_never_see_each_others_rows(
         written = clone_database(
             connection, test_server, first.migrated_template(), unique_name("test_clone_")
         )
-        later_in_first = clone_database(
-            connection, test_server, first.migrated_template(), unique_name("test_clone_")
-        )
-        in_second = clone_database(
-            connection, test_server, second.migrated_template(), unique_name("test_clone_")
-        )
+        databases = [written]
         try:
             with connect(written.owner_url) as session:
                 session.execute("CREATE TABLE left_by_a_test (id integer)")
                 session.execute("INSERT INTO left_by_a_test VALUES (1)")
             # Neither the next test of the same worker nor another worker finds what it left.
+            later_in_first = clone_database(
+                connection, test_server, first.migrated_template(), unique_name("test_clone_")
+            )
+            databases.append(later_in_first)
+            in_second = clone_database(
+                connection, test_server, second.migrated_template(), unique_name("test_clone_")
+            )
+            databases.append(in_second)
             for other in (later_in_first, in_second):
                 with connect(other.owner_url) as session:
                     assert session.execute("SELECT to_regclass('left_by_a_test')").fetchall() == [
                         (None,)
                     ]
         finally:
-            for database in (written, later_in_first, in_second):
+            for database in databases:
                 drop_database(connection, database.name)
 
 

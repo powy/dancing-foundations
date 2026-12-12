@@ -16,7 +16,7 @@ import hashlib
 import re
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -118,13 +118,15 @@ def administrator(server: TestServer) -> Iterator[psycopg.Connection[tuple[objec
 
 @contextmanager
 def one_clone_at_a_time(
-    connection: psycopg.Connection[tuple[object, ...]],
+    connection: psycopg.Connection[tuple[object, ...]], source: str
 ) -> Iterator[None]:
-    connection.execute("SELECT pg_advisory_lock(%s)", [CLONE_LOCK_KEY])
+    """Hold the lock of a source: its clones go one after the other, other sources' do not."""
+    key = [CLONE_LOCK_KEY, source]
+    connection.execute("SELECT pg_advisory_lock(%s, hashtext(%s))", key)
     try:
         yield
     finally:
-        connection.execute("SELECT pg_advisory_unlock(%s)", [CLONE_LOCK_KEY])
+        connection.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", key)
 
 
 def end_sessions_on(connection: psycopg.Connection[tuple[object, ...]], database: str) -> None:
@@ -136,7 +138,8 @@ def end_sessions_on(connection: psycopg.Connection[tuple[object, ...]], database
     """
     connection.execute(
         "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-        "WHERE datname = %s AND pid <> pg_backend_pid()",
+        "WHERE datname = %s AND pid <> pg_backend_pid() AND backend_type = 'client backend' "
+        "AND usesysid NOT IN (SELECT oid FROM pg_roles WHERE rolsuper)",
         [database],
     )
 
@@ -155,7 +158,7 @@ def clone_database(
     require_own_name(name)
     if source != server.postgres_test_db:
         require_own_name(source)
-    with one_clone_at_a_time(connection):
+    with one_clone_at_a_time(connection, source):
         end_sessions_on(connection, source)
         connection.execute(
             sql.SQL("CREATE DATABASE {} TEMPLATE {} OWNER {} STRATEGY {}").format(
@@ -165,22 +168,29 @@ def clone_database(
                 sql.SQL(strategy),
             )
         )
-    # The rights on the database itself, and its comment, are not copied from the source.
-    connection.execute(
-        sql.SQL("COMMENT ON DATABASE {} IS {}").format(
-            sql.Identifier(name), sql.Literal(CREATED_BY_THE_HELPER)
+    try:
+        # The rights on the database itself, and its comment, are not copied from the source.
+        connection.execute(
+            sql.SQL("COMMENT ON DATABASE {} IS {}").format(
+                sql.Identifier(name), sql.Literal(CREATED_BY_THE_HELPER)
+            )
         )
-    )
-    connection.execute(
-        sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
-    )
-    connection.execute(
-        sql.SQL("GRANT CONNECT ON DATABASE {} TO {}, {}").format(
-            sql.Identifier(name),
-            sql.Identifier(server.db_owner_user),
-            sql.Identifier(server.db_app_user),
+        connection.execute(
+            sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
         )
-    )
+        connection.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}, {}").format(
+                sql.Identifier(name),
+                sql.Identifier(server.db_owner_user),
+                sql.Identifier(server.db_app_user),
+            )
+        )
+    except BaseException:
+        # Just created by this call, so this is the one drop that needs no comment.
+        connection.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+        raise
     return ClonedDatabase(
         name=name,
         owner_url=render_url(server, server.db_owner_user, server.db_owner_password, name),
@@ -228,7 +238,13 @@ def migrations_hash(configuration: Config) -> str:
     digest = hashlib.sha256()
     files = [Path(script.dir) / "env.py"]
     for location in sorted(str(path) for path in script.version_locations):
-        files.extend(sorted(Path(location).glob("*.py")))
+        files.extend(
+            sorted(
+                path
+                for path in Path(location).rglob("*")
+                if path.is_file() and "__pycache__" not in path.parts
+            )
+        )
     for file in files:
         digest.update(file.name.encode())
         digest.update(b"\0")
@@ -255,7 +271,7 @@ def ensure_migrated_template(
     still use one, and the server forgets them when it stops (ADR-0032).
     """
     name = f"test_template_{migrations_hash(configuration)[:16]}"
-    with one_clone_at_a_time(connection):
+    with one_clone_at_a_time(connection, name):
         if database_exists(connection, name):
             return MigratedTemplate(name=name, built=False)
         building = clone_database(
@@ -318,9 +334,11 @@ class WorkerTemplates:
 
     def close(self) -> None:
         with administrator(self._server) as connection:
-            for name in self._names.values():
-                drop_database(connection, name)
-        self._names = {}
+            names, self._names = list(self._names.values()), {}
+            for name in names:
+                # Each one is tried: a failure on the first leaves the second behind otherwise.
+                with suppress(psycopg.Error):
+                    drop_database(connection, name)
 
 
 @contextmanager

@@ -2,7 +2,7 @@
 
 Run it against the test server, which `mise run services:test` starts:
 
-    uv run --locked --directory backend python tests/measure_clones.py
+    mise exec -- uv run --locked --directory backend python tests/measure_clones.py
 
 ADR-0031 asks for the clone time per test of `WAL_LOG` and `FILE_COPY`, to be repeated when
 the schema has grown. The two other measures it names, the run time of one test file and of
