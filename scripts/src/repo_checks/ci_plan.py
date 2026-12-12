@@ -22,6 +22,7 @@ ALL_JOBS = frozenset(
         "migrations",
         "compatibility",
         "web",
+        "image",
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
@@ -38,7 +39,21 @@ BACKEND_JOBS = CHECKS_JOBS | {"database"}
 # jobs through `mise run lint` and `typecheck`; the `web` job builds it and runs its tests. The
 # unit tests of the git hooks run Biome and tsc from a copy of the frontend's configuration, so a
 # change to it can break them.
-FRONTEND_JOBS = frozenset({"lint", "typecheck", "unit", "web"})
+FRONTEND_JOBS = frozenset({"lint", "typecheck", "unit", "web", "image"})
+# The production image holds the backend and the built frontend, so a change to either builds and
+# scans it (ADR-0082, ADR-0078). Its own files, and the tests that read them, need the image job and
+# the unit tests; the tests of the image itself live in `scripts/`.
+IMAGE_JOBS = frozenset({"image", "unit"})
+IMAGE_FILES = frozenset({"infra/Dockerfile", ".dockerignore", ".trivyignore"})
+# The image tests start the `postgres` service and use its roles (ADR-0081).
+# The files the image tests share with the services tests: the markers, the fixtures, the lock.
+IMAGE_TEST_SUPPORT = frozenset(
+    {"scripts/pyproject.toml", "scripts/uv.lock", "scripts/tests/conftest.py"}
+)
+IMAGE_SERVICE_PATHS = ("infra/docker-compose.yml", "infra/postgres/")
+IMAGE_TESTS = frozenset({"scripts/tests/test_image.py"})
+# The backend's tests are not in the image (`.dockerignore`); what else is under `backend/` is.
+BACKEND_TESTS_FOLDER = "backend/tests/"
 # The revisions of a pull request: Squawk reads their SQL, and the tests of `main` run on the
 # schema they build (ADR-0075). Anything else in the backend cannot change that schema.
 MIGRATION_JOBS = BACKEND_JOBS | {"migrations", "compatibility"}
@@ -100,6 +115,16 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         return ALL_JOBS
     if changed_path == RENOVATE_CONFIGURATION:
         return RENOVATE_JOBS
+    if (
+        changed_path in IMAGE_FILES
+        or changed_path in IMAGE_TESTS
+        or changed_path.startswith("scripts/tests/fixtures/vulnerable-image/")
+    ):
+        return IMAGE_JOBS | CHECKS_JOBS
+    if changed_path.startswith(IMAGE_SERVICE_PATHS):
+        return SERVICES_JOBS | IMAGE_JOBS
+    if changed_path in IMAGE_TEST_SUPPORT:
+        return SERVICES_JOBS | IMAGE_JOBS | CHECKS_JOBS
     if changed_path in SERVICES_TESTS:
         return SERVICES_JOBS | CHECKS_JOBS
     if changed_path.startswith("infra/") or changed_path in SERVICES_FILES:
@@ -111,9 +136,11 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
 
 def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     if _is_migration_path(changed_path):
-        return MIGRATION_JOBS
-    if changed_path.startswith("backend/"):
+        return MIGRATION_JOBS | {"image"} if changed_path.startswith("backend/") else MIGRATION_JOBS
+    if changed_path.startswith(BACKEND_TESTS_FOLDER):
         return BACKEND_JOBS
+    if changed_path.startswith("backend/"):
+        return BACKEND_JOBS | {"image"}
     if changed_path.startswith("frontend/"):
         return FRONTEND_JOBS
     if changed_path.startswith("scripts/") or changed_path in CHECKS_CONFIGURATION_FILES:

@@ -1,8 +1,8 @@
 """Every exception to a security scan has a reason and an expiry date (ADR-0078).
 
-Two files hold exceptions: the secret scanner's ignore file, a plain list where the date
-goes in a comment of a fixed form, and the dependency scanner's configuration, which has
-fields for both. An exception whose date is reached, or that has no date, fails the check.
+Three files hold exceptions: the ignore files of the secret scanner and of the image scanner,
+plain lists where the date goes in a comment of a fixed form, and the dependency scanner's
+configuration, which has fields for both. An exception whose date is reached, or that has no date, fails the check.
 """
 
 import re
@@ -16,6 +16,9 @@ from typing import Any
 # "Leak" and not "secret" in the names: CodeQL takes a name with "secret" for a value that
 # holds one, and reports the error messages below as secrets written to a log.
 LEAK_EXCEPTION_FILES = (".betterleaksignore", ".gitleaksignore")
+# The image scanner's default ignore file, one identifier per line like the secret scanner's
+# (ADR-0078). Its own `exp:` suffix is not used: one form of date for every plain list.
+IMAGE_EXCEPTION_FILE = ".trivyignore"
 DEPENDENCY_EXCEPTION_FILE = "osv-scanner.toml"
 
 DATED_COMMENT = re.compile(r"# expires (?P<expiry>[0-9]{4}-[0-9]{2}-[0-9]{2}): \S.*")
@@ -172,7 +175,7 @@ def main(arguments: list[str], today: date) -> int:
         return 1
     repository_root = Path(arguments[0])
     problems: list[str] = []
-    for file_name in LEAK_EXCEPTION_FILES:
+    for file_name in (*LEAK_EXCEPTION_FILES, IMAGE_EXCEPTION_FILE):
         text = _text_of(repository_root / file_name)
         if text is not None:
             problems.extend(
