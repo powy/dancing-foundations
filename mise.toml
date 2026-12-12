@@ -37,6 +37,7 @@ run = [
   "uv sync --locked --project scripts",
   "uv sync --locked --directory backend",
   "mise run web:install",
+  "mise run e2e:install",
   "lefthook install",
   "mise run services:dev",
   "mise run migrate",

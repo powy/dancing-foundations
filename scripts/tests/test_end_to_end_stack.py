@@ -277,6 +277,11 @@ class Stack:
             "E2E_GID": str(os.getgid()),
             "IMAGE": IMAGE_NAME,
         }
+        # The variable of the development services would win over the project's own name, and
+        # the cleanup would then remove those services (`.env` sets it for every task).
+        self.environment["COMPOSE_PROJECT_NAME"] = self.environment.get(
+            "E2E_PROJECT_NAME", default_of("E2E_PROJECT_NAME", repository_root)
+        )
 
     def compose(
         self, *arguments: str, check: bool = True, timeout: int = 600, capture: bool = True
@@ -294,7 +299,8 @@ def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[Sta
     # A stack a former run left behind (a killed process) would hold the network's address.
     running.compose("down", "--volumes", "--remove-orphans", check=False)
     try:
-        running.compose("up", "--detach", "--wait")
+        # What a container said stays on the screen when the stack does not start.
+        running.compose("up", "--detach", "--wait", capture=False)
         yield running
     finally:
         if request.session.testsfailed:
@@ -347,3 +353,12 @@ def test_no_other_job_is_named_as_the_queue_asks_for_the_suite(repository_root: 
         if "end-to-end" in {job_name, job.get("name")}
     ]
     assert workflows_with_the_name == ["end-to-end.yml"]
+
+
+def test_the_stack_never_takes_the_name_of_the_development_services(
+    repository_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "snacky")
+    monkeypatch.delenv("E2E_PROJECT_NAME", raising=False)
+
+    assert Stack(repository_root).environment["COMPOSE_PROJECT_NAME"] == "snacky-e2e"
