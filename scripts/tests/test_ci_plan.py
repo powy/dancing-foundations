@@ -72,6 +72,22 @@ def test_a_change_to_the_backend_also_needs_the_database_tests(changed_path: str
 @pytest.mark.parametrize(
     "changed_path",
     [
+        "frontend/src/main.tsx",
+        "frontend/tests/rules.test.ts",
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml",
+        "frontend/biome.json",
+        "frontend/.dependency-cruiser.cjs",
+    ],
+)
+def test_a_change_to_the_frontend_needs_its_lint_types_and_build(changed_path: str) -> None:
+    # The lint and types of the frontend run in the jobs of `mise run lint` and `typecheck`.
+    assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "web", "security"}
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
         ".github/workflows/pr-checks.yml",
         ".github/workflows/windows-setup-refusal.yml",
         ".github/zizmor.yml",
@@ -88,7 +104,7 @@ def test_a_change_to_another_workflow_needs_no_type_check(changed_path: str) -> 
         pytest.param(".github/workflows/ci.yml", id="the workflow that runs the jobs"),
         pytest.param("mise.toml", id="the tool versions and commands"),
         pytest.param(".gitignore", id="a root file no rule names"),
-        pytest.param("frontend/src/main.tsx", id="a folder no rule names"),
+        pytest.param("e2e/smoke.spec.ts", id="a folder no rule names"),
         pytest.param("docs.py", id="a name that only starts like the documents folder"),
         pytest.param("scripts.txt", id="a name that only starts like the checks folder"),
     ],

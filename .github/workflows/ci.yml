@@ -125,6 +125,33 @@ jobs:
       - name: Run the unit tests
         run: mise run test:unit
 
+  # The frontend builds and its tests pass: the build refuses a type error, and the tests
+  # include the lint rules seen failing on deliberate faults (ADR-0027, ADR-0033). The lint and
+  # the types of the frontend run in the `lint` and `typecheck` jobs.
+  web:
+    name: web
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'web') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Build the frontend
+        run: mise run build:web
+
+      - name: Run the frontend tests
+        run: mise run test:web
+
   # Planned for every change, documents included: a secret can sit in any file, and a
   # newly published advisory concerns every pull request (ADR-0078). No secret and no
   # write access: the scanners are an attack surface of their own.
@@ -329,7 +356,7 @@ jobs:
   checks:
     name: checks
     needs:
-      [changes, lint, typecheck, unit, security, renovate, services, database, migrations, compatibility]
+      [changes, lint, typecheck, unit, security, renovate, services, database, migrations, compatibility, web]
     # Without `always()`, GitHub skips this job when one it depends on fails or is
     # canceled, and a skipped required check counts as passed.
     if: ${{ always() }}
