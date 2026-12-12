@@ -78,3 +78,24 @@ def test_importing_the_application_needs_no_environment_and_no_database(
 
     assert completed.returncode == 0, completed.stderr
     assert "/healthz" in json.loads(completed.stdout)["paths"]
+
+
+def test_the_schema_export_is_the_same_text_every_time_and_needs_no_environment(
+    backend_root: Path,
+) -> None:
+    def export() -> str:
+        completed = subprocess.run(
+            [sys.executable, "-m", "app.export_openapi"],
+            capture_output=True,
+            text=True,
+            cwd=backend_root,
+            env={"PATH": "/usr/bin:/bin"},
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        return completed.stdout
+
+    first = export()
+
+    assert "/healthz" in json.loads(first)["paths"]
+    assert export() == first
