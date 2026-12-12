@@ -41,6 +41,11 @@ CONFIGURATION_FILES = [
     "frontend/tools/compile-messages.ts",
     "frontend/tools/messages-project.ts",
     "frontend/tools/pseudo.ts",
+    "e2e/package.json",
+    "e2e/pnpm-lock.yaml",
+    "e2e/pnpm-workspace.yaml",
+    "e2e/biome.json",
+    "e2e/tsconfig.json",
 ]
 MESSAGE = "feat(example): add an example\n\nThe hooks need a change to check.\n"
 CLEAN_SOURCE = "def double(number: int) -> int:\n    return number * 2\n"
@@ -53,6 +58,7 @@ FRONTEND_FILE = "frontend/src/lib/example.ts"
 FRONTEND_FIXABLE_SOURCE = (
     'import { b } from "./b";\nimport { a } from "./a";\nexport const names = [a,b];\n'
 )
+E2E_FILE = "e2e/tests/example.spec.ts"
 FRONTEND_FIXED_SOURCE = (
     'import { a } from "./a";\nimport { b } from "./b";\nexport const names = [a, b];\n'
 )
@@ -75,6 +81,11 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
         (folder / "frontend" / "src" / "lib" / f"{name}.ts").write_text(
             f'export const {name} = "{name}";\n', encoding="utf-8"
         )
+    # The suite's type check needs a file to read.
+    (folder / "e2e" / "tests").mkdir(parents=True, exist_ok=True)
+    (folder / "e2e" / "tests" / "clean.ts").write_text(
+        "export const ready = true;\n", encoding="utf-8"
+    )
     (folder / "scripts" / "tests").mkdir()
     (folder / "scripts" / "tests" / "test_example.py").write_text(
         "def test_two_is_positive() -> None:\n    assert 2 > 0\n", encoding="utf-8"
@@ -102,8 +113,11 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
     repository.succeed("lefthook", "install")
     # The installed frontend tools are the ones of this checkout, linked and never committed.
     # A link is not a folder to Git, so `.gitignore`'s `node_modules/` does not cover it.
-    (folder / ".git" / "info" / "exclude").write_text("frontend/node_modules\n", encoding="utf-8")
+    (folder / ".git" / "info" / "exclude").write_text(
+        "frontend/node_modules\ne2e/node_modules\n", encoding="utf-8"
+    )
     (folder / "frontend" / "node_modules").symlink_to(repository_root / "frontend" / "node_modules")
+    (folder / "e2e" / "node_modules").symlink_to(repository_root / "e2e" / "node_modules")
     repository.succeed("git", "add", ".")
     repository.succeed("git", "commit", "--message", "build: add the configuration\n\nThe base.\n")
     return repository
@@ -300,6 +314,32 @@ def test_a_type_error_of_the_frontend_stops_the_push(
 ) -> None:
     repository.write(FRONTEND_FILE, 'export const count: number = "three";\n')
     repository.succeed("git", "add", FRONTEND_FILE)
+    repository.succeed("git", "commit", "--message", MESSAGE)
+
+    outcome = repository.git("push", remote, "main")
+
+    assert outcome.exit_code != 0
+    assert "TS2322" in outcome.output
+    assert repository.succeed("git", "ls-remote", remote, "main").strip() == ""
+
+
+def test_a_fixable_fault_of_the_end_to_end_suite_is_fixed_in_the_commit(
+    repository: TemporaryRepository,
+) -> None:
+    repository.write(E2E_FILE, FRONTEND_FIXABLE_SOURCE)
+    repository.succeed("git", "add", E2E_FILE)
+
+    outcome = repository.git("commit", "--message", MESSAGE)
+
+    assert outcome.exit_code == 0, outcome.output
+    assert repository.committed(E2E_FILE) == FRONTEND_FIXED_SOURCE
+
+
+def test_a_type_error_of_the_end_to_end_suite_stops_the_push(
+    repository: TemporaryRepository, remote: str
+) -> None:
+    repository.write(E2E_FILE, 'export const count: number = "three";\n')
+    repository.succeed("git", "add", E2E_FILE)
     repository.succeed("git", "commit", "--message", MESSAGE)
 
     outcome = repository.git("push", remote, "main")
