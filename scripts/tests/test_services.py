@@ -11,6 +11,7 @@ import re
 import shutil
 import socket
 import subprocess
+import tomllib
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -52,8 +53,25 @@ def compose_defaults(compose_text: str) -> dict[str, set[str | None]]:
     return defaults
 
 
-def test_compose_provides_the_three_services(compose: dict[str, Any]) -> None:
-    assert set(compose["services"]) == {"postgres", "postgres-test", "mailpit"}
+def test_compose_provides_the_services(compose: dict[str, Any]) -> None:
+    assert set(compose["services"]) == {"postgres", "postgres-test", "mailpit", "observability"}
+
+
+def test_the_observability_stack_is_a_profile_no_task_starts_by_default(
+    compose: dict[str, Any], repository_root: Path
+) -> None:
+    # Never required to run, test or develop (ADR-0050): only its own task starts it, and
+    # `docker compose up` without the profile skips it.
+    assert compose["services"]["observability"]["profiles"] == ["observability"]
+    for name in ("postgres", "postgres-test", "mailpit"):
+        assert "profiles" not in compose["services"][name]
+    tasks = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+    assert tasks["services:observability"]["run"] == (
+        "docker compose --profile observability up -d --wait observability"
+    )
+    for name, task in tasks.items():
+        if name != "services:observability":
+            assert "observability" not in json.dumps(task), name
 
 
 def test_the_project_name_ports_and_version_come_from_configuration(
