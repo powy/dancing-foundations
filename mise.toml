@@ -52,11 +52,12 @@ run_windows = [
 # run inside the project, where they find their configuration (`--directory`).
 # zizmor scans the workflows; its options are explained in ADR-0078.
 [tasks.lint]
-description = "Lint every Python file, check its format, and scan the workflows"
+description = "Lint every Python file, check its format, check the release flags, and scan the workflows"
 run = [
   "uv run --locked --project scripts ruff check .",
   "uv run --locked --project scripts ruff format --check .",
   "uv run --locked --directory backend lint-imports",
+  "uv run --locked --project scripts python -m repo_checks.flag_cleanup .",
   "zizmor --offline --pedantic --no-progress .github",
 ]
 
