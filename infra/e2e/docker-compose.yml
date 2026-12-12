@@ -92,7 +92,7 @@ services:
 
   # The suite, in the official image of the version of `@playwright/test` (a test keeps the
   # two equal). Started by `docker compose run`, never by `up`. It shares the proxy's network
-  # namespace, so `localhost` is the proxy. `ipc: host` and `init` are what Playwright's
+  # namespace, so `localhost` is the proxy. A larger shared memory and `init` are what Playwright's
   # documentation asks of Chromium in a container; the account is the caller's, so the files
   # it writes belong to the caller.
   playwright:
@@ -101,7 +101,7 @@ services:
     network_mode: service:proxy
     user: ${E2E_UID:-1000}:${E2E_GID:-1000}
     init: true
-    ipc: host
+    shm_size: "1gb"
     working_dir: /work
     environment:
       HOME: /tmp
@@ -111,7 +111,7 @@ services:
     depends_on:
       proxy:
         condition: service_healthy
-    command: ["npx", "playwright", "test"]
+    command: ["npx", "--no-install", "playwright", "test"]
 
 networks:
   default:

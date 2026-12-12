@@ -5,7 +5,7 @@ name: End-to-end
 # the code combined with `main` and the pull requests ahead of it, and never before (ADR-0043):
 # the rules of `.mergify.yml` ask for the check `end-to-end` there, and the ruleset of `main`
 # does not, since it cannot pass before the queue (ADR-0093). On any other pull request the job
-# is skipped, which GitHub shows as skipped, not as passed.
+# is skipped. Mergify counts a skipped check as a success, so the queue also asks that the check was not skipped and tests on drafts only (`.mergify.yml`).
 #
 # The condition is the one of `pr-checks.yml`: a branch name alone proves nothing, since
 # anyone chooses theirs, so the draft must also be opened by Mergify's account, from this

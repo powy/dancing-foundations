@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 import yaml
-from workflows import read_workflow
+from workflows import read_workflow, workflow_files
 
 from repo_checks import ci_plan
 
@@ -336,3 +336,14 @@ def test_the_proxy_has_the_address_the_application_trusts(stack: Stack) -> None:
     )
     output = stack.compose("exec", "-T", "api", "python", "-c", script).stdout.split()
     assert output == ["production", *[stack.environment.get("E2E_PROXY_ADDRESS", "10.89.0.2")] * 2]
+
+
+def test_no_other_job_is_named_as_the_queue_asks_for_the_suite(repository_root: Path) -> None:
+    # The queue matches the check by its name: another job of that name could pass in its place.
+    workflows_with_the_name = [
+        workflow_file.name
+        for workflow_file in workflow_files(repository_root)
+        for job_name, job in read_workflow(workflow_file)["jobs"].items()
+        if "end-to-end" in {job_name, job.get("name")}
+    ]
+    assert workflows_with_the_name == ["end-to-end.yml"]

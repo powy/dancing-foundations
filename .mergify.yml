@@ -24,8 +24,13 @@ queue_rules:
     merge_conditions:
       - check-success = checks
       - check-success = end-to-end
+      # A skipped check counts as a success: the suite must have run, not been passed over.
+      - -check-skipped = end-to-end
     # One merge commit per pull request, "<title> (#<number>)" then the description
     # (ADR-0048).
+    # Always a temporary draft pull request: the suite runs on drafts only, so a check made on
+    # the pull request's own branch would find it skipped (ADR-0043).
+    allow_inplace_checks: false
     merge_method: merge
     batch_size: 1
     commit_message_format:

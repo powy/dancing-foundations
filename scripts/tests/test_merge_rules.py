@@ -100,7 +100,10 @@ def test_the_queue_merges_only_when_the_combined_code_passes(
     assert conditions(queue_rule, "merge_conditions") == {
         "check-success=checks",
         "check-success=end-to-end",
+        "-check-skipped=end-to-end",
     }
+    # Mergify counts a skipped check as a success, and the suite is skipped off the drafts.
+    assert queue_rule["allow_inplace_checks"] is False
     assert "check-success=end-to-end" not in conditions(queue_rule, "queue_conditions")
 
 
