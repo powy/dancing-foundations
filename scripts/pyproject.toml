@@ -29,9 +29,11 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 # Tests marked `services` start the Compose services: `mise run test:services` selects them.
 # Tests marked `image` use the built production image: `mise run test:image` selects them.
-addopts = ["--strict-markers", "--strict-config", "-m", "not services and not image"]
+# Tests marked `e2e` start the end-to-end stack: `mise run e2e` selects them.
+addopts = ["--strict-markers", "--strict-config", "-m", "not services and not image and not e2e"]
 markers = [
   "services: starts the local services with Docker Compose",
   "image: uses Docker and the built production image (mise run test:image)",
+  "e2e: starts the end-to-end stack with Docker Compose and runs Playwright's container on it (mise run e2e)",
 ]
 xfail_strict = true

@@ -1,0 +1,3 @@
+# Packages whose install scripts are refused: nothing a dependency asks to run at install is
+# allowed without a decision (ADR-0028). New dependencies are written without a range.
+savePrefix: ""
