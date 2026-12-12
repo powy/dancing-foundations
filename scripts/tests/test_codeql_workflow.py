@@ -15,7 +15,7 @@ from workflows import read_workflow
 
 CODEQL_ACTION = re.compile(r"github/codeql-action/(?P<part>init|analyze)@(?P<commit>[0-9a-f]{40})")
 # The languages the repository holds today; JavaScript and TypeScript come with the frontend.
-LANGUAGES = {"actions", "python"}
+LANGUAGES = {"actions", "javascript-typescript", "python"}
 
 
 @pytest.fixture(scope="module")
@@ -107,8 +107,8 @@ def test_each_language_of_the_repository_is_analyzed_without_building_it(
     repository_root: Path, analysis_job: dict[str, Any]
 ) -> None:
     assert set(analysis_job["strategy"]["matrix"]["language"]) == LANGUAGES
-    # The day the frontend arrives, its language joins the list above and the matrix.
-    assert not (repository_root / "frontend").exists()
+    # A folder of a language joins the list above and the matrix with its first file.
+    assert (repository_root / "frontend").is_dir()
     # One language that fails must not hide the result of the other.
     assert analysis_job["strategy"]["fail-fast"] is False
     initialization = analysis_job["steps"][1]["with"]
