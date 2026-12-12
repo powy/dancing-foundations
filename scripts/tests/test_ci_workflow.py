@@ -65,6 +65,27 @@ def test_a_planned_job_starts_only_when_the_plan_lists_it(
     )
 
 
+def test_the_database_job_builds_the_template_from_scratch_and_keeps_the_server_log(
+    ci_jobs: dict[str, dict[str, Any]],
+) -> None:
+    steps = ci_jobs["database"]["steps"]
+    run_lines = [str(step.get("run", "")) for step in steps]
+    uses = [str(step.get("uses", "")) for step in steps]
+    log_steps = [step for step in steps if "logs" in str(step.get("run", ""))]
+
+    # A runner starts without a database (the test server keeps its data in memory), and no
+    # step restores one: the migrated template is built by the tests themselves (ADR-0031).
+    assert "mise run test" in run_lines
+    assert not [name for name in uses if "cache" in name]
+    # Clone errors appear in the server's log, not in pytest's output, and the log is kept
+    # even when the tests fail.
+    (log_step,) = log_steps
+    assert log_step["if"] == "${{ always() }}"
+    assert any(name.startswith("actions/upload-artifact@") for name in uses)
+    upload = next(step for step in steps if str(step.get("uses", "")).startswith("actions/upload"))
+    assert upload["if"] == "${{ always() }}"
+
+
 def test_the_planning_job_always_runs(ci_jobs: dict[str, dict[str, Any]]) -> None:
     planning_job = ci_jobs[PLANNING_JOB]
 
