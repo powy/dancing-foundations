@@ -1,0 +1,12 @@
+# Exceptions of the secret scan (ADR-0078, ADR-0092): one fingerprint per line, the line above it
+# giving its expiry date and reason. The four passwords below are the disposable defaults of the
+# local Compose services, documented as such in `.env.example` (ADR-0050); no environment uses them.
+# They only matter while the pull request that adds them is scanned: remove them once it is merged.
+# expires 2027-03-31: disposable default password of the local Compose services (ADR-0050), not a secret
+088d45563fd6913a0af9319c597ebc25fb107d66:.env.example:generic-password:11
+# expires 2027-03-31: disposable default password of the local Compose services (ADR-0050), not a secret
+088d45563fd6913a0af9319c597ebc25fb107d66:.env.example:generic-password:13
+# expires 2027-03-31: disposable default password of the local Compose services (ADR-0050), not a secret
+088d45563fd6913a0af9319c597ebc25fb107d66:.env.example:generic-password:15
+# expires 2027-03-31: disposable default password of the local Compose services (ADR-0050), not a secret
+088d45563fd6913a0af9319c597ebc25fb107d66:.env.example:generic-password:17
