@@ -39,11 +39,6 @@ def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[s
         "scripts/src/repo_checks/commit_message.py",
         "scripts/tests/test_commit_message.py",
         "scripts/.python-version",
-        "backend/src/app/main.py",
-        "backend/tests/test_application.py",
-        "backend/pyproject.toml",
-        "backend/uv.lock",
-        "backend/.python-version",
         "ruff.toml",
         "lefthook.yml",
     ],
@@ -52,6 +47,27 @@ def test_a_change_to_the_checks_or_their_configuration_needs_every_job(
     changed_path: str,
 ) -> None:
     assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "unit", "security"}
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "backend/src/app/main.py",
+        "backend/tests/test_application.py",
+        "backend/migrations/env.py",
+        "backend/pyproject.toml",
+        "backend/uv.lock",
+        "backend/.python-version",
+    ],
+)
+def test_a_change_to_the_backend_also_needs_the_database_tests(changed_path: str) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "database",
+        "security",
+    }
 
 
 @pytest.mark.parametrize(

@@ -10,7 +10,7 @@ from pathlib import Path
 
 # Every job the workflow may start. The workflow's own two jobs (the one that calls this
 # module, and the final check) always run and are not listed.
-ALL_JOBS = frozenset({"lint", "typecheck", "unit", "security", "renovate", "services"})
+ALL_JOBS = frozenset({"lint", "typecheck", "unit", "security", "renovate", "services", "database"})
 NO_JOBS: frozenset[str] = frozenset()
 # Whatever the path: a secret can sit in any file, and a newly published advisory
 # concerns every pull request (ADR-0078).
@@ -19,6 +19,8 @@ EVERY_CHANGE_JOBS = frozenset({"security"})
 # The repository's own checks and the tests of its tool configuration, and the backend, whose
 # lint, types and tests run in the same three jobs (`mise run lint`, `typecheck`, `test:unit`).
 CHECKS_JOBS = frozenset({"lint", "typecheck", "unit"})
+# The backend's tests that need the test database, with its migrations (ADR-0011, ADR-0075).
+BACKEND_JOBS = CHECKS_JOBS | {"database"}
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
 # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
 WORKFLOW_JOBS = frozenset({"lint", "unit"})
@@ -71,11 +73,9 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         return SERVICES_JOBS
     if changed_path.startswith(".github/"):
         return WORKFLOW_JOBS
-    if (
-        changed_path.startswith("scripts/")
-        or changed_path.startswith("backend/")
-        or changed_path in CHECKS_CONFIGURATION_FILES
-    ):
+    if changed_path.startswith("backend/"):
+        return BACKEND_JOBS
+    if changed_path.startswith("scripts/") or changed_path in CHECKS_CONFIGURATION_FILES:
         return CHECKS_JOBS
     return ALL_JOBS
 

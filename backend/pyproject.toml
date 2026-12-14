@@ -7,8 +7,11 @@ requires-python = ">=3.14"
 # an adapter may import it (ADR-0065), and the first adapter adds it. uvicorn joins when
 # the production entry point is built (ADR-0087).
 dependencies = [
+  "alembic==1.20.1",
   "fastapi==0.168.0",
+  "psycopg[binary]==3.3.10",
   "pydantic-settings==2.16.4",
+  "sqlalchemy[asyncio]==2.1.10",
 ]
 
 [dependency-groups]
@@ -36,7 +39,7 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code"]
 plugins = ["pydantic.mypy"]
-files = ["src", "tests"]
+files = ["src", "tests", "migrations"]
 # Where `app` is, for a file checked on its own.
 mypy_path = "src"
 
@@ -48,8 +51,10 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # A misspelled marker fails instead of being ignored (ADR-0030).
-addopts = ["--strict-markers", "--strict-config"]
+# Tests marked `database` need the test server: `mise run test` selects them, the unit tests do not.
+addopts = ["--strict-markers", "--strict-config", "-m", "not database"]
 markers = [
+  "database: needs the test database server (mise run test)",
   "req(requirement_id): the spec requirement the test covers, in exact form, such as RFD-R1 (ADR-0030)",
   "real_commit: the test needs real commits, not a rolled-back transaction (ADR-0031)",
 ]
@@ -77,14 +82,13 @@ name = "A feature never imports another feature (ADR-0003)"
 type = "independence"
 modules = ["app.features.*"]
 
-# Outside a platform module, only its `api.py` is imported. The model registry and the
-# migrations import every module's models (ADR-0003): the slice that adds `app.db` lists
-# it in `allowed_importers`.
+# Outside a platform module, only its `api.py` is imported. The model registry imports every
+# module's models (ADR-0003), so it is the one allowed importer; the migrations are outside `app`.
 [[tool.importlinter.contracts]]
 name = "A platform module is used through its api.py (ADR-0003)"
 type = "protected"
 protected_modules = ["app.platform.*"]
-allowed_importers = []
+allowed_importers = ["app.db.models"]
 ignore_imports = ["app.** -> app.platform.*.api"]
 # No platform module exists yet: the expression has nothing to match until one does.
 unmatched_ignore_imports_alerting = "none"
