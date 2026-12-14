@@ -1,10 +1,11 @@
 """The application's settings, read once at start into a typed, immutable value (ADR-0047)."""
 
 import os
+import re
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     Field,
@@ -13,11 +14,19 @@ from pydantic import (
     PositiveFloat,
     PositiveInt,
     SecretStr,
+    field_validator,
     model_validator,
 )
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.flags import FLAGS, resolve_enabled_flags
+
+LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
+
+
+def parse_locales(value: str) -> tuple[str, ...]:
+    """Split `en, fr` into its codes; an empty piece (`en,,fr`) is kept so the check refuses it."""
+    return tuple(piece.strip() for piece in value.split(",")) if value.strip() else ()
 
 
 class Environment(StrEnum):
@@ -83,6 +92,12 @@ class Settings(BaseSettings):
     # `load_settings`, which overwrites this field: do not set it from the environment.
     enabled_flags: frozenset[str] = frozenset()
 
+    # The languages offered, comma-separated, English by default (ADR-0076). It is the variable
+    # the frontend's build reads too, so both sides name the same languages.
+    enabled_locales: Annotated[tuple[str, ...], NoDecode] = Field(
+        default=("en",), validation_alias="ENABLED_LOCALES"
+    )
+
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
@@ -102,6 +117,22 @@ class Settings(BaseSettings):
     otel_exporter_otlp_metrics_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
     )
+
+    @field_validator("enabled_locales", mode="before")
+    @classmethod
+    def _split_locales(cls, value: object) -> object:
+        return parse_locales(value) if isinstance(value, str) else value
+
+    @field_validator("enabled_locales", mode="after")
+    @classmethod
+    def _locales_are_codes(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if not value:
+            message = "ENABLED_LOCALES must name at least one language"
+            raise ValueError(message)
+        if len(set(value)) != len(value) or not all(LOCALE_FORMAT.fullmatch(c) for c in value):
+            message = "ENABLED_LOCALES must be distinct language codes such as en or fr-CA"
+            raise ValueError(message)
+        return value
 
     @model_validator(mode="after")
     def _shutdown_fits_the_grace_period(self) -> Self:
