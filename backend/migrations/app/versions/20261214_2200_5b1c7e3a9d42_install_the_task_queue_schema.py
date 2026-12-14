@@ -31,6 +31,11 @@ QUEUE_TABLES = (
     "procrastinate_jobs",
     "procrastinate_workers",
 )
+QUEUE_SEQUENCES = (
+    "procrastinate_jobs_id_seq",
+    "procrastinate_periodic_defers_id_seq",
+    "procrastinate_events_id_seq",
+)
 
 
 def upgrade() -> None:
@@ -43,7 +48,7 @@ def upgrade() -> None:
     role = _application_role()
     tables = ", ".join(QUEUE_TABLES)
     op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {tables} TO {role}")  # noqa: S608
-    op.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role}")
+    op.execute(f"GRANT USAGE, SELECT ON SEQUENCE {', '.join(QUEUE_SEQUENCES)} TO {role}")  # noqa: S608
 
 
 def downgrade() -> None:

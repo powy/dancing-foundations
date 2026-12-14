@@ -10,6 +10,8 @@ from typing import Any, cast
 from procrastinate import App, PsycopgConnector
 from procrastinate.exceptions import AlreadyEnqueued
 from psycopg import AsyncConnection
+from psycopg.pq import TransactionStatus
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # No pool is configured and none is opened: enqueueing uses the connection it is given.
@@ -30,6 +32,12 @@ async def insert_job(
     the business transaction stays usable. Nothing else is caught.
     """
     driver_connection = await _driver_connection(session)
+    if driver_connection.info.transaction_status == TransactionStatus.IDLE:
+        # SQLAlchemy begins lazily, with the first statement. Without an open transaction,
+        # psycopg's `transaction()` would begin its own and commit the job by itself.
+        await session.execute(text("SELECT 1"))
+    if driver_connection.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError("the session has no open transaction: a job needs the caller's")
     deferrer = app.configure_task(
         task_name,
         lock=lock,

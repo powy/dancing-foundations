@@ -37,6 +37,17 @@ settings = load_settings()
 config.attributes["application_role"] = settings.database_application_role
 
 
+# The four tables of Procrastinate's schema (ADR-0053), by name.
+QUEUE_TABLES = frozenset(
+    {
+        "procrastinate_events",
+        "procrastinate_jobs",
+        "procrastinate_periodic_defers",
+        "procrastinate_workers",
+    }
+)
+
+
 def include_object(
     obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
 ) -> bool:
@@ -46,7 +57,7 @@ def include_object(
     to drop them and `alembic check` would fail. Only a table of that name is excluded (its
     indexes and constraints follow it); a dropped application table is still detected.
     """
-    if type_ == "table" and reflected and name is not None and name.startswith("procrastinate_"):
+    if type_ == "table" and reflected and name is not None and name in QUEUE_TABLES:
         return False
     return True
 

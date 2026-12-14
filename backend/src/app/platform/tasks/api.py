@@ -5,6 +5,7 @@ the typed model of its arguments, which carry identifiers only (ADR-0052); `enqu
 caller's session, so a job cannot be written outside the business transaction.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -14,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.tasks.queue import insert_job
 
 # A task's name is its identity in the queue: lower-case words joined by dots or underscores.
-TaskName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")]
+TASK_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
+MAX_TASK_NAME_LENGTH = 128  # the width of the queue's column
+TaskName = Annotated[str, StringConstraints(pattern=TASK_NAME.pattern)]
 
 
 @dataclass(frozen=True)
@@ -23,6 +26,13 @@ class TaskDefinition[Arguments: BaseModel]:
 
     name: TaskName
     arguments: type[Arguments]
+
+    def __post_init__(self) -> None:
+        """Refuse a name the queue cannot hold and a model that is not immutable."""
+        if not TASK_NAME.fullmatch(self.name) or len(self.name) > MAX_TASK_NAME_LENGTH:
+            raise ValueError(f"not a valid task name: {self.name!r}")
+        if not self.arguments.model_config.get("frozen"):
+            raise ValueError("the arguments of a task are an immutable (frozen) model")
 
 
 @dataclass(frozen=True)
@@ -61,7 +71,8 @@ async def enqueue[Arguments: BaseModel](
         task_name=task.name,
         arguments=checked.model_dump(mode="json"),
         lock=lock,
-        queueing_lock=queueing_lock,
+        # The library's unique index covers every task: the key is scoped to this one.
+        queueing_lock=None if queueing_lock is None else f"{task.name}:{queueing_lock}",
     )
     if job_id is None:
         # Only a queueing key can refuse a job, so one was given.

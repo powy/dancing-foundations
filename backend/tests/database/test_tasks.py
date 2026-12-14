@@ -202,3 +202,64 @@ def test_a_real_worker_runs_the_job_that_was_committed(business_table: ClonedDat
     assert owner_query(business_table, "SELECT status::text FROM procrastinate_jobs") == [
         ("succeeded",)
     ]
+
+
+def test_a_job_enqueued_before_any_other_statement_still_rolls_back(
+    business_table: ClonedDatabase,
+) -> None:
+    async def scenario() -> tuple[int, int]:
+        async with business_session(business_table) as session:
+            await enqueue(session, SEND_WELCOME, SendWelcomeArguments(account_id="a-1"))
+            before_commit = count(business_table, "procrastinate_jobs")
+            await session.execute(sa.text("INSERT INTO business_probe VALUES ('created')"))
+            await session.rollback()
+            return before_commit, count(business_table, "procrastinate_jobs")
+
+    assert asyncio.run(scenario()) == (0, 0)
+
+
+def test_a_refusal_keeps_the_work_done_before_it(business_table: ClonedDatabase) -> None:
+    async def scenario() -> None:
+        async with business_session(business_table) as session:
+            arguments = SendWelcomeArguments(account_id="a-1")
+            await enqueue(session, SEND_WELCOME, arguments, queueing_lock="k")
+            await session.commit()
+        async with business_session(business_table) as session:
+            await session.execute(sa.text("INSERT INTO business_probe VALUES ('before')"))
+            refused = await enqueue(session, SEND_WELCOME, arguments, queueing_lock="k")
+            assert refused == AlreadyQueued("k")
+            await session.commit()
+
+    asyncio.run(scenario())
+
+    assert count(business_table, "business_probe") == 1
+    assert count(business_table, "procrastinate_jobs") == 1
+
+
+def test_the_queueing_key_is_scoped_to_its_task(business_table: ClonedDatabase) -> None:
+    other = TaskDefinition(name="tests.other", arguments=SendWelcomeArguments)
+
+    async def scenario() -> tuple[Enqueued | AlreadyQueued, Enqueued | AlreadyQueued]:
+        async with business_session(business_table) as session:
+            arguments = SendWelcomeArguments(account_id="a-1")
+            first = await enqueue(session, SEND_WELCOME, arguments, queueing_lock="a-1")
+            second = await enqueue(session, other, arguments, queueing_lock="a-1")
+            await session.commit()
+            return first, second
+
+    first, second = asyncio.run(scenario())
+
+    assert isinstance(first, Enqueued)
+    assert isinstance(second, Enqueued)
+
+
+def test_a_task_name_or_model_the_queue_cannot_hold_is_refused() -> None:
+    class Mutable(BaseModel):
+        account_id: str
+
+    with pytest.raises(ValueError, match="valid task name"):
+        TaskDefinition(name="Bad Name", arguments=SendWelcomeArguments)
+    with pytest.raises(ValueError, match="valid task name"):
+        TaskDefinition(name="a" * 129, arguments=SendWelcomeArguments)
+    with pytest.raises(ValueError, match="immutable"):
+        TaskDefinition(name="tests.mutable", arguments=Mutable)

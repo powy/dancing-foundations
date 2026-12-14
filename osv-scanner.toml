@@ -28,7 +28,7 @@ reason = "Reported as non-standard; its LICENSE.txt is the text of the BSD 3-Cla
 
 # ADR-0097 (proposed): the database driver chosen by ADR-0010 is under the LGPL, which
 # ADR-0094 leaves out of the accepted list. A dated exception, per package, until the
-# decision is taken: accepting the license for these two packages, or changing the driver.
+# decision is taken: accepting the license for these packages (psycopg-pool, the pool Procrastinate needs, follows), or changing the driver.
 [[PackageOverrides]]
 name = "psycopg"
 ecosystem = "PyPI"
