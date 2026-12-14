@@ -58,8 +58,10 @@ def test_a_route_behind_a_flag_that_is_off_answers_not_found() -> None:
     response = client.get("/flagged")
 
     assert response.status_code == 404
-    # The answer of a route that does not exist, so nothing tells the flag is there.
-    assert response.json() == client.get("/nothing-here").json()
+    # The answer of a route that does not exist, so nothing tells the flag is there: only the
+    # request's own identifier differs (ADR-0083).
+    unknown = client.get("/nothing-here").json()
+    assert {**response.json(), "request_id": None} == {**unknown, "request_id": None}
 
 
 def test_a_route_behind_a_flag_that_is_on_answers() -> None:

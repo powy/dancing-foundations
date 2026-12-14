@@ -44,6 +44,9 @@ class RequestContextMiddleware:
             Headers(scope=scope).get(REQUEST_ID_HEADER), generate_request_id()
         )
         token = current_request_id.set(request_id)
+        # The handler of an unexpected error runs outside this middleware, after the context
+        # variable is reset: the scope carries the identifier to it.
+        scope.setdefault("state", {})["request_id"] = request_id
         trace.get_current_span().set_attribute("app.request_id", request_id)
         started = time.perf_counter()
         status_code = 500

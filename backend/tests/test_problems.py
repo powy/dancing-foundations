@@ -1,0 +1,318 @@
+"""Every error the API produces is a problem detail with a public code (ADR-0083, ADR-0091).
+
+The routes here exist in these tests only: the application has no business route yet.
+"""
+
+import logging
+from typing import Annotated, Any
+
+import pytest
+from fastapi import Depends, FastAPI, Header
+from fastapi.testclient import TestClient
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.config import Environment, Settings
+from app.core.problem_openapi import problem_responses
+from app.core.problems import (
+    CONFLICT,
+    FORBIDDEN,
+    PROBLEM_CODES,
+    UNAUTHENTICATED,
+    VALIDATION_FAILED,
+    ProblemCode,
+    ProblemError,
+    ProblemParams,
+    ProblemResponse,
+    code_for_status,
+    field_error,
+    problem,
+    public_location,
+)
+from app.main import create_app
+
+PROBLEM_TYPE = "application/problem+json"
+SUBMITTED_VALUE = "hunter2-the-submitted-password"
+
+
+class MaxAmount(ProblemParams):
+    max_amount_cents: int
+
+
+REFUND_EXCEEDS_PAYMENT = ProblemCode(
+    "refund_exceeds_payment", 409, "Refund exceeds payment", MaxAmount
+)
+
+
+class Signup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=12, max_length=64)
+    age: int = Field(gt=17)
+
+
+def refuse_unauthenticated() -> None:
+    raise ProblemError(UNAUTHENTICATED, headers={"WWW-Authenticate": "Bearer"})
+
+
+def application_with_routes() -> FastAPI:
+    application = create_app(Settings(environment=Environment.TEST))
+
+    @application.post("/api/signup", operation_id="signup", responses=problem_responses(CONFLICT))
+    async def signup(body: Signup) -> dict[str, str]:
+        return {"password": body.password}
+
+    @application.post(
+        "/api/refunds",
+        operation_id="refund",
+        responses=problem_responses(REFUND_EXCEEDS_PAYMENT, CONFLICT, FORBIDDEN),
+    )
+    async def refund() -> ProblemResponse:
+        return problem(REFUND_EXCEEDS_PAYMENT, max_amount_cents=500)
+
+    @application.get(
+        "/api/private", operation_id="private", dependencies=[Depends(refuse_unauthenticated)]
+    )
+    async def private() -> dict[str, str]:
+        return {}
+
+    @application.get("/api/header", operation_id="read_header")
+    async def read_header(x_token: Annotated[int, Header()]) -> dict[str, int]:
+        return {"x_token": x_token}
+
+    @application.get("/api/crash", operation_id="crash")
+    async def crash() -> dict[str, str]:
+        message = f"the database said {SUBMITTED_VALUE}"
+        raise RuntimeError(message)
+
+    @application.get("/api/bad-response", operation_id="bad_response", response_model=Signup)
+    async def bad_response() -> dict[str, str]:
+        return {"password": SUBMITTED_VALUE}
+
+    return application
+
+
+@pytest.fixture
+def api() -> TestClient:
+    # A failure is answered, then raised again for the server to log: the test reads the answer.
+    return TestClient(application_with_routes(), raise_server_exceptions=False)
+
+
+def assert_is_problem(response: Any, code: ProblemCode) -> dict[str, Any]:
+    assert response.status_code == code.status
+    assert response.headers["content-type"] == PROBLEM_TYPE
+    body: dict[str, Any] = response.json()
+    assert set(body) == {"type", "title", "status", "code", "params", "errors", "request_id"}
+    assert body["code"] == code.code
+    assert body["status"] == code.status
+    assert body["type"] == "/problems/" + code.code.replace("_", "-")
+    assert body["request_id"] == response.headers["x-request-id"]
+    return body
+
+
+def test_a_returned_outcome_is_a_problem_with_its_typed_parameters(api: TestClient) -> None:
+    body = assert_is_problem(api.post("/api/refunds"), REFUND_EXCEEDS_PAYMENT)
+
+    assert body["params"] == {"max_amount_cents": 500}
+
+
+def test_a_parameter_the_code_does_not_declare_is_a_bug_that_raises() -> None:
+    with pytest.raises(ValueError, match="extra_forbidden|max_amount_cents"):
+        problem(REFUND_EXCEEDS_PAYMENT, max_amount_cents=1, card_number="4111")
+    with pytest.raises(ValueError, match="max_amount_cents"):
+        problem(REFUND_EXCEEDS_PAYMENT)
+
+
+def test_a_dependency_raises_and_the_headers_that_carry_meaning_survive(api: TestClient) -> None:
+    response = api.get("/api/private")
+
+    assert_is_problem(response, UNAUTHENTICATED)
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_validation_never_sends_the_submitted_value_back(api: TestClient) -> None:
+    response = api.post(
+        "/api/signup",
+        json={"password": SUBMITTED_VALUE[:5], "age": "old", "extra": SUBMITTED_VALUE},
+    )
+
+    body = assert_is_problem(response, VALIDATION_FAILED)
+    assert SUBMITTED_VALUE[:5] not in response.text
+    assert SUBMITTED_VALUE not in response.text
+    assert {tuple(error["location"]): error["code"] for error in body["errors"]} == {
+        ("body", "password"): "string_too_short",
+        ("body", "age"): "invalid_type",
+        ("body", "extra"): "unknown_field",
+    }
+    short = next(error for error in body["errors"] if error["code"] == "string_too_short")
+    assert short["params"] == {"min_length": 12}
+
+
+def test_a_header_that_fails_validation_is_located_without_its_value(api: TestClient) -> None:
+    response = api.get("/api/header", headers={"x-token": SUBMITTED_VALUE})
+
+    body = assert_is_problem(response, VALIDATION_FAILED)
+    assert SUBMITTED_VALUE not in response.text
+    assert body["errors"][0]["location"] == ["header", "x-token"]
+
+
+def test_an_unreadable_body_is_a_validation_problem(api: TestClient) -> None:
+    response = api.post(
+        "/api/signup", content=b'{"password": ', headers={"content-type": "application/json"}
+    )
+
+    body = assert_is_problem(response, VALIDATION_FAILED)
+    assert [error["code"] for error in body["errors"]] == ["invalid_json"]
+
+
+def test_an_unknown_route_and_a_wrong_method_are_problems_that_keep_their_headers(
+    api: TestClient,
+) -> None:
+    assert_is_problem(api.get("/api/nothing-here"), code_for_status(404))
+    wrong_method = api.delete("/api/refunds")
+
+    assert_is_problem(wrong_method, code_for_status(405))
+    assert "POST" in wrong_method.headers["allow"]
+
+
+def test_an_unexpected_exception_is_a_generic_500_that_hides_its_message(
+    api: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.ERROR, logger="app.core.problem_handlers"):
+        response = api.get("/api/crash", headers={"x-request-id": "caller-chosen-id-1"})
+
+    body = assert_is_problem(response, code_for_status(500))
+    assert body["request_id"] == "caller-chosen-id-1"
+    assert SUBMITTED_VALUE not in response.text
+    assert any(record.exc_info for record in caplog.records)
+
+
+def test_a_response_that_fails_its_own_validation_is_an_internal_error_not_a_422(
+    api: TestClient,
+) -> None:
+    response = api.get("/api/bad-response")
+
+    assert_is_problem(response, code_for_status(500))
+    assert SUBMITTED_VALUE not in response.text
+
+
+def test_the_codes_of_the_registry_are_unique_and_their_types_never_vary() -> None:
+    codes = [code.code for code in PROBLEM_CODES]
+    assert len(codes) == len(set(codes))
+    assert all(
+        code.type_reference == "/problems/" + code.code.replace("_", "-") for code in PROBLEM_CODES
+    )
+
+
+def test_an_unlisted_status_keeps_its_number_under_the_generic_code_of_its_class() -> None:
+    assert (code_for_status(418).code, code_for_status(418).status) == ("bad_request", 418)
+    assert (code_for_status(502).code, code_for_status(502).status) == ("internal_error", 502)
+
+
+@pytest.mark.parametrize(
+    ("raw", "code", "params"),
+    [
+        (
+            {"type": "string_too_long", "loc": ("body", "a"), "ctx": {"max_length": 5}},
+            "string_too_long",
+            {"max_length": 5},
+        ),
+        (
+            {"type": "greater_than", "loc": ("body", "a"), "ctx": {"gt": 17}},
+            "greater_than",
+            {"gt": 17},
+        ),
+        ({"type": "missing", "loc": ("body", "a")}, "required", {}),
+        # Never copied: the pattern, the message, the exception and the input.
+        (
+            {
+                "type": "string_pattern_mismatch",
+                "loc": ("body", "a"),
+                "ctx": {"pattern": "^secret$"},
+                "msg": SUBMITTED_VALUE,
+                "input": SUBMITTED_VALUE,
+            },
+            "invalid_format",
+            {},
+        ),
+        (
+            {
+                "type": "value_error",
+                "loc": ("body",),
+                "ctx": {"error": ValueError(SUBMITTED_VALUE)},
+            },
+            "invalid",
+            {},
+        ),
+        ({"type": "never_heard_of_it", "loc": ()}, "invalid", {}),
+        # A bound the model cannot hold falls back to the code with no parameter.
+        (
+            {"type": "greater_than", "loc": ("body", "a"), "ctx": {"gt": "not a number"}},
+            "invalid",
+            {},
+        ),
+    ],
+)
+def test_a_field_error_is_built_from_the_allow_list_only(
+    raw: dict[str, Any], code: str, params: dict[str, Any]
+) -> None:
+    error = field_error(raw)
+
+    assert (error.code, error.params) == (code, params)
+    assert SUBMITTED_VALUE not in error.model_dump_json()
+
+
+def test_a_location_hides_a_key_the_caller_chose() -> None:
+    assert public_location(("body", "items", 2, "a key with spaces", "x" * 65, True)) == (
+        "body",
+        "items",
+        2,
+        "*",
+        "*",
+        "*",
+    )
+
+
+def test_the_default_422_of_the_schema_is_the_validation_problem(api: TestClient) -> None:
+    schema = api.get("/openapi.json").json()
+    signup = schema["paths"]["/api/signup"]["post"]["responses"]
+
+    assert signup["422"]["content"][PROBLEM_TYPE]["schema"] == {
+        "$ref": "#/components/schemas/ValidationFailedProblem"
+    }
+    assert "application/json" not in signup["422"]["content"]
+    assert "HTTPValidationError" not in schema["components"]["schemas"]
+    assert "ValidationError" not in schema["components"]["schemas"]
+    validation = schema["components"]["schemas"]["ValidationFailedProblem"]
+    assert validation["properties"]["code"] == {
+        "const": "validation_failed",
+        "type": "string",
+        "title": "Code",
+    }
+
+
+def test_a_route_declares_the_codes_it_can_return_with_the_schema_of_their_parameters(
+    api: TestClient,
+) -> None:
+    schema = api.get("/openapi.json").json()
+    refund = schema["paths"]["/api/refunds"]["post"]["responses"]
+
+    assert set(refund) == {"200", "403", "409"}
+    assert all(PROBLEM_TYPE in refund[status]["content"] for status in ("403", "409"))
+    components = schema["components"]["schemas"]
+    refund_problem = components["RefundExceedsPaymentProblem"]
+    assert refund_problem["properties"]["code"]["const"] == "refund_exceeds_payment"
+    assert components["MaxAmount"]["properties"]["max_amount_cents"]["type"] == "integer"
+    # Two codes under one status are told apart by their `code`.
+    assert (
+        refund["409"]["content"][PROBLEM_TYPE]["schema"]["discriminator"]["propertyName"] == "code"
+    )
+
+
+def test_the_schema_of_the_application_alone_is_unchanged_by_the_documentation() -> None:
+    schema = create_app(Settings(environment=Environment.TEST)).openapi()
+
+    assert set(schema["paths"]) == {"/healthz", "/readyz"}
+    assert (
+        "components" not in schema
+        or "ValidationFailedProblem" not in schema["components"]["schemas"]
+    )
