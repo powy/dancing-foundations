@@ -16,6 +16,8 @@ Run them from the repository root, through `mise` (ADR-0035).
 | `mise run migrate` | Apply every series of migrations to the development database, as the owner role (`alembic upgrade heads`) |
 | `mise run db:revision -- -m "<message>"` | Generate a migration from the models, into the application's series |
 | `mise run db:check` | Fail when the models and the migrated development database differ (`alembic check`) |
+| `mise run lint:migrations` | Squawk on the SQL of the revisions added or modified since `BASE` (default `origin/main`) |
+| `mise run test:main-on-new-schema` | The tests of `main` (`MAIN_CHECKOUT`) on the schema these revisions build |
 
 ## Structure
 
@@ -30,6 +32,14 @@ Run them from the repository root, through `mise` (ADR-0035).
 - `db/models.py`: imports every model, for the migrations; a new model is imported here. Only this module may import a platform module's models.
 - `alembic.ini` and `migrations/`: the migrations (ADR-0011). `env.py` runs them as the owner role from `APP_MIGRATION_DATABASE_URL`, one transaction per revision (`transaction_per_migration`), each connection with `lock_timeout` 5 s and `statement_timeout` 60 s (ADR-0075), and reads the application role's name from `APP_DATABASE_APPLICATION_ROLE` for the grants. The application's series is `migrations/app/versions/`, labeled `app`; a second series adds its folder to `version_locations`. A revision grants what its tables need to the application role, never more (ADR-0081). Never call `alembic revision` directly: `mise run db:revision` names the series. Read the generated file: autogeneration misses renames and some constraints.
 - `main.py`: `create_app(settings)` builds the application; `app` is built from the environment at import and starts nothing, so the OpenAPI schema is produced by importing it, with no database (ADR-0029).
+
+## Migration checks in CI (ADR-0075)
+
+Three checks read every pull request that touches `backend/migrations/` (the `migrations`, `compatibility` and `database` jobs):
+
+- **Squawk** reads the SQL of each revision the change adds, written alone with `alembic upgrade <parent>:<revision> --sql` (`repo_checks.migration_lint`), so a table of an earlier revision is an existing table: an index without `CONCURRENTLY`, a constraint validated at once, a direct rename and the like are refused. The offline SQL sets the two timeouts first, as every online connection does (`migrations/env.py`). `.squawk.toml` holds the PostgreSQL version. A justified exception is written in the revision, on the first line of the statement it excuses: `op.execute("-- squawk-ignore require-concurrent-index-creation\nCREATE INDEX ...")`; never in `.squawk.toml`.
+- **Upgrade, downgrade, upgrade** (`tests/database/test_migrations.py`, in `mise run test`): the schema read from the catalogs (columns, indexes, constraints, privileges, relations, types, functions, triggers) after downgrading to `base` equals the empty one, and after upgrading again equals the first. A revision whose downgrade does nothing or fails breaks it.
+- **The tests of `main` on the new schema** (`mise run test:main-on-new-schema`): the revisions of the pull request replace those of a checkout of `main` (`repo_checks.schema_overlay`), whose own tests then run, except `tests/database/test_migrations.py`, which tests the revisions on disk. A revision that removes what the deployed code still uses fails here, not in production.
 
 ## Test databases
 

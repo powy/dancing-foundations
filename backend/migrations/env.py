@@ -21,8 +21,11 @@ from app.db.models import Base
 # transaction fails instead of blocking every query behind it, and a bound on a statement
 # (ADR-0075). The deployment step retries a failed migration; a revision whose operation
 # needs longer sets its own limit with `SET LOCAL`.
+LOCK_TIMEOUT = "5s"
+STATEMENT_TIMEOUT = "60s"
 MIGRATION_CONNECTION_OPTIONS = (
-    f"{UTC_CONNECTION_OPTIONS} -c lock_timeout=5s -c statement_timeout=60s"
+    f"{UTC_CONNECTION_OPTIONS} -c lock_timeout={LOCK_TIMEOUT} "
+    f"-c statement_timeout={STATEMENT_TIMEOUT}"
 )
 
 config = context.config
@@ -46,7 +49,8 @@ def migration_database_url() -> str:
 def run_migrations_offline() -> None:
     """Write the SQL instead of running it (`alembic upgrade heads --sql`), for Squawk.
 
-    It needs a dialect, not a server, so no credential is read.
+    It needs a dialect, not a server, so no credential is read. The SQL sets the two timeouts
+    first, as every connection of an online run does, so the linter sees what production runs.
     """
     context.configure(
         dialect_name="postgresql",
@@ -55,6 +59,8 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         transaction_per_migration=True,
     )
+    context.execute(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
+    context.execute(f"SET statement_timeout = '{STATEMENT_TIMEOUT}'")
     with context.begin_transaction():
         context.run_migrations()
 
