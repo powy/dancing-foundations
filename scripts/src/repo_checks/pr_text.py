@@ -154,4 +154,5 @@ def main(environment: Mapping[str, str], repository_root: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(os.environ, Path.cwd()))
+    # The one read of the environment: the entry point of a repository check, not the application.
+    sys.exit(main(os.environ, Path.cwd()))  # noqa: TID251

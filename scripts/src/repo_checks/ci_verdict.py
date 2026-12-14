@@ -102,4 +102,5 @@ def main(environment: dict[str, str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(dict(os.environ)))
+    # The one read of the environment: the entry point of a repository check, not the application.
+    sys.exit(main(dict(os.environ)))  # noqa: TID251

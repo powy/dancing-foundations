@@ -1,0 +1,106 @@
+[project]
+name = "backend"
+version = "0.0.0"
+description = "The API of the application"
+requires-python = ">=3.14"
+# Exact versions (ADR-0035); `uv.lock` holds the transitive ones. httpx is not here: only
+# an adapter may import it (ADR-0065), and the first adapter adds it. uvicorn joins when
+# the production entry point is built (ADR-0087).
+dependencies = [
+  "fastapi==0.168.0",
+  "pydantic-settings==2.16.4",
+]
+
+[dependency-groups]
+dev = [
+  # `fastapi dev` runs uvicorn with reload (ADR-0087); production never uses it.
+  "fastapi-cli==0.0.34",
+  # `httpx` is the transport of FastAPI's test client (ADR-0030); no application code imports it.
+  "httpx==0.29.0",
+  "import-linter==2.17",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+]
+
+[build-system]
+requires = ["uv_build==0.13.13"]
+build-backend = "uv_build"
+
+# The package is `app`, under `src/` (ADR-0003); the project is named `backend`.
+[tool.uv.build-backend]
+module-name = "app"
+
+[tool.mypy]
+strict = true
+# Strict mode (ADR-0014), plus two checks it leaves out.
+warn_unreachable = true
+enable_error_code = ["ignore-without-code"]
+plugins = ["pydantic.mypy"]
+files = ["src", "tests"]
+# Where `app` is, for a file checked on its own.
+mypy_path = "src"
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# A misspelled marker fails instead of being ignored (ADR-0030).
+addopts = ["--strict-markers", "--strict-config"]
+markers = [
+  "req(requirement_id): the spec requirement the test covers, in exact form, such as RFD-R1 (ADR-0030)",
+  "real_commit: the test needs real commits, not a rolled-back transaction (ADR-0031)",
+]
+xfail_strict = true
+# A warning fails the test, so a deprecation shows when it appears. One is accepted:
+# Starlette's test client advises `httpx2`, a library no decision record has chosen yet
+# (ADR-0030 names httpx), and the first adapter's slice settles it.
+filterwarnings = [
+  "error",
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
+
+# The levels of ADR-0003, checked on every `mise run lint` and in CI (docs/architecture.md).
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Each level uses only the ones below it (ADR-0003)"
+type = "layers"
+layers = ["app.workflows", "app.features", "app.platform", "app.core"]
+
+[[tool.importlinter.contracts]]
+name = "A feature never imports another feature (ADR-0003)"
+type = "independence"
+modules = ["app.features.*"]
+
+# Outside a platform module, only its `api.py` is imported. The model registry and the
+# migrations import every module's models (ADR-0003): the slice that adds `app.db` lists
+# it in `allowed_importers`.
+[[tool.importlinter.contracts]]
+name = "A platform module is used through its api.py (ADR-0003)"
+type = "protected"
+protected_modules = ["app.platform.*"]
+allowed_importers = []
+ignore_imports = ["app.** -> app.platform.*.api"]
+# No platform module exists yet: the expression has nothing to match until one does.
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "Platform modules do not import each other in a cycle (ADR-0003)"
+type = "acyclic_siblings"
+ancestors = ["app.platform"]
+depth = 1
+
+# An adapter is a module named `adapter`, or inside a package of that name (ADR-0065).
+[[tool.importlinter.contracts]]
+name = "Only an adapter imports httpx (ADR-0047, ADR-0065)"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = ["httpx"]
+ignore_imports = ["app.**.adapter -> httpx", "app.**.adapter.** -> httpx"]
+# No adapter exists yet: the expressions have nothing to match until one does.
+unmatched_ignore_imports_alerting = "none"

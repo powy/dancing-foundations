@@ -31,3 +31,6 @@ pre-push:
     - name: mypy-scripts
       root: "scripts/"
       run: uv run --locked mypy
+    - name: mypy-backend
+      root: "backend/"
+      run: uv run --locked mypy

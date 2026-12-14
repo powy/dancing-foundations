@@ -17,6 +17,12 @@ import pytest
 
 SOURCE_FILE = "scripts/src/repo_checks/example.py"
 TEST_FILE = "scripts/tests/test_example.py"
+BACKEND_FILE = "backend/src/app/core/example.py"
+PLATFORM_API_FILE = "backend/src/app/platform/accounts/api.py"
+PLATFORM_SERVICE_FILE = "backend/src/app/platform/accounts/service.py"
+CLOCK_HELPER_FILE = "backend/src/app/core/clock.py"
+IDENTIFIER_HELPER_FILE = "backend/src/app/core/identifiers.py"
+SETTINGS_FILE = "backend/src/app/core/config.py"
 
 
 def branches(count: int) -> str:
@@ -255,6 +261,153 @@ def test_subprocess_is_allowed_in_tests(repository_root: Path) -> None:
     )
 
     assert reported_rule_codes(repository_root, TEST_FILE, source) == set()
+
+
+BANNED_ALTERNATIVES = [
+    pytest.param(
+        "import os\n\nHOME = os.environ['HOME']\n",
+        {"TID251"},
+        id="os.environ (ADR-0047)",
+    ),
+    pytest.param(
+        "import os\n\nHOME = os.getenv('HOME')\n",
+        {"TID251"},
+        id="os.getenv (ADR-0047)",
+    ),
+    pytest.param(
+        "from os import environ\n\nHOME = environ['HOME']\n",
+        {"TID251"},
+        id="environ imported by name (ADR-0047)",
+    ),
+    pytest.param(
+        "from datetime import UTC, datetime\n\nNOW = datetime.now(UTC)\n",
+        {"TID251"},
+        id="datetime.now, even with a time zone (ADR-0047)",
+    ),
+    pytest.param(
+        "from datetime import datetime\n\nNOW = datetime.utcnow()\n",
+        {"TID251", "DTZ003"},
+        id="datetime.utcnow (ADR-0047)",
+    ),
+    pytest.param(
+        "from datetime import date\n\nTODAY = date.today()\n",
+        {"TID251", "DTZ011"},
+        id="date.today (ADR-0047)",
+    ),
+    pytest.param(
+        "import time\n\nSTARTED_AT = time.time()\n",
+        {"TID251"},
+        id="time.time (ADR-0047)",
+    ),
+    pytest.param(
+        "import uuid\n\nIDENTIFIER = uuid.uuid4()\n",
+        {"TID251"},
+        id="uuid.uuid4 (ADR-0084)",
+    ),
+    pytest.param(
+        "import uuid\n\nIDENTIFIER = uuid.uuid1()\n",
+        {"TID251"},
+        id="uuid.uuid1 (ADR-0084)",
+    ),
+    pytest.param(
+        'def announce() -> None:\n    print("started")\n',
+        {"T201"},
+        id="print in the application (ADR-0047)",
+    ),
+]
+
+
+@pytest.mark.parametrize(("source", "expected_codes"), BANNED_ALTERNATIVES)
+def test_a_banned_alternative_is_reported_in_the_application(
+    repository_root: Path, source: str, expected_codes: set[str]
+) -> None:
+    assert reported_rule_codes(repository_root, BACKEND_FILE, source) == expected_codes
+
+
+@pytest.mark.parametrize(
+    ("file_path", "source"),
+    [
+        pytest.param(
+            CLOCK_HELPER_FILE,
+            "from datetime import UTC, datetime\n\nNOW = datetime.now(UTC)  # noqa: TID251\n",
+            id="the clock helper reads the clock",
+        ),
+        pytest.param(
+            IDENTIFIER_HELPER_FILE,
+            "import uuid\n\nIDENTIFIER = uuid.uuid4()  # noqa: TID251\n",
+            id="the identifier helper makes version 4 identifiers",
+        ),
+        pytest.param(
+            SOURCE_FILE,
+            "import os\n\nENVIRONMENT = dict(os.environ)  # noqa: TID251\n",
+            id="a check of the repository, where it says so at the line",
+        ),
+        pytest.param(
+            TEST_FILE,
+            "import uuid\n\nIDENTIFIER = uuid.uuid4()\n",
+            id="a test of the repository's checks",
+        ),
+    ],
+)
+def test_the_one_place_that_makes_a_banned_call_is_not_reported(
+    repository_root: Path, file_path: str, source: str
+) -> None:
+    assert reported_rule_codes(repository_root, file_path, source) == set()
+
+
+def test_a_helper_is_exempt_at_its_line_only(repository_root: Path) -> None:
+    source = "import requests\n\nSESSION = requests.Session\n"
+
+    assert reported_rule_codes(repository_root, CLOCK_HELPER_FILE, source) == {"TID251"}
+
+
+def test_the_settings_module_is_not_exempt_from_the_ban_on_reading_the_environment(
+    repository_root: Path,
+) -> None:
+    # The settings library reads the environment itself, so the module has no need to.
+    source = "import os\n\nHOME = os.environ['HOME']\n"
+
+    assert reported_rule_codes(repository_root, SETTINGS_FILE, source) == {"TID251"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("import os\n\nENVIRONMENT = dict(os.environ)\n", id="the environment"),
+        pytest.param("import requests\n\nSESSION = requests.Session\n", id="a library"),
+    ],
+)
+def test_the_bans_apply_to_the_repository_checks_unless_a_line_says_otherwise(
+    repository_root: Path, source: str
+) -> None:
+    assert reported_rule_codes(repository_root, SOURCE_FILE, source) == {"TID251"}
+
+
+UNDOCUMENTED_INTERFACE = "def create_account(name: str) -> str:\n    return name\n"
+DOCUMENTED_INTERFACE = (
+    '"""Accounts, for the other modules."""\n\n\n'
+    "def create_account(name: str) -> str:\n"
+    '    """Return the identifier of the account created with this name."""\n'
+    "    return name\n"
+)
+
+
+def test_a_platform_api_without_docstrings_is_reported(repository_root: Path) -> None:
+    assert reported_rule_codes(repository_root, PLATFORM_API_FILE, UNDOCUMENTED_INTERFACE) == {
+        "D100",
+        "D103",
+    }
+
+
+def test_a_documented_platform_api_is_not_reported(repository_root: Path) -> None:
+    assert reported_rule_codes(repository_root, PLATFORM_API_FILE, DOCUMENTED_INTERFACE) == set()
+
+
+@pytest.mark.parametrize("file_path", [PLATFORM_SERVICE_FILE, BACKEND_FILE, SOURCE_FILE])
+def test_docstrings_are_not_asked_for_outside_the_platform_apis(
+    repository_root: Path, file_path: str
+) -> None:
+    assert reported_rule_codes(repository_root, file_path, UNDOCUMENTED_INTERFACE) == set()
 
 
 def test_other_rules_still_apply_in_tests(repository_root: Path) -> None:
