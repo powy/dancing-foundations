@@ -206,4 +206,5 @@ def _text_of(exception_file: Path) -> str | None:
 
 if __name__ == "__main__":
     # The clock is read here, at the edge: the checks above receive the date.
-    sys.exit(main(sys.argv[1:], datetime.now(UTC).date()))
+    # The one read of the clock: the entry point of a repository check, not the application.
+    sys.exit(main(sys.argv[1:], datetime.now(UTC).date()))  # noqa: TID251

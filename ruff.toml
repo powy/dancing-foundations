@@ -11,7 +11,7 @@ extend-exclude = ["*.md"]
 # The hooks pass file names to Ruff: an excluded file stays excluded then too.
 force-exclude = true
 # Where the repository's own packages are, so their imports are sorted as first-party.
-src = ["scripts/src"]
+src = ["scripts/src", "backend/src"]
 
 [lint]
 select = [
@@ -32,6 +32,7 @@ select = [
   "DTZ",     # no naive datetime (ADR-0047, ADR-0063)
   "T20",     # no print (ADR-0047)
   "TD003",   # a TODO cites a ticket (ADR-0047)
+  "D1",      # a docstring on the public interfaces, chosen by the per-file ignores (ADR-0047)
 ]
 ignore = [
   "E501", # the formatter sets the line length and leaves only what it cannot split
@@ -44,7 +45,19 @@ ignore = [
 # Exception to a security rule (ADR-0078), for this folder only: its tests run Ruff and mypy
 # as subprocesses, with arguments written in the test and no shell.
 # Expires: 2027-12-09
-"scripts/tests/**" = ["S603"]
+# The tests of the repository's checks also read the environment and make random
+# identifiers, which the bans of ADR-0047 keep for the application. The checks themselves
+# say so at the one line where they read the environment or the clock (`noqa: TID251`),
+# so the bans on libraries still apply to them.
+"scripts/tests/**" = ["S603", "TID251"]
+# Same exception, same reason, for the backend's tests of its Import Linter contracts and
+# of its pytest configuration, which run those tools as subprocesses.
+# Expires: 2027-12-12
+"backend/tests/**" = ["S603"]
+# Docstrings are asked for on the interfaces other code is meant to call, and nowhere else:
+# the `api.py` of each platform module (ADR-0047). The authentication package's public
+# modules join this list when the package is built.
+"!backend/src/app/platform/*/api.py" = ["D1"]
 
 [lint.flake8-bandit]
 # By default only `except:` and `except Exception:` count as silent; an error is never
@@ -62,3 +75,11 @@ max-args = 5
 "urllib.request".msg = "HTTP calls go through a service adapter and its shared httpx client (ADR-0047, ADR-0065)."
 "structlog".msg = "Logs go through Python's logging (ADR-0047, ADR-0050)."
 "loguru".msg = "Logs go through Python's logging (ADR-0047, ADR-0050)."
+"os.environ".msg = "Configuration comes from the typed settings object (ADR-0047)."
+"os.getenv".msg = "Configuration comes from the typed settings object (ADR-0047)."
+"datetime.datetime.now".msg = "Read the clock with utc_now() at the edge and pass the value down (ADR-0047, ADR-0063)."
+"datetime.datetime.utcnow".msg = "Read the clock with utc_now() at the edge and pass the value down (ADR-0047, ADR-0063)."
+"datetime.date.today".msg = "Read the clock with utc_now() at the edge and pass the value down (ADR-0047, ADR-0063)."
+"time.time".msg = "Read the clock with utc_now() at the edge and pass the value down (ADR-0047, ADR-0063)."
+"uuid.uuid1".msg = "Identifiers come from the helpers in app.core.identifiers (ADR-0084)."
+"uuid.uuid4".msg = "Identifiers come from the helpers in app.core.identifiers (ADR-0084)."

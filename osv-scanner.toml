@@ -15,6 +15,12 @@ license.override = ["MIT"]
 reason = "This repository's own package in scripts/, never published: it carries the repository's license (ADR-0039)."
 
 [[PackageOverrides]]
+name = "backend"
+ecosystem = "PyPI"
+license.override = ["MIT"]
+reason = "This repository's own package in backend/, never published: it carries the repository's license (ADR-0039)."
+
+[[PackageOverrides]]
 name = "colorama"
 ecosystem = "PyPI"
 license.override = ["BSD-3-Clause"]

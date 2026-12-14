@@ -23,6 +23,7 @@ description = "Install the pinned tools, the dependencies and the git hooks"
 run = [
   "mise install",
   "uv sync --locked --project scripts",
+  "uv sync --locked --directory backend",
   "lefthook install",
 ]
 # Native Windows is refused (ADR-0088): there, mise runs these lines instead of `run`.
@@ -44,16 +45,35 @@ description = "Lint every Python file, check its format, and scan the workflows"
 run = [
   "uv run --locked --project scripts ruff check .",
   "uv run --locked --project scripts ruff format --check .",
+  "uv run --locked --directory backend lint-imports",
   "zizmor --offline --pedantic --no-progress .github",
 ]
 
 [tasks.typecheck]
 description = "Check the types"
-run = "uv run --locked --directory scripts mypy"
+run = [
+  "uv run --locked --directory scripts mypy",
+  "uv run --locked --directory backend mypy",
+]
 
 [tasks."test:unit"]
 description = "Run the tests that need no database or service"
-run = "uv run --locked --directory scripts pytest"
+run = [
+  "uv run --locked --directory scripts pytest",
+  "uv run --locked --directory backend pytest",
+]
+
+[tasks.test]
+description = "Run the backend tests"
+depends = ["services:test"]
+run = "uv run --locked --directory backend pytest"
+
+# `fastapi dev` runs uvicorn with reload (ADR-0087). The application is told it is a
+# development one: without a setting it takes the safest reading, production.
+[tasks."dev:api"]
+description = "Run the API with reload"
+env = { APP_ENVIRONMENT = "development" }
+run = "uv run --locked --directory backend fastapi dev src/app/main.py"
 
 # For CI, where the checkout is the merge of the pull request into its base branch:
 # `HEAD^1..HEAD^2` is every commit the pull request introduces (ADR-0078). The first line
@@ -75,7 +95,7 @@ run = [
 # The scanner asks osv.dev and deps.dev, so this task needs the network.
 [tasks."scan:dependencies"]
 description = "Scan the lockfiles for known vulnerabilities and refused licenses"
-run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0 --lockfile=scripts/uv.lock"
+run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0 --lockfile=scripts/uv.lock --lockfile=backend/uv.lock"
 
 # The development database and Mailpit. `--wait` returns once each service is healthy.
 [tasks."services:dev"]
