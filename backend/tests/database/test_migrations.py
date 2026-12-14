@@ -60,20 +60,68 @@ def drift_probe_table() -> Iterator[sa.Table]:
     Base.metadata.remove(table)
 
 
+# What a migration may leave behind, read from the catalogs: the objects of the `public` schema
+# (tables, their columns, indexes, constraints, sequences and views as relations, types,
+# functions, triggers) and the table-level rights. Extensions, other schemas, column and
+# sequence rights are not compared: add a query when a revision first creates one. Alembic's
+# own table is not the project's schema.
+SCHEMA_QUERIES = {
+    "columns": """
+        SELECT table_name, column_name, data_type, is_nullable, column_default
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name <> 'alembic_version'
+        ORDER BY 1, 2""",
+    "indexes": """
+        SELECT tablename, indexname, indexdef FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename <> 'alembic_version' ORDER BY 1, 2""",
+    "constraints": """
+        SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) FROM pg_constraint
+        WHERE connamespace = 'public'::regnamespace
+          AND conrelid::regclass::text <> 'alembic_version' ORDER BY 1, 2""",
+    "privileges": """
+        SELECT table_name, grantee, privilege_type FROM information_schema.table_privileges
+        WHERE table_schema = 'public' AND table_name <> 'alembic_version' ORDER BY 1, 2, 3""",
+    "relations": """
+        SELECT relname, relkind FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace AND relname <> 'alembic_version'
+          AND relname NOT IN (SELECT indexname FROM pg_indexes WHERE schemaname = 'public')
+        ORDER BY 1""",
+    "types": """
+        SELECT typname, typtype FROM pg_type
+        WHERE typnamespace = 'public'::regnamespace AND typrelid = 0 AND typelem = 0 ORDER BY 1""",
+    "functions": """
+        SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace ORDER BY 1""",
+    "triggers": """
+        SELECT tgrelid::regclass::text, tgname FROM pg_trigger
+        WHERE NOT tgisinternal ORDER BY 1, 2""",
+}
+
+
+def schema_of(url: str) -> dict[str, list[tuple[object, ...]]]:
+    return {name: run_query(url, query) for name, query in SCHEMA_QUERIES.items()}
+
+
+def upgrade_downgrade_upgrade(configuration: Config, url: str) -> None:
+    """Fail unless going back leaves the empty schema, and going forward again the first one."""
+    empty = schema_of(url)
+
+    command.upgrade(configuration, "heads")
+    migrated = schema_of(url)
+    command.downgrade(configuration, "base")
+    assert schema_of(url) == empty, "the downgrade left something behind, or removed too much"
+    command.upgrade(configuration, "heads")
+    assert schema_of(url) == migrated, "the second upgrade does not give the first schema"
+
+
 def test_the_series_upgrades_downgrades_and_upgrades_again(
     migrations_environment: ClonedDatabase, alembic_config: Config
 ) -> None:
     url = migrations_environment.owner_url
 
-    command.upgrade(alembic_config, "heads")
+    upgrade_downgrade_upgrade(alembic_config, url)
+
     assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
     assert run_query(url, "SELECT version_num FROM alembic_version") == [(FIRST_REVISION,)]
-
-    command.downgrade(alembic_config, "base")
-    assert run_query(url, "SELECT to_regclass('project_identity')") == [(None,)]
-
-    command.upgrade(alembic_config, "heads")
-    assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
 
 
 def test_the_application_series_has_one_head_under_its_label(alembic_config: Config) -> None:
@@ -289,6 +337,9 @@ def test_the_upgrade_can_be_written_as_sql_for_the_linter(
     command.upgrade(alembic_config, "heads", sql=True)
 
     script = buffer.getvalue()
+    # The linter must see the timeouts every online connection sets.
+    assert script.startswith("SET lock_timeout = '5s';")
+    assert "SET statement_timeout = '60s';" in script
     assert "CREATE TABLE project_identity" in script
     assert f"GRANT SELECT ON project_identity TO {test_server.db_app_user}" in script
 
@@ -323,3 +374,58 @@ def test_the_revision_task_writes_into_the_application_series_under_its_label(
     ).stdout
     assert len(heads.strip().splitlines()) == 1
     assert "(app)" in heads
+
+
+LEAVES_A_TABLE_BEHIND = """
+from alembic import op
+
+revision = "leftover0001"
+down_revision = "{first}"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.execute("CREATE TABLE leftover (id integer)")
+
+
+def downgrade() -> None:
+    pass
+"""
+
+CANNOT_GO_BACK = """
+from alembic import op
+
+revision = "irreversible1"
+down_revision = "{first}"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.execute("CREATE TABLE irreversible (id integer)")
+
+
+def downgrade() -> None:
+    op.execute("DROP TABLE no_such_table")
+"""
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        pytest.param(LEAVES_A_TABLE_BEHIND, "left something behind", id="downgrade-does-nothing"),
+        pytest.param(CANNOT_GO_BACK, "no_such_table", id="downgrade-fails"),
+    ],
+)
+def test_a_revision_that_cannot_be_undone_fails_the_cycle(
+    migrations_environment: ClonedDatabase,
+    copied_migrations: Path,
+    source: str,
+    message: str,
+) -> None:
+    add_revision(copied_migrations, source)
+    configuration = Config(str(copied_migrations / "alembic.ini"))
+
+    with pytest.raises((AssertionError, ProgrammingError), match=message):
+        upgrade_downgrade_upgrade(configuration, migrations_environment.owner_url)
