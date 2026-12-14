@@ -33,6 +33,9 @@ class TestServer(BaseSettings):
     db_app_password: str
     db_test_admin_user: str
     db_test_admin_password: str
+    # Mailpit catches the emails (ADR-0020): `services:test` starts it beside the test database.
+    mailpit_smtp_port: int
+    mailpit_http_port: int
 
 
 @dataclass(frozen=True)

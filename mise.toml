@@ -29,6 +29,9 @@ _.file = [{ path = ".env", redact = true }]
 APP_DATABASE_URL = { value = "postgresql+psycopg://{{ env.DB_APP_USER | default(value='app_user') | urlencode_strict }}:{{ env.DB_APP_PASSWORD | default(value='app-user-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_PORT | default(value='5432') }}/{{ env.POSTGRES_DB | default(value='app') | urlencode_strict }}", redact = true }
 APP_MIGRATION_DATABASE_URL = { value = "postgresql+psycopg://{{ env.DB_OWNER_USER | default(value='app_owner') | urlencode_strict }}:{{ env.DB_OWNER_PASSWORD | default(value='app-owner-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_PORT | default(value='5432') }}/{{ env.POSTGRES_DB | default(value='app') | urlencode_strict }}", redact = true }
 APP_DATABASE_APPLICATION_ROLE = "{{ env.DB_APP_USER | default(value='app_user') }}"
+# Where the worker sends the emails in development: the Mailpit of `services:dev` (ADR-0020).
+APP_EMAIL_SMTP_HOST = "127.0.0.1"
+APP_EMAIL_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
 
 [tasks.setup]
 description = "Install the pinned tools, the dependencies and the git hooks, start the services and migrate"

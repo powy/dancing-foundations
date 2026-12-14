@@ -6,5 +6,6 @@ application is imported here.
 
 from app.core.database import Base
 from app.core.identity import ProjectIdentity
+from app.platform.email.models import EmailOutbox
 
-__all__ = ["Base", "ProjectIdentity"]
+__all__ = ["Base", "EmailOutbox", "ProjectIdentity"]

@@ -98,6 +98,13 @@ class Settings(BaseSettings):
         default=("en",), validation_alias="ENABLED_LOCALES"
     )
 
+    # The SMTP server the emails go to (ADR-0020, ADR-0041): Mailpit in development and CI. Unset,
+    # no email can be sent: the sending task fails and is retried, never dropped.
+    email_smtp_host: str | None = None
+    email_smtp_port: PositiveInt = 1025
+    email_smtp_timeout_seconds: PositiveFloat = 10.0
+    email_from_address: str = "noreply@localhost"
+
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
