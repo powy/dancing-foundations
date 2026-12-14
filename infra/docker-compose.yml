@@ -1,0 +1,85 @@
+# Local services (ADR-0032, ADR-0035, ADR-0081). Run through `mise run services:dev` and
+# `mise run services:test`, which read `.env` from the repository root.
+#
+# Every port, name and version comes from the environment, with the default of
+# `.env.example`; a test checks that the two agree. Nothing here is for production: the
+# passwords are those of a disposable machine, and each port is open on the loopback only.
+name: ${COMPOSE_PROJECT_NAME:-snacky}
+
+services:
+  # The development database: default durability, data kept in a volume.
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-18}
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres-superuser-password}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+      DB_OWNER_USER: ${DB_OWNER_USER:-app_owner}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-app-owner-password}
+      DB_APP_USER: ${DB_APP_USER:-app_user}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-app-user-password}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # `-h 127.0.0.1`: the temporary server of the initialization listens on its socket
+      # only, so the service is not healthy until the real one is up and the roles exist.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  # The test database (ADR-0032): data in memory, durability off. These settings apply to
+  # the whole server, so no data worth keeping lives here. It also holds the test-only
+  # administrator role, which the development database never has (ADR-0081).
+  postgres-test:
+    image: postgres:${POSTGRES_VERSION:-18}
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres-superuser-password}
+      POSTGRES_DB: ${POSTGRES_TEST_DB:-app_test}
+      DB_OWNER_USER: ${DB_OWNER_USER:-app_owner}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-app-owner-password}
+      DB_APP_USER: ${DB_APP_USER:-app_user}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-app-user-password}
+      DB_TEST_ADMIN_USER: ${DB_TEST_ADMIN_USER:-app_test_admin}
+      DB_TEST_ADMIN_PASSWORD: ${DB_TEST_ADMIN_PASSWORD:-app-test-admin-password}
+    ports:
+      - "127.0.0.1:${POSTGRES_TEST_PORT:-5433}:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    volumes:
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  # Catches every email the application sends (ADR-0020). Nothing leaves the machine.
+  mailpit:
+    image: axllent/mailpit:v1.29.0
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_HTTP_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 2s
+
+volumes:
+  postgres-data:

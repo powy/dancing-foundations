@@ -38,8 +38,6 @@ def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[s
     [
         "scripts/src/repo_checks/commit_message.py",
         "scripts/tests/test_commit_message.py",
-        "scripts/pyproject.toml",
-        "scripts/uv.lock",
         "scripts/.python-version",
         "ruff.toml",
         "lefthook.yml",
@@ -77,6 +75,40 @@ def test_a_change_to_another_workflow_needs_no_type_check(changed_path: str) -> 
 )
 def test_a_path_no_rule_knows_needs_every_job(changed_path: str) -> None:
     assert jobs_for_changed_paths([changed_path]) == ALL_JOBS
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "infra/docker-compose.yml",
+        "infra/postgres/initdb/10-roles.sh",
+        ".env.example",
+    ],
+)
+def test_a_change_to_the_local_services_needs_the_services_job(changed_path: str) -> None:
+    # The services job starts them; unit tests read their files (ADR-0032, ADR-0081).
+    assert jobs_for_changed_paths([changed_path]) == {"services", "unit", "security"}
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "scripts/tests/test_services.py",
+        "scripts/tests/conftest.py",
+        "scripts/pyproject.toml",
+        "scripts/uv.lock",
+    ],
+)
+def test_a_change_to_the_tests_of_the_services_needs_them_run_and_checked(
+    changed_path: str,
+) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {
+        "services",
+        "lint",
+        "typecheck",
+        "unit",
+        "security",
+    }
 
 
 def test_the_jobs_of_every_changed_path_are_added_up() -> None:
