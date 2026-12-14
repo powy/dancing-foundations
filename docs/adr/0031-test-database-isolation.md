@@ -44,6 +44,7 @@ The first draft required one database per test before any alternative was compar
 - **Parallelism.** Each xdist worker owns its template, so workers never share data. A durations cache gives a stable split; without one, test order changes from run to run and makes connection races intermittent.
 - **Observability.** CI logs clone time per test and publishes the PostgreSQL logs as an artifact: clone errors appear in the PostgreSQL container's stderr, not in pytest's output.
 - **Measurements.** Clone time per test with the tuned configuration, for both strategies; latency of a targeted run (one file); total suite time, locally and in CI; share of tests marked `real_commit`.
+- **Baseline (2026-12-12, one table, one revision; to repeat when the schema has grown).** Clone of a migrated template, median of 40 on the test server: `WAL_LOG` 41 ms, `FILE_COPY` 30 ms (`tests/measure_clones.py`). Whole backend suite in one process: 38.9 s, of which 1.1 s for the 16 clones of the run, 3 %. A run of one test file: 3.5 s from the command to its end. The default stays `WAL_LOG`, as the record says; nothing is near the thresholds below.
 - **Decision criteria.**
   - Switch to the hybrid if clone overhead exceeds **40%** of total suite time, or if the run of a single test file exceeds **10 seconds**. Both thresholds are fixed here, before the first measurement, so that the measurement cannot influence them.
   - The hybrid is validated only with automatic second-connection detection.

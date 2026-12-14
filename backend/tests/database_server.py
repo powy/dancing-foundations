@@ -22,6 +22,9 @@ class TestServer(BaseSettings):
         extra="ignore",
     )
 
+    # The development server, which the helpers must never touch.
+    postgres_port: int
+    postgres_db: str
     postgres_test_port: int
     postgres_test_db: str
     db_owner_user: str

@@ -76,8 +76,10 @@ run = [
 [tasks.test]
 description = "Run the backend tests"
 depends = ["services:test"]
-# The marker expression of the unit tests is replaced by one that selects everything.
-run = "uv run --locked --directory backend pytest -m 'database or not database'"
+# The marker expression of the unit tests is replaced by one that selects everything. One
+# worker per core, each with its own databases (ADR-0031); `--numprocesses` is not set in
+# the project's pytest options, so `mise run test:unit` stays in one process.
+run = "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database'"
 
 # `fastapi dev` runs uvicorn with reload (ADR-0087). The application is told it is a
 # development one: without a setting it takes the safest reading, production.
