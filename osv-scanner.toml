@@ -43,6 +43,13 @@ license.ignore = true
 effectiveUntil = 2027-03-12
 reason = "LGPL-3.0-only, the compiled part of psycopg, used unmodified; same reason as psycopg (ADR-0010, ADR-0097)."
 
+[[PackageOverrides]]
+name = "psycopg-pool"
+ecosystem = "PyPI"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "LGPL-3.0-only, the connection pool of the psycopg family, used unmodified; Procrastinate (ADR-0053) requires it. Same reason and date as psycopg (ADR-0010, ADR-0097)."
+
 # Build-time data of the frontend's tools: `caniuse-lite` holds the browser-support tables that
 # Babel's browser list reads, through the router plugin of the development server and the build.
 # CC-BY-4.0 is a license for data, which asks for attribution; none of it is in the built

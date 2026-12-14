@@ -37,6 +37,20 @@ settings = load_settings()
 config.attributes["application_role"] = settings.database_application_role
 
 
+def include_object(
+    obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
+) -> bool:
+    """Leave the queue's tables out of the comparison with the models (ADR-0053).
+
+    Procrastinate's tables are in the database and in no model: autogeneration would propose
+    to drop them and `alembic check` would fail. Only a table of that name is excluded (its
+    indexes and constraints follow it); a dropped application table is still detected.
+    """
+    if type_ == "table" and reflected and name is not None and name.startswith("procrastinate_"):
+        return False
+    return True
+
+
 def migration_database_url() -> str:
     url = settings.migration_database_url
     if url is None:
@@ -81,6 +95,7 @@ def run_migrations_online() -> None:
             transaction_per_migration=True,
             compare_type=True,
             compare_server_default=True,
+            include_object=include_object,
         )
         with context.begin_transaction():
             context.run_migrations()
