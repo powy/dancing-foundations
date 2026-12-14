@@ -12,7 +12,9 @@ from typing import Annotated
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.tasks.queue import insert_job
+from app.platform.tasks.queue import insert_job, run_worker
+
+__all__ = ["AlreadyQueued", "Enqueued", "TaskDefinition", "enqueue", "run_worker"]
 
 # A task's name is its identity in the queue: lower-case words joined by dots or underscores.
 TASK_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
