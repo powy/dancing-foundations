@@ -7,8 +7,11 @@ from alembic.config import Config
 from database_clones import WorkerTemplates, cloned_from
 from database_server import ClonedDatabase, TestServer
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from app.core.config import Environment, Settings
+from app.core.telemetry import start_telemetry
 from app.main import create_app
 
 CLONE_SECONDS = "clone_seconds"
@@ -122,3 +125,23 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
             f"database clones: {len(seconds)}, total {sum(seconds):.2f} s, "
             f"mean {1000 * sum(seconds) / len(seconds):.0f} ms, max {1000 * max(seconds):.0f} ms",
         )
+
+
+@pytest.fixture(scope="session")
+def span_exporter() -> InMemorySpanExporter:
+    """The in-memory exporter of the process's one tracer provider (ADR-0050).
+
+    The OpenTelemetry providers are set once per process (a lifespan may have set them), so the
+    provider is shared, the exporter is added to it, and it is
+    emptied before each test that asks for `spans`.
+    """
+    exporter = InMemorySpanExporter()
+    telemetry = start_telemetry(Settings(environment=Environment.TEST))
+    telemetry.tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return exporter
+
+
+@pytest.fixture
+def spans(span_exporter: InMemorySpanExporter) -> InMemorySpanExporter:
+    span_exporter.clear()
+    return span_exporter

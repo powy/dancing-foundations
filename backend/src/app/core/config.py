@@ -1,9 +1,10 @@
 """The application's settings, read once at start into a typed, immutable value (ADR-0047)."""
 
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import (
+    Field,
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
@@ -28,7 +29,9 @@ class Settings(BaseSettings):
     explicitly.
     """
 
-    model_config = SettingsConfigDict(env_prefix="APP_", frozen=True, hide_input_in_errors=True)
+    model_config = SettingsConfigDict(
+        env_prefix="APP_", frozen=True, hide_input_in_errors=True, populate_by_name=True
+    )
 
     environment: Environment = Environment.PRODUCTION
 
@@ -70,6 +73,22 @@ class Settings(BaseSettings):
     shutdown_drain_seconds: NonNegativeFloat = 5.0
     shutdown_timeout_seconds: PositiveInt = 15
     platform_grace_period_seconds: PositiveInt = 30
+
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    # OpenTelemetry (ADR-0050). The SDK reads `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER` and
+    # the exporters' other variables itself; these three are read here only to decide whether
+    # anything is exported: with none of them, no exporter exists and nothing leaves the process.
+    otel_service_name: str = Field(default="app", validation_alias="OTEL_SERVICE_NAME")
+    otel_exporter_otlp_endpoint: str | None = Field(
+        default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
+    )
+    otel_exporter_otlp_traces_endpoint: str | None = Field(
+        default=None, validation_alias="OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+    )
+    otel_exporter_otlp_metrics_endpoint: str | None = Field(
+        default=None, validation_alias="OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
+    )
 
     @model_validator(mode="after")
     def _shutdown_fits_the_grace_period(self) -> Self:

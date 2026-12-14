@@ -16,6 +16,13 @@
       "description": ["uv in mise.toml and uv_build in pyproject.toml are one release."],
       "matchPackageNames": ["uv", "uv_build", "uv-build", "astral-sh/uv"],
       "groupName": "uv"
+    },
+    {
+      "description": [
+        "The OpenTelemetry SDK and its instrumentations are released together (ADR-0050)."
+      ],
+      "matchPackageNames": ["opentelemetry-*"],
+      "groupName": "opentelemetry"
     }
   ]
 }
