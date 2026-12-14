@@ -5,79 +5,36 @@ stops fetching jobs, lets the running one finish, and exits. Only a real process
 signal the way a container does.
 """
 
-import asyncio
 import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from database_access import business_session, owner_query
+from database_access import owner_query
 from database_server import ClonedDatabase
-from pydantic import BaseModel, ConfigDict
+from worker_processes import (
+    EXIT_TIMEOUT_SECONDS,
+    SHUTDOWN_TIMEOUT_SECONDS,
+    LabelArguments,
+    enqueue_with,
+    job_statuses,
+    start_worker,
+    wait_until,
+)
 
-from app.platform.tasks.api import TaskDefinition, enqueue
+from app.platform.tasks.api import TaskDefinition
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
-
-START_TIMEOUT_SECONDS = 30.0
-EXIT_TIMEOUT_SECONDS = 20.0
-SHUTDOWN_TIMEOUT_SECONDS = 4
-
-
-class LabelArguments(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    label: str
-
 
 BUSY = TaskDefinition(name="tests.busy", arguments=LabelArguments)
 CHAIN = TaskDefinition(name="tests.chain", arguments=LabelArguments)
 ENDLESS = TaskDefinition(name="tests.endless", arguments=LabelArguments)
 
 
-def worker_command(markers: Path) -> list[str]:
-    entry = Path(__file__).parent.parent / "worker_entry.py"
-    return [sys.executable, str(entry), str(markers)]
-
-
-def start_worker(database: ClonedDatabase, markers: Path, log: Path) -> subprocess.Popen[bytes]:
-    environment = {
-        "APP_ENVIRONMENT": "test",
-        "APP_DATABASE_URL": database.application_url,
-        "APP_SHUTDOWN_TIMEOUT_SECONDS": str(SHUTDOWN_TIMEOUT_SECONDS),
-    }
-    with log.open("wb") as output:
-        return subprocess.Popen(  # noqa: S603 - the command is built in this file
-            worker_command(markers), env=environment, stdout=output, stderr=subprocess.STDOUT
-        )
-
-
-def wait_until(condition: Callable[[], bool], what: str, log: Path) -> None:
-    deadline = time.monotonic() + START_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
-        if condition():
-            return
-        time.sleep(0.05)
-    pytest.fail(f"{what} did not happen in time:\n{log.read_text()}")
-
-
 def enqueue_job(database: ClonedDatabase, task: TaskDefinition[LabelArguments], label: str) -> None:
-    async def scenario() -> None:
-        async with business_session(database) as session:
-            await enqueue(session, task, LabelArguments(label=label))
-            await session.commit()
-
-    asyncio.run(scenario())
-
-
-def job_statuses(database: ClonedDatabase) -> dict[str, str]:
-    rows = owner_query(
-        database, "SELECT args->>'label', status::text FROM procrastinate_jobs ORDER BY id"
-    )
-    return {str(label): str(status) for label, status in rows}
+    enqueue_with(database, task, LabelArguments(label=label))
 
 
 def run_to_the_end(
