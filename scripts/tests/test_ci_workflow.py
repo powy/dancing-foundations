@@ -65,6 +65,27 @@ def test_a_planned_job_starts_only_when_the_plan_lists_it(
     )
 
 
+def test_the_database_job_builds_the_template_from_scratch_and_keeps_the_server_log(
+    ci_jobs: dict[str, dict[str, Any]],
+) -> None:
+    steps = ci_jobs["database"]["steps"]
+    run_lines = [str(step.get("run", "")) for step in steps]
+    uses = [str(step.get("uses", "")) for step in steps]
+    log_steps = [step for step in steps if "logs" in str(step.get("run", ""))]
+
+    # A runner starts without a database (the test server keeps its data in memory), and no
+    # step restores one: the migrated template is built by the tests themselves (ADR-0031).
+    assert "mise run test" in run_lines
+    assert not [name for name in uses if "cache" in name]
+    # Clone errors appear in the server's log, not in pytest's output, and the log is kept
+    # even when the tests fail.
+    (log_step,) = log_steps
+    assert log_step["if"] == "${{ always() }}"
+    assert any(name.startswith("actions/upload-artifact@") for name in uses)
+    upload = next(step for step in steps if str(step.get("uses", "")).startswith("actions/upload"))
+    assert upload["if"] == "${{ always() }}"
+
+
 def test_the_planning_job_always_runs(ci_jobs: dict[str, dict[str, Any]]) -> None:
     planning_job = ci_jobs[PLANNING_JOB]
 
@@ -203,3 +224,36 @@ def test_every_job_names_its_runner_image_by_version(repository_root: Path) -> N
         job: runner for job, runner in runner_by_job.items() if runner.endswith("-latest")
     }
     assert moving_runners == {}
+
+
+def test_the_migrations_job_compares_with_the_first_parent_of_the_merge(
+    ci_jobs: dict[str, dict[str, Any]],
+) -> None:
+    steps = ci_jobs["migrations"]["steps"]
+    checkout = next(
+        step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    lint = next(step for step in steps if step.get("run") == "mise run lint:migrations")
+
+    # The merge and its parents: the first parent is the base branch, the commit the revisions
+    # of the pull request start from.
+    assert checkout["with"]["fetch-depth"] == 2
+    assert lint["env"] == {"BASE": "HEAD^1"}
+
+
+def test_the_compatibility_job_runs_main_on_the_schema_of_the_pull_request(
+    ci_jobs: dict[str, dict[str, Any]],
+) -> None:
+    steps = ci_jobs["compatibility"]["steps"]
+    checkout = next(
+        step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")
+    )
+    main_step = next(step for step in steps if "git worktree add" in str(step.get("run", "")))
+    run_step = next(step for step in steps if "test:main-on-new-schema" in str(step.get("run", "")))
+
+    assert checkout["with"]["fetch-depth"] == 2
+    # `main` is the first parent of the merge, in a folder of its own.
+    assert "HEAD^1" in main_step["run"]
+    assert main_step["env"] == run_step["env"] == {"MAIN_CHECKOUT": "${{ runner.temp }}/main"}
+    # Before the first backend reaches `main`, there is nothing to run, and the job passes.
+    assert "backend/pyproject.toml" in run_step["run"]

@@ -7,6 +7,7 @@ min_version = "2026.12.5"
 
 [tools]
 betterleaks = "1.10.1"
+"github:sbdchd/squawk" = "2.75.0"
 lefthook = "2.3.2"
 osv-scanner = "2.7.1"
 uv = "0.13.13"
@@ -17,14 +18,24 @@ zizmor = "1.33.1"
 [env]
 COMPOSE_FILE = "infra/docker-compose.yml"
 _.file = [{ path = ".env", redact = true }]
+# What the backend reads to reach the development database, built from the same values
+# the services are created with (`.env`, else the defaults of `.env.example`). The API
+# connects as the application role; migrations run as the owner role (ADR-0081). These
+# are the credentials of a disposable local service; they are redacted from mise's output
+# and encoded, so a password with a reserved character still makes a valid URL.
+APP_DATABASE_URL = { value = "postgresql+psycopg://{{ env.DB_APP_USER | default(value='app_user') | urlencode_strict }}:{{ env.DB_APP_PASSWORD | default(value='app-user-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_PORT | default(value='5432') }}/{{ env.POSTGRES_DB | default(value='app') | urlencode_strict }}", redact = true }
+APP_MIGRATION_DATABASE_URL = { value = "postgresql+psycopg://{{ env.DB_OWNER_USER | default(value='app_owner') | urlencode_strict }}:{{ env.DB_OWNER_PASSWORD | default(value='app-owner-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_PORT | default(value='5432') }}/{{ env.POSTGRES_DB | default(value='app') | urlencode_strict }}", redact = true }
+APP_DATABASE_APPLICATION_ROLE = "{{ env.DB_APP_USER | default(value='app_user') }}"
 
 [tasks.setup]
-description = "Install the pinned tools, the dependencies and the git hooks"
+description = "Install the pinned tools, the dependencies and the git hooks, start the services and migrate"
 run = [
   "mise install",
   "uv sync --locked --project scripts",
   "uv sync --locked --directory backend",
   "lefthook install",
+  "mise run services:dev",
+  "mise run migrate",
 ]
 # Native Windows is refused (ADR-0088): there, mise runs these lines instead of `run`.
 # They go through `cmd`, so the message holds none of the characters it interprets.
@@ -66,7 +77,32 @@ run = [
 [tasks.test]
 description = "Run the backend tests"
 depends = ["services:test"]
-run = "uv run --locked --directory backend pytest"
+# The marker expression of the unit tests is replaced by one that selects everything. One
+# worker per core, each with its own databases (ADR-0031); `--numprocesses` is not set in
+# the project's pytest options, so `mise run test:unit` stays in one process.
+run = "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database'"
+
+# The code of `main` against the schema of this pull request (ADR-0075): during a deployment the
+# deployed code, which is `main`'s, runs on the new schema. `MAIN_CHECKOUT` is a checkout of
+# `main` (CI makes it with `git worktree add`); it receives this checkout's revisions, and its own
+# tests run on that schema. The tests of the migrations themselves are the pull request's, and
+# not run there. The checkout is overwritten: make it for the purpose, never use a working
+# copy. One worker per core, with the options of `test`.
+[tasks."test:main-on-new-schema"]
+description = "Run the tests of the code on main (MAIN_CHECKOUT) against this checkout's migrations"
+depends = ["services:test"]
+run = [
+  'uv run --locked --project scripts python -m repo_checks.schema_overlay . "${MAIN_CHECKOUT:?set MAIN_CHECKOUT to a throwaway checkout of main}"',
+  'uv sync --locked --directory "${MAIN_CHECKOUT:?}/backend"',
+  "uv run --locked --directory \"${MAIN_CHECKOUT:?}/backend\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py",
+]
+
+# Squawk reads the SQL of each revision the change adds or modifies, written with
+# `alembic upgrade --sql` (ADR-0075). `BASE` is the commit the change starts from: the first
+# parent of the merge in CI, `origin/main` locally. Needs no database.
+[tasks."lint:migrations"]
+description = "Lint the SQL of the new migrations with Squawk (BASE: the commit the change starts from)"
+run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "${BASE:-origin/main}"'
 
 # `fastapi dev` runs uvicorn with reload (ADR-0087). The application is told it is a
 # development one: without a setting it takes the safest reading, production.
@@ -74,6 +110,36 @@ run = "uv run --locked --directory backend pytest"
 description = "Run the API with reload"
 env = { APP_ENVIRONMENT = "development" }
 run = "uv run --locked --directory backend fastapi dev src/app/main.py"
+
+# The production entry point (ADR-0087): one uvicorn process whose stop signal is answered in
+# ADR-0080's order. It reads its settings from `APP_*` and takes the safest reading without them.
+[tasks."serve:api"]
+description = "Run the API as production does, from its own entry point"
+run = "uv run --locked --directory backend python -m app.serve"
+
+# `upgrade heads`, never `upgrade head`: the database may hold several series (ADR-0011). It
+# runs as the owner role, from `APP_MIGRATION_DATABASE_URL`, and applies each revision in its
+# own transaction (ADR-0075, ADR-0081).
+[tasks.migrate]
+description = "Apply every migration of every series to the development database"
+depends = ["services:dev"]
+run = "uv run --locked --directory backend alembic upgrade heads"
+
+# With several heads Alembic refuses to guess where a new revision belongs: `--head app@head`
+# names the application's series, `--version-path` its folder (ADR-0011). The migration is
+# generated from the models, then reviewed by hand: autogeneration misses renames and some
+# constraints. Pass the message after `--`: `mise run db:revision -- -m "add items"`.
+[tasks."db:revision"]
+description = "Create a migration in the application's series, from the models"
+depends = ["services:dev"]
+run = "uv run --locked --directory backend alembic revision --autogenerate --head app@head --version-path migrations/app/versions"
+
+# Fails when the models and the migrated development database differ (ADR-0011). CI runs the
+# same check in the database tests, on a database of their own.
+[tasks."db:check"]
+description = "Fail when the models and the migrated development database differ"
+depends = ["services:dev"]
+run = "uv run --locked --directory backend alembic check"
 
 # For CI, where the checkout is the merge of the pull request into its base branch:
 # `HEAD^1..HEAD^2` is every commit the pull request introduces (ADR-0078). The first line

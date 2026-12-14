@@ -39,11 +39,6 @@ def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[s
         "scripts/src/repo_checks/commit_message.py",
         "scripts/tests/test_commit_message.py",
         "scripts/.python-version",
-        "backend/src/app/main.py",
-        "backend/tests/test_application.py",
-        "backend/pyproject.toml",
-        "backend/uv.lock",
-        "backend/.python-version",
         "ruff.toml",
         "lefthook.yml",
     ],
@@ -52,6 +47,26 @@ def test_a_change_to_the_checks_or_their_configuration_needs_every_job(
     changed_path: str,
 ) -> None:
     assert jobs_for_changed_paths([changed_path]) == {"lint", "typecheck", "unit", "security"}
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "backend/src/app/main.py",
+        "backend/tests/test_application.py",
+        "backend/pyproject.toml",
+        "backend/uv.lock",
+        "backend/.python-version",
+    ],
+)
+def test_a_change_to_the_backend_also_needs_the_database_tests(changed_path: str) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "database",
+        "security",
+    }
 
 
 @pytest.mark.parametrize(
@@ -173,3 +188,25 @@ def test_a_path_with_a_line_break_cannot_add_an_output(tmp_path: Path) -> None:
     lines = output_file.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     assert json.loads(lines[0].removeprefix("jobs=")) == sorted(ALL_JOBS)
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "backend/migrations/env.py",
+        "backend/migrations/app/versions/20261213_0900_abc123_add_items.py",
+        "backend/alembic.ini",
+        ".squawk.toml",
+        "scripts/src/repo_checks/migration_lint.py",
+        "scripts/src/repo_checks/schema_overlay.py",
+    ],
+)
+def test_a_change_that_can_alter_the_schema_needs_the_migration_checks(changed_path: str) -> None:
+    # Squawk reads the new revisions; the tests of `main` run on the schema they build.
+    assert {"migrations", "compatibility", "database"} <= jobs_for_changed_paths([changed_path])
+
+
+def test_a_change_outside_the_migrations_needs_no_migration_check() -> None:
+    jobs = jobs_for_changed_paths(["backend/src/app/main.py"])
+
+    assert not jobs & {"migrations", "compatibility"}

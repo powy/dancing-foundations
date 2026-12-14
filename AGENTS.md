@@ -25,7 +25,11 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run e2e` | End-to-end tests |
 | `mise run lint` / `mise run typecheck` | Linters / type checks, as CI runs them |
 | `mise run scan:dependencies` | Scan the lockfiles for known vulnerabilities and refused licenses, as CI runs it (needs the network) |
+| `mise run migrate` | Apply every series of migrations to the development database, as the owner role |
 | `mise run db:revision -- -m "<message>"` | Create a migration in the application's series; never call `alembic revision` directly (ADR-0011) |
+| `mise run db:check` | Fail when the models and the migrated development database differ |
+| `mise run lint:migrations` | Squawk on the SQL of the migrations a change adds, compared with `BASE` (default `origin/main`); no database needed (ADR-0075) |
+| `mise run test:main-on-new-schema` | Run the tests of the code on `main` (a checkout named by `MAIN_CHECKOUT`) against this checkout's migrations, as CI does (ADR-0075) |
 | `mise run generate:client` | Regenerate the frontend API client after any API change (ADR-0029) |
 
 Commits inside a branch may hold failing tests. Before proposing a pull request, `lint`, `typecheck`, `test` and, for frontend changes, `test:web` pass (ADR-0036).
