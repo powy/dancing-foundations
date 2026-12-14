@@ -111,6 +111,12 @@ description = "Run the API with reload"
 env = { APP_ENVIRONMENT = "development" }
 run = "uv run --locked --directory backend fastapi dev src/app/main.py"
 
+# The production entry point (ADR-0087): one uvicorn process whose stop signal is answered in
+# ADR-0080's order. It reads its settings from `APP_*` and takes the safest reading without them.
+[tasks."serve:api"]
+description = "Run the API as production does, from its own entry point"
+run = "uv run --locked --directory backend python -m app.serve"
+
 # `upgrade heads`, never `upgrade head`: the database may hold several series (ADR-0011). It
 # runs as the owner role, from `APP_MIGRATION_DATABASE_URL`, and applies each revision in its
 # own transaction (ADR-0075, ADR-0081).

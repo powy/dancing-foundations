@@ -4,14 +4,16 @@ version = "0.0.0"
 description = "The API of the application"
 requires-python = ">=3.14"
 # Exact versions (ADR-0035); `uv.lock` holds the transitive ones. httpx is not here: only
-# an adapter may import it (ADR-0065), and the first adapter adds it. uvicorn joins when
-# the production entry point is built (ADR-0087).
+# an adapter may import it (ADR-0065), and the first adapter adds it. uvicorn is the server
+# of ADR-0087, with the extras `fastapi dev` runs it with, so development and production
+# run the same loop and protocol implementations.
 dependencies = [
   "alembic==1.20.1",
   "fastapi==0.168.0",
   "psycopg[binary]==3.3.10",
   "pydantic-settings==2.16.4",
   "sqlalchemy[asyncio]==2.1.10",
+  "uvicorn[standard]==0.56.0",
 ]
 
 [dependency-groups]
