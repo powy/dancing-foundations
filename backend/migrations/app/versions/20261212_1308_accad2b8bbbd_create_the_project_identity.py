@@ -35,9 +35,14 @@ def upgrade() -> None:
     )
     # Rights are explicit (ADR-0081): the application role reads the name, nothing more.
     op.execute(f"GRANT SELECT ON project_identity TO {_application_role()}")
+    # The start-up check also reads the revisions recorded in `alembic_version` (ADR-0080);
+    # the table is the owner's, so the application role has no right on it otherwise.
+    op.execute(f"GRANT SELECT ON alembic_version TO {_application_role()}")
 
 
 def downgrade() -> None:
+    # The role is quoted as an identifier by `_application_role`.
+    op.execute(f"REVOKE SELECT ON alembic_version FROM {_application_role()}")  # noqa: S608
     op.drop_table("project_identity")
 
 
