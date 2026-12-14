@@ -1,6 +1,6 @@
 """Migrations: the application's series, run as the owner role (ADR-0011, ADR-0075, ADR-0081).
 
-Each test works on its own copy of the test server's template, with the real roles.
+Each test works on its own copy of the test server's empty database, with the real roles.
 """
 
 import io
@@ -29,12 +29,12 @@ FIRST_REVISION = "accad2b8bbbd"
 
 @pytest.fixture
 def migrations_environment(
-    cloned_database: ClonedDatabase, test_server: TestServer, monkeypatch: pytest.MonkeyPatch
+    empty_database: ClonedDatabase, test_server: TestServer, monkeypatch: pytest.MonkeyPatch
 ) -> ClonedDatabase:
     """Point the settings that `migrations/env.py` reads at the test's database, as the owner."""
-    monkeypatch.setenv("APP_MIGRATION_DATABASE_URL", cloned_database.owner_url)
+    monkeypatch.setenv("APP_MIGRATION_DATABASE_URL", empty_database.owner_url)
     monkeypatch.setenv("APP_DATABASE_APPLICATION_ROLE", test_server.db_app_user)
-    return cloned_database
+    return empty_database
 
 
 @pytest.fixture

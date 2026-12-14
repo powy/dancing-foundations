@@ -1,24 +1,25 @@
-import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
-import psycopg
 import pytest
-from database_server import ClonedDatabase, TestServer, render_url
+from alembic.config import Config
+from database_clones import WorkerTemplates, cloned_from
+from database_server import ClonedDatabase, TestServer
 from fastapi.testclient import TestClient
-from psycopg import sql
 
 from app.core.config import Environment, Settings
-from app.core.identifiers import new_random_identifier
 from app.main import create_app
 
+CLONE_SECONDS = "clone_seconds"
 
-@pytest.fixture
+
+@pytest.fixture(scope="session")
 def backend_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def repository_root(backend_root: Path) -> Path:
     return backend_root.parent
 
@@ -34,8 +35,6 @@ def client(test_settings: Settings) -> Iterator[TestClient]:
         yield test_client
 
 
-DROP_ATTEMPTS = 10
-DROP_PAUSE_SECONDS = 0.2
 DATABASE_VARIABLES = (
     "APP_DATABASE_URL",
     "APP_MIGRATION_DATABASE_URL",
@@ -53,75 +52,70 @@ def no_development_database(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-def drop_database(administrator_connection: psycopg.Connection[object], name: str) -> None:
-    """Drop a test's database, waiting for the sessions the test just closed to end.
-
-    A session closed by the test may still be ending on the server. `FORCE` would end it, but
-    the administrator may only end the owner role's sessions, not the application role's, so
-    the drop is tried again a few times instead.
-    """
-    statement = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
-    for _ in range(DROP_ATTEMPTS - 1):
-        try:
-            administrator_connection.execute(statement)
-        except psycopg.errors.InsufficientPrivilege, psycopg.errors.ObjectInUse:
-            time.sleep(DROP_PAUSE_SECONDS)
-        else:
-            return
-    administrator_connection.execute(statement)
-
-
 @pytest.fixture(scope="session")
 def test_server() -> TestServer:
     return TestServer()
 
 
-@pytest.fixture
-def cloned_database(test_server: TestServer) -> Iterator[ClonedDatabase]:
-    """A copy of the test server's template, never migrated; it is dropped afterwards.
+@pytest.fixture(scope="session")
+def worker_templates(
+    test_server: TestServer, worker_id: str, backend_root: Path
+) -> Iterator[WorkerTemplates]:
+    """This worker's two templates, built when a test first needs one (ADR-0031).
 
-    The test-only administrator role creates it and the owner role owns it, so a migration
-    runs as in production. Never `autouse`: a test that needs one carries the `database`
-    marker, which `mise run test` selects and `mise run test:unit` does not. The rights on
-    the database itself are not copied from the template, so they are set as the
-    initialization script sets them.
+    `worker_id` is pytest-xdist's: `gw0`, `gw1`, and `master` when the run is not parallel.
     """
-    name = f"test_{new_random_identifier().hex}"
+    templates = WorkerTemplates(test_server, worker_id, Config(str(backend_root / "alembic.ini")))
+    yield templates
+    templates.close()
 
-    with psycopg.connect(
-        host="127.0.0.1",
-        port=test_server.postgres_test_port,
-        user=test_server.db_test_admin_user,
-        password=test_server.db_test_admin_password,
-        dbname=test_server.postgres_test_db,
-        autocommit=True,
-    ) as administrator_connection:
-        administrator_connection.execute(
-            sql.SQL("CREATE DATABASE {} TEMPLATE {} OWNER {}").format(
-                sql.Identifier(name),
-                sql.Identifier(test_server.postgres_test_db),
-                sql.Identifier(test_server.db_owner_user),
-            )
+
+@contextmanager
+def _clone_for_a_test(
+    request: pytest.FixtureRequest, test_server: TestServer, source: str
+) -> Iterator[ClonedDatabase]:
+    with cloned_from(test_server, source) as (database, seconds):
+        request.node.user_properties.append((CLONE_SECONDS, seconds))
+        yield database
+
+
+@pytest.fixture
+def cloned_database(
+    request: pytest.FixtureRequest, test_server: TestServer, worker_templates: WorkerTemplates
+) -> Iterator[ClonedDatabase]:
+    """The test's own database, migrated to every head, dropped afterwards.
+
+    The test-only administrator creates it and the owner role owns it, so it behaves as
+    production's. Never `autouse`: a test that needs one carries the `database` marker,
+    which `mise run test` selects and `mise run test:unit` does not.
+    """
+    with _clone_for_a_test(request, test_server, worker_templates.migrated_template()) as database:
+        yield database
+
+
+@pytest.fixture
+def empty_database(
+    request: pytest.FixtureRequest, test_server: TestServer, worker_templates: WorkerTemplates
+) -> Iterator[ClonedDatabase]:
+    """The test's own database with the roles and nothing else, for a test that migrates it."""
+    with _clone_for_a_test(request, test_server, worker_templates.empty_template()) as database:
+        yield database
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Say how long the clones took: ADR-0031 switches strategy past a share of the run."""
+    seconds = [
+        float(value)
+        for reports in terminalreporter.stats.values()
+        for report in reports
+        # Every phase of a test carries its properties: count the call once.
+        if getattr(report, "when", None) == "call"
+        for key, value in getattr(report, "user_properties", [])
+        if key == CLONE_SECONDS
+    ]
+    if seconds:
+        terminalreporter.write_sep(
+            "-",
+            f"database clones: {len(seconds)}, total {sum(seconds):.2f} s, "
+            f"mean {1000 * sum(seconds) / len(seconds):.0f} ms, max {1000 * max(seconds):.0f} ms",
         )
-        administrator_connection.execute(
-            sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
-        )
-        administrator_connection.execute(
-            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}, {}").format(
-                sql.Identifier(name),
-                sql.Identifier(test_server.db_owner_user),
-                sql.Identifier(test_server.db_app_user),
-            )
-        )
-        try:
-            yield ClonedDatabase(
-                name=name,
-                owner_url=render_url(
-                    test_server, test_server.db_owner_user, test_server.db_owner_password, name
-                ),
-                application_url=render_url(
-                    test_server, test_server.db_app_user, test_server.db_app_password, name
-                ),
-            )
-        finally:
-            drop_database(administrator_connection, name)
