@@ -13,7 +13,7 @@ from pathlib import Path
 from app.platform.tasks.queue import app
 from app.worker import main
 
-MARKERS = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.cwd()
+MARKERS = Path(sys.argv[1])
 
 # Longer than the time the test waits before it sends the stop signal, shorter than its timeout.
 BUSY_SECONDS = 2.0
@@ -24,6 +24,12 @@ async def busy(label: str) -> None:
     (MARKERS / f"{label}.started").touch()
     await asyncio.sleep(BUSY_SECONDS)
     (MARKERS / f"{label}.finished").touch()
+
+
+@app.task(name="tests.chain")
+async def chain(label: str) -> None:
+    # A job that defers another: it needs the worker's open pool on the task's own app.
+    await busy.defer_async(label=f"{label}-next")
 
 
 @app.task(name="tests.endless")

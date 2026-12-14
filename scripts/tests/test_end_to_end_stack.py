@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -339,10 +340,15 @@ def test_the_suite_passes_against_the_stack(stack: Stack) -> None:
 
 @pytest.mark.e2e
 def test_the_worker_passed_its_start_checks_and_is_waiting_for_jobs(stack: Stack) -> None:
+    # The container runs before its start checks end: wait for the library's first line.
+    deadline = time.monotonic() + 30
+    logs = ""
+    while "Starting worker" not in logs and time.monotonic() < deadline:
+        time.sleep(0.5)
+        logs = stack.compose("logs", "--no-color", "worker").stdout
+    assert "Starting worker" in logs, logs
     containers = stack.compose("ps", "--quiet", "--status", "running", "worker").stdout.split()
     assert len(containers) == 1
-    logs = stack.compose("logs", "--no-color", "worker").stdout
-    assert "Starting worker" in logs
 
 
 @pytest.mark.e2e

@@ -71,7 +71,7 @@ services:
       retries: 30
       start_period: 3s
 
-  # The worker, from the same image and with the same settings as the API: it runs the jobs the
+  # The worker, from the same image and with the application role's database URL, like the API: it runs the jobs the
   # API writes (ADR-0034, ADR-0052). It starts after the migration, and refuses a database that
   # is behind (ADR-0080). It serves nothing, so nothing waits for it: no probe, no port.
   worker:

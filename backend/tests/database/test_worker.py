@@ -34,6 +34,7 @@ class LabelArguments(BaseModel):
 
 
 BUSY = TaskDefinition(name="tests.busy", arguments=LabelArguments)
+CHAIN = TaskDefinition(name="tests.chain", arguments=LabelArguments)
 ENDLESS = TaskDefinition(name="tests.endless", arguments=LabelArguments)
 
 
@@ -152,6 +153,24 @@ def test_the_worker_takes_the_committed_job_then_lets_it_finish_on_sigterm(
     assert job_statuses(cloned_database) == {"first": "succeeded", "second": "todo"}
 
 
+def test_a_job_can_defer_another_job_on_the_workers_pool(
+    cloned_database: ClonedDatabase, tmp_path: Path
+) -> None:
+    log = tmp_path / "process.log"
+    process = start_worker(cloned_database, tmp_path, log)
+    try:
+        enqueue_job(cloned_database, CHAIN, "first")
+        wait_until(lambda: (tmp_path / "first-next.finished").exists(), "the second job", log)
+        process.send_signal(signal.SIGTERM)
+        process.wait(EXIT_TIMEOUT_SECONDS)
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+
+    assert job_statuses(cloned_database) == {"first": "succeeded", "first-next": "succeeded"}
+
+
 def test_a_job_that_outlasts_the_shutdown_timeout_is_asked_to_stop(
     cloned_database: ClonedDatabase, tmp_path: Path
 ) -> None:
@@ -172,9 +191,10 @@ def test_a_job_that_outlasts_the_shutdown_timeout_is_asked_to_stop(
         process.wait()
 
     assert exit_code == 0, log.read_text()
-    # It waited for the job, then stopped: not at once, and not after the platform's grace period.
-    assert SHUTDOWN_TIMEOUT_SECONDS - 0.5 <= stopped_after < EXIT_TIMEOUT_SECONDS
-    assert job_statuses(cloned_database)["endless"] != "doing"
+    # It waited for the job, then stopped: not at once, and not long after the timeout.
+    assert SHUTDOWN_TIMEOUT_SECONDS - 0.5 <= stopped_after < SHUTDOWN_TIMEOUT_SECONDS + 5
+    # Without a retry strategy the library ends the job as aborted (ADR-0103, Consequences).
+    assert job_statuses(cloned_database)["endless"] == "aborted"
 
 
 def test_the_worker_has_no_database_url_and_says_so() -> None:
