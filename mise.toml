@@ -17,14 +17,24 @@ zizmor = "1.33.1"
 [env]
 COMPOSE_FILE = "infra/docker-compose.yml"
 _.file = [{ path = ".env", redact = true }]
+# What the backend reads to reach the development database, built from the same values
+# the services are created with (`.env`, else the defaults of `.env.example`). The API
+# connects as the application role; migrations run as the owner role (ADR-0081). These
+# are the credentials of a disposable local service; they are redacted from mise's output
+# and encoded, so a password with a reserved character still makes a valid URL.
+APP_DATABASE_URL = { value = "postgresql+psycopg://{{ env.DB_APP_USER | default(value='app_user') | urlencode_strict }}:{{ env.DB_APP_PASSWORD | default(value='app-user-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_PORT | default(value='5432') }}/{{ env.POSTGRES_DB | default(value='app') | urlencode_strict }}", redact = true }
+APP_MIGRATION_DATABASE_URL = { value = "postgresql+psycopg://{{ env.DB_OWNER_USER | default(value='app_owner') | urlencode_strict }}:{{ env.DB_OWNER_PASSWORD | default(value='app-owner-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_PORT | default(value='5432') }}/{{ env.POSTGRES_DB | default(value='app') | urlencode_strict }}", redact = true }
+APP_DATABASE_APPLICATION_ROLE = "{{ env.DB_APP_USER | default(value='app_user') }}"
 
 [tasks.setup]
-description = "Install the pinned tools, the dependencies and the git hooks"
+description = "Install the pinned tools, the dependencies and the git hooks, start the services and migrate"
 run = [
   "mise install",
   "uv sync --locked --project scripts",
   "uv sync --locked --directory backend",
   "lefthook install",
+  "mise run services:dev",
+  "mise run migrate",
 ]
 # Native Windows is refused (ADR-0088): there, mise runs these lines instead of `run`.
 # They go through `cmd`, so the message holds none of the characters it interprets.
@@ -66,7 +76,8 @@ run = [
 [tasks.test]
 description = "Run the backend tests"
 depends = ["services:test"]
-run = "uv run --locked --directory backend pytest"
+# The marker expression of the unit tests is replaced by one that selects everything.
+run = "uv run --locked --directory backend pytest -m 'database or not database'"
 
 # `fastapi dev` runs uvicorn with reload (ADR-0087). The application is told it is a
 # development one: without a setting it takes the safest reading, production.
@@ -74,6 +85,30 @@ run = "uv run --locked --directory backend pytest"
 description = "Run the API with reload"
 env = { APP_ENVIRONMENT = "development" }
 run = "uv run --locked --directory backend fastapi dev src/app/main.py"
+
+# `upgrade heads`, never `upgrade head`: the database may hold several series (ADR-0011). It
+# runs as the owner role, from `APP_MIGRATION_DATABASE_URL`, and applies each revision in its
+# own transaction (ADR-0075, ADR-0081).
+[tasks.migrate]
+description = "Apply every migration of every series to the development database"
+depends = ["services:dev"]
+run = "uv run --locked --directory backend alembic upgrade heads"
+
+# With several heads Alembic refuses to guess where a new revision belongs: `--head app@head`
+# names the application's series, `--version-path` its folder (ADR-0011). The migration is
+# generated from the models, then reviewed by hand: autogeneration misses renames and some
+# constraints. Pass the message after `--`: `mise run db:revision -- -m "add items"`.
+[tasks."db:revision"]
+description = "Create a migration in the application's series, from the models"
+depends = ["services:dev"]
+run = "uv run --locked --directory backend alembic revision --autogenerate --head app@head --version-path migrations/app/versions"
+
+# Fails when the models and the migrated development database differ (ADR-0011). CI runs the
+# same check in the database tests, on a database of their own.
+[tasks."db:check"]
+description = "Fail when the models and the migrated development database differ"
+depends = ["services:dev"]
+run = "uv run --locked --directory backend alembic check"
 
 # For CI, where the checkout is the merge of the pull request into its base branch:
 # `HEAD^1..HEAD^2` is every commit the pull request introduces (ADR-0078). The first line

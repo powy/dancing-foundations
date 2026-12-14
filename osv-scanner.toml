@@ -25,3 +25,20 @@ name = "colorama"
 ecosystem = "PyPI"
 license.override = ["BSD-3-Clause"]
 reason = "Reported as non-standard; its LICENSE.txt is the text of the BSD 3-Clause license."
+
+# ADR-0097 (proposed): the database driver chosen by ADR-0010 is under the LGPL, which
+# ADR-0094 leaves out of the accepted list. A dated exception, per package, until the
+# decision is taken: accepting the license for these two packages, or changing the driver.
+[[PackageOverrides]]
+name = "psycopg"
+ecosystem = "PyPI"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "LGPL-3.0-only, used unmodified as a library through the dependency lockfile; ADR-0010 chose this driver and ADR-0097 asks to accept the license for it."
+
+[[PackageOverrides]]
+name = "psycopg-binary"
+ecosystem = "PyPI"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "LGPL-3.0-only, the compiled part of psycopg, used unmodified; same reason as psycopg (ADR-0010, ADR-0097)."
