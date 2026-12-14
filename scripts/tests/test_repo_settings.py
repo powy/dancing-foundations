@@ -303,3 +303,31 @@ def test_a_dry_run_sends_nothing(
     repo_settings.main(["configure", "--dry-run"], {})
     assert sent == []
     assert "would create the label" in capsys.readouterr().out
+
+
+def test_a_ruleset_already_as_the_file_says_is_not_refused_when_applications_are_unknown(
+    rulesets: list[Ruleset],
+) -> None:
+    state = agreeing_state(rulesets)
+    unknown = RepositoryState(
+        **{**state.__dict__, "installed_applications": frozenset(), "analyzed_by": frozenset()}
+    )
+    result = plan(unknown, REPOSITORY, rulesets)
+    assert result.calls == ()
+    assert result.refusals == ()
+
+
+def test_with_everything_in_place_the_plan_creates_the_three_rulesets(
+    rulesets: list[Ruleset],
+) -> None:
+    ready = bare_state(
+        installed_applications=frozenset({MERGIFY}), analyzed_by=frozenset({"CodeQL"})
+    )
+    created = [
+        call
+        for call in plan(ready, REPOSITORY, rulesets).calls
+        if call.method == "POST" and call.path.endswith("/rulesets")
+    ]
+    assert sorted(call.body["name"] for call in created if call.body) == sorted(
+        r.name for r in rulesets
+    )

@@ -215,7 +215,13 @@ def plan(state: RepositoryState, repository: str, rulesets: Sequence[Ruleset]) -
     Only what differs is called, so a second run changes nothing. A ruleset is sent after the
     settings, and a refused one is left as it is (never deleted, never loosened).
     """
-    refusals = {ruleset.name: refusal(state, ruleset) for ruleset in rulesets}
+    # Only a ruleset that would be sent can be refused: one already as the file says is fine.
+    refusals = {
+        ruleset.name: refusal(state, ruleset)
+        if ruleset_call(state, repository, ruleset) is not None
+        else None
+        for ruleset in rulesets
+    }
     return Plan(
         calls=(
             *(
@@ -307,7 +313,8 @@ def gh_api(arguments: Sequence[str], body: JsonObject | None) -> Any:
 
 
 def gh_status(arguments: Sequence[str]) -> tuple[bool, Any]:
-    """Run a read that may answer 404 (nothing there yet): (found, JSON)."""
+    """Run a read that may answer 404 (nothing there yet) or 403 (the feature is not available
+    to this repository, e.g. code scanning without GitHub Code Security): (found, JSON)."""
     done = subprocess.run(  # noqa: S603
         ["gh", "api", *arguments],  # noqa: S607
         capture_output=True,
@@ -317,7 +324,7 @@ def gh_status(arguments: Sequence[str]) -> tuple[bool, Any]:
     )
     if done.returncode == 0:
         return True, json.loads(done.stdout) if done.stdout.strip() else None
-    if "HTTP 404" in done.stderr or "HTTP 404" in done.stdout:
+    if any(f"HTTP {code}" in done.stderr + done.stdout for code in (403, 404)):
         return False, None
     raise RuntimeError(f"`gh api {' '.join(arguments)}` failed:\n{done.stdout}{done.stderr}")
 
@@ -358,7 +365,15 @@ def installed_applications(repository: str) -> frozenset[int]:
     account (`gh`'s own token is a user token, which can list them)."""
     owner = repository.split("/")[0]
     identifiers: set[int] = set()
-    for installation in pages(["user/installations"], "installations"):
+    try:
+        installations = pages(["user/installations"], "installations")
+    except RuntimeError:
+        # The token cannot list them: nothing is known to be installed, so a ruleset that
+        # needs an application is refused rather than sent.
+        return frozenset()
+    for installation in installations:
+        if installation.get("suspended_at"):
+            continue
         if installation["account"]["login"].lower() != owner.lower():
             continue
         if installation["repository_selection"] == "all":
@@ -370,9 +385,9 @@ def installed_applications(repository: str) -> frozenset[int]:
     return frozenset(identifiers)
 
 
-def analysis_tools(repository: str) -> frozenset[str]:
+def analysis_tools(repository: str, branch: str) -> frozenset[str]:
     found, analyses = gh_status(
-        [f"repos/{repository}/code-scanning/analyses?per_page=100&ref=refs/heads/main"]
+        [f"repos/{repository}/code-scanning/analyses?per_page=100&ref=refs/heads/{branch}"]
     )
     return (
         frozenset(item["tool"]["name"] for item in analyses) if found and analyses else frozenset()
@@ -382,8 +397,13 @@ def analysis_tools(repository: str) -> frozenset[str]:
 def read_state(repository: str) -> RepositoryState:
     settings = gh_api([f"repos/{repository}"], None)
     label_found, _ = gh_status([f"repos/{repository}/labels/{QUEUE_LABEL}"])
-    default_setup = gh_api([f"repos/{repository}/code-scanning/default-setup"], None)
-    listed = pages([f"repos/{repository}/rulesets?includes_parents=false"], None)
+    _, default_setup = gh_status([f"repos/{repository}/code-scanning/default-setup"])
+    rulesets_available, _ = gh_status([f"repos/{repository}/rulesets?per_page=1"])
+    listed = (
+        pages([f"repos/{repository}/rulesets?includes_parents=false"], None)
+        if rulesets_available
+        else []
+    )
     rulesets = {
         item["name"]: gh_api([f"repos/{repository}/rulesets/{item['id']}"], None)
         for item in listed
@@ -392,10 +412,10 @@ def read_state(repository: str) -> RepositoryState:
     return RepositoryState(
         settings=settings,
         has_queue_label=label_found,
-        code_scanning_default_setup=default_setup["state"],
+        code_scanning_default_setup=(default_setup or {}).get("state", "not-configured"),
         rulesets=rulesets,
         installed_applications=installed_applications(repository),
-        analyzed_by=analysis_tools(repository),
+        analyzed_by=analysis_tools(repository, settings["default_branch"]),
     )
 
 
