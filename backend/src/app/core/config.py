@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     # restarted server is not handed out.
     database_pool_recycle_seconds: PositiveInt = 1800
 
+    # `/readyz` waits this long for the database (ADR-0080: one to two seconds), so a slow
+    # database fails the probe instead of hanging it.
+    readiness_timeout_seconds: PositiveFloat = 1.5
+
 
 def load_settings() -> Settings:
     return Settings()
