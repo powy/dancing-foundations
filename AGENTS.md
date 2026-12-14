@@ -20,6 +20,8 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run test:storage` | S3 contract tests against the emulator (ADR-0057) |
 | `mise run test:web` | Frontend tests |
 | `mise run test:unit` | Unit tests only, backend and `scripts/`: no database or service |
+| `mise run services:dev` / `mise run services:test` | Start the development or the disposable test database, with Mailpit, and wait until healthy (ADR-0032) |
+| `mise run test:services` | Check the Compose services and the database roles against real services, in their own throwaway copy (needs Docker) |
 | `mise run e2e` | End-to-end tests |
 | `mise run lint` / `mise run typecheck` | Linters / type checks, as CI runs them |
 | `mise run scan:dependencies` | Scan the lockfiles for known vulnerabilities and refused licenses, as CI runs it (needs the network) |
