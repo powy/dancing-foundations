@@ -23,6 +23,7 @@ ALL_JOBS = frozenset(
         "compatibility",
         "web",
         "image",
+        "clean-start",
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
@@ -39,7 +40,7 @@ BACKEND_JOBS = CHECKS_JOBS | {"database"}
 # jobs through `mise run lint` and `typecheck`; the `web` job builds it and runs its tests. The
 # unit tests of the git hooks run Biome and tsc from a copy of the frontend's configuration, so a
 # change to it can break them.
-FRONTEND_JOBS = frozenset({"lint", "typecheck", "unit", "web", "image"})
+FRONTEND_JOBS = frozenset({"lint", "typecheck", "unit", "web", "image", "clean-start"})
 # The production image holds the backend and the built frontend, so a change to either builds and
 # scans it (ADR-0082, ADR-0078). Its own files, and the tests that read them, need the image job and
 # the unit tests; the tests of the image itself live in `scripts/`.
@@ -63,6 +64,16 @@ MIGRATION_FILES = frozenset(
         ".squawk.toml",
         "scripts/src/repo_checks/migration_lint.py",
         "scripts/src/repo_checks/schema_overlay.py",
+    }
+)
+# The clean-start job runs `mise run setup` then `mise run dev` on a clean runner, so what those
+# start, the services, the backend's code and migrations, the frontend and the environment file,
+# can break it, and so can its own module and tests (ADR-0035).
+CLEAN_START_JOBS = frozenset({"clean-start"})
+CLEAN_START_FILES = frozenset(
+    {
+        "scripts/src/repo_checks/clean_start.py",
+        "scripts/tests/test_clean_start.py",
     }
 )
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
@@ -139,7 +150,7 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
 def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
     """The services, the stack of the end-to-end suite, and the tests that read their files."""
     if changed_path.startswith(IMAGE_SERVICE_PATHS):
-        return SERVICES_JOBS | IMAGE_JOBS
+        return SERVICES_JOBS | IMAGE_JOBS | CLEAN_START_JOBS
     if changed_path in IMAGE_TEST_SUPPORT:
         return SERVICES_JOBS | IMAGE_JOBS | CHECKS_JOBS
     if changed_path in SERVICES_TESTS:
@@ -147,19 +158,23 @@ def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
     if changed_path.startswith((E2E_STACK_FOLDER, E2E_SUITE_FOLDER)):
         return E2E_STACK_JOBS if changed_path.startswith(E2E_STACK_FOLDER) else CHECKS_JOBS
     if changed_path.startswith("infra/") or changed_path in SERVICES_FILES:
-        return SERVICES_JOBS
+        return SERVICES_JOBS | CLEAN_START_JOBS
     return _jobs_for_code_path(changed_path)
 
 
 def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     if _is_migration_path(changed_path):
-        return MIGRATION_JOBS | {"image"} if changed_path.startswith("backend/") else MIGRATION_JOBS
+        if changed_path.startswith("backend/"):
+            return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS
+        return MIGRATION_JOBS
     if changed_path.startswith(BACKEND_TESTS_FOLDER):
         return BACKEND_JOBS
     if changed_path.startswith("backend/"):
-        return BACKEND_JOBS | {"image"}
+        return BACKEND_JOBS | {"image"} | CLEAN_START_JOBS
     if changed_path.startswith("frontend/"):
         return FRONTEND_JOBS
+    if changed_path in CLEAN_START_FILES:
+        return CHECKS_JOBS | CLEAN_START_JOBS
     if changed_path.startswith("scripts/") or changed_path in CHECKS_CONFIGURATION_FILES:
         return CHECKS_JOBS
     return ALL_JOBS
