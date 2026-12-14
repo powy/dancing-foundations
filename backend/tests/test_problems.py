@@ -3,7 +3,10 @@
 The routes here exist in these tests only: the application has no business route yet.
 """
 
+import io
+import json
 import logging
+from decimal import Decimal
 from typing import Annotated, Any
 
 import pytest
@@ -12,6 +15,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import Environment, Settings
+from app.core.logs import configure_logging
 from app.core.problem_openapi import problem_responses
 from app.core.problems import (
     CONFLICT,
@@ -316,3 +320,72 @@ def test_the_schema_of_the_application_alone_is_unchanged_by_the_documentation()
         "components" not in schema
         or "ValidationFailedProblem" not in schema["components"]["schemas"]
     )
+
+
+def test_a_decimal_bound_is_not_sent_as_a_json_number() -> None:
+    # Money and decimals travel as strings (ADR-0063): a bound that is a decimal is not a float.
+    error = field_error(
+        {"type": "greater_than", "loc": ("body", "a"), "ctx": {"gt": Decimal("0.01")}}
+    )
+
+    assert (error.code, error.params) == ("invalid", {})
+
+
+def test_a_returned_problem_can_carry_headers_and_a_code_cannot_name_a_parameter_headers() -> None:
+    response = problem(REFUND_EXCEEDS_PAYMENT, max_amount_cents=1, headers={"Retry-After": "30"})
+
+    assert response.headers["retry-after"] == "30"
+    with pytest.raises(ValueError, match="headers"):
+        ProblemCode("odd", 409, "Odd", HeadersParam)
+
+
+class HeadersParam(ProblemParams):
+    headers: str
+
+
+def test_a_raised_problem_keeps_its_parameters_and_its_headers_but_not_a_foreign_body_type() -> (
+    None
+):
+    application = create_app(Settings(environment=Environment.TEST))
+
+    @application.get("/api/limited", operation_id="limited")
+    async def limited() -> None:
+        raise ProblemError(
+            REFUND_EXCEEDS_PAYMENT,
+            headers={"Retry-After": "30", "Content-Type": "text/html"},
+            max_amount_cents=7,
+        )
+
+    response = TestClient(application).get("/api/limited")
+
+    body = assert_is_problem(response, REFUND_EXCEEDS_PAYMENT)
+    assert body["params"] == {"max_amount_cents": 7}
+    assert response.headers["retry-after"] == "30"
+
+
+def test_the_log_line_of_an_unexpected_error_carries_the_request_identifier(
+    api: TestClient,
+) -> None:
+    stream = io.StringIO()
+    configure_logging("INFO", stream)
+
+    api.get("/api/crash", headers={"x-request-id": "caller-chosen-id-2"})
+
+    lines = [json.loads(line) for line in stream.getvalue().splitlines()]
+    failure = next(line for line in lines if line["message"] == "unhandled exception")
+    assert failure["request_id"] == "caller-chosen-id-2"
+    assert SUBMITTED_VALUE not in stream.getvalue()
+
+
+def test_a_route_that_declares_two_codes_describes_both() -> None:
+    application = create_app(Settings(environment=Environment.TEST))
+    application.add_api_route(
+        "/api/two",
+        lambda: None,
+        operation_id="two",
+        responses=problem_responses(REFUND_EXCEEDS_PAYMENT, CONFLICT),
+    )
+
+    descriptions = application.openapi()["paths"]["/api/two"]["get"]["responses"]["409"]
+
+    assert descriptions["description"] == "Refund exceeds payment, Conflict"

@@ -72,6 +72,12 @@ class ProblemCode:
     title: str
     params: type[ProblemParams] = NoParams
 
+    def __post_init__(self) -> None:
+        # `headers` is the keyword of `problem` and `ProblemError` for the response's headers.
+        if "headers" in self.params.model_fields:
+            message = f"code {self.code}: 'headers' cannot be the name of a parameter"
+            raise ValueError(message)
+
     @property
     def type_reference(self) -> str:
         return PROBLEM_TYPE_BASE + self.code.replace("_", "-")
@@ -186,7 +192,8 @@ class FieldError(BaseModel):
 def public_location(location: Sequence[object]) -> tuple[str | int, ...]:
     """The location of an error with every segment that is not a plain field name hidden.
 
-    The location of an error inside a mapping holds a key the caller sent: it is shown as `*`.
+    A key that is not shaped like a field name (spaces, too long) is shown as `*`. A key shaped
+    like one is kept: it cannot be told from a field name, so a mapping key is never a secret.
     """
     return tuple(
         segment
@@ -207,11 +214,16 @@ def field_error(raw_error: Mapping[str, Any]) -> FieldError:
     mapped = FIELD_ERROR_CODES.get(str(raw_error.get("type")), FALLBACK_FIELD_ERROR)
     context = raw_error.get("ctx")
     context = context if isinstance(context, Mapping) else {}
-    allowed = {key: context[key] for key in mapped.params.model_fields if key in context}
+    # Plain numbers only: a decimal bound would become a float, and money travels as a string.
+    allowed = {
+        key: context[key]
+        for key in mapped.params.model_fields
+        if type(context.get(key)) in {int, float}
+    }
     try:
         params = mapped.params.model_validate(allowed)
     except ValidationError:
-        # A context the model cannot hold (a decimal bound, say): the code with no parameter.
+        # A context the model cannot hold as is (a decimal bound is not turned into a float): the code with no parameter.
         mapped, params = FALLBACK_FIELD_ERROR, NoParams()
     location = raw_error.get("loc")
     return FieldError(
@@ -261,18 +273,28 @@ def build_problem_response(
     return ProblemResponse(
         content=problem_body(code, params, errors, request_id),
         status_code=code.status,
-        headers=dict(headers or {}),
+        # The body and its type are the problem's own: an exception's cannot replace them.
+        headers={
+            name: value
+            for name, value in (headers or {}).items()
+            if name.lower() not in {"content-type", "content-length"}
+        },
     )
 
 
-def problem(code: ProblemCode, **params: object) -> ProblemResponse:
+def problem(
+    code: ProblemCode, *, headers: Mapping[str, str] | None = None, **params: object
+) -> ProblemResponse:
     """The response of a business outcome a router handled: `return problem(CODE, key=value)`.
 
     The parameters are checked against the code's model, so a missing or extra one is a bug that
     raises. The request's identifier is the one of the request being handled.
     """
     return build_problem_response(
-        code, code.params.model_validate(params), request_id=current_request_id.get()
+        code,
+        code.params.model_validate(params),
+        request_id=current_request_id.get(),
+        headers=headers,
     )
 
 

@@ -5,8 +5,9 @@ Starlette (an unknown route, a method not allowed, a flag that is off), a reques
 validation, and any other exception, which is a failure: a generic `500` with the request's
 identifier, the details going to the logs only (ADR-0091, rule 4; ADR-0050).
 
-Converting an error keeps the headers that carry meaning (`WWW-Authenticate`, `Retry-After`,
-`Allow`) and drops everything else, the message included.
+Converting an error keeps its headers (`WWW-Authenticate`, `Retry-After`, `Allow`, `Cache-Control`)
+except `Content-Type` and `Content-Length`, which belong to the problem's body; its message and
+detail are dropped.
 """
 
 import logging
@@ -82,7 +83,13 @@ async def handle_validation_error(request: Request, exc: RequestValidationError)
 async def handle_unexpected_exception(request: Request, exc: Exception) -> Response:
     # The log keeps the type and the frames, never the message (ADR-0050). The response is the
     # same for every failure, a response that failed its own validation included.
-    logger.error("unhandled exception", exc_info=exc)
+    # The context variable was reset when the exception left the middleware: set it again so
+    # the line carries the identifier the client was given.
+    token = current_request_id.set(identifier_of(request))
+    try:
+        logger.error("unhandled exception", exc_info=exc)
+    finally:
+        current_request_id.reset(token)
     return build_problem_response(
         INTERNAL_ERROR,
         NoParams(),

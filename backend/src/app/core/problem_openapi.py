@@ -46,20 +46,22 @@ def problem_model(code: ProblemCode) -> type[Any]:
 
 def problem_responses(*codes: ProblemCode) -> dict[int | str, dict[str, Any]]:
     """The `responses` of a route: one entry per status, listing the codes it can return there."""
-    models_by_status: dict[int, list[type[Any]]] = {}
+    codes_by_status: dict[int, list[ProblemCode]] = {}
     for code in codes:
-        models_by_status.setdefault(code.status, []).append(problem_model(code))
+        codes_by_status.setdefault(code.status, []).append(code)
     return {
         status: {
             "model": (
-                models[0]
-                if len(models) == 1
-                else Annotated[Union[*models], Field(discriminator="code")]  # noqa: UP007
+                problem_model(group[0])
+                if len(group) == 1
+                else Annotated[
+                    Union[*(problem_model(code) for code in group)],  # noqa: UP007
+                    Field(discriminator="code"),
+                ]
             ),
-            "description": ", ".join(model.model_fields["title"].title or "" for model in models)
-            or "Problem",
+            "description": ", ".join(code.title for code in group),
         }
-        for status, models in sorted(models_by_status.items())
+        for status, group in sorted(codes_by_status.items())
     }
 
 
