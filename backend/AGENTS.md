@@ -8,6 +8,7 @@ Run them from the repository root, through `mise` (ADR-0035).
 
 | Command | Does |
 | --- | --- |
+| `mise run dev` | The API and the frontend together, once the services are healthy and the database is migrated; there is no worker yet |
 | `mise run dev:api` | Run the API with reload (`fastapi dev`, which runs uvicorn, ADR-0087), with `APP_ENVIRONMENT=development` |
 | `mise run serve:api` | Run the API from the production entry point (`python -m app.serve`), with the environment's `APP_*` settings |
 | `mise run lint` | Ruff over every Python file, then the Import Linter contracts of `backend/` |

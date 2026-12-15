@@ -182,6 +182,39 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run scan:image
 
+  # What a new contributor does on a clean machine: `mise run setup`, then `mise run dev`, and
+  # the API and the frontend each answer (`repo_checks.clean_start`). A fresh runner has none of
+  # the tools, packages, images or database a developer's machine has gathered. No secret and no
+  # write access; the services start from the Compose file's defaults (ADR-0032, ADR-0035).
+  clean-start:
+    name: clean-start
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'clean-start') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install: false
+          cache: false
+
+      - name: Set up the project
+        run: mise run setup
+
+      - name: Start the stack and see it answer
+        run: uv run --locked --project scripts python -m repo_checks.clean_start
+
+      - name: Show the services when the start failed
+        if: ${{ failure() }}
+        run: docker compose ps --all
+
   # Planned for every change, documents included: a secret can sit in any file, and a
   # newly published advisory concerns every pull request (ADR-0078). No secret and no
   # write access: the scanners are an attack surface of their own.
@@ -386,7 +419,7 @@ jobs:
   checks:
     name: checks
     needs:
-      [changes, lint, typecheck, unit, security, renovate, services, database, migrations, compatibility, web, image]
+      [changes, lint, typecheck, unit, security, renovate, services, database, migrations, compatibility, web, image, clean-start]
     # Without `always()`, GitHub skips this job when one it depends on fails or is
     # canceled, and a skipped required check counts as passed.
     if: ${{ always() }}

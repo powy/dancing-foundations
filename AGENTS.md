@@ -2,7 +2,7 @@
 
 Instructions for coding agents and humans working in this repository. This file is a map: it lists commands, structure and the rules no tool fully checks. Every rule cites its decision; the full reasoning is in `docs/adr/`. Rules that linters, type checks, tests or CI already enforce are not repeated here: when one fails, its message says what to fix.
 
-**Until what they describe is built**, the commands, the "Checked automatically" list, `backend/AGENTS.md` and the `features/items/` reference below describe the target state: the checks and the code do not exist yet.
+**What is built, and what is not.** The commands, the checks of the "Checked automatically" list and both nested `AGENTS.md` files describe what exists, except the items named here. Not built yet: `mise run test:storage` and file storage (rule 8), the `features/items/` reference, the `platform/` capabilities (organizations, accounts, audit, files, tasks), `packages/auth/`, the worker, and the checks that need them: the membership test on every organization route, the append-only audit privilege test, the retention registry test and the audit event tests (rules 1, 2, 16, 18). A rule that names one of these applies from the change that builds it.
 
 `backend/AGENTS.md` and `frontend/AGENTS.md` add rules specific to each side; read them when working there.
 
@@ -17,7 +17,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run setup` | Install tools and dependencies, start services, migrate, seed |
 | `mise run dev` | Run API, worker and frontend with development services |
 | `mise run test` | Backend tests (local disk storage, no S3 emulator) |
-| `mise run test:storage` | S3 contract tests against the emulator (ADR-0057) |
+| `mise run test:storage` | S3 contract tests against the emulator (ADR-0057); not built yet |
 | `mise run dev:web` / `mise run build:web` | Run the frontend with hot reload / build it (`frontend/AGENTS.md`) |
 | `mise run test:web` | Frontend tests |
 | `mise run test:unit` | Unit tests only, backend and `scripts/`: no database or service |
@@ -59,10 +59,10 @@ Commits inside a branch may hold failing tests. Before proposing a pull request,
 ## Where things are
 
 - `backend/src/app/`: three levels, each using only the ones below it (ADR-0003). `core/`: infrastructure, no business table. `platform/<name>/`: shared capabilities (organizations, accounts, audit, files, tasks), used only through their `api.py`. `features/<feature>/`: one folder per business feature (router, service, models, schemas); a feature never imports another feature, and cross-feature flows go in `workflows/`.
-- `packages/auth/`: the authentication package, versioned separately, with its own security tests (ADR-0046). Change it only for authentication work.
+- `packages/auth/` (not built yet): the authentication package, versioned separately, with its own security tests (ADR-0046). Change it only for authentication work.
 - `e2e/` and `infra/e2e/`: the end-to-end suite (Playwright, TypeScript, its own packages and lockfile) and the stack it runs on: the production image, its database and an HTTPS proxy (Caddy), with the suite in Playwright's official container, at `https://localhost` (ADR-0101). `mise run e2e` builds the image and runs both; a second copy of the stack on one machine changes the `E2E_*` values of `.env`. The suite runs in the merge queue only, in `.github/workflows/end-to-end.yml`; its lint and types run with `mise run lint` and `typecheck`.
 - `scripts/`: the repository's own checks and the tests of its tool configuration, a small Python project of its own. `ruff.toml` at the root holds the lint and format rules of every Python file (ADR-0013); `scripts/tests/test_lint_rules.py` holds one deliberate fault per rule a decision record asks for: a rule added for a decision comes with its fault. Each Python project has its own `.python-version`, all equal (ADR-0012).
-- `.github/workflows/ci.yml`: the checks of a pull request. `scripts/src/repo_checks/ci_plan.py` says which jobs a changed path needs; a path no rule names needs them all. A new job, or a new folder with its own checks, changes both files together: the header of `ci.yml` says how (ADR-0037).
+- `.github/workflows/ci.yml`: the checks of a pull request, among them `clean-start`: on a fresh runner, `mise run setup`, then `mise run dev`, and `repo_checks.clean_start` sees the API and the frontend each answer (ADR-0035). Run the same on a machine with `mise run setup` then `uv run --locked --project scripts python -m repo_checks.clean_start`. `scripts/src/repo_checks/ci_plan.py` says which jobs a changed path needs; a path no rule names needs them all. A new job, or a new folder with its own checks, changes both files together: the header of `ci.yml` says how (ADR-0037).
 - `.github/workflows/pr-checks.yml`: the checks of a pull request's title, description and linked report; the rules are in `scripts/src/repo_checks/` (`pr_text.py`, and `message_rules.py`, shared with the `commit-msg` hook) (ADR-0048). The final job of `ci.yml` also refuses two decision records with the same number (`record_numbers.py`, ADR-0005).
 - `.github/workflows/codeql.yml`: CodeQL's analysis of every pull request and of `main`. Its job is the only one that may write (it sends its results) and runs no command; `.github/rulesets/main-code-scanning.json` refuses a merge while an alert is open. A new language is added to its matrix (ADR-0095).
 - `osv-scanner.toml`: the exceptions and corrections of the dependency scan; `.betterleaksignore`, when it exists: those of the secret scan. An exception has a reason and an expiry date, which `scripts/src/repo_checks/exception_dates.py` checks. A new lockfile is added to the `scan:dependencies` task of `mise.toml`, which also holds the accepted licenses (ADR-0078, ADR-0094).
@@ -75,7 +75,7 @@ Commits inside a branch may hold failing tests. Before proposing a pull request,
 - `docs/reports/`: optional reports (`<task ID>.md`, or `<CODE>/S<n>_<task ID>.md` for a spec slice; task ID like `2026-12-04-0915Z_12_sorting`), for a pull request whose reasoning the code and spec do not show; when there is one, it follows the template (ADR-0048).
 - `.agents/skills/`: skills shared by the project, one folder per skill with its `SKILL.md`; put project skills here and nowhere else. `.claude/skills` links to it for Claude Code (ADR-0004).
 
-**To add an entity, start from `features/items/`**, the reference implementation: organization scoping, permissions, pagination, sorting, concurrency, attachments and tests at every level. Copy its patterns rather than inventing new ones.
+**To add an entity, start from `features/items/`** (not built yet: until it exists, follow the rules above and the decision records), the reference implementation: organization scoping, permissions, pagination, sorting, concurrency, attachments and tests at every level. Copy its patterns rather than inventing new ones.
 
 ## Rules
 
@@ -108,3 +108,13 @@ This list is deliberately short. What it leaves out is in the decision records; 
 ## Checked automatically (not repeated above)
 
 Feature boundaries (Import Linter in the backend, dependency-cruiser in the frontend); naming and complexity (Ruff, Biome); no bare, catch-all or silent `except` (Ruff); banned alternatives to the one way of doing common things (Ruff, Biome, Import Linter); TODOs citing a ticket and docstrings on public interfaces (Ruff); strict types (mypy, `tsc`); formatting; generated client freshness; the JSON message catalogs and visible text written in the code (ADR-0076, ADR-0098); migrations in sync with models (`alembic check`); membership check on every organization route (generic test); append-only audit table (privilege test); every table declared in the retention registry (test, ADR-0079); security checks: Ruff `S`, Betterleaks, OSV-Scanner, zizmor, Trivy and CodeQL when applicable (ADR-0078); unique ADR numbers (CI, ADR-0005); PR title format and the absence of attribution lines, and the format of a report when there is one (CI); every declared flag has its `FLAG-CLEANUP` comments and every comment names a declared flag (CI, ADR-0089).
+
+## Agents tested on this repository
+
+ADR-0004 asks that the agents actually used are tested here and listed. A tool is listed when someone has watched it do these three things: load the root file, load the nested file when working in `backend/` or `frontend/`, and find the skills folder.
+
+| Agent | Root `AGENTS.md` | Nested files | Skills in `.agents/skills/` | Tested |
+| --- | --- | --- | --- | --- |
+| Claude Code | Through `CLAUDE.md`, which imports it with `@AGENTS.md`: loaded at the start of a session (seen in a session on this repository, December 2026) | Not measured | Through the link `.claude/skills` | Root file only |
+
+No other agent has been tried. A contributor who uses another one adds a row with what they saw; until then it is not claimed to follow this file.
