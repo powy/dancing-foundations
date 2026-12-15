@@ -176,6 +176,14 @@ description = "Run the API and the frontend with development services"
 depends = ["migrate"]
 run = [{ tasks = ["dev:api", "dev:web"] }]
 
+[tasks."repo:configure"]
+description = "Bring the GitHub repository's settings (merge commits only, label queue, CodeQL default setup off, rulesets) to the files; an administrator's task, never CI (add -- --dry-run to only list the calls)"
+run = "uv run --locked --project scripts python -m repo_checks.repo_settings configure"
+
+[tasks."repo:check"]
+description = "Report any difference between the GitHub repository's settings and the files, and change nothing; an administrator's task, never CI"
+run = "uv run --locked --project scripts python -m repo_checks.repo_settings check"
+
 # The client is committed and never edited by hand (ADR-0029): the schema comes from the
 # imported application, so no service is needed. `lint` runs `check`, so a stale client fails CI.
 [tasks."generate:client"]
