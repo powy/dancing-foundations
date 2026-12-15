@@ -42,3 +42,35 @@ msgstr ""
 #. Account-exists email, last paragraph.
 msgid "If this was not you, you can ignore this email."
 msgstr ""
+
+#. Subject of the password reset email.
+msgid "Reset your password for %(application)s"
+msgstr ""
+
+#. Password reset email, before the link.
+msgid "Someone asked to reset the password of your account. Open this link to choose a new one:"
+msgstr ""
+
+#. Password reset email, after the link.
+msgid "The link can be used once and expires in %(minutes)d minutes."
+msgstr ""
+
+#. Password reset email, last paragraph.
+msgid "If you did not ask for this, ignore this email: your password does not change without the link."
+msgstr ""
+
+#. Subject of the email sent when a password changed.
+msgid "Your password for %(application)s changed"
+msgstr ""
+
+#. Password changed email, first paragraph.
+msgid "The password of your account was changed, and you were signed out everywhere."
+msgstr ""
+
+#. Password changed email, before the link.
+msgid "To sign in with the new password, open this link:"
+msgstr ""
+
+#. Password changed email, last paragraph.
+msgid "If this was not you, reset your password again from the sign-in page and contact us."
+msgstr ""

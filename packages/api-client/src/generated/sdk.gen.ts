@@ -5,8 +5,8 @@ import * as z from 'zod';
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AuthSignInData, AuthSignInErrors, AuthSignInResponses, AuthSignOutData, AuthSignOutResponses, AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses } from './types.gen';
-import { zAuthSignInBody, zAuthSignInResponse, zAuthSignOutResponse, zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zHealthLivenessResponse, zHealthReadinessResponse } from './zod.gen';
+import type { AuthPasswordResetCompleteData, AuthPasswordResetCompleteErrors, AuthPasswordResetCompleteResponses, AuthPasswordResetData, AuthPasswordResetErrors, AuthPasswordResetResponses, AuthSignInData, AuthSignInErrors, AuthSignInResponses, AuthSignOutData, AuthSignOutResponses, AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses } from './types.gen';
+import { zAuthPasswordResetBody, zAuthPasswordResetCompleteBody, zAuthPasswordResetCompleteResponse, zAuthSignInBody, zAuthSignInResponse, zAuthSignOutResponse, zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zHealthLivenessResponse, zHealthReadinessResponse } from './zod.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -21,6 +21,41 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Password Reset
+ */
+export const authPasswordReset = <ThrowOnError extends boolean = false>(options: Options<AuthPasswordResetData, ThrowOnError>): RequestResult<AuthPasswordResetResponses, AuthPasswordResetErrors, ThrowOnError> => (options.client ?? client).post<AuthPasswordResetResponses, AuthPasswordResetErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zAuthPasswordResetBody,
+        path: z.never().optional(),
+        query: z.never().optional()
+    }).parseAsync(data),
+    url: '/api/auth/password-reset',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Complete
+ */
+export const authPasswordResetComplete = <ThrowOnError extends boolean = false>(options: Options<AuthPasswordResetCompleteData, ThrowOnError>): RequestResult<AuthPasswordResetCompleteResponses, AuthPasswordResetCompleteErrors, ThrowOnError> => (options.client ?? client).post<AuthPasswordResetCompleteResponses, AuthPasswordResetCompleteErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zAuthPasswordResetCompleteBody,
+        path: z.never().optional(),
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zAuthPasswordResetCompleteResponse.parseAsync(data),
+    url: '/api/auth/password-reset/complete',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Sign In

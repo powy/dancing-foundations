@@ -43,6 +43,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_PUBLIC_URL` | text | `none` | The address people use, `http` or `https`, host and port only, no path: the base of the links in emails (`https://app.example.org`). Unset, no sign-up email can be made and a sign-up request is answered `503` with the code `service_unavailable`. |
 | `APP_APPLICATION_NAME` | text | `Application` | The name of the application in the text of the emails; 1 to 100 characters. |
 | `APP_SIGN_UP_LINK_LIFETIME_SECONDS` | integer | `86400` | How long the link of a sign-up email can be used, 24 hours; at least 1. |
+| `APP_RESET_LINK_LIFETIME_SECONDS` | integer | `1800` | How long the link of a password reset email can be used, 30 minutes; at least 1. A reset request needs `APP_PUBLIC_URL` too. |
 | `APP_PASSWORD_MINIMUM_LENGTH` | integer | `12` | The fewest characters of a new password; from 8 to 128. A project with higher stakes sets 15 (C02). |
 | `APP_TERMS_VERSION` | text | `1` | The version of the terms of use a person accepts at sign-up: letters, digits, `.`, `_` and `-`, 1 to 64 characters (C09). |
 | `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |

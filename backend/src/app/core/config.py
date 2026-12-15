@@ -156,6 +156,8 @@ class Settings(BaseSettings):
     public_url: str | None = None
     application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
+    # The link of a password reset is short-lived (C02: for example 30 minutes).
+    reset_link_lifetime_seconds: PositiveInt = 30 * 60
     # Kept out of the representation: a setting named for passwords never shows (ADR-0050).
     password_minimum_length: Annotated[int, Field(ge=8, le=128, repr=False)] = (
         DEFAULT_MINIMUM_LENGTH

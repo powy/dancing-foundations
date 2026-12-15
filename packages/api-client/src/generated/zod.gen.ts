@@ -64,6 +64,23 @@ export const zInvalidLinkProblem = z.object({
 });
 
 /**
+ * PasswordResetCompleteRequest
+ */
+export const zPasswordResetCompleteRequest = z.object({
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish(),
+    password: z.string(),
+    token: z.string().max(1024)
+});
+
+/**
+ * PasswordResetRequest
+ */
+export const zPasswordResetRequest = z.object({
+    email: z.string().max(320),
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
+});
+
+/**
  * PublicConfig
  */
 export const zPublicConfig = z.object({
@@ -149,6 +166,15 @@ export const zValidationFailedProblem = z.object({
     title: z.string(),
     type: z.literal('/problems/validation-failed')
 });
+
+export const zAuthPasswordResetBody = zPasswordResetRequest;
+
+export const zAuthPasswordResetCompleteBody = zPasswordResetCompleteRequest;
+
+/**
+ * The password is replaced and every session of the account ended.
+ */
+export const zAuthPasswordResetCompleteResponse = z.void();
 
 export const zAuthSignInBody = zSignInRequest;
 
