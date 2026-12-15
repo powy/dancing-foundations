@@ -12,6 +12,7 @@ from typing import Annotated
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.tasks import operations  # noqa: F401 - registers the queue's upkeep tasks
 from app.platform.tasks.queue import insert_job, run_worker
 
 __all__ = ["AlreadyQueued", "Enqueued", "TaskDefinition", "enqueue", "run_worker"]
@@ -77,7 +78,7 @@ async def enqueue[Arguments: BaseModel](
         queueing_lock=None if queueing_lock is None else f"{task.name}:{queueing_lock}",
     )
     if job_id is None:
-        # Only a queueing key can refuse a job, so one was given.
-        assert queueing_lock is not None  # noqa: S101
-        return AlreadyQueued(queueing_lock)
+        # Only a queueing key refuses a job: the caller's, or the task's own, as the upkeep
+        # tasks have (`operations.py`), which is then named after the task.
+        return AlreadyQueued(task.name if queueing_lock is None else queueing_lock)
     return Enqueued(job_id)
