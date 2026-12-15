@@ -40,6 +40,7 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Account file | A file that belongs to an account (the data export), stored under its personal organization (ADR-0055) | `files.account_id` set | "Attachment", "owner" |
 | Task | A unit of background work defined in code, idempotent (ADR-0052) | task functions behind the task interface (ADR-0052) | "Job" for the definition |
 | Job | One queued execution of a task, a row of the queue (ADR-0053) | Procrastinate's `procrastinate_jobs` | "Task" for the execution |
+| Email outbox | The table every email is written to, in the transaction that asks for it, and sent from by a task; its content is cleared once the email is sent or failed (ADR-0041) | `EmailOutbox`, `email_outbox`, `queue_email` | "Mail queue", "email log" |
 | Audit event | A record of a sensitive action, with a declared action code (ADR-0077) | `audit_events` | "Log", "activity" (Activity is the page that shows them) |
 | Actor | Who performed an action: an account, an operator or the system (ADR-0074, ADR-0077) | `actor_type`, `actor_id` | "User" |
 | Operator | A person running operations commands, with an explicit operator context (ADR-0074) | operator context | "Admin": admin is an organization role |

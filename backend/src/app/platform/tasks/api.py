@@ -6,16 +6,25 @@ caller's session, so a job cannot be written outside the business transaction.
 """
 
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tasks import operations  # noqa: F401 - registers the queue's upkeep tasks
-from app.platform.tasks.queue import insert_job, run_worker
+from app.platform.tasks.queue import insert_job, register_handler, run_worker
 
-__all__ = ["AlreadyQueued", "Enqueued", "TaskDefinition", "enqueue", "run_worker"]
+__all__ = [
+    "AlreadyQueued",
+    "Enqueued",
+    "TaskDefinition",
+    "TaskRun",
+    "enqueue",
+    "register_task",
+    "run_worker",
+]
 
 # A task's name is its identity in the queue: lower-case words joined by dots or underscores.
 TASK_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
@@ -82,3 +91,32 @@ async def enqueue[Arguments: BaseModel](
         # tasks have (`operations.py`), which is then named after the task.
         return AlreadyQueued(task.name if queueing_lock is None else queueing_lock)
     return Enqueued(job_id)
+
+
+@dataclass(frozen=True)
+class TaskRun:
+    """Which attempt a task body is: a failure of the last one is final, nothing retries it."""
+
+    attempt: int
+    is_last_attempt: bool
+
+
+def register_task[Arguments: BaseModel](
+    task: TaskDefinition[Arguments],
+    handler: Callable[[Arguments, TaskRun], Awaitable[None]],
+    *,
+    retries: int = 0,
+    backoff_base_seconds: int = 2,
+) -> None:
+    """Make the worker run `handler` for the jobs of `task`; an exception retries the job.
+
+    The arguments are parsed into the task's model before the handler runs (ADR-0047). The
+    handler must be idempotent: a job can run again after a crash or a retry (ADR-0052). A
+    job is retried up to `retries` times, waiting `backoff_base_seconds ** n` seconds before
+    retry n. Call it at import, once per task: the worker knows the tasks its imports register.
+    """
+
+    async def run(raw: dict[str, Any], attempt: int, is_last_attempt: bool) -> None:  # noqa: FBT001
+        await handler(task.arguments.model_validate(raw), TaskRun(attempt, is_last_attempt))
+
+    register_handler(task.name, run, retries=retries, backoff_base_seconds=backoff_base_seconds)

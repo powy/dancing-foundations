@@ -5,9 +5,10 @@ written with the driver connection of the caller's session, so it is part of the
 transaction (ADR-0053). The worker is the one place that opens a pool: `run_worker`.
 """
 
+from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
-from procrastinate import App, PsycopgConnector
+from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
 from procrastinate.exceptions import AlreadyEnqueued
 from psycopg import AsyncConnection
 from psycopg.pq import TransactionStatus
@@ -83,3 +84,29 @@ async def run_worker(database_url: str, *, shutdown_graceful_timeout: float) -> 
     with app.replace_connector(connector) as worker_app:
         async with worker_app.open_async():
             await worker_app.run_worker_async(shutdown_graceful_timeout=shutdown_graceful_timeout)
+
+
+def register_handler(
+    name: str,
+    handler: Callable[[dict[str, Any], int, bool], Awaitable[None]],
+    *,
+    retries: int,
+    backoff_base_seconds: int,
+) -> None:
+    """Register `handler` as the task `name`, retried `retries` times with an exponential wait.
+
+    The handler gets the raw arguments, the attempt's number (from 1) and whether it is the last
+    one: a failure of the last attempt is final. The wait before retry n is
+    `backoff_base_seconds ** n` seconds.
+    """
+    strategy = (
+        RetryStrategy(max_attempts=retries, exponential_wait=backoff_base_seconds)
+        if retries > 0
+        else False
+    )
+
+    @app.task(name=name, pass_context=True, retry=strategy)
+    async def run(context: JobContext, /, **arguments: Any) -> None:  # noqa: ANN401 - the model parses them
+        # `attempts` counts the earlier attempts: 0 on the first run.
+        done = context.job.attempts
+        await handler(arguments, done + 1, done >= retries)

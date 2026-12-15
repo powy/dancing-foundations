@@ -25,8 +25,8 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-# The head: the task queue schema (ADR-0053). A test that adds a revision builds on it.
-HEAD_REVISION = "5b1c7e3a9d42"
+# The head: the email outbox (ADR-0041). A test that adds a revision builds on it.
+HEAD_REVISION = "e75aab0db837"
 
 
 @pytest.fixture

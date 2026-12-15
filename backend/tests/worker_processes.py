@@ -30,11 +30,17 @@ def worker_command(markers: Path) -> list[str]:
     return [sys.executable, str(entry), str(markers)]
 
 
-def start_worker(database: ClonedDatabase, markers: Path, log: Path) -> subprocess.Popen[bytes]:
+def start_worker(
+    database: ClonedDatabase,
+    markers: Path,
+    log: Path,
+    extra_environment: dict[str, str] | None = None,
+) -> subprocess.Popen[bytes]:
     environment = {
         "APP_ENVIRONMENT": "test",
         "APP_DATABASE_URL": database.application_url,
         "APP_SHUTDOWN_TIMEOUT_SECONDS": str(SHUTDOWN_TIMEOUT_SECONDS),
+        **(extra_environment or {}),
     }
     with log.open("wb") as output:
         return subprocess.Popen(  # noqa: S603 - the command is built in this file
