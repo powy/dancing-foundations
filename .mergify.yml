@@ -30,7 +30,6 @@ queue_rules:
     # (ADR-0048).
     # Always a temporary draft pull request: the suite runs on drafts only, so a check made on
     # the pull request's own branch would find it skipped (ADR-0043).
-    allow_inplace_checks: false
     merge_method: merge
     batch_size: 1
     commit_message_format:
