@@ -113,6 +113,20 @@ def test_uv_and_its_build_backend_move_together(
     assert set(groups[0]["matchPackageNames"]) >= {"uv", "uv_build"}
 
 
+def test_the_opentelemetry_packages_move_together(
+    renovate_configuration: dict[str, Any],
+) -> None:
+    # ADR-0050: the SDK and the instrumentations are pinned to a matching set.
+    groups = [
+        rule
+        for rule in renovate_configuration["packageRules"]
+        if rule.get("groupName") == "opentelemetry"
+    ]
+
+    assert len(groups) == 1
+    assert groups[0]["matchPackageNames"] == ["opentelemetry-*"]
+
+
 def test_a_change_to_the_configuration_is_validated() -> None:
     assert jobs_for_changed_paths(["renovate.json"]) == {"renovate", "unit", "security"}
 

@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from uvicorn import Config
 
 from app.core.config import Settings
+from app.core.logs import configure_logging
 from app.core.readiness import ShutdownFlag
 from app.main import app
 
@@ -73,6 +74,10 @@ def build_config(application: FastAPI, settings: Settings) -> Config:
         host=settings.host,
         port=settings.port,
         ws="none",
+        # The application configures its JSON logs. uvicorn's access line writes the address
+        # received, query included, so `RequestContextMiddleware` writes the access line.
+        log_config=None,
+        access_log=False,
         server_header=False,
         proxy_headers=True,
         forwarded_allow_ips=settings.trusted_proxy_addresses,
@@ -84,6 +89,8 @@ def build_config(application: FastAPI, settings: Settings) -> Config:
 def serve(application: FastAPI) -> None:
     """Run the application until a stop signal has been answered; the process then ends."""
     settings: Settings = application.state.settings
+    # Before uvicorn's first line, so the server's own messages are JSON too.
+    configure_logging(settings.log_level)
     server = DrainingServer(
         build_config(application, settings),
         shutdown_flag=application.state.shutdown_flag,
