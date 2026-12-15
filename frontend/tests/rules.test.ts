@@ -125,6 +125,15 @@ const faults: readonly Fault[] = [
     },
   },
   {
+    name: "an import from the generated client's folder",
+    tool: "biome",
+    reported: "noRestrictedImports",
+    files: {
+      "src/features/a/load.ts":
+        'import { client } from "@/lib/api/generated/client.gen";\nexport const load = client;\n',
+    },
+  },
+  {
     name: "a date library",
     tool: "biome",
     reported: "noRestrictedImports",
@@ -330,6 +339,8 @@ const cleanProject: Files = {
   ].join("\n"),
   "src/features/b/index.ts": "export const b = 1;\n",
   "src/lib/api/client.ts": 'export const load = () => fetch("/api/items");\n',
+  "src/lib/api/index.ts": 'export { client } from "./generated/client.gen";\n',
+  "src/lib/api/generated/client.gen.ts": "export const client = 1;\n",
   "src/lib/typed.ts": "export const double = (value: number): number => value * 2;\n",
 };
 

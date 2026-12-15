@@ -65,6 +65,8 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
+    // The generated client is never edited, and its own files import each other in cycles.
+    exclude: { path: "^src/lib/api/generated/" },
     tsConfig: { fileName: "tsconfig.json" },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {
