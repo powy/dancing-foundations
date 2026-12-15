@@ -7,7 +7,7 @@ import pytest
 
 from repo_checks.po_catalogs import check, main, parse
 
-FOLDER = "backend/src/app/platform/email/locale"
+FOLDER = "contract/emails"
 HEADER = 'msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n\n'
 TEMPLATE = (
     HEADER
@@ -29,6 +29,12 @@ FRENCH = (
     + 'msgid "One item"\nmsgid_plural "%(count)d items"\n'
     + 'msgstr[0] "Un élément"\nmsgstr[1] "%(count)d éléments"\n'
 )
+DESCRIPTION = (
+    "# greeting\n\nLink: none\n\n"
+    '- "Hello %(name)s." | values: name\n'
+    '- "Bye." | values: none\n'
+    '- "One item" | values: count\n'
+)
 
 
 def write_project(root: Path, french: str = FRENCH, template: str = TEMPLATE) -> None:
@@ -37,6 +43,7 @@ def write_project(root: Path, french: str = FRENCH, template: str = TEMPLATE) ->
         (folder / language / "LC_MESSAGES").mkdir(parents=True)
         (folder / language / "LC_MESSAGES" / "messages.po").write_text(content, encoding="utf-8")
     (folder / "messages.pot").write_text(template, encoding="utf-8")
+    (folder / "greeting.md").write_text(DESCRIPTION, encoding="utf-8")
     statuses = {"en": "reviewed", "fr": "draft, not reviewed"}
     (folder / "languages.json").write_text(json.dumps(statuses))
     (root / "frontend" / "project.inlang").mkdir(parents=True)
@@ -89,7 +96,7 @@ def test_a_reworded_source_makes_the_old_translation_stale_and_the_new_text_miss
 
     problems = check(tmp_path)
 
-    assert len(problems) == 4
+    assert len(problems) == 6  # two catalogs, plus the description that still names "Bye."
     assert any('missing translation of "Goodbye."' in problem for problem in problems)
     assert any('"Bye." is not in messages.pot' in problem for problem in problems)
 
@@ -184,3 +191,57 @@ def test_main_reports_a_fault_with_a_failing_status(
 
 def test_main_refuses_other_arguments() -> None:
     assert main([]) == 2
+
+
+def with_description(root: Path, content: str) -> None:
+    (root / FOLDER / "greeting.md").write_text(content, encoding="utf-8")
+
+
+@pytest.mark.req("CTR-R23")
+def test_a_template_text_in_no_description_is_named(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    with_description(tmp_path, DESCRIPTION.replace('- "Bye." | values: none\n', ""))
+
+    assert check(tmp_path) == [f'{FOLDER}: "Bye." is in messages.pot and in no email description']
+
+
+@pytest.mark.req("CTR-R23")
+def test_a_described_text_not_in_the_template_is_named(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    with_description(tmp_path, DESCRIPTION + '- "Gone." | values: none\n')
+
+    assert check(tmp_path) == [f'{FOLDER}/greeting.md: "Gone." is not in messages.pot']
+
+
+@pytest.mark.req("CTR-R23")
+def test_named_values_that_differ_from_the_text_are_named(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    with_description(tmp_path, DESCRIPTION.replace("values: name", "values: first_name"))
+
+    [problem] = check(tmp_path)
+    assert "lists the values ['first_name'], the text has ['name']" in problem
+
+
+@pytest.mark.req("CTR-R23")
+def test_a_description_without_a_link_line_is_named(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    with_description(tmp_path, DESCRIPTION.replace("Link: none\n", ""))
+
+    [problem] = check(tmp_path)
+    assert problem.startswith(f"{FOLDER}/greeting.md: no `Link:` line")
+
+
+@pytest.mark.req("CTR-R23")
+def test_a_description_with_no_message_is_named(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    (tmp_path / FOLDER / "empty.md").write_text("Link: none\n", encoding="utf-8")
+
+    assert check(tmp_path) == [f"{FOLDER}/empty.md: describes no message"]
+
+
+@pytest.mark.req("CTR-R23")
+def test_the_readme_of_the_folder_is_not_a_description(tmp_path: Path) -> None:
+    write_project(tmp_path)
+    (tmp_path / FOLDER / "README.md").write_text("# Emails\n", encoding="utf-8")
+
+    assert check(tmp_path) == []
