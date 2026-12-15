@@ -1,4 +1,4 @@
-# ADR-0102: The repository settings are applied and checked by two tasks
+# ADR-0210: The repository settings are applied and checked by two tasks
 
 - **Status:** Proposed
 - **Date:** 2026-12-14
