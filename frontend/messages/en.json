@@ -1,0 +1,19 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "health_title": "API health",
+  "health_process": "Process: {status}",
+  "health_readiness": "Ready to serve: {status}",
+  "health_checking": "checking…",
+  "health_not_answering": "not answering",
+  "health_failing": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} check is failing.",
+        "countPlural=other": "{count} checks are failing."
+      }
+    }
+  ],
+  "health_back": "Back to the {#link}home page{/link}."
+}

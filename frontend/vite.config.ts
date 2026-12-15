@@ -1,8 +1,10 @@
 import { fileURLToPath } from "node:url";
+import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { prepareProject } from "./tools/messages-project.ts";
 
 function port(name: string, value: string | undefined, fallback: number): number {
   if (value === undefined || value === "") {
@@ -23,8 +25,22 @@ function apiTarget(value: string | undefined): string {
 
 // The router plugin comes before the React one, as its documentation asks: it writes
 // `src/routeTree.gen.ts` from the files of `src/routes/`.
-export default defineConfig({
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
+//
+// Paraglide compiles the messages when Vite starts (a change to a catalog needs a restart). Development
+// and tests also compile the French draft and the pseudo-locale; a build compiles the enabled
+// languages only (`tools/messages-project.ts`, ADR-0076).
+export default defineConfig(({ command, mode }) => ({
+  plugins: [
+    tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    paraglideVitePlugin(
+      prepareProject({
+        pseudo: command === "serve" || mode === "test",
+        enabled: process.env.ENABLED_LOCALES,
+      }),
+    ),
+    react(),
+    tailwindcss(),
+  ],
   // The port comes from `WEB_PORT` (`.env.example`); a busy port is an error, not another port.
   server: {
     port: port("WEB_PORT", process.env.WEB_PORT, 5173),
@@ -44,4 +60,4 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.{ts,tsx}"],
   },
-});
+}));

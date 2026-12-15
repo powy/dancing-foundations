@@ -55,7 +55,7 @@ run_windows = [
 # run inside the project, where they find their configuration (`--directory`).
 # zizmor scans the workflows; its options are explained in ADR-0078.
 [tasks.lint]
-description = "Lint every Python file and the frontend and its boundaries, check their format, check the release flags, and scan the workflows"
+description = "Lint every Python file and the frontend and its boundaries, check their format, the message catalogs and the release flags, and scan the workflows"
 depends = ["web:install"]
 run = [
   "uv run --locked --project scripts ruff check .",
@@ -66,6 +66,7 @@ run = [
   "pnpm --dir frontend run lint",
   "pnpm --dir frontend run boundaries",
   "uv run --locked --project scripts python -m repo_checks.api_client check",
+  "uv run --locked --project scripts python -m repo_checks.message_catalogs check",
 ]
 
 [tasks.typecheck]
