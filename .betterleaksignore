@@ -10,3 +10,9 @@
 088d45563fd6913a0af9319c597ebc25fb107d66:.env.example:generic-password:15
 # expires 2027-03-31: disposable default password of the local Compose services (ADR-0050), not a secret
 088d45563fd6913a0af9319c597ebc25fb107d66:.env.example:generic-password:17
+# The two values below are made-up inputs of the redaction tests (`hunter2`), which need text shaped
+# like a secret to prove it is removed. Same rule: remove them once their pull request is merged.
+# expires 2027-03-31: made-up password in a URL, input of a redaction test (ADR-0050), not a secret
+e27c936e97b0d9c7ca02e8b039638f4557064efd:backend/tests/test_redaction.py:generic-credential-uri:56
+# expires 2027-03-31: made-up password in a JSON pair, input of a redaction test (ADR-0050), not a secret
+be00cba9a39e72bc87e368d037916a70d5196d10:backend/tests/test_redaction.py:generic-password:78
