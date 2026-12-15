@@ -25,13 +25,13 @@ BUSY_SECONDS = 5.0
 application = create_app(load_settings())
 
 
-@application.get("/busy")
+@application.get("/busy", operation_id="shutdown_busy")
 async def busy() -> PlainTextResponse:
     await asyncio.sleep(BUSY_SECONDS)
     return PlainTextResponse("finished")
 
 
-@application.get("/stream")
+@application.get("/stream", operation_id="shutdown_stream")
 async def stream(request: Request) -> StreamingResponse:
     shutdown_flag = request.app.state.shutdown_flag
 

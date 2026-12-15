@@ -43,7 +43,7 @@ def build_public_config(
     )
 
 
-@router.get("/api/config", operation_id="get_public_config")
+@router.get("/api/config", operation_id="config_get")
 async def get_public_config(request: Request, response: Response) -> PublicConfig:
     response.headers["Cache-Control"] = REVALIDATE_CACHE
     return build_public_config(request.app.state.settings)

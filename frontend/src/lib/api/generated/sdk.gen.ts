@@ -5,8 +5,8 @@ import * as z from 'zod';
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetLivenessData, GetLivenessResponses, GetPublicConfigData, GetPublicConfigResponses, GetReadinessData, GetReadinessErrors, GetReadinessResponses } from './types.gen';
-import { zGetLivenessResponse, zGetPublicConfigResponse, zGetReadinessResponse } from './zod.gen';
+import type { ConfigGetData, ConfigGetResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses } from './types.gen';
+import { zConfigGetResponse, zHealthLivenessResponse, zHealthReadinessResponse } from './zod.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -25,13 +25,13 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * Get Public Config
  */
-export const getPublicConfig = <ThrowOnError extends boolean = false>(options?: Options<GetPublicConfigData, ThrowOnError>): RequestResult<GetPublicConfigResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetPublicConfigResponses, unknown, ThrowOnError>({
+export const configGet = <ThrowOnError extends boolean = false>(options?: Options<ConfigGetData, ThrowOnError>): RequestResult<ConfigGetResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ConfigGetResponses, unknown, ThrowOnError>({
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: z.never().optional(),
         query: z.never().optional()
     }).parseAsync(data),
-    responseValidator: async (data) => await zGetPublicConfigResponse.parseAsync(data),
+    responseValidator: async (data) => await zConfigGetResponse.parseAsync(data),
     url: '/api/config',
     ...options
 });
@@ -39,13 +39,13 @@ export const getPublicConfig = <ThrowOnError extends boolean = false>(options?: 
 /**
  * Get Liveness
  */
-export const getLiveness = <ThrowOnError extends boolean = false>(options?: Options<GetLivenessData, ThrowOnError>): RequestResult<GetLivenessResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetLivenessResponses, unknown, ThrowOnError>({
+export const healthLiveness = <ThrowOnError extends boolean = false>(options?: Options<HealthLivenessData, ThrowOnError>): RequestResult<HealthLivenessResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthLivenessResponses, unknown, ThrowOnError>({
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: z.never().optional(),
         query: z.never().optional()
     }).parseAsync(data),
-    responseValidator: async (data) => await zGetLivenessResponse.parseAsync(data),
+    responseValidator: async (data) => await zHealthLivenessResponse.parseAsync(data),
     url: '/healthz',
     ...options
 });
@@ -53,13 +53,13 @@ export const getLiveness = <ThrowOnError extends boolean = false>(options?: Opti
 /**
  * Get Readiness
  */
-export const getReadiness = <ThrowOnError extends boolean = false>(options?: Options<GetReadinessData, ThrowOnError>): RequestResult<GetReadinessResponses, GetReadinessErrors, ThrowOnError> => (options?.client ?? client).get<GetReadinessResponses, GetReadinessErrors, ThrowOnError>({
+export const healthReadiness = <ThrowOnError extends boolean = false>(options?: Options<HealthReadinessData, ThrowOnError>): RequestResult<HealthReadinessResponses, HealthReadinessErrors, ThrowOnError> => (options?.client ?? client).get<HealthReadinessResponses, HealthReadinessErrors, ThrowOnError>({
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: z.never().optional(),
         query: z.never().optional()
     }).parseAsync(data),
-    responseValidator: async (data) => await zGetReadinessResponse.parseAsync(data),
+    responseValidator: async (data) => await zHealthReadinessResponse.parseAsync(data),
     url: '/readyz',
     ...options
 });

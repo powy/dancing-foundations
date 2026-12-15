@@ -4,8 +4,8 @@
 import { type DefaultError, queryOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { getLiveness, getPublicConfig, getReadiness, type Options } from '../sdk.gen';
-import type { GetLivenessData, GetLivenessResponse, GetPublicConfigData, GetPublicConfigResponse, GetReadinessData, GetReadinessError, GetReadinessResponse } from '../types.gen';
+import { configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -40,14 +40,14 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     return [params];
 };
 
-export const getPublicConfigQueryKey = (options?: Options<GetPublicConfigData>) => createQueryKey('getPublicConfig', options);
+export const configGetQueryKey = (options?: Options<ConfigGetData>) => createQueryKey('configGet', options);
 
 /**
  * Get Public Config
  */
-export const getPublicConfigOptions = (options?: Options<GetPublicConfigData>) => queryOptions<GetPublicConfigResponse, DefaultError, GetPublicConfigResponse, ReturnType<typeof getPublicConfigQueryKey>>({
+export const configGetOptions = (options?: Options<ConfigGetData>) => queryOptions<ConfigGetResponse, DefaultError, ConfigGetResponse, ReturnType<typeof configGetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getPublicConfig({
+        const { data } = await configGet({
             ...options,
             ...queryKey[0],
             signal,
@@ -55,17 +55,17 @@ export const getPublicConfigOptions = (options?: Options<GetPublicConfigData>) =
         });
         return data;
     },
-    queryKey: getPublicConfigQueryKey(options)
+    queryKey: configGetQueryKey(options)
 });
 
-export const getLivenessQueryKey = (options?: Options<GetLivenessData>) => createQueryKey('getLiveness', options);
+export const healthLivenessQueryKey = (options?: Options<HealthLivenessData>) => createQueryKey('healthLiveness', options);
 
 /**
  * Get Liveness
  */
-export const getLivenessOptions = (options?: Options<GetLivenessData>) => queryOptions<GetLivenessResponse, DefaultError, GetLivenessResponse, ReturnType<typeof getLivenessQueryKey>>({
+export const healthLivenessOptions = (options?: Options<HealthLivenessData>) => queryOptions<HealthLivenessResponse, DefaultError, HealthLivenessResponse, ReturnType<typeof healthLivenessQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getLiveness({
+        const { data } = await healthLiveness({
             ...options,
             ...queryKey[0],
             signal,
@@ -73,17 +73,17 @@ export const getLivenessOptions = (options?: Options<GetLivenessData>) => queryO
         });
         return data;
     },
-    queryKey: getLivenessQueryKey(options)
+    queryKey: healthLivenessQueryKey(options)
 });
 
-export const getReadinessQueryKey = (options?: Options<GetReadinessData>) => createQueryKey('getReadiness', options);
+export const healthReadinessQueryKey = (options?: Options<HealthReadinessData>) => createQueryKey('healthReadiness', options);
 
 /**
  * Get Readiness
  */
-export const getReadinessOptions = (options?: Options<GetReadinessData>) => queryOptions<GetReadinessResponse, GetReadinessError, GetReadinessResponse, ReturnType<typeof getReadinessQueryKey>>({
+export const healthReadinessOptions = (options?: Options<HealthReadinessData>) => queryOptions<HealthReadinessResponse, HealthReadinessError, HealthReadinessResponse, ReturnType<typeof healthReadinessQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getReadiness({
+        const { data } = await healthReadiness({
             ...options,
             ...queryKey[0],
             signal,
@@ -91,5 +91,5 @@ export const getReadinessOptions = (options?: Options<GetReadinessData>) => quer
         });
         return data;
     },
-    queryKey: getReadinessQueryKey(options)
+    queryKey: healthReadinessQueryKey(options)
 });

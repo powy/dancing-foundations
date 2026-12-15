@@ -23,7 +23,7 @@ MARKER = "marker-9f3a"
 def traced_client(spans: InMemorySpanExporter) -> TestClient:
     application: FastAPI = create_app(Settings(environment=Environment.TEST))
 
-    @application.get("/items/{item_id}")
+    @application.get("/items/{item_id}", operation_id="items_read")
     def read_item(item_id: str) -> dict[str, str]:
         logging.getLogger("app.items").info("reading")
         return {"id": item_id}
@@ -131,7 +131,7 @@ def test_an_unhandled_exception_leaves_its_message_out_of_the_span(
 ) -> None:
     application = create_app(Settings(environment=Environment.TEST))
 
-    @application.get("/fails")
+    @application.get("/fails", operation_id="items_fail")
     def fails() -> None:
         raise ValueError(f"submitted {MARKER}")
 

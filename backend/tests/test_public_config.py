@@ -43,7 +43,7 @@ def test_the_answer_is_revalidated_before_use(client: TestClient) -> None:
 def test_the_schema_names_the_operation(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()
 
-    assert schema["paths"]["/api/config"]["get"]["operationId"] == "get_public_config"
+    assert schema["paths"]["/api/config"]["get"]["operationId"] == "config_get"
 
 
 def test_only_the_flags_marked_for_the_frontend_are_given_with_their_state() -> None:
