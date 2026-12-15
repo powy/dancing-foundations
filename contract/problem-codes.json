@@ -40,6 +40,16 @@
       "title": "Forbidden",
       "type": "/problems/forbidden"
     },
+    "incorrect_password": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Incorrect password",
+      "type": "/problems/incorrect-password"
+    },
     "internal_error": {
       "params": {
         "additionalProperties": false,
@@ -119,6 +129,16 @@
       "status": 428,
       "title": "Precondition required",
       "type": "/problems/precondition-required"
+    },
+    "reauthentication_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Recent sign-in required",
+      "type": "/problems/reauthentication-required"
     },
     "service_unavailable": {
       "params": {
