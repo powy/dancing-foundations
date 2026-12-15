@@ -43,6 +43,96 @@ license.ignore = true
 effectiveUntil = 2027-03-12
 reason = "LGPL-3.0-only, the compiled part of psycopg, used unmodified; same reason as psycopg (ADR-0010, ADR-0097)."
 
+# WebAssembly tools of the Bytecode Alliance, asked for only by the translation compiler
+# (@inlang/paraglide-js, through @inlang/sdk and @lix-js/sdk). Their license is the Apache
+# License 2.0, which ADR-0094 accepts, with the LLVM exception, which removes obligations for
+# compiled output and adds none. The scanner compares license expressions as written, so the
+# expression is outside the list. A dated exception, per package, until the expression is
+# added to the accepted list by a pull request that completes ADR-0094.
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-darwin-arm64"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-darwin-x64"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-linux-arm64-gnu"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-linux-arm64-musl"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-linux-x64-gnu"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-linux-x64-musl"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-win32-arm64-msvc"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-node-fs-win32-x64-msvc"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/jco-transpile"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/preview2-shim"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
+[[PackageOverrides]]
+name = "@bytecodealliance/preview3-shim"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's list with an exception that only adds permissions; a WebAssembly tool that the translation compiler's SDK asks for."
+
 # Build-time data of the frontend's tools: `caniuse-lite` holds the browser-support tables that
 # Babel's browser list reads, through the router plugin of the development server and the build.
 # CC-BY-4.0 is a license for data, which asks for attribution; none of it is in the built
