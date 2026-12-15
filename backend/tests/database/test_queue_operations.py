@@ -286,7 +286,8 @@ def test_finished_jobs_are_removed_after_their_delay_and_no_other_job(
     worker = start_worker(cloned_database, tmp_path, log)
     try:
         enqueue_with(cloned_database, REMOVE_FINISHED_NOW, LabelArguments(label="sweep"))
-        wait_until(lambda: "old-succeeded" not in job_statuses(cloned_database), "the removal", log)
+        # The removal ends before its own job is marked done: wait for the job, not the removal.
+        wait_until(lambda: job_statuses(cloned_database).get("sweep") == "succeeded", "sweep", log)
     finally:
         stop_worker(worker)
 
