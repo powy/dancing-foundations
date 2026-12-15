@@ -19,14 +19,12 @@ It is not a decision record. The decision register (`docs/adr/`) describes how a
 4. **Rename.** The project and package names; the Docker Compose project name and the ports (ADR-0035); the project name stored in the database for the start-up identity check (ADR-0080).
 5. **Remove the foundation's own documents.** The foundation's reports: `docs/reports/` is emptied, keeping its README and template; they point to pull requests of the foundation, which the fresh history does not contain, and remain readable in the foundation's repository at the version named in the first commit. The brief used to build the foundation (`PROJECT-BRIEF.md`) is not part of the foundation's repository; if a copy is there, remove it.
 6. **Remove what the project does not need** (next section).
-7. **Set the merge rules on the new repository** (ADR-0043, ADR-0048, ADR-0093). They live outside the files, so a new repository starts without them:
-   - in the repository's settings, allow merge commits only, set the default merge message to the pull request's title and description, and delete branches at merge;
+7. **Set the merge rules on the new repository** (ADR-0043, ADR-0048, ADR-0093, ADR-0210). They live outside the files, so a new repository starts without them. Three steps are manual:
    - in the settings of Actions, require an approval before running workflows for all outside contributors;
-   - install the Mergify application on the repository, and create the label `queue`;
-   - install the Renovate application (<https://github.com/apps/renovate>) on the repository: without it, `renovate.json` does nothing (ADR-0038);
-   - send each ruleset of `main`: `gh api --method POST repos/<owner>/<repository>/rulesets --input .github/rulesets/<file>.json`. To change one later, edit the file, then send it with `--method PUT` to `repos/<owner>/<repository>/rulesets/<ruleset id>`;
-   - send `main-code-scanning.json` last, once the CodeQL workflow has run on `main`: before the first results, the rule blocks every pull request (ADR-0095);
-   - in the settings of code security, leave CodeQL's default setup off: while it is on, GitHub refuses the results of the workflow.
+   - install the Mergify application on the repository;
+   - install the Renovate application (<https://github.com/apps/renovate>) on the repository: without it, `renovate.json` does nothing (ADR-0038).
+
+   Then, signed in with `gh` as an administrator of the repository, run `mise run repo:configure` (`-- --dry-run` lists its calls without making them). It sets merge commits only with the pull request's title and description as the message, branches deleted at merge, the label `queue`, CodeQL's default setup off, and sends the three rulesets of `main`. It refuses to send `main-pull-requests.json` before Mergify is installed, and `main-code-scanning.json` before the CodeQL workflow has run on `main` (before the first results, the rule blocks every pull request, ADR-0095): once the workflow has run, run the task again. To change a rule later, edit its file and run the task again. `mise run repo:check` lists any difference between GitHub and the files without changing anything. Never run these in CI.
 
    A private repository on GitHub's free plan has no rulesets: there, only the convention protects `main` (ADR-0043). A private repository without GitHub Code Security has no CodeQL: remove it (next section) and do not send `main-code-scanning.json`, which would block every pull request.
 
