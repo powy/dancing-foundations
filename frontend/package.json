@@ -13,27 +13,27 @@
     "boundaries": "pnpm run messages && depcruise --config .dependency-cruiser.cjs src"
   },
   "dependencies": {
+    "@app/api-client": "workspace:*",
     "@inlang/paraglide-js": "3.5.1",
     "@inlang/paraglide-js-react": "1.0.5",
     "@radix-ui/react-slot": "1.5.3",
-    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "1.171.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.3",
-    "zod": "4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@hey-api/openapi-ts": "0.99.0",
+    "@biomejs/biome": "catalog:",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/router-plugin": "1.170.1",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",
-    "@types/node": "24.19.5",
+    "@types/node": "catalog:",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
@@ -41,7 +41,7 @@
     "jsdom": "31.2.0",
     "msw": "3.0.10",
     "tailwindcss": "4.3.5",
-    "typescript": "6.0.3",
+    "typescript": "catalog:",
     "vite": "8.4.2",
     "vitest": "5.1.2"
   }

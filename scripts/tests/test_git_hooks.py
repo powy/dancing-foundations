@@ -27,8 +27,11 @@ CONFIGURATION_FILES = [
     "scripts/pyproject.toml",
     "scripts/uv.lock",
     "frontend/package.json",
-    "frontend/pnpm-lock.yaml",
-    "frontend/pnpm-workspace.yaml",
+    "packages/api-client/package.json",
+    "packages/api-client/tsconfig.json",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
     "frontend/biome.json",
     "frontend/tsconfig.json",
     # Biome loads its plugins, and the type check compiles the messages first (ADR-0076).
@@ -42,8 +45,6 @@ CONFIGURATION_FILES = [
     "frontend/tools/messages-project.ts",
     "frontend/tools/pseudo.ts",
     "e2e/package.json",
-    "e2e/pnpm-lock.yaml",
-    "e2e/pnpm-workspace.yaml",
     "e2e/biome.json",
     "e2e/tsconfig.json",
 ]
@@ -86,6 +87,11 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
     (folder / "e2e" / "tests" / "clean.ts").write_text(
         "export const ready = true;\n", encoding="utf-8"
     )
+    # The same for the client package's.
+    (folder / "packages" / "api-client" / "src").mkdir(parents=True, exist_ok=True)
+    (folder / "packages" / "api-client" / "src" / "clean.ts").write_text(
+        "export const ready = true;\n", encoding="utf-8"
+    )
     (folder / "scripts" / "tests").mkdir()
     (folder / "scripts" / "tests" / "test_example.py").write_text(
         "def test_two_is_positive() -> None:\n    assert 2 > 0\n", encoding="utf-8"
@@ -111,13 +117,11 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
     repository = TemporaryRepository(folder, environment)
     repository.succeed("git", "init", "--initial-branch", "main")
     repository.succeed("lefthook", "install")
-    # The installed frontend tools are the ones of this checkout, linked and never committed.
-    # A link is not a folder to Git, so `.gitignore`'s `node_modules/` does not cover it.
-    (folder / ".git" / "info" / "exclude").write_text(
-        "frontend/node_modules\ne2e/node_modules\n", encoding="utf-8"
-    )
-    (folder / "frontend" / "node_modules").symlink_to(repository_root / "frontend" / "node_modules")
-    (folder / "e2e" / "node_modules").symlink_to(repository_root / "e2e" / "node_modules")
+    # The tools are installed from the same lockfile, into the copy: the packages come from pnpm's
+    # store, hard-linked. Linking this checkout's folders instead lets pnpm, which installs
+    # whenever it finds the workspace changed, rewrite the links of this checkout (ADR-0102).
+    (folder / ".git" / "info" / "exclude").write_text("node_modules\n", encoding="utf-8")
+    repository.succeed("pnpm", "install", "--frozen-lockfile", "--prefer-offline")
     repository.succeed("git", "add", ".")
     repository.succeed("git", "commit", "--message", "build: add the configuration\n\nThe base.\n")
     return repository

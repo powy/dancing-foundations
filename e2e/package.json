@@ -9,9 +9,9 @@
     "test": "playwright test"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "catalog:",
     "@playwright/test": "1.66.0",
-    "@types/node": "24.19.5",
-    "typescript": "6.0.3"
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
   }
 }

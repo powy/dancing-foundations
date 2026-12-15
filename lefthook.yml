@@ -22,6 +22,12 @@ pre-commit:
       glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc,css}"
       run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
       stage_fixed: true
+    - name: api-client
+      # The same for the generated client's package, whose generated folder Biome skips.
+      root: "packages/api-client/"
+      glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc}"
+      run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
+      stage_fixed: true
     - name: e2e
       # The same for the end-to-end suite, which has its own configuration (ADR-0101).
       root: "e2e/"
@@ -50,6 +56,9 @@ pre-push:
     - name: tsc-frontend
       root: "frontend/"
       # The `typecheck` script compiles the messages first: their typed functions are not committed.
+      run: pnpm run typecheck
+    - name: tsc-api-client
+      root: "packages/api-client/"
       run: pnpm run typecheck
     - name: tsc-e2e
       root: "e2e/"

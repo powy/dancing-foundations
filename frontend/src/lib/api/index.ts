@@ -1,8 +1,8 @@
-// The API client the application uses (ADR-0029). `generated/` is written by
-// `mise run generate:client` and never edited; this file is the one place that configures it,
-// so every call carries the request identifier (ADR-0050, C10). Import from `@/lib/api`, never
-// from `generated/`: Biome refuses it, since a file that skips this one sends no identifier.
-import { client } from "./generated/client.gen";
+// The API client the application uses (ADR-0029). It is generated in `packages/api-client`
+// (ADR-0102); this file is the one place that configures it, so every call carries the request
+// identifier (ADR-0050, C10). Import from `@/lib/api`, never from `@app/api-client`: Biome
+// refuses it, since a file that skips this one sends no identifier.
+import { client } from "@app/api-client";
 import { addRequestId } from "./request-id";
 
 // A module runs once, so the interceptor is registered once however many files import it.
@@ -19,8 +19,5 @@ function newRequestId(): string {
   ).join("");
 }
 
-export * from "./generated";
-export * from "./generated/@tanstack/react-query.gen";
-export { client } from "./generated/client.gen";
-export { zReadiness } from "./generated/zod.gen";
+export * from "@app/api-client";
 export { REQUEST_ID_HEADER } from "./request-id";

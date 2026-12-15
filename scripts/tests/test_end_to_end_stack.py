@@ -187,7 +187,7 @@ def test_the_suite_runs_in_the_official_image_of_the_version_of_its_package(
     assert re.fullmatch(r"\d+\.\d+\.\d+", version), "an exact version, as everywhere (ADR-0028)"
     image = compose["services"]["playwright"]["image"]
     assert image.startswith(f"mcr.microsoft.com/playwright:v{version}-"), image
-    lockfile = (repository_root / "e2e/pnpm-lock.yaml").read_text(encoding="utf-8")
+    lockfile = (repository_root / "pnpm-lock.yaml").read_text(encoding="utf-8")
     assert (
         f"'@playwright/test':\n        specifier: {version}\n        version: {version}" in lockfile
     )
@@ -218,9 +218,9 @@ def test_the_suite_has_one_smoke_test_in_chromium(repository_root: Path) -> None
 
 def test_the_task_builds_the_image_and_runs_the_stack_tests(repository_root: Path) -> None:
     tasks = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tasks"]
-    assert tasks["e2e"]["depends"] == ["build:image", "e2e:install"]
+    assert tasks["e2e"]["depends"] == ["build:image", "web:install"]
     assert "pytest -m e2e" in tasks["e2e"]["run"]
-    assert "--frozen-lockfile" in tasks["e2e:install"]["run"]
+    assert "--frozen-lockfile" in tasks["web:install"]["run"]
 
 
 # --- The queue ----------------------------------------------------------------------
