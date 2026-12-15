@@ -16,13 +16,19 @@ export function newAddress(): string {
 
 // The link of the email sent to `address`: the worker sends it after the request commits, so the
 // test waits for it in Mailpit.
-export async function linkInMail(request: APIRequestContext, address: string): Promise<string> {
+export async function linkInMail(
+  request: APIRequestContext,
+  address: string,
+  kind: "signup" | "reset" = "signup",
+): Promise<string> {
+  // An address gets several emails over a journey: the reset one is found by its subject.
+  const subject = kind === "reset" ? ' subject:"Reset your password"' : "";
   let identifier = "";
   await expect
     .poll(
       async () => {
         const answer = await request.get(`${MAIL_URL}/api/v1/search`, {
-          params: { query: `to:${address}` },
+          params: { query: `to:${address}${subject}` },
         });
         const found = (await answer.json()) as Found;
         identifier = found.messages?.[0]?.ID ?? "";
@@ -34,8 +40,12 @@ export async function linkInMail(request: APIRequestContext, address: string): P
   const message = (await (
     await request.get(`${MAIL_URL}/api/v1/message/${identifier}`)
   ).json()) as Message;
-  const link = message.Text.match(/https:\/\/\S+\/signup\/complete#token=\S+/);
-  expect(link, "the email holds the link of the completion page").not.toBeNull();
+  const link = message.Text.match(
+    kind === "reset"
+      ? /https:\/\/\S+\/reset-password#token=\S+/
+      : /https:\/\/\S+\/signup\/complete#token=\S+/,
+  );
+  expect(link, "the email holds the link of the page").not.toBeNull();
   return link?.[0] ?? "";
 }
 
@@ -65,10 +75,10 @@ export async function signOut(page: Page): Promise<void> {
   await expect(page.getByRole("status")).toContainText("You are signed out.");
 }
 
-export async function signIn(page: Page, address: string): Promise<void> {
+export async function signIn(page: Page, address: string, phrase = PHRASE): Promise<void> {
   await page.goto("/sign-in");
   await page.getByLabel("Email address").fill(address);
-  await page.getByLabel("Password").fill(PHRASE);
+  await page.getByLabel("Password").fill(phrase);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("status")).toContainText(`signed in as ${address}`);
 }
