@@ -20,7 +20,8 @@ PLATFORM_CYCLE = "Platform modules do not import each other in a cycle (ADR-0003
 HTTPX = "Only an adapter imports httpx (ADR-0047, ADR-0065)"
 ALL_CONTRACTS = {LAYERS, INDEPENDENCE, PLATFORM_API, PLATFORM_CYCLE, HTTPX}
 
-# Two platform modules (named apart from the real ones, which the copy would overwrite) and two features, each with the files a contract looks at.
+# Two platform modules, named apart from the real ones (the copy would overwrite them), and
+# two features, each with the files a contract looks at.
 CLEAN_MODULES = {
     "platform/accounts/__init__.py": "",
     "platform/accounts/api.py": "",

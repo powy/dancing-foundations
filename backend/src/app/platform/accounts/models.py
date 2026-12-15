@@ -1,6 +1,6 @@
 """What the application keeps of an account: the terms it accepted and its profile (C09, ADR-0072).
 
-The application owns this table; the account it refers to belongs to the authentication package.
+The application owns these tables; the account it refers to belongs to the authentication package.
 `accounts` is declared here by its key only, so the foreign key resolves: the package's migrations
 create the real table, and the autogeneration leaves it out on both sides (ADR-0011).
 """

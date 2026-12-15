@@ -84,7 +84,8 @@ def test_a_database_with_only_the_package_series_behind_refuses_to_start(
 def test_a_database_with_only_the_application_series_behind_refuses_to_start(
     cloned_database: ClonedDatabase,
 ) -> None:
-    change(cloned_database, "DELETE FROM alembic_version WHERE version_num = '3d8f1b6c4a75'")
+    # Whatever the application's head is: the package's series keeps its row.
+    change(cloned_database, "DELETE FROM alembic_version WHERE version_num <> '4f8b6a0d3e91'")
 
     with pytest.raises(StartupRefusedError, match="behind the code for the series 'app'"):
         with TestClient(create_app(settings_for(cloned_database.application_url))):

@@ -105,6 +105,7 @@ def upgrade() -> None:
             "organization_id", "account_id", name=op.f("uq_memberships_organization_id_account_id")
         ),
     )
+    op.create_index(op.f("ix_memberships_account_id"), "memberships", ["account_id"])
     # Rights are explicit (ADR-0081): written and read for now; a change or a deletion is granted
     # by the work that needs it.
     role = _application_role()

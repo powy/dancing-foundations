@@ -12,6 +12,7 @@ from typing import cast
 
 import httpx
 import pytest
+import sqlalchemy as sa
 from csrf_proof import CSRF_PROOF
 from database_access import owner_query
 from database_server import ClonedDatabase, TestServer
@@ -411,6 +412,7 @@ def sign_up_completely(api: TestClient, database: ClonedDatabase) -> str:
     return str(response.json()["account_id"])
 
 
+@pytest.mark.req("CASE-AUTH-009")
 def test_completing_leaves_one_personal_organization_owned_by_the_account_and_a_profile(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -423,14 +425,16 @@ def test_completing_leaves_one_personal_organization_owned_by_the_account_and_a_
     assert owner_query(
         cloned_database,
         "SELECT memberships.account_id::text, memberships.role,"
-        " memberships.organization_id = organizations.id FROM memberships"
+        " organizations.personal_account_id = memberships.account_id, organizations.is_personal"
+        " FROM memberships"
         " JOIN organizations ON organizations.id = memberships.organization_id",
-    ) == [(account_id, "owner", True)]
+    ) == [(account_id, "owner", True, True)]
     assert owner_query(cloned_database, "SELECT account_id::text, display_name FROM profiles") == [
         (account_id, None)
     ]
 
 
+@pytest.mark.req("CASE-AUTH-009")
 def test_each_account_gets_its_own_personal_organization(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -447,6 +451,7 @@ def test_each_account_gets_its_own_personal_organization(
     assert count(cloned_database, "profiles") == 2
 
 
+@pytest.mark.req("CASE-AUTH-009")
 def test_a_failure_while_writing_the_organization_leaves_no_account_and_no_organization(
     cloned_database: ClonedDatabase,
 ) -> None:
@@ -483,6 +488,7 @@ def test_a_failure_while_writing_the_organization_leaves_no_account_and_no_organ
     assert count(cloned_database, "auth_tokens", "consumed_at IS NOT NULL") == 0
 
 
+@pytest.mark.req("CASE-AUTH-009")
 def test_a_commit_the_database_refuses_leaves_no_organization(
     cloned_database: ClonedDatabase,
 ) -> None:
@@ -514,7 +520,7 @@ def test_the_database_refuses_a_second_personal_organization_for_one_account(
 ) -> None:
     account_id = sign_up_completely(api, cloned_database)
 
-    with pytest.raises(Exception, match="uq_organizations_personal_account_id"):
+    with pytest.raises(sa.exc.IntegrityError, match="uq_organizations_personal_account_id"):
         owner_query(
             cloned_database,
             "INSERT INTO organizations (id, is_personal, personal_account_id)"  # noqa: S608
@@ -534,7 +540,7 @@ def test_the_database_keeps_the_kind_and_the_account_of_an_organization_together
     )
 
     for is_personal, personal_account, name, constraint in refused:
-        with pytest.raises(Exception, match=constraint):
+        with pytest.raises(sa.exc.IntegrityError, match=constraint):
             owner_query(
                 cloned_database,
                 "INSERT INTO organizations (id, is_personal, personal_account_id, name)"  # noqa: S608

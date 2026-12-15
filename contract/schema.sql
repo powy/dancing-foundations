@@ -124,6 +124,8 @@ CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (acco
 
 CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (account_id);
 
+CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (account_id);
+
 CREATE INDEX ix_sessions_account_id ON public.sessions USING btree (account_id);
 
 CREATE INDEX ix_sign_in_methods_account_id ON public.sign_in_methods USING btree (account_id);

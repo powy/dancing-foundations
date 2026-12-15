@@ -14,6 +14,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Table,
     Text,
     UniqueConstraint,
@@ -28,8 +29,6 @@ from app.core.database import Base
 Table("accounts", Base.metadata, Column("id", Uuid, primary_key=True), extend_existing=True)
 
 OWNER = "owner"
-ADMIN = "admin"
-MEMBER = "member"
 
 
 class Organization(Base):
@@ -72,6 +71,8 @@ class Membership(Base):
         # organization too.
         UniqueConstraint("organization_id", "id"),
         UniqueConstraint("organization_id", "account_id"),
+        # An account's organizations, its default one and its deletion look up by account.
+        Index(None, "account_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
