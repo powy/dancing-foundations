@@ -41,7 +41,7 @@ From a fresh checkout of the branch, with Docker running:
 
 ## Verification
 - `mise run lint` and `mise run typecheck`: pass, with the suite's Biome and `tsc` and the new behavior-case lines.
-- `scripts/` tests: 712 passed (the plan of the CI jobs updated for `conformance`; 8 new tests read the suite's files and the stack's override).
+- `scripts/` tests: 711 passed (the plan of the CI jobs updated for `conformance`; 7 new tests read the suite's files and the stack's override).
 - `mise run conformance`, on the image built from this branch: 3 passed (the suite in the container, the settings read by the running backend, a wrong image refused). Inside the suite: 33 tests, 24 cases and 9 of the wrapper.
 - Not run here: the `conformance` job on a GitHub runner. To verify on GitHub: the job passes on a pull request that changes `conformance/`, and a deliberate contract fault in a handler makes it fail.
 - Review: two independent reviewers (correctness, design). Fixed: the client swallowed the wrapper's violation (now kept and failed after each test), declared error statuses skipped the code registry, the image build lacked the new manifest, entries of `errors` were not checked for extra members, the wrong-image test needed images a fresh runner lacks, two unproved claims in the case lines, listed cases without a test went unseen, the plan missed the driver's own files. Left as written: a Node image digest and a Renovate rule for it, hook entries in `lefthook.yml` for the new project, moving the stack code shared with the end-to-end tests into a helper module, and routing every `/api` call through the wrapper; they are small and the owner may want them as a follow-up.
