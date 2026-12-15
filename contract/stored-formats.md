@@ -1,0 +1,89 @@
+# Stored formats
+
+What is written in the database columns that every backend shares, to the byte (CTR-R14, ADR-0121 rule 11, ADR-0122). A row written by one backend is read by another only if these rules hold. The tables are in [`schema.sql`](schema.sql); this file says what their values mean. The test vectors of these formats are in `auth-vectors.json`, written with the slice that builds each format.
+
+This file holds, for now, the formats of the authentication tables. The shapes of the account settings and of the outbox, and the formats of the operator's second factor, are added by the slices that create them.
+
+## Identifiers and instants
+
+- An identifier is a UUID of version 7 (ADR-0084), made by the application with one helper; no table generates one. It is stored in a `uuid` column. Where a UUID appears inside a text, it is written lowercase, with hyphens, thirty-six characters.
+- An instant is a `timestamptz`, read and written in UTC (ADR-0063). The recording date of a log line (`auth_events.recorded_at`) is set by the database and cannot be supplied.
+
+## Account email
+
+`accounts.email` and `auth_tokens.email` hold the **normalized** form of an address, applied before every comparison and every write. The steps, in order:
+
+1. Remove the whitespace (Unicode `White_Space`) at both ends.
+2. Convert to Unicode normalization form NFC.
+3. Convert to lowercase with the language-independent Unicode lowercase mapping.
+4. Refuse the address unless it holds exactly one `@`, with at least one character before it and one after.
+
+Nothing else changes: no removal of dots or of a `+tag`, no change of the domain, no encoding of an international domain name. Examples:
+
+| Submitted | Normalized |
+| --- | --- |
+| `Ada@Example.ORG` | `ada@example.org` |
+| `  ada@example.org ` | `ada@example.org` |
+| `Ada.Lovelace+news@Example.org` | `ada.lovelace+news@example.org` |
+| `ÉLISE@exemple.fr` (precomposed or `E` plus U+0301) | `élise@exemple.fr` (precomposed) |
+| `ada@@example.org`, `@example.org`, `ada.example.org` | refused |
+
+The database checks the part it can (`ck_accounts_email_is_normalized`: trimmed, lowercase, an `@` after the first character); the unique constraint `uq_accounts_email` makes an address belong to at most one account. An anonymized account (ADR-0072) has the address `deleted-<account id>@invalid`, which is unique and cannot receive mail.
+
+## Status values
+
+| Column | Values |
+| --- | --- |
+| `accounts.status` | `active`, `blocked`, `being_deleted` |
+| `sessions.transport` | `cookie`, `bearer` |
+| `sessions.aal` | `1`, `2`, `3` (a smallint: the authentication assurance level) |
+| `auth_tokens.purpose` | `sign_up`, `email_change`, `password_reset` |
+| `auth_events.actor_type` | `account`, `system` |
+
+A new value is added by a migration that changes the check constraint (`ck_<table>_<column>_known`), with its entry here. `auth_factors.type` is not constrained: a second factor is added without a migration (ADR-0017).
+
+## Sign-in methods
+
+A row of `sign_in_methods` is identified by `(issuer, subject)`, never by an address (ADR-0070).
+
+- The **local** method (a password) has the issuer `local` and, as its subject, the account's identifier written as a text (lowercase, hyphenated). It never holds the address, which can change. `local` cannot be the issuer of an external provider, whose issuer is a URL.
+- Its password is one row of `credentials`, whose key is the method's identifier and which is deleted with the method.
+
+## Password hash
+
+`credentials.password_hash` is a PHC string of Argon2id (`$argon2id$v=19$m=<memory in KiB>,t=<iterations>,p=<lanes>$<salt>$<hash>`, base64 without padding), verified with the parameters the string carries. The database only checks that it starts with `$argon2id$`. The parameters, their setting names and defaults are written with the hashing slice (ADR-0019).
+
+## Session and single-use tokens
+
+A session token and a single-use token (`auth_tokens`) are made the same way:
+
+1. 32 bytes from the system's secure random generator.
+2. Sent to the client, or put in a link, as **base64url without padding** (43 characters).
+3. Stored as the **SHA-256 of the 32 bytes** (not of the encoded text), in a `bytea` column of exactly 32 bytes (`token_hash`, `ck_<table>_hash_is_32_bytes`), unique.
+
+The token is never stored, logged or returned after the response that issues it. A session's absolute expiry is `sessions.expires_at`; its idle expiry is `last_seen_at` plus the configured delay, so it is not stored. A single-use token is consumed by one statement that sets `consumed_at` where it is null and `expires_at` is in the future; a token with `consumed_at` set, or expired, is refused.
+
+`auth_tokens` rows by purpose:
+
+| Purpose | `account_id` | `email` | `language` |
+| --- | --- | --- | --- |
+| `sign_up` | empty: no account exists before its address is verified | the address to verify | the interface language of the email |
+| `email_change` | the account | the new address | empty |
+| `password_reset` | the account | the account's address | empty |
+
+The database enforces that `account_id` is empty exactly when the purpose is `sign_up`. A pending sign-up holds no password.
+
+## Authentication events
+
+`auth_events` is append-only: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_auth_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it. Columns follow `audit_events` (ADR-0077): `occurred_at` is the application's clock, `recorded_at` the database's; `actor_id` is empty when the actor is unknown (a failed sign-in for an address with no account); `details` is a JSON object (`ck_auth_events_details_is_object`) holding only the fields its action allows.
+
+An event never carries an address, a password, a token or a hash. The codes of the first sign-up and sign-in path:
+
+| Action | When | Allowed `details` fields |
+| --- | --- | --- |
+| `auth.sign_up_completed` | a password was chosen with a valid link and the account was created | none |
+| `auth.sign_in_succeeded` | a sign-in created a session | `method` (`local`) |
+| `auth.sign_in_failed` | a sign-in was refused, whatever the reason | `method` (`local`) |
+| `auth.sign_out` | a session was ended by its owner | none |
+
+A code is added by the slice that writes it, with its allowed fields, here.

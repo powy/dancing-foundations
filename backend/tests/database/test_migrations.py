@@ -28,8 +28,9 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 FIRST_REVISION = "accad2b8bbbd"
 # The head: the email outbox (ADR-0041). A test that adds a revision builds on it.
 HEAD_REVISION = "e75aab0db837"
-# The head of the authentication package's series (ADR-0046): it starts the series, no table yet.
-PACKAGE_SERIES_HEAD = "c3a91f5e2b07"
+# The head of the authentication package's series (ADR-0046): its log table, after its other
+# tables and the revision that starts the series.
+PACKAGE_SERIES_HEAD = "4f8b6a0d3e91"
 
 
 @pytest.fixture
@@ -356,13 +357,13 @@ def test_a_changed_model_autogenerates_exactly_that_change(
 def package_tables(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[sa.Table, sa.Table]]:
     """Two tables of the authentication package, in the database and in the models.
 
-    The package owns no table yet: the test makes it own two, as `foundation_auth.TABLE_NAMES`
-    will say, creates them in the migrated database, and declares the same tables in the
-    application's metadata, as it would when the application loads the package's models so
-    that its foreign keys to the account resolve.
+    The test makes the package own two more tables than its own, as `foundation_auth.TABLE_NAMES`
+    would say, creates them in the migrated database, and declares them in the application's
+    metadata, as it would when the application loads the package's models so that its foreign
+    keys to the account resolve.
     """
     names = frozenset({"auth_probe_accounts", "auth_probe_sessions"})
-    monkeypatch.setattr(foundation_auth, "TABLE_NAMES", names)
+    monkeypatch.setattr(foundation_auth, "TABLE_NAMES", foundation_auth.TABLE_NAMES | names)
     accounts = sa.Table(
         "auth_probe_accounts", Base.metadata, sa.Column("id", sa.Integer, primary_key=True)
     )

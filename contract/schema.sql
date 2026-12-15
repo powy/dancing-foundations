@@ -1,8 +1,157 @@
+ALTER TABLE ONLY public.accounts
+    ADD CONSTRAINT pk_accounts PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.accounts
+    ADD CONSTRAINT uq_accounts_email UNIQUE (email);
+
+ALTER TABLE ONLY public.auth_events
+    ADD CONSTRAINT pk_auth_events PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.auth_factors
+    ADD CONSTRAINT fk_auth_factors_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.auth_factors
+    ADD CONSTRAINT pk_auth_factors PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.auth_tokens
+    ADD CONSTRAINT fk_auth_tokens_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.auth_tokens
+    ADD CONSTRAINT pk_auth_tokens PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.auth_tokens
+    ADD CONSTRAINT uq_auth_tokens_token_hash UNIQUE (token_hash);
+
+ALTER TABLE ONLY public.credentials
+    ADD CONSTRAINT fk_credentials_sign_in_method_id_sign_in_methods FOREIGN KEY (sign_in_method_id) REFERENCES public.sign_in_methods(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.credentials
+    ADD CONSTRAINT pk_credentials PRIMARY KEY (sign_in_method_id);
+
 ALTER TABLE ONLY public.email_outbox
     ADD CONSTRAINT pk_email_outbox PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.project_identity
     ADD CONSTRAINT pk_project_identity PRIMARY KEY (singleton);
+
+ALTER TABLE ONLY public.sessions
+    ADD CONSTRAINT fk_sessions_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.sessions
+    ADD CONSTRAINT pk_sessions PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.sessions
+    ADD CONSTRAINT uq_sessions_token_hash UNIQUE (token_hash);
+
+ALTER TABLE ONLY public.sign_in_methods
+    ADD CONSTRAINT fk_sign_in_methods_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.sign_in_methods
+    ADD CONSTRAINT pk_sign_in_methods PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.sign_in_methods
+    ADD CONSTRAINT uq_sign_in_methods_issuer_subject UNIQUE (issuer, subject);
+
+CREATE FUNCTION public.auth_events_set_recorded_at() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    NEW.recorded_at := now();
+    RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION public.purge_auth_events(batch_size integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    removed integer;
+BEGIN
+    WITH doomed AS (
+        SELECT id FROM public.auth_events
+        WHERE recorded_at < now() - interval '12 months'
+        ORDER BY recorded_at
+        LIMIT least(greatest(batch_size, 1), 10000)
+    )
+    DELETE FROM public.auth_events AS e USING doomed AS d WHERE e.id = d.id;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RETURN removed;
+END
+$$;
+
+CREATE INDEX ix_auth_events_recorded_at ON public.auth_events USING btree (recorded_at);
+
+CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (account_id);
+
+CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (account_id);
+
+CREATE INDEX ix_sessions_account_id ON public.sessions USING btree (account_id);
+
+CREATE INDEX ix_sign_in_methods_account_id ON public.sign_in_methods USING btree (account_id);
+
+CREATE TABLE public.accounts (
+    id uuid NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    email text NOT NULL,
+    email_verified_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    last_active_at timestamp with time zone,
+    inactivity_warned_at timestamp with time zone,
+    CONSTRAINT ck_accounts_email_is_normalized CHECK (((email = lower(btrim(email))) AND (POSITION(('@'::text) IN (email)) > 1))),
+    CONSTRAINT ck_accounts_status_known CHECK ((status = ANY (ARRAY['active'::text, 'blocked'::text, 'being_deleted'::text])))
+);
+
+CREATE TABLE public.auth_events (
+    id uuid NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    recorded_at timestamp with time zone DEFAULT now() NOT NULL,
+    actor_type text NOT NULL,
+    actor_id uuid,
+    action text NOT NULL,
+    target_type text,
+    target_id uuid,
+    operation_id uuid,
+    details jsonb DEFAULT '{}'::jsonb NOT NULL,
+    request_id text,
+    trace_id text,
+    CONSTRAINT ck_auth_events_actor_type_known CHECK ((actor_type = ANY (ARRAY['account'::text, 'system'::text]))),
+    CONSTRAINT ck_auth_events_details_is_object CHECK ((jsonb_typeof(details) = 'object'::text))
+);
+
+CREATE TABLE public.auth_factors (
+    id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    type text NOT NULL,
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public.auth_tokens (
+    id uuid NOT NULL,
+    purpose text NOT NULL,
+    token_hash bytea NOT NULL,
+    account_id uuid,
+    email text NOT NULL,
+    language text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    consumed_at timestamp with time zone,
+    CONSTRAINT ck_auth_tokens_account_unless_sign_up CHECK (((purpose = 'sign_up'::text) = (account_id IS NULL))),
+    CONSTRAINT ck_auth_tokens_hash_is_32_bytes CHECK ((octet_length(token_hash) = 32)),
+    CONSTRAINT ck_auth_tokens_purpose_known CHECK ((purpose = ANY (ARRAY['sign_up'::text, 'email_change'::text, 'password_reset'::text])))
+);
+
+CREATE TABLE public.credentials (
+    sign_in_method_id uuid NOT NULL,
+    password_hash text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_credentials_hash_is_argon2id CHECK ((password_hash ~~ '$argon2id$%'::text))
+);
 
 CREATE TABLE public.email_outbox (
     id uuid NOT NULL,
@@ -25,9 +174,52 @@ CREATE TABLE public.project_identity (
     CONSTRAINT ck_project_identity_single_row CHECK (singleton)
 );
 
+CREATE TABLE public.sessions (
+    id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    token_hash bytea NOT NULL,
+    transport text NOT NULL,
+    aal smallint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    reauthenticated_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT ck_sessions_aal_known CHECK ((aal = ANY (ARRAY[1, 2, 3]))),
+    CONSTRAINT ck_sessions_hash_is_32_bytes CHECK ((octet_length(token_hash) = 32)),
+    CONSTRAINT ck_sessions_transport_known CHECK ((transport = ANY (ARRAY['cookie'::text, 'bearer'::text])))
+);
+
+CREATE TABLE public.sign_in_methods (
+    id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    issuer text NOT NULL,
+    subject text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
+
 GRANT SELECT ON TABLE public.project_identity TO app_user;
 
+GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.sign_in_methods TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_factors TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_tokens TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credentials TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sessions TO app_user;
+
+GRANT SELECT,INSERT,UPDATE ON TABLE public.accounts TO app_user;
+
 GRANT SELECT,INSERT,UPDATE ON TABLE public.email_outbox TO app_user;
+
+REVOKE ALL ON FUNCTION public.purge_auth_events(batch_size integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.purge_auth_events(batch_size integer) TO app_user;
 
 REVOKE USAGE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO app_user;

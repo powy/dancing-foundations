@@ -58,6 +58,44 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         purge_condition="The row is sent or failed; a queued row is never purged",
         origin="ADR-0041, ADR-0079",
     ),
+    "accounts": Permanent(
+        lifecycle=(
+            "Kept for good: a deleted account is anonymized, not removed, so references to it "
+            "stay valid; an inactive one is deleted 2 years after its last use, 30 days after "
+            "a warning"
+        ),
+        origin="ADR-0072, ADR-0079, C08",
+    ),
+    "sign_in_methods": Permanent(
+        lifecycle="Kept while the account lives; removed by the account's owner or its deletion",
+        origin="ADR-0017, ADR-0072",
+    ),
+    "credentials": Permanent(
+        lifecycle="Deleted with its sign-in method, whenever that is removed",
+        origin="ADR-0017, ADR-0072",
+    ),
+    "auth_factors": Permanent(
+        lifecycle="Kept while the account lives; removed by the account's owner or its deletion",
+        origin="ADR-0017, ADR-0072",
+    ),
+    "sessions": Delay(
+        days=7,
+        starts_at="Expiry or revocation, whichever comes first",
+        purge_condition="The session is expired or revoked; a live session is never purged",
+        origin="ADR-0018, ADR-0079",
+    ),
+    "auth_tokens": Delay(
+        days=7,
+        starts_at="Expiry or consumption, whichever comes first",
+        purge_condition="The token is expired or consumed; a pending one is never purged",
+        origin="ADR-0017, ADR-0079",
+    ),
+    "auth_events": Delay(
+        days=365,
+        starts_at="Recording date",
+        purge_condition="Only through purge_auth_events, which fixes the 12 months itself",
+        origin="ADR-0072, ADR-0079, ADR-0081",
+    ),
     "procrastinate_jobs": Delay(
         days=FINISHED_JOBS_RETENTION_DAYS,
         starts_at="End of execution",
