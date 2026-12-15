@@ -104,8 +104,12 @@ run = "pnpm install --frozen-lockfile --dir frontend"
 
 # The same for the end-to-end suite, which has its own packages (ADR-0101). The suite runs in
 # Playwright's container, not on this machine: this installs the files it mounts.
+# When both installs run, this one waits for the frontend's: two installs filling pnpm's store at
+# once write the same package together, and one of them fails. `wait_for` orders them without
+# making the suite's install pull in the frontend's.
 [tasks."e2e:install"]
 description = "Install the end-to-end suite's dependencies from the lockfile"
+wait_for = ["web:install"]
 run = "pnpm install --frozen-lockfile --dir e2e"
 
 # The suite's own lint and types run in `lint` and `typecheck`; `e2e` runs it (ADR-0101).
