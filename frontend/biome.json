@@ -1,0 +1,72 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
+  "files": {
+    "includes": ["**", "!src/routeTree.gen.ts", "!pnpm-lock.yaml", "!**/*.md"]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "linter": {
+    "enabled": true,
+    "domains": { "react": "recommended", "types": "recommended", "tanstackQuery": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "useExhaustiveDependencies": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "suspicious": {
+        "noImportCycles": "error",
+        "noExplicitAny": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useTanstackQueryExhaustiveDependencies": "error",
+        "noTanstackQueryRestDestructuring": "error",
+        "noTanstackQueryUnstableDeps": "error",
+        "noTanstackQueryVoidQueryFn": "error",
+        "useTanstackQueryInfiniteQueryPropertyOrder": "error",
+        "useTanstackQueryMutationPropertyOrder": "error",
+        "useTanstackQueryQueryOptions": "error",
+        "useTanstackQueryStableQueryClient": "error"
+      },
+      "style": {
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": {
+            "deniedGlobals": {
+              "fetch": "Call the API through the generated client in src/lib/api/ and TanStack Query (ADR-0029, ADR-0047)."
+            }
+          }
+        },
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "axios": "Call the API through the generated client and TanStack Query (ADR-0029, ADR-0047).",
+              "moment": "Use Intl, with the language passed explicitly (ADR-0047, ADR-0076).",
+              "dayjs": "Use Intl, with the language passed explicitly (ADR-0047, ADR-0076).",
+              "date-fns": "Use Intl, with the language passed explicitly (ADR-0047, ADR-0076).",
+              "luxon": "Use Intl, with the language passed explicitly (ADR-0047, ADR-0076)."
+            },
+            "patterns": [
+              {
+                "group": ["moment/*", "dayjs/*", "date-fns/*", "luxon/*", "axios/*"],
+                "message": "Banned library (ADR-0047)."
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/lib/api/**"],
+      "linter": { "rules": { "style": { "noRestrictedGlobals": "off" } } }
+    }
+  ]
+}

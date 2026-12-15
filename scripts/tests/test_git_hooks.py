@@ -26,6 +26,11 @@ CONFIGURATION_FILES = [
     "scripts/.python-version",
     "scripts/pyproject.toml",
     "scripts/uv.lock",
+    "frontend/package.json",
+    "frontend/pnpm-lock.yaml",
+    "frontend/pnpm-workspace.yaml",
+    "frontend/biome.json",
+    "frontend/tsconfig.json",
 ]
 MESSAGE = "feat(example): add an example\n\nThe hooks need a change to check.\n"
 CLEAN_SOURCE = "def double(number: int) -> int:\n    return number * 2\n"
@@ -33,6 +38,14 @@ CLEAN_SOURCE = "def double(number: int) -> int:\n    return number * 2\n"
 FIXABLE_SOURCE = "import sys\nimport os\n\nNAMES = [os.name,sys.platform]\n"
 FIXED_SOURCE = "import os\nimport sys\n\nNAMES = [os.name, sys.platform]\n"
 EXAMPLE_FILE = "scripts/src/repo_checks/example.py"
+FRONTEND_FILE = "frontend/src/lib/example.ts"
+# Unsorted imports and a missing space: Biome fixes both.
+FRONTEND_FIXABLE_SOURCE = (
+    'import { b } from "./b";\nimport { a } from "./a";\nexport const names = [a,b];\n'
+)
+FRONTEND_FIXED_SOURCE = (
+    'import { a } from "./a";\nimport { b } from "./b";\nexport const names = [a, b];\n'
+)
 
 
 @pytest.fixture
@@ -47,6 +60,11 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
         folder / "scripts" / "src",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
+    for name in ("a", "b"):
+        (folder / "frontend" / "src" / "lib").mkdir(parents=True, exist_ok=True)
+        (folder / "frontend" / "src" / "lib" / f"{name}.ts").write_text(
+            f'export const {name} = "{name}";\n', encoding="utf-8"
+        )
     (folder / "scripts" / "tests").mkdir()
     (folder / "scripts" / "tests" / "test_example.py").write_text(
         "def test_two_is_positive() -> None:\n    assert 2 > 0\n", encoding="utf-8"
@@ -72,6 +90,10 @@ def repository(repository_root: Path, tmp_path: Path) -> TemporaryRepository:
     repository = TemporaryRepository(folder, environment)
     repository.succeed("git", "init", "--initial-branch", "main")
     repository.succeed("lefthook", "install")
+    # The installed frontend tools are the ones of this checkout, linked and never committed.
+    # A link is not a folder to Git, so `.gitignore`'s `node_modules/` does not cover it.
+    (folder / ".git" / "info" / "exclude").write_text("frontend/node_modules\n", encoding="utf-8")
+    (folder / "frontend" / "node_modules").symlink_to(repository_root / "frontend" / "node_modules")
     repository.succeed("git", "add", ".")
     repository.succeed("git", "commit", "--message", "build: add the configuration\n\nThe base.\n")
     return repository
@@ -237,4 +259,41 @@ def test_a_type_error_stops_the_push(repository: TemporaryRepository, remote: st
 
     assert outcome.exit_code != 0
     assert "return-value" in outcome.output
+    assert repository.succeed("git", "ls-remote", remote, "main").strip() == ""
+
+
+def test_a_fixable_fault_of_the_frontend_is_fixed_in_the_commit(
+    repository: TemporaryRepository,
+) -> None:
+    repository.write(FRONTEND_FILE, FRONTEND_FIXABLE_SOURCE)
+    repository.succeed("git", "add", FRONTEND_FILE)
+
+    outcome = repository.git("commit", "--message", MESSAGE)
+
+    assert outcome.exit_code == 0, outcome.output
+    assert repository.committed(FRONTEND_FILE) == FRONTEND_FIXED_SOURCE
+
+
+def test_a_fault_biome_cannot_fix_stops_the_commit(repository: TemporaryRepository) -> None:
+    repository.write(FRONTEND_FILE, 'export const load = () => fetch("/api/items");\n')
+    repository.succeed("git", "add", FRONTEND_FILE)
+
+    outcome = repository.git("commit", "--message", MESSAGE)
+
+    assert outcome.exit_code != 0
+    assert "noRestrictedGlobals" in outcome.output
+    assert repository.commit_count() == 1
+
+
+def test_a_type_error_of_the_frontend_stops_the_push(
+    repository: TemporaryRepository, remote: str
+) -> None:
+    repository.write(FRONTEND_FILE, 'export const count: number = "three";\n')
+    repository.succeed("git", "add", FRONTEND_FILE)
+    repository.succeed("git", "commit", "--message", MESSAGE)
+
+    outcome = repository.git("push", remote, "main")
+
+    assert outcome.exit_code != 0
+    assert "TS2322" in outcome.output
     assert repository.succeed("git", "ls-remote", remote, "main").strip() == ""

@@ -42,3 +42,15 @@ ecosystem = "PyPI"
 license.ignore = true
 effectiveUntil = 2027-03-12
 reason = "LGPL-3.0-only, the compiled part of psycopg, used unmodified; same reason as psycopg (ADR-0010, ADR-0097)."
+
+# Build-time data of the frontend's tools: `caniuse-lite` holds the browser-support tables that
+# Babel's browser list reads, through the router plugin of the development server and the build.
+# CC-BY-4.0 is a license for data, which asks for attribution; none of it is in the built
+# frontend, and ADR-0094 accepts software licenses only. A dated exception until the license
+# is judged for data files.
+[[PackageOverrides]]
+name = "caniuse-lite"
+ecosystem = "npm"
+license.ignore = true
+effectiveUntil = 2027-03-12
+reason = "CC-BY-4.0 data files used by build tools only (browserslist, through Babel in the router plugin); nothing of it reaches the built frontend, and no attribution is owed for what is not distributed."
