@@ -76,7 +76,12 @@ def test_a_change_to_the_backend_also_needs_the_database_tests_and_the_image(
 @pytest.mark.req("CTR-R33")
 @pytest.mark.parametrize(
     "changed_path",
-    ["contract/openapi.json", "contract/README.md", "contract/schema-exclusions/fastapi.txt"],
+    [
+        "contract/openapi.json",
+        "contract/README.md",
+        "contract/schema-exclusions/fastapi.txt",
+        "conformance/package.json",
+    ],
 )
 def test_a_change_to_the_contract_needs_the_jobs_of_the_client(changed_path: str) -> None:
     # A document under `contract/` is not a plain document: the client generated from it and

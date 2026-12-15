@@ -46,14 +46,17 @@ def test_a_name_outside_the_list_is_refused(tmp_path: Path) -> None:
 
 
 @pytest.mark.req("CTR-R1")
-@pytest.mark.parametrize("name", ["check.py", "emails/render.ts", "schema-exclusions/x.rs"])
+@pytest.mark.parametrize(
+    "name", ["check.py", "emails/render.ts", "schema-exclusions/x.rs", "run.sh", "x.mts"]
+)
 def test_code_in_the_folder_is_refused(tmp_path: Path, name: str) -> None:
     folder = make_folder(tmp_path)
     (folder / name).parent.mkdir(parents=True, exist_ok=True)
     (folder / name).write_text("import app", encoding="utf-8")
 
     assert any(
-        problem.startswith("code in the contract folder") for problem in folder_problems(tmp_path)
+        problem.startswith("not a data file in the contract folder")
+        for problem in folder_problems(tmp_path)
     )
 
 

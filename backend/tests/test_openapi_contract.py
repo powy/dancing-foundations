@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from app.core.config import Settings
 from app.core.openapi_names import component_problems, operation_id_problems, operation_identifier
@@ -58,16 +58,31 @@ def test_every_component_has_a_contract_name(test_settings: Settings) -> None:
 @pytest.mark.req("CTR-R5")
 def test_the_default_validation_components_and_suffixes_are_named() -> None:
     suffixed: dict[str, Any] = {
-        "components": {"schemas": {"Item-Input": {}, "Item-Output": {}, "Item": {}}}
+        "components": {
+            "schemas": {
+                "Item-Input": {},
+                "Item-Output": {},
+                "Body_items_create": {},
+                "app__x__Item": {},
+                "Item": {},
+            }
+        }
     }
 
     assert component_problems(suffixed) == [
+        "component 'Body_items_create' is a generator artifact",
         "component 'Item-Input' is a generator artifact",
         "component 'Item-Output' is a generator artifact",
+        "component 'app__x__Item' is a generator artifact",
     ]
 
     class Planted(BaseModel):
         name: str = "x"
+
+        @computed_field  # type: ignore[prop-decorator]
+        @property
+        def shout(self) -> str:
+            return self.name.upper()
 
     application = FastAPI(generate_unique_id_function=operation_identifier)
 
@@ -83,6 +98,8 @@ def test_the_default_validation_components_and_suffixes_are_named() -> None:
 
     assert component_problems(document) == [
         "component 'HTTPValidationError' is a generator artifact",
+        "component 'Planted-Input' is a generator artifact",
+        "component 'Planted-Output' is a generator artifact",
         "component 'ValidationError' is a generator artifact",
     ]
 

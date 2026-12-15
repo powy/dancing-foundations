@@ -33,7 +33,7 @@ ALLOWED_NAMES = (
     "emails",
 )
 # The folder belongs to no backend: no program may live in it, so nothing can import backend code.
-CODE_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs")
+DATA_SUFFIXES = (".json", ".md", ".txt", ".sql", ".env", ".po", ".pot")
 
 
 @dataclass(frozen=True)
@@ -106,9 +106,9 @@ def folder_problems(root: Path) -> list[str]:
         if name != "README.md" and f"`{name}" not in readme_text
     ]
     problems += [
-        f"code in the contract folder: {path.relative_to(root)}"
+        f"not a data file in the contract folder: {path.relative_to(root)}"
         for path in sorted(folder.rglob("*"))
-        if path.is_file() and path.suffix in CODE_SUFFIXES
+        if path.is_file() and path.suffix not in DATA_SUFFIXES
     ]
     return problems
 

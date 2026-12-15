@@ -14,7 +14,8 @@ from fastapi.routing import APIRoute
 
 OPERATION_ID_PATTERN = re.compile(r"^[a-z]+(_[a-z]+)+$")
 # What FastAPI adds by itself: validation components that ADR-0083 replaces, and the suffixes
-# it gives to a model used both as a request and as a response.
+# it gives to a model used both as a request and as a response, `Body_<operation>` for a form or
+# several body parameters, and a module-qualified name (`app__x__Model`) for two models of one name.
 HTTP_METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
 GENERATOR_COMPONENTS = frozenset({"HTTPValidationError", "ValidationError"})
 GENERATOR_SUFFIXES = ("-Input", "-Output")
@@ -61,5 +62,8 @@ def component_problems(document: Mapping[str, Any]) -> list[str]:
     return [
         f"component {name!r} is a generator artifact"
         for name in sorted(schemas)
-        if name in GENERATOR_COMPONENTS or name.endswith(GENERATOR_SUFFIXES)
+        if name in GENERATOR_COMPONENTS
+        or name.endswith(GENERATOR_SUFFIXES)
+        or name.startswith("Body_")
+        or "__" in name
     ]

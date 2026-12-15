@@ -19,12 +19,16 @@ Operation identifiers are `<resource>_<action>`, set by hand on each route: `con
 - To confirm: a route kept out of the document (the frontend's files) is exempt from the identifier rule, since it names no operation; every other route without one fails when the application is built, which is stricter than the earlier test that only looked at registered routes.
 - To confirm: a change under `contract/` runs lint, typecheck, unit and web, not the image or clean-start jobs. There is no conformance job yet; CTR-R33 asks for it, so it joins `CONTRACT_JOBS` with the suite (CTR-S5).
 - To confirm: CTR-R1's "nothing imports backend code" is checked as "no source file (`.py`, `.ts`, `.js`, `.rs`…) lives under `contract/`", since the folder holds data only; the boundary rule for `conformance/` comes with that project. The `req` marker is added to the `scripts` project's pytest markers (ADR-0030) for the tests of this slice.
-- The spec's status line was `draft` and now reads `slices in progress`; the slice row of the table is for the pull request to fill.
+- To confirm: the spec's header status moved from `draft` to `slices in progress`, because the owner directed the build of CTR-S1 to S7 from this spec; no approval is recorded in the spec. The cautious alternative is to put back `draft`.
+- To confirm: the `conformance/` folder shares the rule of `contract/` in the change-detection plan (CTR-R33), with the same jobs; the conformance job joins it with CTR-S5, and the exact-set test of the plan then changes with it.
 
 ## Findings
 - FastAPI calls the identifier function only for a route that gave no `operation_id`, including routes outside the document; the first version of the function raised for all of them and broke the frontend router, hence the exemption above.
 - Tests that add routes to the real application (`test_request_context.py`, `test_flags.py`, the shutdown entry) now give an `operation_id`.
 - `tests/database/test_queue_operations.py::test_finished_jobs_are_removed_after_their_delay_and_no_other_job` failed once in a full parallel `mise run test` and passed alone, with and without this change: a timing flake of the queue, unrelated.
+
+## Open points
+- The committed document declares the `503` answer of `/readyz` as `application/problem+json`, while the route answers `application/json` with `{"status": "not_ready"}`. This predates the slice (it comes from the problem-document schema helper); it should be settled in the problem-codes slice, before the response check of the conformance suite reads the document.
 
 ## How to check
 From a fresh checkout of the branch:
@@ -36,5 +40,5 @@ From a fresh checkout of the branch:
 ## Verification
 - `mise run lint`, `mise run typecheck`: pass. `mise run test:unit`: 315 backend passed; scripts 662 passed. `mise run test:web`: pass. `mise run test`: 399 passed, 1 flaky queue test that passes alone (see Findings).
 - Seen failing on deliberate faults: a changed title in `contract/openapi.json` (`changed: contract/openapi.json`, exit 1); an extra `contract/notes.json` (`unexpected: contract/notes.json`, exit 1); a line appended to `sdk.gen.ts` (`changed: sdk.gen.ts`, exit 1); planted routes with no, a malformed and a repeated identifier, and a model used as input and output, in `tests/test_openapi_contract.py`.
-- Red-test gate: the tests were written with the code in one slice; no separate approval by the arbiter was asked for, since each new check is shown failing on a planted fault above.
-- Review: see the section below.
+- Red-test gate: the tests were written together with the code, so the arbiter's approval came after the fact, on the working tree: the new tests (`test_openapi_contract.py`, `test_contract.py`, the CTR-R33 cases) and the renamed identifier assertions are approved, subject to both test runs passing, which they did.
+- Review: three reviewers (correctness, design, risk). Fixed: the identifier check now reads only HTTP methods; component check also refuses `Body_*` and module-qualified names; the folder check is an allow-list of data suffixes; a planted model now shows `-Input` and `-Output`; `conformance/` has its plan rule; comment placement. The arbiter accepted the missing-gate finding (closed by this record) and downgraded the spec-status finding to a `To confirm:` item above.
