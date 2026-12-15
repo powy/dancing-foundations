@@ -54,6 +54,7 @@ async def write_business_row_and_job(session: AsyncSession) -> Enqueued | Alread
     return await enqueue(session, SEND_WELCOME, SendWelcomeArguments(account_id="a-1"))
 
 
+@pytest.mark.req("CASE-JOBS-001")
 def test_rolling_back_leaves_no_job_and_no_business_row(business_table: ClonedDatabase) -> None:
     async def scenario() -> None:
         async with business_session(business_table) as session:
@@ -67,6 +68,7 @@ def test_rolling_back_leaves_no_job_and_no_business_row(business_table: ClonedDa
     assert count(business_table, "business_probe") == 0
 
 
+@pytest.mark.req("CASE-JOBS-002")
 def test_committing_leaves_exactly_one_job_with_its_business_row(
     business_table: ClonedDatabase,
 ) -> None:

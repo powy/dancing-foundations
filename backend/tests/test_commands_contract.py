@@ -1,0 +1,91 @@
+"""`contract/commands.md` against the image and the command line (CTR-R21, ADR-0123 rule 1).
+
+Only what the base has built is in the file, so the test checks that: the executable name is the
+one the production image runs, and each command's arguments start a real module or tool. The
+whole set is compared with the command line in CTR-S12, when it exists.
+"""
+
+import importlib.util
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+EXECUTABLE = re.compile(
+    r"^Every image exposes one executable name for its commands: \*\*`(\w+)`\*\*", re.M
+)
+ROW = re.compile(r"^\| `(\w+)` \| `([^`]+)` \|", re.M)
+
+
+@pytest.fixture
+def commands_text(repository_root: Path) -> str:
+    return (repository_root / "contract/commands.md").read_text(encoding="utf-8")
+
+
+def section(text: str, heading: str) -> str:
+    """The text under `## heading`, up to the next heading."""
+    return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def commands_in(text: str, heading: str) -> dict[str, list[str]]:
+    return {name: shlex.split(arguments) for name, arguments in ROW.findall(section(text, heading))}
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_executable_is_the_one_the_production_image_runs(
+    commands_text: str, repository_root: Path
+) -> None:
+    match = EXECUTABLE.search(commands_text)
+    dockerfile = (repository_root / "infra/Dockerfile").read_text(encoding="utf-8")
+    command = re.search(r"^CMD \[\"(\w+)\", ", dockerfile, re.M)
+
+    assert match is not None
+    assert command is not None
+    assert match.group(1) == command.group(1)
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_process_commands_are_serve_and_worker_and_run_their_modules(
+    commands_text: str, repository_root: Path
+) -> None:
+    process = commands_in(commands_text, "Process commands")
+    dockerfile = (repository_root / "infra/Dockerfile").read_text(encoding="utf-8")
+
+    assert set(process) == {"serve", "worker"}
+    for arguments in process.values():
+        assert arguments[0] == "-m"
+        assert importlib.util.find_spec(arguments[1]) is not None
+    # The image's own start is the `serve` command.
+    assert f'"-m", "{process["serve"][1]}"' in dockerfile
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_required_commands_so_far_are_migrate_and_it_runs(commands_text: str) -> None:
+    required = commands_in(commands_text, "Required commands")
+
+    assert set(required) == {"migrate"}
+    assert required["migrate"] == ["-m", "alembic", "upgrade", "heads"]
+    completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
+        [sys.executable, *required["migrate"][:2], "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+@pytest.mark.req("CTR-R21")
+def test_every_row_of_the_tables_says_what_exit_codes_it_has(commands_text: str) -> None:
+    rows = [
+        line
+        for heading in ("Process commands", "Required commands")
+        for line in section(commands_text, heading).splitlines()
+        if line.startswith("| `")
+    ]
+
+    assert len(rows) == 3
+    assert all("`0`" in row for row in rows)

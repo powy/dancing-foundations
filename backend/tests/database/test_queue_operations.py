@@ -50,6 +50,7 @@ RETRY_STALLED_NOW = TaskDefinition(name="tests.retry_stalled_now", arguments=Lab
 REMOVE_FINISHED_NOW = TaskDefinition(name="tests.remove_finished_now", arguments=LabelArguments)
 
 
+@pytest.mark.req("CASE-JOBS-003")
 def test_a_job_of_a_killed_worker_is_retried_and_finishes(
     cloned_database: ClonedDatabase, tmp_path: Path
 ) -> None:
@@ -221,6 +222,7 @@ def test_the_check_sees_a_transaction_the_application_role_leaves_open(
         engine.dispose()
 
 
+@pytest.mark.req("CASE-TXN-002")
 def test_no_transaction_is_open_while_a_job_waits_on_an_external_call(
     cloned_database: ClonedDatabase, tmp_path: Path
 ) -> None:
