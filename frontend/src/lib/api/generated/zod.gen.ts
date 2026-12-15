@@ -11,11 +11,24 @@ export const zLiveness = z.object({
 });
 
 /**
+ * PublicConfig
+ */
+export const zPublicConfig = z.object({
+    enabled_languages: z.array(z.string()),
+    flags: z.record(z.string(), z.boolean())
+});
+
+/**
  * Readiness
  */
 export const zReadiness = z.object({
     status: z.enum(['ready', 'not_ready'])
 });
+
+/**
+ * Successful Response
+ */
+export const zGetPublicConfigResponse = zPublicConfig;
 
 /**
  * Successful Response

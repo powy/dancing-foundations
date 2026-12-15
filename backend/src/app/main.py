@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.core import health, readiness
+from app.core import health, public_config, readiness
 from app.core.config import Environment, Settings, load_settings
 from app.core.database import create_database_engine
 from app.core.flags import FLAGS, log_flag_state
@@ -70,6 +70,7 @@ def create_app(settings: Settings) -> FastAPI:
     install_problem_openapi(application)
     application.include_router(health.router)
     application.include_router(readiness.router)
+    application.include_router(public_config.router)
     # The frontend's router answers every address no other route took: it goes after all of them.
     if settings.frontend_directory is not None:
         application.include_router(

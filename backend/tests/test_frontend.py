@@ -156,7 +156,11 @@ def test_the_health_check_answers_before_the_frontend(served: TestClient) -> Non
 
 
 def test_the_frontend_is_not_in_the_api_schema(served: TestClient) -> None:
-    assert set(served.get("/openapi.json").json()["paths"]) == {"/healthz", "/readyz"}
+    assert set(served.get("/openapi.json").json()["paths"]) == {
+        "/healthz",
+        "/readyz",
+        "/api/config",
+    }
 
 
 def test_without_a_folder_nothing_is_served(client: TestClient) -> None:
