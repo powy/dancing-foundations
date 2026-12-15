@@ -4,8 +4,42 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
-import type { AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+import { authSignIn, authSignOut, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+
+/**
+ * Sign In
+ */
+export const authSignInMutation = (options?: Partial<Options<AuthSignInData>>): UseMutationOptions<AuthSignInResponse, AuthSignInError, Options<AuthSignInData>> => {
+    const mutationOptions: UseMutationOptions<AuthSignInResponse, AuthSignInError, Options<AuthSignInData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authSignIn({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Sign Out Route
+ */
+export const authSignOutMutation = (options?: Partial<Options<AuthSignOutData>>): UseMutationOptions<AuthSignOutResponse, DefaultError, Options<AuthSignOutData>> => {
+    const mutationOptions: UseMutationOptions<AuthSignOutResponse, DefaultError, Options<AuthSignOutData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authSignOut({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Sign Up
