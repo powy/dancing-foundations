@@ -81,5 +81,23 @@ services:
       retries: 15
       start_period: 2s
 
+  # The optional observability profile (ADR-0050): one container with a collector,
+  # Prometheus, Loki, Tempo and Grafana. It is never started by `services:dev` or
+  # `services:test`, and nothing requires it; `mise run services:observability` starts it.
+  # Point the API at it with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`, then open
+  # Grafana. Its data is not kept.
+  observability:
+    profiles: ["observability"]
+    image: grafana/otel-lgtm:${OBSERVABILITY_VERSION:-0.11.0}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
 volumes:
   postgres-data:

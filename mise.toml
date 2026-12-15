@@ -168,6 +168,12 @@ run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0B
 description = "Start the development database and Mailpit, and wait until healthy"
 run = "docker compose up -d --wait postgres mailpit"
 
+# Optional (ADR-0050): a collector, Prometheus, Loki, Tempo and Grafana in one container.
+# Never a dependency of another task.
+[tasks."services:observability"]
+description = "Start the optional observability stack (Grafana, traces, logs, metrics) and wait until healthy"
+run = "docker compose --profile observability up -d --wait observability"
+
 # The test database is disposable and not durable (ADR-0032).
 [tasks."services:test"]
 description = "Start the disposable test database and Mailpit, and wait until healthy"

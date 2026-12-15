@@ -53,6 +53,8 @@ def create_database_engine(settings: Settings) -> AsyncEngine:
         pool_recycle=settings.database_pool_recycle_seconds,
         # A connection that died while idle is replaced before use, not at the first query.
         pool_pre_ping=True,
+        # An error text names the statement; it must not carry the values bound to it (ADR-0050).
+        hide_parameters=True,
         connect_args={"options": UTC_CONNECTION_OPTIONS},
     )
 
