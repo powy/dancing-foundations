@@ -31,6 +31,36 @@ ALTER TABLE ONLY public.credentials
 ALTER TABLE ONLY public.email_outbox
     ADD CONSTRAINT pk_email_outbox PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.memberships
+    ADD CONSTRAINT fk_memberships_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.memberships
+    ADD CONSTRAINT fk_memberships_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+ALTER TABLE ONLY public.memberships
+    ADD CONSTRAINT pk_memberships PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.memberships
+    ADD CONSTRAINT uq_memberships_organization_id_account_id UNIQUE (organization_id, account_id);
+
+ALTER TABLE ONLY public.memberships
+    ADD CONSTRAINT uq_memberships_organization_id_id UNIQUE (organization_id, id);
+
+ALTER TABLE ONLY public.organizations
+    ADD CONSTRAINT fk_organizations_personal_account_id_accounts FOREIGN KEY (personal_account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.organizations
+    ADD CONSTRAINT pk_organizations PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.organizations
+    ADD CONSTRAINT uq_organizations_personal_account_id UNIQUE (personal_account_id);
+
+ALTER TABLE ONLY public.profiles
+    ADD CONSTRAINT fk_profiles_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.profiles
+    ADD CONSTRAINT pk_profiles PRIMARY KEY (account_id);
+
 ALTER TABLE ONLY public.project_identity
     ADD CONSTRAINT pk_project_identity PRIMARY KEY (singleton);
 
@@ -177,6 +207,33 @@ CREATE TABLE public.email_outbox (
     CONSTRAINT ck_email_outbox_status_known CHECK ((status = ANY (ARRAY['queued'::text, 'sent'::text, 'failed'::text])))
 );
 
+CREATE TABLE public.memberships (
+    id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    role text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_memberships_role_is_known CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'member'::text])))
+);
+
+CREATE TABLE public.organizations (
+    id uuid NOT NULL,
+    is_personal boolean NOT NULL,
+    personal_account_id uuid,
+    name text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_organizations_name_follows_the_kind CHECK (((is_personal AND (name IS NULL)) OR ((NOT is_personal) AND (name IS NOT NULL) AND (name <> ''::text)))),
+    CONSTRAINT ck_organizations_personal_has_its_account CHECK ((is_personal = (personal_account_id IS NOT NULL)))
+);
+
+CREATE TABLE public.profiles (
+    account_id uuid NOT NULL,
+    display_name text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_profiles_display_name_not_empty CHECK ((display_name <> ''::text))
+);
+
 CREATE TABLE public.project_identity (
     singleton boolean DEFAULT true NOT NULL,
     name text NOT NULL,
@@ -220,6 +277,12 @@ CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR E
 GRANT SELECT ON TABLE public.project_identity TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.memberships TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.organizations TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.profiles TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.terms_acceptances TO app_user;
 

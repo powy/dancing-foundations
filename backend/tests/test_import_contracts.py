@@ -20,17 +20,17 @@ PLATFORM_CYCLE = "Platform modules do not import each other in a cycle (ADR-0003
 HTTPX = "Only an adapter imports httpx (ADR-0047, ADR-0065)"
 ALL_CONTRACTS = {LAYERS, INDEPENDENCE, PLATFORM_API, PLATFORM_CYCLE, HTTPX}
 
-# Two platform modules and two features, each with the files a contract looks at.
+# Two platform modules (named apart from the real ones, which the copy would overwrite) and two features, each with the files a contract looks at.
 CLEAN_MODULES = {
     "platform/accounts/__init__.py": "",
     "platform/accounts/api.py": "",
     "platform/accounts/models.py": "",
-    "platform/organizations/__init__.py": "",
-    "platform/organizations/api.py": "from app.platform.accounts import api as accounts_api\n",
+    "platform/invoices/__init__.py": "",
+    "platform/invoices/api.py": "from app.platform.accounts import api as accounts_api\n",
     "features/items/__init__.py": "",
     "features/items/service.py": "from app.platform.accounts import api\nfrom app.core import clock\n",
     "features/orders/__init__.py": "",
-    "features/orders/service.py": "from app.platform.organizations import api\n",
+    "features/orders/service.py": "from app.platform.invoices import api\n",
     "workflows/checkout.py": "from app.features.items import service\n",
 }
 
@@ -56,13 +56,13 @@ FAULTS = [
         id="platform internals instead of api.py",
     ),
     pytest.param(
-        {"platform/organizations/api.py": "from app.platform.accounts import models\n"},
+        {"platform/invoices/api.py": "from app.platform.accounts import models\n"},
         {PLATFORM_API},
         id="platform internals of another platform module",
     ),
     pytest.param(
         {
-            "platform/accounts/api.py": "from app.platform.organizations import api\n",
+            "platform/accounts/api.py": "from app.platform.invoices import api\n",
         },
         {PLATFORM_CYCLE},
         id="platform modules importing each other",

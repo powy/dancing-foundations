@@ -97,6 +97,15 @@ The database enforces that `account_id` is empty exactly when the purpose is `si
 - `accepted_at` is the application's instant of the request (`timestamptz`, UTC).
 - A row is written in the transaction that creates the account, in the same statement block as the account itself; no row exists for an account that did not accept.
 
+## Profile, organizations and memberships
+
+These are the application's tables (ADR-0072, ADR-0044), not the authentication package's. A sign-up that completes writes all of them in the transaction that creates the account, so an account never exists without its profile, its personal organization and the owner's membership.
+
+- `profiles` has one row per account (`account_id`, the key). `display_name` is empty (`NULL`) until the person gives one, and never an empty string (`ck_profiles_display_name_not_empty`). `created_at` and `updated_at` are `timestamptz`, UTC. No avatar column exists until the file storage does.
+- `organizations` holds `id`, `is_personal`, `personal_account_id`, `name` and `created_at`. A personal organization has `is_personal` true, the account it belongs to in `personal_account_id` and no name: the interface writes its name in the account's language (ADR-0054). The database holds the flag and the account together (`ck_organizations_personal_has_its_account`), a personal organization to no name and any other to a non-empty one (`ck_organizations_name_follows_the_kind`), and an account to at most one personal organization (`uq_organizations_personal_account_id`).
+- `memberships` holds `id`, `organization_id`, `account_id`, `role` and `created_at`. `role` is `owner`, `admin` or `member` (`ck_memberships_role_is_known`); an account has at most one membership per organization (`uq_memberships_organization_id_account_id`), and `UNIQUE (organization_id, id)` is there for the composite references of ADR-0044. The personal organization's one membership is its account's, as `owner`.
+- The application role may read and insert in these three tables, never change or delete a row.
+
 ## Authentication events
 
 `auth_events` is append-only: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_auth_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it. Columns follow `audit_events` (ADR-0077), without `organization_id`, with `recorded_at` added and the actor types `account` and `system` only: `occurred_at` is the application's clock, `recorded_at` the database's; `actor_id` is empty when the actor is unknown (a failed sign-in for an address with no account); `details` is a JSON object (`ck_auth_events_details_is_object`) holding only the fields its action allows.

@@ -18,6 +18,7 @@ from database_server import ClonedDatabase, TestServer
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy.engine import make_url
 from worker_processes import start_worker, stop_worker, wait_until
 
 from app.core.config import Environment, Settings
@@ -400,3 +401,159 @@ def test_while_the_flag_is_off_the_sign_up_routes_do_not_exist(
 
     assert asked.status_code == completed.status_code == 404
     assert count(cloned_database, "auth_tokens") == 0
+
+
+def sign_up_completely(api: TestClient, database: ClonedDatabase) -> str:
+    address = new_address()
+    api.post(SIGN_UP, json={"email": address})
+    response = complete(api, link_token(database, address))
+    assert response.status_code == 201
+    return str(response.json()["account_id"])
+
+
+def test_completing_leaves_one_personal_organization_owned_by_the_account_and_a_profile(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id = sign_up_completely(api, cloned_database)
+
+    assert owner_query(
+        cloned_database,
+        "SELECT is_personal, personal_account_id::text, name FROM organizations",
+    ) == [(True, account_id, None)]
+    assert owner_query(
+        cloned_database,
+        "SELECT memberships.account_id::text, memberships.role,"
+        " memberships.organization_id = organizations.id FROM memberships"
+        " JOIN organizations ON organizations.id = memberships.organization_id",
+    ) == [(account_id, "owner", True)]
+    assert owner_query(cloned_database, "SELECT account_id::text, display_name FROM profiles") == [
+        (account_id, None)
+    ]
+
+
+def test_each_account_gets_its_own_personal_organization(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    first = sign_up_completely(api, cloned_database)
+    second = sign_up_completely(api, cloned_database)
+
+    assert sorted(
+        str(account)
+        for (account,) in owner_query(
+            cloned_database, "SELECT personal_account_id::text FROM organizations"
+        )
+    ) == sorted([first, second])
+    assert count(cloned_database, "memberships") == 2
+    assert count(cloned_database, "profiles") == 2
+
+
+def test_a_failure_while_writing_the_organization_leaves_no_account_and_no_organization(
+    cloned_database: ClonedDatabase,
+) -> None:
+    with application(cloned_database) as api:
+        address = new_address()
+        api.post(SIGN_UP, json={"email": address})
+        token = link_token(cloned_database, address)
+        # The last write of the extension fails: everything before it, the account included, goes.
+        owner_query(
+            cloned_database,
+            "CREATE FUNCTION refuse_the_membership() RETURNS trigger LANGUAGE plpgsql AS"
+            " $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+        )
+        owner_query(
+            cloned_database,
+            "CREATE TRIGGER refuse_memberships BEFORE INSERT ON memberships"
+            " FOR EACH ROW EXECUTE FUNCTION refuse_the_membership()",
+        )
+        failing = TestClient(api.app, raise_server_exceptions=False, headers=CSRF_PROOF)
+
+        response = complete(failing, token)
+
+    assert response.status_code == 500
+    assert "set-cookie" not in response.headers
+    for table in (
+        "accounts",
+        "organizations",
+        "memberships",
+        "profiles",
+        "terms_acceptances",
+        "sessions",
+    ):
+        assert count(cloned_database, table) == 0, table
+    assert count(cloned_database, "auth_tokens", "consumed_at IS NOT NULL") == 0
+
+
+def test_a_commit_the_database_refuses_leaves_no_organization(
+    cloned_database: ClonedDatabase,
+) -> None:
+    with application(cloned_database) as api:
+        address = new_address()
+        api.post(SIGN_UP, json={"email": address})
+        token = link_token(cloned_database, address)
+        owner_query(
+            cloned_database,
+            "CREATE FUNCTION refuse_the_commit() RETURNS trigger LANGUAGE plpgsql AS"
+            " $$ BEGIN RAISE EXCEPTION 'refused at commit'; END $$",
+        )
+        owner_query(
+            cloned_database,
+            "CREATE CONSTRAINT TRIGGER refuse_organizations AFTER INSERT ON organizations"
+            " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refuse_the_commit()",
+        )
+        failing = TestClient(api.app, raise_server_exceptions=False, headers=CSRF_PROOF)
+
+        response = complete(failing, token)
+
+    assert response.status_code == 500
+    for table in ("accounts", "organizations", "memberships", "profiles"):
+        assert count(cloned_database, table) == 0, table
+
+
+def test_the_database_refuses_a_second_personal_organization_for_one_account(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id = sign_up_completely(api, cloned_database)
+
+    with pytest.raises(Exception, match="uq_organizations_personal_account_id"):
+        owner_query(
+            cloned_database,
+            "INSERT INTO organizations (id, is_personal, personal_account_id)"  # noqa: S608
+            f" VALUES (gen_random_uuid(), true, '{account_id}')",
+        )
+
+
+def test_the_database_keeps_the_kind_and_the_account_of_an_organization_together(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id = sign_up_completely(api, cloned_database)
+    refused = (
+        ("false", "NULL", "NULL", "ck_organizations_name_follows_the_kind"),
+        ("true", "NULL", "NULL", "ck_organizations_personal_has_its_account"),
+        ("false", f"'{account_id}'", "'Acme'", "ck_organizations_personal_has_its_account"),
+        ("true", f"'{account_id}'", "'Named'", "ck_organizations_name_follows_the_kind"),
+    )
+
+    for is_personal, personal_account, name, constraint in refused:
+        with pytest.raises(Exception, match=constraint):
+            owner_query(
+                cloned_database,
+                "INSERT INTO organizations (id, is_personal, personal_account_id, name)"  # noqa: S608
+                f" VALUES (gen_random_uuid(), {is_personal}, {personal_account}, {name})",
+            )
+
+
+def test_the_application_role_may_read_and_write_organizations_but_not_change_or_delete_them(
+    cloned_database: ClonedDatabase,
+) -> None:
+    role = make_url(cloned_database.application_url).username
+
+    for table in ("organizations", "memberships", "profiles"):
+        granted = {
+            privilege
+            for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE")
+            if owner_query(
+                cloned_database,
+                f"SELECT has_table_privilege('{role}', '{table}', '{privilege}')",
+            )[0][0]
+        }
+        assert granted == {"SELECT", "INSERT"}, table
