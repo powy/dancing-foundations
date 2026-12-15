@@ -1,0 +1,120 @@
+"""The queue's own upkeep: the retry of stalled jobs and the removal of old finished ones.
+
+Both are periodic tasks of the worker, with a queueing lock so that no second run waits behind
+a pending one (ADR-0080 point 7, ADR-0079); the lock does not stop a run beside a running one,
+so each run is short. Neither holds a transaction while it waits: each is one statement or
+one short call per job on the worker's pool, and neither calls a service.
+Their arguments are plain numbers; a periodic call passes only the tick's time.
+
+Importing this module registers the tasks on the queue's app: `api.py` imports it, so every
+process that knows the task interface, the worker included, has them.
+"""
+
+import logging
+from dataclasses import dataclass
+
+from procrastinate import JobContext
+from procrastinate.exceptions import ConnectorException, UniqueViolation
+from procrastinate.jobs import Status
+from procrastinate.manager import JobManager
+
+from app.core.retention import FINISHED_JOBS_RETENTION_DAYS
+from app.platform.tasks.queue import app
+
+logger = logging.getLogger(__name__)
+
+RETRY_STALLED_JOBS = "platform.tasks.retry_stalled_jobs"
+REMOVE_FINISHED_JOBS = "platform.tasks.remove_finished_jobs"
+
+# Every minute: a killed worker's job waits at most this long, plus the delay below.
+RETRY_STALLED_CRON = "* * * * *"
+# Daily, at a quiet hour; a few minutes off the hour so projects do not all start at once.
+REMOVE_FINISHED_CRON = "17 3 * * *"
+
+# A worker whose heartbeat stopped for this long is dead (the library's own default, which a
+# starting worker also uses to remove the rows of dead workers).
+STALLED_AFTER_SECONDS = 30
+# A job that began this many times and is stalled again ends as failed (ADR-0052).
+MAX_ATTEMPTS = 3
+HOURS_PER_DAY = 24
+
+
+@dataclass(frozen=True)
+class StalledOutcome:
+    """The ids of the stalled jobs sent back to the queue, and of those ended as failed."""
+
+    retried: tuple[int, ...]
+    failed: tuple[int, ...]
+
+
+async def retry_stalled(
+    manager: JobManager, *, seconds_since_heartbeat: float, max_attempts: int = MAX_ATTEMPTS
+) -> StalledOutcome:
+    """Send back to the queue the jobs of workers that stopped, a bounded number of times.
+
+    The retry is safe because every task is idempotent (ADR-0052). A job already started
+    `max_attempts` times is ended as failed instead, never retried without end (a job that
+    kills its worker would kill each next one); so is a job whose queueing key a newer job
+    holds, which could never be put back. One job's failure does not stop the others.
+    """
+    retried: list[int] = []
+    failed: list[int] = []
+    for job in await manager.get_stalled_jobs(seconds_since_heartbeat=seconds_since_heartbeat):
+        if job.id is None:
+            continue
+        try:
+            if job.attempts >= max_attempts:
+                await manager.finish_job(job, Status.FAILED, delete_job=False)
+                failed.append(job.id)
+            else:
+                await manager.retry_job(job)
+                retried.append(job.id)
+        except UniqueViolation:
+            # A newer job holds the key: this one ends, which also frees its lock.
+            await manager.finish_job(job, Status.FAILED, delete_job=False)
+            failed.append(job.id)
+        except ConnectorException:
+            # The job changed under us (a worker finished it): leave it, go on with the rest.
+            logger.warning("could not retry stalled job %d, left as it is", job.id)
+    return StalledOutcome(retried=tuple(retried), failed=tuple(failed))
+
+
+async def remove_finished(manager: JobManager, *, retention_hours: int) -> None:
+    """Delete the jobs that ended more than `retention_hours` ago, whatever way they ended.
+
+    A job still waiting, running, or retryable has no end, so it is never deleted.
+    """
+    await manager.delete_old_jobs(
+        nb_hours=retention_hours,
+        include_failed=True,
+        include_cancelled=True,
+        include_aborted=True,
+    )
+
+
+@app.periodic(cron=RETRY_STALLED_CRON)
+@app.task(name=RETRY_STALLED_JOBS, queueing_lock=RETRY_STALLED_JOBS, pass_context=True)
+async def retry_stalled_jobs(
+    context: JobContext,
+    timestamp: int,
+    seconds_since_heartbeat: float = STALLED_AFTER_SECONDS,
+) -> None:
+    """Retry the jobs a killed worker left running (ADR-0080, point 7)."""
+    outcome = await retry_stalled(
+        context.app.job_manager, seconds_since_heartbeat=seconds_since_heartbeat
+    )
+    if outcome.retried:
+        logger.warning("sent back stalled jobs to the queue: %s", outcome.retried)
+    if outcome.failed:
+        logger.error("ended stalled jobs as failed: %s", outcome.failed)
+
+
+@app.periodic(cron=REMOVE_FINISHED_CRON)
+@app.task(name=REMOVE_FINISHED_JOBS, queueing_lock=REMOVE_FINISHED_JOBS, pass_context=True)
+async def remove_finished_jobs(
+    context: JobContext,
+    timestamp: int,
+    retention_hours: int = FINISHED_JOBS_RETENTION_DAYS * HOURS_PER_DAY,
+) -> None:
+    """Delete the finished jobs older than their retention (ADR-0079)."""
+    await remove_finished(context.app.job_manager, retention_hours=retention_hours)
