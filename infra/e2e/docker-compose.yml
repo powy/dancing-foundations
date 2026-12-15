@@ -1,0 +1,123 @@
+# The end-to-end stack (ADR-0034, ADR-0082, ADR-0101): the production image in its production
+# settings, behind an HTTPS proxy, with a database of its own. Run it through `mise run e2e`,
+# which builds the image first, starts everything, runs the suite and removes the stack.
+#
+# Nothing here publishes a port: the suite runs in Playwright's official container, which shares
+# the proxy's network namespace, so `https://localhost` is the proxy itself and nothing is
+# installed on the machine. Every name and version comes from the environment, with the
+# default of `.env.example`; a test checks that the two agree. The passwords are those of a
+# disposable stack, never of a real one (ADR-0035, ADR-0050).
+name: ${E2E_PROJECT_NAME:-snacky-e2e}
+
+services:
+  # In memory and not durable, like the test database (ADR-0032), with the same two roles
+  # (ADR-0081): the application's role only reads and writes what the owner's migrations made.
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-18}
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres-superuser-password}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+      DB_OWNER_USER: ${DB_OWNER_USER:-app_owner}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-app-owner-password}
+      DB_APP_USER: ${DB_APP_USER:-app_user}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-app-user-password}
+    tmpfs:
+      - /var/lib/postgresql
+    volumes:
+      - ../postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  # The release step: the image applies its own migrations as the owner role, then stops.
+  migrate:
+    image: ${IMAGE:-snacky-app:local}
+    command: ["alembic", "upgrade", "heads"]
+    environment:
+      APP_MIGRATION_DATABASE_URL: postgresql+psycopg://${DB_OWNER_USER:-app_owner}:${DB_OWNER_PASSWORD:-app-owner-password}@postgres:5432/${POSTGRES_DB:-app}
+      APP_DATABASE_APPLICATION_ROLE: ${DB_APP_USER:-app_user}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # The image as production runs it: no `APP_ENVIRONMENT`, which means production. Only the
+  # proxy's address may tell it a request came over HTTPS (ADR-0087).
+  api:
+    image: ${IMAGE:-snacky-app:local}
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres:5432/${POSTGRES_DB:-app}
+      APP_TRUSTED_PROXY_ADDRESSES: ${E2E_PROXY_ADDRESS:-10.89.0.2}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The image holds no HTTP client but Python's own (ADR-0100).
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
+  # The one address of the stack: a fixed one, which is what the application trusts.
+  proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      default:
+        ipv4_address: ${E2E_PROXY_ADDRESS:-10.89.0.2}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Caddy's administration address answers on the loopback once its configuration is loaded.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 2s
+
+  # The suite, in the official image of the version of `@playwright/test` (a test keeps the
+  # two equal). Started by `docker compose run`, never by `up`. It shares the proxy's network
+  # namespace, so `localhost` is the proxy. A larger shared memory and `init` are what Playwright's
+  # documentation asks of Chromium in a container; the account is the caller's, so the files
+  # it writes belong to the caller.
+  playwright:
+    profiles: ["suite"]
+    image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    network_mode: service:proxy
+    user: ${E2E_UID:-1000}:${E2E_GID:-1000}
+    init: true
+    shm_size: "1gb"
+    working_dir: /work
+    environment:
+      HOME: /tmp
+      CI: ${CI:-}
+    volumes:
+      - ../../e2e:/work
+    depends_on:
+      proxy:
+        condition: service_healthy
+    command: ["npx", "--no-install", "playwright", "test"]
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${E2E_SUBNET:-10.89.0.0/24}
+          # The other containers take their addresses from the upper half only, so none can
+          # take the proxy's.
+          ip_range: ${E2E_DYNAMIC_RANGE:-10.89.0.128/25}

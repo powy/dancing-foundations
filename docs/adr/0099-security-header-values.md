@@ -28,4 +28,4 @@ C10 asks for security headers on every response (content security policy, HSTS, 
 
 ## Consequences
 
-The policy is tested on the built page's source (no inline script or style) and on every kind of response, not yet in a browser: the end-to-end stack loads the page under it. A page that fails under the policy fails there first.
+The policy is tested on the built page's source (no inline script or style) and on every kind of response, and in a browser: the end-to-end stack loads the page under it and fails on any violation the browser reports (ADR-0101). A page that fails under the policy fails there first: the first run found that zod probes for `eval` with `new Function`, which the browser reports as a `script-src` violation even though the probe is caught, so the frontend sets zod's `jitless` option.

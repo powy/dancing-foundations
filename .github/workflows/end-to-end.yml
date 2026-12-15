@@ -1,0 +1,53 @@
+name: End-to-end
+
+# The end-to-end suite (ADR-0034): the production image behind an HTTPS proxy, driven by
+# Playwright's container. It runs on the merge queue's temporary draft pull requests only, on
+# the code combined with `main` and the pull requests ahead of it, and never before (ADR-0043):
+# the rules of `.mergify.yml` ask for the check `end-to-end` there, and the ruleset of `main`
+# does not, since it cannot pass before the queue (ADR-0093). On any other pull request the job
+# is skipped. Mergify counts a skipped check as a success, so the queue also asks that the check was not skipped and tests on drafts only (`.mergify.yml`).
+#
+# The condition is the one of `pr-checks.yml`: a branch name alone proves nothing, since
+# anyone chooses theirs, so the draft must also be opened by Mergify's account, from this
+# repository. A test keeps the two equal.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: end-to-end-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  end-to-end:
+    name: end-to-end
+    if: ${{ startsWith(github.head_ref, 'mergify/merge-queue/') && github.event.pull_request.user.login == 'mergify[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the combined code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      # Builds the production image, starts the stack, runs the suite and removes the stack.
+      - name: Run the end-to-end suite
+        run: mise run e2e
+
+      # The traces of the failed tests, which Playwright's report names.
+      - name: Keep the traces of a failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: end-to-end-traces
+          path: e2e/test-results
+          if-no-files-found: warn
