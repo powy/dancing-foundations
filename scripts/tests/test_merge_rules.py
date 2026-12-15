@@ -102,8 +102,8 @@ def test_the_queue_merges_only_when_the_combined_code_passes(
         "check-success=end-to-end",
         "-check-skipped=end-to-end",
     }
-    # Mergify counts a skipped check as a success, and the suite is skipped off the drafts.
-    assert queue_rule["allow_inplace_checks"] is False
+    # Mergify counts a skipped check as a success, and the suite is skipped off the drafts: the
+    # merge needs the suite to have run, wherever Mergify chose to test.
     assert "check-success=end-to-end" not in conditions(queue_rule, "queue_conditions")
 
 
@@ -118,8 +118,10 @@ def test_the_queue_writes_one_merge_commit_per_pull_request(
 
 def test_the_queue_configuration_uses_no_key_mergify_is_removing(
     queue_configuration: dict[str, Any],
+    queue_rule: dict[str, Any],
 ) -> None:
     assert "pull_request_rules" not in queue_configuration
+    assert "allow_inplace_checks" not in queue_rule
 
 
 def test_the_rulesets_are_the_files_the_tests_read(repository_root: Path) -> None:
