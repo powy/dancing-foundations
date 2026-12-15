@@ -12,6 +12,7 @@ lefthook = "2.3.2"
 node = "24.24.0"
 osv-scanner = "2.7.1"
 pnpm = "12.29.0"
+"aqua:aquasecurity/trivy" = "0.77.0"
 uv = "0.13.13"
 zizmor = "1.33.1"
 
@@ -208,6 +209,26 @@ run = [
   'git rev-parse --verify --quiet "HEAD^2^{commit}"',
   'betterleaks git --log-opts="--diff-merges=remerge HEAD^1..HEAD^2" --redact --verbose --no-banner --ignore-gitleaks-allow .',
 ]
+
+# The production image (ADR-0082): the API and the built frontend, from the repository root.
+# `IMAGE` names it; the default is `.env.example`'s.
+[tasks."build:image"]
+description = "Build the production image"
+run = 'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --tag "${IMAGE:-snacky-app:local}" .'
+
+# Trivy scans the image meant for deployment (ADR-0078). Every finding blocks, whatever its
+# severity, and one that has no fix yet too: only a dated exception in `.trivyignore`
+# lets one pass. A scanner that fails to run fails the task. `--ignore-unfixed` is never set.
+# The vulnerability database comes from the network, so this task needs it.
+[tasks."scan:image"]
+description = "Scan the built production image (build:image) for known vulnerabilities and secrets"
+run = 'trivy image --image-src docker --exit-code 1 --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --scanners vuln,secret --no-progress "${IMAGE:-snacky-app:local}"'
+
+# What the image must be, seen on the real image and a real process (needs Docker and the network).
+[tasks."test:image"]
+description = "Check the production image: contents, process 1, the stop sequence, Trivy on a faulty image"
+depends = ["build:image"]
+run = "uv run --locked --directory scripts pytest -m image"
 
 # Every lockfile is named: a test fails when one is tracked and missing here.
 # `--licenses` holds the accepted licenses (ADR-0094); exceptions are in `osv-scanner.toml`.

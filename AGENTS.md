@@ -32,6 +32,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run db:check` | Fail when the models and the migrated development database differ |
 | `mise run lint:migrations` | Squawk on the SQL of the migrations a change adds, compared with `BASE` (default `origin/main`); no database needed (ADR-0075) |
 | `mise run test:main-on-new-schema` | Run the tests of the code on `main` (a checkout named by `MAIN_CHECKOUT`) against this checkout's migrations, as CI does (ADR-0075) |
+| `mise run build:image` / `mise run test:image` / `mise run scan:image` | Build the production image / check it on a real process (needs Docker and the network) / scan it with Trivy (needs the network; ADR-0100) |
 | `mise run generate:client` | Regenerate the frontend API client after any API change (ADR-0029) |
 
 Commits inside a branch may hold failing tests. Before proposing a pull request, `lint`, `typecheck`, `test` and, for frontend changes, `test:web` pass (ADR-0036).

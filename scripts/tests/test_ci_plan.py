@@ -53,18 +53,53 @@ def test_a_change_to_the_checks_or_their_configuration_needs_every_job(
     "changed_path",
     [
         "backend/src/app/main.py",
-        "backend/tests/test_application.py",
         "backend/pyproject.toml",
         "backend/uv.lock",
         "backend/.python-version",
     ],
 )
-def test_a_change_to_the_backend_also_needs_the_database_tests(changed_path: str) -> None:
+def test_a_change_to_the_backend_also_needs_the_database_tests_and_the_image(
+    changed_path: str,
+) -> None:
+    # What is under `backend/`, tests apart, is copied into the production image (ADR-0082).
     assert jobs_for_changed_paths([changed_path]) == {
         "lint",
         "typecheck",
         "unit",
         "database",
+        "image",
+        "security",
+    }
+
+
+def test_a_change_to_the_backend_tests_does_not_build_the_image() -> None:
+    assert jobs_for_changed_paths(["backend/tests/test_application.py"]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "database",
+        "security",
+    }
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "infra/Dockerfile",
+        ".dockerignore",
+        ".trivyignore",
+        "scripts/tests/test_image.py",
+        "scripts/tests/fixtures/vulnerable-image/Dockerfile",
+    ],
+)
+def test_a_change_to_the_image_files_needs_the_image_job_and_the_checks(
+    changed_path: str,
+) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "image",
         "security",
     }
 
@@ -88,6 +123,7 @@ def test_a_change_to_the_frontend_needs_its_checks_build_and_hook_tests(changed_
         "typecheck",
         "unit",
         "web",
+        "image",
         "security",
     }
 
@@ -129,8 +165,11 @@ def test_a_path_no_rule_knows_needs_every_job(changed_path: str) -> None:
     ],
 )
 def test_a_change_to_the_local_services_needs_the_services_job(changed_path: str) -> None:
-    # The services job starts them; unit tests read their files (ADR-0032, ADR-0081).
-    assert jobs_for_changed_paths([changed_path]) == {"services", "unit", "security"}
+    # The services job starts them; unit tests read their files (ADR-0032, ADR-0081). The image
+    # tests start the database service too, so its files also plan the image job.
+    jobs = jobs_for_changed_paths([changed_path])
+    assert {"services", "unit", "security"} <= jobs
+    assert jobs - {"services", "unit", "security"} <= {"image"}
 
 
 @pytest.mark.parametrize(
@@ -145,13 +184,18 @@ def test_a_change_to_the_local_services_needs_the_services_job(changed_path: str
 def test_a_change_to_the_tests_of_the_services_needs_them_run_and_checked(
     changed_path: str,
 ) -> None:
-    assert jobs_for_changed_paths([changed_path]) == {
+    expected = {
         "services",
         "lint",
         "typecheck",
         "unit",
         "security",
     }
+    # The image tests share the markers, the fixtures and the lock of these files.
+    shared_with_image = changed_path != "scripts/tests/test_services.py"
+    assert jobs_for_changed_paths([changed_path]) == expected | (
+        {"image"} if shared_with_image else set()
+    )
 
 
 def test_the_jobs_of_every_changed_path_are_added_up() -> None:
@@ -233,3 +277,26 @@ def test_a_change_outside_the_migrations_needs_no_migration_check() -> None:
     jobs = jobs_for_changed_paths(["backend/src/app/main.py"])
 
     assert not jobs & {"migrations", "compatibility"}
+
+
+@pytest.mark.parametrize(
+    "changed_path", ["infra/docker-compose.yml", "infra/postgres/initdb/10-roles.sh"]
+)
+def test_a_change_to_the_services_the_image_tests_start_needs_the_image_job(
+    changed_path: str,
+) -> None:
+    assert {"services", "image"} <= jobs_for_changed_paths([changed_path])
+
+
+@pytest.mark.parametrize("changed_path", ["scripts/pyproject.toml", "scripts/tests/conftest.py"])
+def test_a_change_to_what_the_image_tests_share_needs_the_image_job(changed_path: str) -> None:
+    assert {"services", "image"} <= jobs_for_changed_paths([changed_path])
+
+
+@pytest.mark.parametrize("changed_path", ["backend/migrations/env.py", "backend/alembic.ini"])
+def test_a_migration_is_part_of_the_image(changed_path: str) -> None:
+    assert "image" in jobs_for_changed_paths([changed_path])
+
+
+def test_a_script_for_the_migration_checks_alone_does_not_build_the_image() -> None:
+    assert "image" not in jobs_for_changed_paths([".squawk.toml"])

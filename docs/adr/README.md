@@ -191,6 +191,7 @@ Calls the application makes to third-party services (ADR-0065), and calls third-
 | [ADR-0039](0039-license.md) | License | MIT | Fits reuse as a foundation for other projects. | Accepted |
 | [ADR-0094](0094-accepted-dependency-licenses.md) | Accepted licenses of dependencies | Permissive licenses and MPL-2.0; a package's real license is stated in the scanner's configuration when its data is wrong, with a reason, a package name and no expiry date | A dependency under another license fails CI; a correction ignores nothing, so it is not an exception. | Accepted |
 | [ADR-0097](0097-psycopg-license.md) | The database driver psycopg is accepted under the LGPL | Accept LGPL-3.0-only for `psycopg` and `psycopg-binary` only; a dated exception until confirmed | Adding the license to the list would let any later LGPL package pass unread; asyncpg would need a second driver for sync tools | Proposed |
+| [ADR-0100](0100-production-image-build.md) | How the production image is built and scanned | Three stages from the repository root; an Alpine final stage with no Node, uv or pip; process 1 is the application in exec form; Trivy on every severity; a CI `image` job | The Debian base reports hundreds of findings with no fix, which ADR-0078's blocking policy cannot carry; the application must receive `SIGTERM` itself. | Proposed |
 | [ADR-0040](0040-hosting.md) | Hosting | Deferred to each project | Depends on each project's traffic, budget and data location; the codebase stays host-agnostic. | Accepted |
 
 ## Several backends: the shared contract

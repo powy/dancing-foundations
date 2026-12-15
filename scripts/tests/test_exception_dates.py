@@ -219,6 +219,21 @@ def test_the_command_reads_both_names_of_the_secret_ignore_file(
     assert ignore_file_name in capsys.readouterr().err
 
 
+def test_the_command_reads_the_ignore_file_of_the_image_scanner(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / ".trivyignore").write_text("CVE-2026-0001\n", encoding="utf-8")
+
+    assert main([str(tmp_path)], TODAY) == 1
+    assert ".trivyignore" in capsys.readouterr().err
+
+    (tmp_path / ".trivyignore").write_text(
+        "# expires 2027-06-30: no fix yet, the feature is not used\nCVE-2026-0001\n",
+        encoding="utf-8",
+    )
+    assert main([str(tmp_path)], TODAY) == 0
+
+
 def test_the_command_reads_the_dependency_scanner_configuration(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
