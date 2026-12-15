@@ -3,6 +3,7 @@
 import os
 from collections.abc import Mapping
 from enum import StrEnum
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import (
@@ -81,6 +82,10 @@ class Settings(BaseSettings):
     # The release flags that are on (ADR-0089). Each flag has its own `FLAG_<NAME>`, resolved by
     # `load_settings`, which overwrites this field: do not set it from the environment.
     enabled_flags: frozenset[str] = frozenset()
+
+    # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
+    # Without it nothing is served: development uses Vite's server for the pages.
+    frontend_directory: Path | None = None
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
