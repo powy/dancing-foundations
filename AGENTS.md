@@ -2,7 +2,7 @@
 
 Instructions for coding agents and humans working in this repository. This file is a map: it lists commands, structure and the rules no tool fully checks. Every rule cites its decision; the full reasoning is in `docs/adr/`. Rules that linters, type checks, tests or CI already enforce are not repeated here: when one fails, its message says what to fix.
 
-**Until what they describe is built**, the commands, the "Checked automatically" list, `backend/AGENTS.md`, `frontend/AGENTS.md` and the `features/items/` reference below describe the target state: the checks and the code do not exist yet.
+**Until what they describe is built**, the commands, the "Checked automatically" list, `backend/AGENTS.md` and the `features/items/` reference below describe the target state: the checks and the code do not exist yet.
 
 `backend/AGENTS.md` and `frontend/AGENTS.md` add rules specific to each side; read them when working there.
 
@@ -18,6 +18,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run dev` | Run API, worker and frontend with development services |
 | `mise run test` | Backend tests (local disk storage, no S3 emulator) |
 | `mise run test:storage` | S3 contract tests against the emulator (ADR-0057) |
+| `mise run dev:web` / `mise run build:web` | Run the frontend with hot reload / build it (`frontend/AGENTS.md`) |
 | `mise run test:web` | Frontend tests |
 | `mise run test:unit` | Unit tests only, backend and `scripts/`: no database or service |
 | `mise run services:dev` / `mise run services:test` | Start the development or the disposable test database, with Mailpit, and wait until healthy (ADR-0032) |

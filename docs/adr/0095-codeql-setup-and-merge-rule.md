@@ -25,7 +25,7 @@ Three facts of this repository weigh on the choice:
 | GitHub's default setup | One setting, nothing to maintain; GitHub chooses the languages | Does not analyze pull requests from forks; reported to skip a pull request with no analyzable change, which leaves a required result missing; lives in the settings, outside the files; cannot run next to a workflow |
 
 - It runs on every pull request with no path filter, on each push to `main`, and once a week. The run on `main` is the base a pull request's alerts are compared to; the weekly run renews it when a run on `main` failed or was lost. The queries change only with the action's version, which a pull request updates.
-- Languages: `actions` and `python` today, read without being built. JavaScript and TypeScript are added with the frontend.
+- Languages: `actions`, `javascript-typescript` and `python`, read without being built. Each language joins with the first folder of its code: JavaScript and TypeScript came with the frontend.
 - Its job is the one job that widens its permissions: `security-events: write`, to send its results. In exchange it runs no command and no code of the repository: only the checkout and the two parts of CodeQL's action. A test holds both.
 
 **A third ruleset blocks the merge** (`.github/rulesets/main-code-scanning.json`): GitHub's code scanning rule for the tool CodeQL, at any severity, with nobody exempt.
@@ -46,7 +46,7 @@ Three facts of this repository weigh on the choice:
 - The queue waits for the check named `CodeQL`, which GitHub adds to a pull request once its results are in (`.mergify.yml`): a pull request that fails it is not queued, instead of being tested for nothing and refused at the merge. The ruleset stays what blocks, and may be stricter: the check follows its own failure threshold, a setting of GitHub, so a lesser alert can pass it, be queued and be refused at the merge.
 - A false alarm is dismissed on GitHub, with a reason and by a person, and has no expiry date: CodeQL offers nothing closer to the dated exceptions of ADR-0078. Dismissed alerts are listed in the repository's Security tab.
 - The ruleset is sent to GitHub only after the workflow has run once on `main`; before the first results, the rule blocks every pull request.
-- A pull request waits for two more jobs.
+- A pull request waits for one job per language.
 - On a private repository without GitHub Code Security, the workflow and the ruleset are removed (ADR-0078); `docs/starting-a-project.md` lists what goes with them.
 - GitHub's default setup stays off: while it is on, GitHub refuses the results of a workflow.
 - To confirm on GitHub: that a pull request from a fork, whose token is read-only, has its results accepted; that the rule stops the merge queue; and that the results of a pull request still count after `main` has moved, or after GitHub has retargeted a stacked pull request to `main`, since neither starts a new analysis.

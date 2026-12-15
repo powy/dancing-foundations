@@ -24,12 +24,14 @@ ACCEPTED_LICENSES = {
     "Apache-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "BlueOak-1.0.0",
     "ISC",
     "MIT",
     "MIT-0",
     "MPL-2.0",
     "PSF-2.0",
     "Python-2.0",
+    "Unlicense",
 }
 # The lockfiles of the Python and JavaScript package managers, the two ecosystems in use.
 LOCKFILE_NAMES = {
