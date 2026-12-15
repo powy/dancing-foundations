@@ -119,6 +119,15 @@ E2E_STACK_JOBS = frozenset({"unit", "conformance"})
 # or client added later is one more entry in the union, and the conformance job one more job.
 CONTRACT_PATHS = ("contract/", "conformance/")
 CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"}
+# The schema snapshot is produced by migrating a database of the test server: a change to it, to what
+# it leaves out, or to the code that makes it also runs the `database` job, where `check:schema` is
+# (CTR-R17).
+SCHEMA_SNAPSHOT_PATHS = (
+    "contract/schema.sql",
+    "contract/schema-exclusions/",
+    "scripts/src/repo_checks/schema_snapshot.py",
+    "scripts/tests/test_schema_snapshot.py",
+)
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -145,6 +154,10 @@ def _is_image_path(changed_path: str) -> bool:
 
 def _jobs_for_path(changed_path: str) -> frozenset[str]:
     # A document under `contract/` is not a plain document: this goes before the rule for documents.
+    if changed_path.startswith(SCHEMA_SNAPSHOT_PATHS):
+        return (
+            CONTRACT_JOBS | {"database"} if changed_path.startswith("contract/") else BACKEND_JOBS
+        )
     if changed_path.startswith(CONTRACT_PATHS):
         return CONTRACT_JOBS
     # Documents are named here, so the safe default below does not cover them. The checks
