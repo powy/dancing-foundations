@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { newAddress, signIn, signOut, signUp } from "./support/account";
 
 // The cookie test of ADR-0082, in Chromium, Firefox and WebKit, against the production image
 // behind the HTTPS proxy (ADR-0018, ADR-0034).
@@ -33,17 +34,24 @@ test.describe("the CSRF contract, in a real browser", () => {
   });
 });
 
-// Written first, as ADR-0082 asks, and not run: it signs in through the real flow, which the
-// sign-in and sign-out item builds. That item removes `fixme` and writes `signIn`.
+// Signing up and signing in set the cookie through the real pages. No route reads a session yet,
+// so "it authenticates the next request" is proved by the backend's tests; this one shows what
+// the browser stores and that signing out removes it.
 test.describe("the production session cookie", () => {
-  test.fixme("sign in, the browser stores `__Host-session`, it authenticates the next request, sign-out removes it", async ({
+  test("sign up and sign in, the browser stores `__Host-session`, sign-out removes it", async ({
     page,
     context,
+    request,
   }) => {
-    // Sign in through the page's own flow.
-    // await signIn(page);
-    const cookies = await context.cookies();
-    const session = cookies.find((cookie) => cookie.name === "__Host-session");
+    const address = newAddress();
+    const sessionCookie = async () =>
+      (await context.cookies()).find((cookie) => cookie.name === "__Host-session");
+
+    await signUp(page, request, address);
+    await signOut(page);
+    expect(await sessionCookie()).toBeUndefined();
+    await signIn(page, address);
+    const session = await sessionCookie();
 
     // The response set: `Secure`, `HttpOnly`, `Path=/`, no `Domain` (a host-only cookie) and `SameSite=Lax`.
     expect(session).toBeDefined();
@@ -52,11 +60,10 @@ test.describe("the production session cookie", () => {
     expect(session?.path).toBe("/");
     expect(session?.domain).toBe("localhost");
     expect(session?.sameSite).toBe("Lax");
-    // The cookie authenticates the next request, and signing out removes it.
     await page.reload();
-    // await signOut(page);
-    expect((await context.cookies()).some((cookie) => cookie.name === "__Host-session")).toBe(
-      false,
-    );
+    expect(await sessionCookie()).toBeDefined();
+
+    await signOut(page);
+    expect(await sessionCookie()).toBeUndefined();
   });
 });
