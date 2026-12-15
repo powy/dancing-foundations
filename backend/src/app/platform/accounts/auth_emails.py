@@ -12,6 +12,12 @@ from dataclasses import dataclass
 from html import escape
 from typing import assert_never
 
+from foundation_auth.email_change import (
+    EmailChangedEmail,
+    EmailChangeEmail,
+    EmailChangeLinkEmail,
+    EmailChangeRequestedEmail,
+)
 from foundation_auth.password_reset import (
     PasswordChangedEmail,
     PasswordResetLinkEmail,
@@ -47,6 +53,11 @@ def password_reset_link(public_url: str, token: str) -> str:
     return f"{public_url}/reset-password#token={token}"
 
 
+def email_change_link(public_url: str, token: str) -> str:
+    # In the fragment too (ADR-0050); the page asks for a click before it consumes the link.
+    return f"{public_url}/confirm-email#token={token}"
+
+
 def sign_in_link(public_url: str) -> str:
     return f"{public_url}/sign-in"
 
@@ -77,7 +88,7 @@ def _message(recipient: str, layout: Layout) -> EmailToSend:
     return EmailToSend(recipient=recipient, subject=layout.subject, text=text, html=html)
 
 
-def render(email: AuthEmail | ResetEmail, context: EmailContext) -> EmailToSend:
+def render(email: AuthEmail | ResetEmail | EmailChangeEmail, context: EmailContext) -> EmailToSend:
     """The message for `email`, in its language; an untranslated text is the English source."""
     catalog = load_catalog(email.language)
     footer = catalog.text(FOOTER, application=context.application)
@@ -182,6 +193,81 @@ def render(email: AuthEmail | ResetEmail, context: EmailContext) -> EmailToSend:
                     footer,
                 ),
             )
+        case EmailChangeLinkEmail():
+            minutes = max(1, math.ceil(context.link_lifetime_seconds / SECONDS_PER_MINUTE))
+            return _message(
+                email.recipient,
+                Layout(
+                    catalog.text(
+                        "Confirm your new email address for %(application)s",
+                        application=context.application,
+                    ),
+                    catalog.text(
+                        "Someone asked to change the email address of an account to this one. "
+                        "Open this link to confirm the change:"
+                    ),
+                    email_change_link(context.public_url, email.token),
+                    (
+                        catalog.text(
+                            "The link can be used once and expires in %(minutes)d minutes.",
+                            minutes=minutes,
+                        ),
+                        catalog.text(
+                            "If you did not ask for this, ignore this email: "
+                            "the address of the account does not change without the link."
+                        ),
+                    ),
+                    footer,
+                ),
+            )
+        case EmailChangeRequestedEmail():
+            return _message(
+                email.recipient,
+                Layout(
+                    catalog.text(
+                        "A change of email address was asked for your account at %(application)s",
+                        application=context.application,
+                    ),
+                    catalog.text(
+                        "Someone asked to change the email address of your account. "
+                        "It changes only when the new address is confirmed."
+                    )
+                    + "\n\n"
+                    + catalog.text("To sign in and check your account, open this link:"),
+                    sign_in_link(context.public_url),
+                    (
+                        catalog.text(
+                            "If this was not you, reset your password from the sign-in page "
+                            "and contact us."
+                        ),
+                    ),
+                    footer,
+                ),
+            )
+        case EmailChangedEmail():
+            return _message(
+                email.recipient,
+                Layout(
+                    catalog.text(
+                        "The email address of your account at %(application)s changed",
+                        application=context.application,
+                    ),
+                    catalog.text(
+                        "The email address of your account was changed. "
+                        "You now sign in with the new address."
+                    )
+                    + "\n\n"
+                    + catalog.text("To sign in with the new address, open this link:"),
+                    sign_in_link(context.public_url),
+                    (
+                        catalog.text(
+                            "If this was not you, reset your password from the sign-in page "
+                            "and contact us."
+                        ),
+                    ),
+                    footer,
+                ),
+            )
         case _:
             assert_never(email)
 
@@ -192,5 +278,7 @@ class OutboxEmails:
     def __init__(self, context: EmailContext) -> None:
         self._context = context
 
-    async def queue(self, session: AsyncSession, email: AuthEmail | ResetEmail) -> None:
+    async def queue(
+        self, session: AsyncSession, email: AuthEmail | ResetEmail | EmailChangeEmail
+    ) -> None:
         await queue_email(session, render(email, self._context))

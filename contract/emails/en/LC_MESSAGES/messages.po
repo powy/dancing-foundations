@@ -75,3 +75,43 @@ msgstr "To sign in with the new password, open this link:"
 #. Password changed email, last paragraph.
 msgid "If this was not you, reset your password again from the sign-in page and contact us."
 msgstr "If this was not you, reset your password again from the sign-in page and contact us."
+
+#. Subject of the email sent to the new address of an email change.
+msgid "Confirm your new email address for %(application)s"
+msgstr "Confirm your new email address for %(application)s"
+
+#. Email change link email, before the link.
+msgid "Someone asked to change the email address of an account to this one. Open this link to confirm the change:"
+msgstr "Someone asked to change the email address of an account to this one. Open this link to confirm the change:"
+
+#. Email change link email, last paragraph.
+msgid "If you did not ask for this, ignore this email: the address of the account does not change without the link."
+msgstr "If you did not ask for this, ignore this email: the address of the account does not change without the link."
+
+#. Subject of the notice sent to the current address when an email change is asked.
+msgid "A change of email address was asked for your account at %(application)s"
+msgstr "A change of email address was asked for your account at %(application)s"
+
+#. Email change requested notice, before the link.
+msgid "Someone asked to change the email address of your account. It changes only when the new address is confirmed."
+msgstr "Someone asked to change the email address of your account. It changes only when the new address is confirmed."
+
+#. Email change requested notice, before the link.
+msgid "To sign in and check your account, open this link:"
+msgstr "To sign in and check your account, open this link:"
+
+#. Email change notices, last paragraph.
+msgid "If this was not you, reset your password from the sign-in page and contact us."
+msgstr "If this was not you, reset your password from the sign-in page and contact us."
+
+#. Subject of the notice sent to the former address when an email change is confirmed.
+msgid "The email address of your account at %(application)s changed"
+msgstr "The email address of your account at %(application)s changed"
+
+#. Email changed notice, first paragraph.
+msgid "The email address of your account was changed. You now sign in with the new address."
+msgstr "The email address of your account was changed. You now sign in with the new address."
+
+#. Email changed notice, before the link.
+msgid "To sign in with the new address, open this link:"
+msgstr "To sign in with the new address, open this link:"
