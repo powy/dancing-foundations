@@ -1,0 +1,206 @@
+"""The conformance suite and the stack it runs on (ADR-0124, CTR-R24 to CTR-R26).
+
+The first group reads the files and needs nothing running. The second, marked `conformance`,
+starts the end-to-end stack on the image that `mise run build:image` made, with the backend's
+settings from `contract/conformance.env`, and runs the suite in a container on it: it runs with
+`mise run conformance`, not with the unit tests.
+"""
+
+import re
+import tomllib
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from test_end_to_end_stack import COMPOSE_FILE, Stack
+from workflows import read_workflow
+
+OVERRIDE_FILE = "infra/e2e/conformance.yml"
+ENVIRONMENT_FILE = "contract/conformance.env"
+IMPORT = re.compile(r"""(?:from|import)\s+["']([^"']+)["']|from\s+["']([^"']+)["']""")
+ALLOWED_PACKAGES = {"vitest", "vitest/config", "ajv/dist/2020.js", "@app/api-client"}
+
+
+class ConformanceStack(Stack):
+    files = (COMPOSE_FILE, OVERRIDE_FILE)
+
+
+@pytest.fixture
+def override(repository_root: Path) -> dict[str, Any]:
+    document = yaml.safe_load((repository_root / OVERRIDE_FILE).read_text(encoding="utf-8"))
+    assert isinstance(document, dict)
+    return document
+
+
+def read_environment_file(repository_root: Path) -> dict[str, str]:
+    lines = (repository_root / ENVIRONMENT_FILE).read_text(encoding="utf-8").splitlines()
+    pairs = [line.split("=", 1) for line in lines if line.strip() and not line.startswith("#")]
+    return {name: value for name, value in pairs}
+
+
+# --- The files -----------------------------------------------------------------------
+
+
+@pytest.mark.req("CTR-R25")
+def test_the_backend_starts_from_the_conformance_settings(override: dict[str, Any]) -> None:
+    assert override["services"]["api"]["env_file"] == ["../../contract/conformance.env"]
+
+
+def test_the_settings_are_names_of_the_contract_with_a_value(repository_root: Path) -> None:
+    settings = (repository_root / "contract/settings.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"^\| `([A-Z][A-Z0-9_]*)` \|", settings, flags=re.MULTILINE))
+    environment = read_environment_file(repository_root)
+
+    assert environment
+    for name, value in environment.items():
+        assert name in listed or re.fullmatch(r"FLAG_[A-Z0-9_]+", name), name
+        assert value == value.strip()
+        assert not value.startswith(('"', "'")), name
+
+
+def test_the_suite_runs_in_the_node_of_the_project_in_the_network_of_the_proxy(
+    override: dict[str, Any], repository_root: Path
+) -> None:
+    suite = override["services"]["conformance"]
+    node = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tools"][
+        "node"
+    ]
+
+    assert suite["image"] == f"node:{node}-slim"
+    assert suite["network_mode"] == "service:proxy"
+    assert suite["profiles"] == ["suite"]
+    # Addresses only: the suite is told where the application is, and has no database address.
+    assert suite["environment"]["CONFORMANCE_BASE_URL"] == "https://localhost"
+    assert not [name for name in suite["environment"] if "DATABASE" in name]
+
+
+@pytest.mark.req("CTR-R24")
+def test_the_suite_is_a_member_of_the_workspace_and_a_task_runs_it(repository_root: Path) -> None:
+    workspace = yaml.safe_load((repository_root / "pnpm-workspace.yaml").read_text("utf-8"))
+    tasks = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+
+    assert "conformance" in workspace["packages"]
+    assert tasks["conformance"]["depends"] == ["build:image", "web:install"]
+    assert "pytest -m conformance" in tasks["conformance"]["run"]
+    assert "pnpm --filter conformance run lint" in tasks["lint"]["run"]
+    assert "pnpm --filter conformance run typecheck" in tasks["typecheck"]["run"]
+
+
+@pytest.mark.req("CTR-R24")
+def test_the_suite_imports_no_backend_code_and_opens_no_database(repository_root: Path) -> None:
+    # CTR-R24: it imports only itself, the generated client and its own tools, and node's own.
+    sources = [
+        path
+        for path in (repository_root / "conformance").rglob("*.ts")
+        if "node_modules" not in path.parts
+    ]
+    assert sources
+    for source in sources:
+        text = source.read_text(encoding="utf-8")
+        for match in IMPORT.finditer(text):
+            target = match.group(1) or match.group(2)
+            assert target.startswith(("./", "../", "node:")) or target in ALLOWED_PACKAGES, (
+                f"{source.name} imports {target}"
+            )
+            assert not re.search(r"\.\./\.\./(backend|frontend)", target), source.name
+        assert not re.search(r"postgres|psycopg|DATABASE_URL", text, flags=re.IGNORECASE), (
+            f"{source.name} names a database"
+        )
+
+
+def test_every_test_title_of_the_suite_starts_with_its_identifier(repository_root: Path) -> None:
+    cases = (repository_root / "contract/behavior-cases.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"^- `(CONF-[A-Z]+-\d{3})`", cases, flags=re.MULTILINE))
+    rows = (repository_root / "conformance/errors/invalid-inputs.ts").read_text("utf-8")
+    titled: set[str] = set()
+    for path in (repository_root / "conformance").rglob("*.test.ts"):
+        if "node_modules" in path.parts or path.name == "wrapper.test.ts":
+            continue
+        for title in re.findall(r'it\(\s*`([^`]*)`|it\(\s*"([^"]*)"', path.read_text("utf-8")):
+            text = title[0] or title[1]
+            if text.startswith("${row.rule}: "):
+                # The table of invalid inputs: each row names its own identifier.
+                titled.update(re.findall(r'rule: "(CONF-[A-Z]+-\d{3})"', rows))
+                continue
+            match = re.match(r"(CONF-[A-Z]+-\d{3}): ", text)
+            assert match, f"{path.name}: {text!r}"
+            titled.add(match.group(1))
+    assert titled <= listed, sorted(titled - listed)
+
+
+def test_the_suite_has_the_folders_of_the_first_cases(repository_root: Path) -> None:
+    folders = {
+        path.name for path in (repository_root / "conformance").iterdir() if path.is_dir()
+    } - {"node_modules"}
+
+    assert {"errors", "config", "health", "serving", "src"} <= folders
+
+
+@pytest.mark.req("CTR-R25")
+def test_the_conformance_job_runs_the_task_and_is_planned_with_the_contract(
+    repository_root: Path,
+) -> None:
+    workflow = read_workflow(repository_root / ".github/workflows/ci.yml")
+    steps = workflow["jobs"]["conformance"]["steps"]
+
+    assert [step["run"] for step in steps if "run" in step] == ["mise run conformance"]
+    assert "conformance" in workflow["jobs"]["checks"]["needs"]
+
+
+# --- The real stack ------------------------------------------------------------------
+
+
+@pytest.mark.req("CTR-R25")
+# First of the real-stack tests, before the module's stack exists: both take the same subnet.
+@pytest.mark.conformance
+def test_a_wrong_image_parameter_fails_clearly_before_any_case_runs(
+    repository_root: Path,
+) -> None:
+    wrong = ConformanceStack(repository_root)
+    wrong.environment["IMAGE"] = "snacky-no-such-image:none"
+    wrong.environment["COMPOSE_PROJECT_NAME"] = "snacky-conformance-wrong-image"
+    try:
+        result = wrong.compose("up", "--detach", "--wait", "--pull", "never", check=False)
+    finally:
+        wrong.compose("down", "--volumes", "--remove-orphans", check=False)
+
+    assert result.returncode != 0
+    assert "snacky-no-such-image:none" in result.stderr
+
+
+@pytest.fixture(scope="module")
+def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[ConformanceStack]:
+    running = ConformanceStack(repository_root)
+    running.compose("down", "--volumes", "--remove-orphans", check=False)
+    try:
+        running.compose("up", "--detach", "--wait", capture=False)
+        yield running
+    finally:
+        if request.session.testsfailed:
+            running.compose("logs", "--no-color", check=False, capture=False)
+        running.compose("down", "--volumes", "--remove-orphans", check=False)
+
+
+@pytest.mark.req("CTR-R25")
+@pytest.mark.conformance
+def test_the_suite_passes_against_the_production_image(stack: ConformanceStack) -> None:
+    # The output is Vitest's own, live: its report is what a failure is read from.
+    result = stack.compose("run", "--rm", "conformance", capture=False, check=False)
+
+    assert result.returncode == 0
+
+
+@pytest.mark.conformance
+def test_the_backend_runs_with_the_conformance_settings_and_the_production_environment(
+    stack: ConformanceStack,
+) -> None:
+    script = (
+        "from app.core.config import load_settings;"
+        "settings = load_settings();"
+        "print(settings.environment.value, ','.join(settings.enabled_locales))"
+    )
+    output = stack.compose("exec", "-T", "api", "python", "-c", script).stdout.split()
+
+    assert output == ["production", "en,fr"]

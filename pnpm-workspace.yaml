@@ -5,6 +5,7 @@ packages:
   - frontend
   - e2e
   - packages/api-client
+  - conformance
 
 # New dependencies are written without a range (ADR-0028).
 savePrefix: ""

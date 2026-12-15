@@ -70,6 +70,7 @@ run = [
   "pnpm --filter frontend run lint",
   "pnpm --filter frontend run boundaries",
   "pnpm --filter e2e run lint",
+  "pnpm --filter conformance run lint",
   "pnpm --filter @app/api-client run lint",
   "uv run --locked --project scripts python -m repo_checks.contract check",
   "uv run --locked --project scripts python -m repo_checks.api_client check",
@@ -87,6 +88,7 @@ run = [
   "uv run --locked --directory backend mypy",
   "pnpm --filter frontend run typecheck",
   "pnpm --filter e2e run typecheck",
+  "pnpm --filter conformance run typecheck",
   "pnpm --filter @app/api-client run typecheck",
 ]
 
@@ -116,6 +118,15 @@ depends = ["build:image", "web:install"]
 # The tests start the stack, run Playwright's container on it, and remove the stack, whatever
 # the result. `-s` shows Playwright's own output as it comes.
 run = "uv run --locked --directory scripts pytest -m e2e -s"
+
+# The conformance suite (ADR-0124): black-box tests of the API, run in Node's container against the
+# production image on the end-to-end stack, with the settings of `contract/conformance.env`. `IMAGE`
+# names the backend's image, the stack's one parameter; its own lint and types run in `lint` and
+# `typecheck`. The stack of `e2e` and this one share a network address: never run both at once.
+[tasks.conformance]
+description = "Run the conformance suite against the production image on the end-to-end stack (needs Docker)"
+depends = ["build:image", "web:install"]
+run = "uv run --locked --directory scripts pytest -m conformance -s"
 
 # Vite serves the frontend with hot reload, on `WEB_PORT` (5173 by default); a busy port is an error.
 [tasks."dev:web"]

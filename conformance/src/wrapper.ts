@@ -1,0 +1,108 @@
+// The one request wrapper (CTR-R26, ADR-0124 rule 3): every response is checked against the
+// committed document before a test sees it. Declared status; body valid for its schema; an
+// error is `application/problem+json` with a listed code.
+import { client } from "@app/api-client";
+import { type JsonObject, type Operation, openApiDocument } from "./contract.js";
+import { problemFaults } from "./problem.js";
+import { schemaProblems } from "./validation.js";
+
+export class ContractViolation extends Error {}
+
+/** The address of the application, and nothing else: the suite is told where it runs. */
+export function applicationAddress(): string {
+  const address = process.env.CONFORMANCE_BASE_URL;
+  if (address === undefined || address === "") {
+    throw new Error("CONFORMANCE_BASE_URL is not set: run the suite with `mise run conformance`");
+  }
+  return address;
+}
+
+function templateToPattern(template: string): RegExp {
+  const escaped = template.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{[^}]+\}/g, "[^/]+");
+  return new RegExp(`^${escaped}$`);
+}
+
+const templates = Object.keys(openApiDocument.paths).map((path) => ({
+  path,
+  pattern: templateToPattern(path),
+}));
+
+function findOperation(method: string, pathname: string): Operation | undefined {
+  const template = templates.find(({ pattern }) => pattern.test(pathname));
+  return template === undefined
+    ? undefined
+    : openApiDocument.paths[template.path]?.[method.toLowerCase()];
+}
+
+function declaredFaults(
+  operation: Operation,
+  status: number,
+  mediaType: string,
+  body: unknown,
+): string[] {
+  const declared = operation.responses[String(status)];
+  if (declared === undefined)
+    return [`status ${status} is not declared for ${operation.operationId}`];
+  const content = declared.content;
+  if (content === undefined) return body === "" ? [] : ["a body came where none is declared"];
+  const schema = content[mediaType]?.schema;
+  if (content[mediaType] === undefined) {
+    return [`media type ${mediaType} is not declared for status ${status}`];
+  }
+  if (schema === undefined) return [];
+  const key = `${operation.operationId}:${status}:${mediaType}`;
+  return schemaProblems(key, schema as JsonObject, body);
+}
+
+/** Return the faults of one exchange, empty when the response is what the document declares. */
+export function responseFaults(
+  method: string,
+  url: URL,
+  status: number,
+  contentType: string | null,
+  text: string,
+): string[] {
+  const operation = findOperation(method, url.pathname);
+  const mediaType = contentType?.split(";")[0]?.trim() ?? "";
+  let body: unknown = text;
+  if (mediaType.endsWith("json")) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return ["the body is not valid JSON"];
+    }
+  }
+  const declared = operation?.responses[String(status)] !== undefined;
+  if (declared && operation !== undefined)
+    return declaredFaults(operation, status, mediaType, body);
+  if (status >= 400) return problemFaults(status, contentType, body);
+  return [`status ${status} is not declared for ${method} ${url.pathname}`];
+}
+
+/** `fetch`, refusing any response that breaks the contract. */
+export async function validatingFetch(
+  input: Request | string | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const request = new Request(input, init);
+  const response = await fetch(request);
+  const text = await response.clone().text();
+  const faults = responseFaults(
+    request.method,
+    new URL(request.url),
+    response.status,
+    response.headers.get("content-type"),
+    text,
+  );
+  if (faults.length > 0) {
+    throw new ContractViolation(
+      `${request.method} ${request.url} -> ${response.status}: ${faults.join("; ")}`,
+    );
+  }
+  return response;
+}
+
+/** Point the generated client at the application, through the validating wrapper. */
+export function configureClient(): void {
+  client.setConfig({ baseUrl: applicationAddress(), fetch: validatingFetch });
+}

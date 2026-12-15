@@ -1,0 +1,35 @@
+# The conformance suite on the end-to-end stack (ADR-0124, CTR-R25). It is added to
+# `docker-compose.yml` (`docker compose -f docker-compose.yml -f conformance.yml`) and changes two
+# things: the backend starts from `contract/conformance.env`, and the suite, a Node project
+# that is not a browser, runs in its own container instead of Playwright's. `IMAGE` names the
+# backend's image, the one parameter of the stack: another backend is another image.
+#
+# The suite is given addresses only. It shares the proxy's network namespace, so the
+# application is `https://localhost`, as for the end-to-end suite; the certificate comes from the
+# proxy's private authority, which nothing trusts, so the suite accepts it for its own process.
+services:
+  api:
+    env_file:
+      - ../../contract/conformance.env
+
+  conformance:
+    profiles: ["suite"]
+    # The same Node as `mise.toml`, from the official image.
+    image: node:24.24.0-slim
+    network_mode: service:proxy
+    user: ${E2E_UID:-1000}:${E2E_GID:-1000}
+    init: true
+    working_dir: /work/conformance
+    environment:
+      HOME: /tmp
+      CI: ${CI:-}
+      CONFORMANCE_BASE_URL: https://localhost
+      NODE_TLS_REJECT_UNAUTHORIZED: "0"
+      # The one warning that setting prints, on every worker, hides the suite's own output.
+      NODE_NO_WARNINGS: "1"
+    volumes:
+      - ../..:/work
+    depends_on:
+      proxy:
+        condition: service_healthy
+    command: ["node_modules/.bin/vitest", "run"]
