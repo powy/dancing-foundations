@@ -1,4 +1,4 @@
-"""The decisions of `repo:configure` and `repo:check` (ADR-0102).
+"""The decisions of `repo:configure` and `repo:check` (ADR-0210).
 
 They are pure: the settings found on GitHub and the repository's ruleset files give the calls
 to make, the differences and the refusals. Nothing here calls GitHub.
