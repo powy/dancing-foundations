@@ -16,3 +16,12 @@
 e27c936e97b0d9c7ca02e8b039638f4557064efd:backend/tests/test_redaction.py:generic-credential-uri:56
 # expires 2027-03-31: made-up password in a JSON pair, input of a redaction test (ADR-0050), not a secret
 be00cba9a39e72bc87e368d037916a70d5196d10:backend/tests/test_redaction.py:generic-password:78
+# The three passwords below are test vectors of the password hash (`contract/auth-vectors.json`): made-up
+# inputs with their hashes, which need a password-shaped value to prove the format. Same rule: remove them
+# once their pull request is merged.
+# expires 2027-03-31: made-up password of a test vector (ADR-0019), not a secret
+contract/auth-vectors.json:generic-password:4
+# expires 2027-03-31: made-up password of a test vector (ADR-0019), not a secret
+contract/auth-vectors.json:generic-password:8
+# expires 2027-03-31: made-up password of a test vector (ADR-0019), not a secret
+contract/auth-vectors.json:generic-password:12

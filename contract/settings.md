@@ -31,6 +31,11 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_EMAIL_SMTP_PORT` | integer | `1025` | The mail server's port; at least 1. |
 | `APP_EMAIL_SMTP_TIMEOUT_SECONDS` | number | `10.0` | The timeout of a call to the mail server; above 0. |
 | `APP_EMAIL_FROM_ADDRESS` | text | `noreply@localhost` | The sender address of every email. |
+| `APP_PASSWORD_HASH_MEMORY_KIB` | integer | `19456` | The memory of one Argon2id password hash, in KiB; at least 8 times `APP_PASSWORD_HASH_PARALLELISM`. A hash already stored keeps the parameters it was made with and is replaced at the next sign-in. |
+| `APP_PASSWORD_HASH_TIME_COST` | integer | `2` | The iterations of one Argon2id password hash; at least 1. |
+| `APP_PASSWORD_HASH_PARALLELISM` | integer | `1` | The lanes of one Argon2id password hash; at least 1. |
+| `APP_PASSWORD_HASH_MEMORY_BUDGET_MIB` | integer | `256` | The memory all the processes of one instance may spend on password hashes at once, in MiB; at least 1. The hashes one process computes at once are this budget, divided by the memory of one hash and by `APP_PASSWORD_HASH_PROCESSES`, and at least 1. |
+| `APP_PASSWORD_HASH_PROCESSES` | integer | `1` | How many processes of one instance hash passwords and share the budget; at least 1. |
 | `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |
