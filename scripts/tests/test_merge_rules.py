@@ -95,8 +95,16 @@ def test_the_label_is_what_sends_a_pull_request_to_the_queue(
 def test_the_queue_merges_only_when_the_combined_code_passes(
     queue_rule: dict[str, Any],
 ) -> None:
-    # On the queue's draft the title is Mergify's own, so the text check is not asked again.
-    assert conditions(queue_rule, "merge_conditions") == {"check-success=checks"}
+    # On the queue's draft the title is Mergify's own, so the text check is not asked again. The
+    # end-to-end suite runs there and nowhere before, so it is asked there and not at entry.
+    assert conditions(queue_rule, "merge_conditions") == {
+        "check-success=checks",
+        "check-success=end-to-end",
+        "-check-skipped=end-to-end",
+    }
+    # Mergify counts a skipped check as a success, and the suite is skipped off the drafts.
+    assert queue_rule["allow_inplace_checks"] is False
+    assert "check-success=end-to-end" not in conditions(queue_rule, "queue_conditions")
 
 
 def test_the_queue_writes_one_merge_commit_per_pull_request(

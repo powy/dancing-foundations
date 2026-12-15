@@ -1,0 +1,14 @@
+# The HTTPS proxy of the end-to-end stack (ADR-0101). Caddy makes its own certificate for
+# `localhost` from a private authority it creates at start (`tls internal`), so no script of
+# ours runs and nothing is installed on a machine; the browser of the tests accepts it.
+# Caddy sets `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` on what it forwards,
+# and replaces any a client sent, since it trusts no other proxy.
+{
+	# Only the address of this one site: no redirect from HTTP, no other port is open.
+	auto_https disable_redirects
+}
+
+localhost {
+	tls internal
+	reverse_proxy api:8000
+}

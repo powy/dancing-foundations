@@ -19,6 +19,13 @@
     },
     {
       "description": [
+        "The suite's package and the container image it runs in are one version (ADR-0101)."
+      ],
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "playwright"
+    },
+    {
+      "description": [
         "The OpenTelemetry SDK and its instrumentations are released together (ADR-0050)."
       ],
       "matchPackageNames": ["opentelemetry-*"],
