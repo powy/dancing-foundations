@@ -2,7 +2,7 @@
 
 Instructions for coding agents and humans working in this repository. This file is a map: it lists commands, structure and the rules no tool fully checks. Every rule cites its decision; the full reasoning is in `docs/adr/`. Rules that linters, type checks, tests or CI already enforce are not repeated here: when one fails, its message says what to fix.
 
-**What is built, and what is not.** The commands, the checks of the "Checked automatically" list and both nested `AGENTS.md` files describe what exists, except the items named here. Not built yet: `mise run test:storage` and file storage (rule 8), the `features/items/` reference, the `platform/` capabilities (organizations, accounts, audit, files, tasks), `packages/auth/`, the worker, and the checks that need them: the membership test on every organization route, the append-only audit privilege test, the retention registry test and the audit event tests (rules 1, 2, 16, 18). A rule that names one of these applies from the change that builds it.
+**What is built, and what is not.** The commands, the checks of the "Checked automatically" list and both nested `AGENTS.md` files describe what exists, except the items named here. Not built yet: `mise run test:storage` and file storage (rule 8), the `features/items/` reference, the `platform/` capabilities (organizations, accounts, audit, files, tasks), `packages/auth/`, and the checks that need them: the membership test on every organization route, the append-only audit privilege test, the retention registry test and the audit event tests (rules 1, 2, 16, 18). A rule that names one of these applies from the change that builds it.
 
 `backend/AGENTS.md` and `frontend/AGENTS.md` add rules specific to each side; read them when working there.
 

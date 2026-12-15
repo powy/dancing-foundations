@@ -347,6 +347,34 @@ def test_docker_stop_ends_the_container_within_its_grace_period_without_a_kill(
     assert elapsed < DOCKER_GRACE_SECONDS
 
 
+@pytest.mark.image
+def test_the_image_runs_the_worker_which_takes_the_stop_signal_as_process_1(
+    migrated: Database,
+) -> None:
+    name = f"{migrated.project}-worker-{uuid.uuid4().hex[:6]}"
+    try:
+        run(
+            "run", "--detach", "--name", name, "--network", migrated.network,
+            "--env", f"APP_DATABASE_URL={database_url(APPLICATION, 'postgres')}",
+            IMAGE_NAME, "python", "-m", "app.worker",
+        )  # fmt: skip
+        deadline = time.monotonic() + 40
+        while "Starting worker" not in run("logs", name).stderr + run("logs", name).stdout:
+            state = json.loads(run("inspect", name).stdout)[0]["State"]
+            assert state["Running"], f"the worker stopped:\n{run('logs', name).stderr}"
+            assert time.monotonic() < deadline, "the worker did not start in time"
+            time.sleep(0.3)
+        started = time.monotonic()
+        run("stop", name, timeout=DOCKER_GRACE_SECONDS + 20)
+        elapsed = time.monotonic() - started
+        state = json.loads(run("inspect", name).stdout)[0]["State"]
+    finally:
+        run("rm", "--force", name, check=False)
+
+    assert state["ExitCode"] in STOP_ENDS, "137 means Docker had to kill the process"
+    assert elapsed < DOCKER_GRACE_SECONDS
+
+
 # --- Trivy on the image ----------------------------------------------------------------
 
 

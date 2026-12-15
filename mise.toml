@@ -168,13 +168,21 @@ description = "Run the API with reload"
 env = { APP_ENVIRONMENT = "development" }
 run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
 
-# The API and the frontend together, once the services are healthy and the database is migrated
-# (the API refuses to start on a database that is behind, ADR-0080). The frontend's development
-# server forwards the API's addresses to `dev:api`. Ctrl-C stops both.
+# The worker (ADR-0080, ADR-0035): the same checks as the API at start, then the jobs of the queue.
+# It does not reload: stop it with Ctrl-C and start it again after a change of a task.
+[tasks."dev:worker"]
+description = "Run the worker"
+env = { APP_ENVIRONMENT = "development" }
+run = "uv run --locked --directory backend python -m app.worker"
+
+# The API, the worker and the frontend together, once the services are healthy and the database
+# is migrated (the API and the worker refuse to start on a database that is behind, ADR-0080).
+# The frontend's development server forwards the API's addresses to `dev:api`. Ctrl-C stops all
+# three.
 [tasks.dev]
-description = "Run the API and the frontend with development services"
+description = "Run the API, the worker and the frontend with development services"
 depends = ["migrate"]
-run = [{ tasks = ["dev:api", "dev:web"] }]
+run = [{ tasks = ["dev:api", "dev:worker", "dev:web"] }]
 
 [tasks."repo:configure"]
 description = "Bring the GitHub repository's settings (merge commits only, label queue, CodeQL default setup off, rulesets) to the files; an administrator's task, never CI (add -- --dry-run to only list the calls)"
