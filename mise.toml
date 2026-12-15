@@ -73,6 +73,7 @@ run = [
   "pnpm --dir e2e run lint",
   "uv run --locked --project scripts python -m repo_checks.api_client check",
   "uv run --locked --project scripts python -m repo_checks.message_catalogs check",
+  "uv run --locked --project scripts python -m repo_checks.po_catalogs check",
 ]
 
 [tasks.typecheck]

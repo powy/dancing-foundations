@@ -1,0 +1,9 @@
+# French draft of the emails, not reviewed (languages.json).
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#. Last line of every email.
+msgid "You received this email because of your account at %(application)s."
+msgstr "Vous recevez cet e-mail en raison de votre compte sur %(application)s."
