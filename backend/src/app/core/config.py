@@ -116,11 +116,11 @@ class Settings(BaseSettings):
     # Argon2id (ADR-0019): OWASP's minimum configuration until the benchmark on the target machine
     # says otherwise. The memory budget, divided by the memory of one hash and by the number of
     # processes that hash, is how many hashes one process computes at once.
-    password_hash_memory_kib: PositiveInt = DEFAULT_MEMORY_KIB
-    password_hash_time_cost: PositiveInt = DEFAULT_TIME_COST
-    password_hash_parallelism: PositiveInt = DEFAULT_PARALLELISM
-    password_hash_memory_budget_mib: PositiveInt = DEFAULT_MEMORY_BUDGET_MIB
-    password_hash_processes: PositiveInt = DEFAULT_PROCESSES
+    argon2_memory_kib: PositiveInt = DEFAULT_MEMORY_KIB
+    argon2_time_cost: PositiveInt = DEFAULT_TIME_COST
+    argon2_parallelism: PositiveInt = DEFAULT_PARALLELISM
+    argon2_memory_budget_mib: PositiveInt = DEFAULT_MEMORY_BUDGET_MIB
+    argon2_processes: PositiveInt = DEFAULT_PROCESSES
 
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
@@ -159,21 +159,21 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def _password_hash_parameters_are_valid(self) -> Self:
+    def _argon2_parameters_are_valid(self) -> Self:
         # Argon2 needs at least 8 KiB of memory per lane: refuse at start, naming the settings.
         try:
-            self.password_hash_parameters()
+            self.argon2_parameters()
         except ValueError:
-            message = "APP_PASSWORD_HASH_MEMORY_KIB must be at least 8 times APP_PASSWORD_HASH_PARALLELISM"
+            message = "APP_ARGON2_MEMORY_KIB must be at least 8 times APP_ARGON2_PARALLELISM"
             raise ValueError(message) from None
         return self
 
-    def password_hash_parameters(self) -> PasswordHashParameters:
+    def argon2_parameters(self) -> PasswordHashParameters:
         """The cost of one password hash, as the settings give it."""
         return PasswordHashParameters(
-            memory_kib=self.password_hash_memory_kib,
-            time_cost=self.password_hash_time_cost,
-            parallelism=self.password_hash_parallelism,
+            memory_kib=self.argon2_memory_kib,
+            time_cost=self.argon2_time_cost,
+            parallelism=self.argon2_parallelism,
         )
 
     @model_validator(mode="after")

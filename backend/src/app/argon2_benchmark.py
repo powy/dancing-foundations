@@ -75,15 +75,15 @@ def main(arguments: Sequence[str]) -> int:
     options = parser.parse_args(arguments)
 
     settings = Settings()
-    parameters = settings.password_hash_parameters()
-    processes = options.processes or (settings.password_hash_processes,)
+    parameters = settings.argon2_parameters()
+    processes = options.processes or (settings.argon2_processes,)
     rows = tuple(
         row
         for process_count in processes
         for row in run_benchmark(parameters, options.concurrent, process_count, options.rounds)
     )
     allowed = concurrent_hashes_allowed(
-        parameters, settings.password_hash_memory_budget_mib, settings.password_hash_processes
+        parameters, settings.argon2_memory_budget_mib, settings.argon2_processes
     )
     document = report(parameters, allowed, rows)
     sys.stdout.write(

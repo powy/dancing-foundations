@@ -98,8 +98,8 @@ def test_the_benchmark_command_prints_the_json_shape_of_the_file(commands_text: 
     arguments = commands_in(commands_text, "Required commands")["argon2_benchmark"]
     env = {
         **os.environ,  # noqa: TID251 - the child process needs the whole environment, plus two settings
-        "APP_PASSWORD_HASH_MEMORY_KIB": "64",
-        "APP_PASSWORD_HASH_TIME_COST": "1",
+        "APP_ARGON2_MEMORY_KIB": "64",
+        "APP_ARGON2_TIME_COST": "1",
     }
     completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
         [sys.executable, *arguments, "--concurrent", "2", "--rounds", "1", "--json"],

@@ -58,15 +58,15 @@ The parameters of a new hash are these settings (`contract/settings.md`), whose 
 
 | Setting | Parameter | Default |
 | --- | --- | --- |
-| `APP_PASSWORD_HASH_MEMORY_KIB` | `m`, memory in KiB | `19456` (19 MiB) |
-| `APP_PASSWORD_HASH_TIME_COST` | `t`, iterations | `2` |
-| `APP_PASSWORD_HASH_PARALLELISM` | `p`, lanes | `1` |
+| `APP_ARGON2_MEMORY_KIB` | `m`, memory in KiB | `19456` (19 MiB) |
+| `APP_ARGON2_TIME_COST` | `t`, iterations | `2` |
+| `APP_ARGON2_PARALLELISM` | `p`, lanes | `1` |
 
 - The version is `v=19` (Argon2 1.3), the salt is 16 random bytes and the hash 32 bytes, as the library's defaults give them.
 - The password is hashed as its UTF-8 bytes, exactly as typed: never truncated, trimmed or normalized.
 - A stored hash keeps the parameters it was made with. When it verifies and they differ from the settings, the password is hashed again with the settings, and the new string replaces the old one in the same sign-in.
 - An unknown account costs about the work of a known one: the submitted password is verified against a hash of a random password made at start with the same parameters.
-- `APP_PASSWORD_HASH_MEMORY_BUDGET_MIB` and `APP_PASSWORD_HASH_PROCESSES` do not change a stored value: they size how many hashes a process computes at once (budget ÷ memory of one hash ÷ processes, at least 1).
+- `APP_ARGON2_MEMORY_BUDGET_MIB` and `APP_ARGON2_PROCESSES` do not change a stored value: they size how many hashes a process computes at once (budget ÷ memory of one hash ÷ processes, at least 1).
 - `contract/auth-vectors.json` holds passwords with their PHC strings (`passwords`): each verifies, and the same password with a character added does not.
 
 ## Session and single-use tokens
