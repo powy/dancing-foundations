@@ -16,6 +16,22 @@ export type Liveness = {
 };
 
 /**
+ * PublicConfig
+ */
+export type PublicConfig = {
+    /**
+     * Enabled Languages
+     */
+    enabled_languages: Array<string>;
+    /**
+     * Flags
+     */
+    flags: {
+        [key: string]: boolean;
+    };
+};
+
+/**
  * Readiness
  */
 export type Readiness = {
@@ -24,6 +40,22 @@ export type Readiness = {
      */
     status: 'ready' | 'not_ready';
 };
+
+export type GetPublicConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/config';
+};
+
+export type GetPublicConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicConfig;
+};
+
+export type GetPublicConfigResponse = GetPublicConfigResponses[keyof GetPublicConfigResponses];
 
 export type GetLivenessData = {
     body?: never;

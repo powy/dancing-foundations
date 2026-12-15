@@ -315,7 +315,7 @@ def test_a_route_declares_the_codes_it_can_return_with_the_schema_of_their_param
 def test_the_schema_of_the_application_alone_is_unchanged_by_the_documentation() -> None:
     schema = create_app(Settings(environment=Environment.TEST)).openapi()
 
-    assert set(schema["paths"]) == {"/healthz", "/readyz"}
+    assert set(schema["paths"]) == {"/healthz", "/readyz", "/api/config"}
     assert (
         "components" not in schema
         or "ValidationFailedProblem" not in schema["components"]["schemas"]

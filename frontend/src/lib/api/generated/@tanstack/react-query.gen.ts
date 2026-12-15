@@ -4,8 +4,8 @@
 import { type DefaultError, queryOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { getLiveness, getReadiness, type Options } from '../sdk.gen';
-import type { GetLivenessData, GetLivenessResponse, GetReadinessData, GetReadinessError, GetReadinessResponse } from '../types.gen';
+import { getLiveness, getPublicConfig, getReadiness, type Options } from '../sdk.gen';
+import type { GetLivenessData, GetLivenessResponse, GetPublicConfigData, GetPublicConfigResponse, GetReadinessData, GetReadinessError, GetReadinessResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -39,6 +39,24 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     }
     return [params];
 };
+
+export const getPublicConfigQueryKey = (options?: Options<GetPublicConfigData>) => createQueryKey('getPublicConfig', options);
+
+/**
+ * Get Public Config
+ */
+export const getPublicConfigOptions = (options?: Options<GetPublicConfigData>) => queryOptions<GetPublicConfigResponse, DefaultError, GetPublicConfigResponse, ReturnType<typeof getPublicConfigQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getPublicConfig({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getPublicConfigQueryKey(options)
+});
 
 export const getLivenessQueryKey = (options?: Options<GetLivenessData>) => createQueryKey('getLiveness', options);
 
