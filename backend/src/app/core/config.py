@@ -1,5 +1,7 @@
 """The application's settings, read once at start into a typed, immutable value (ADR-0047)."""
 
+import os
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Literal, Self
 
@@ -13,6 +15,8 @@ from pydantic import (
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.flags import FLAGS, resolve_enabled_flags
 
 
 class Environment(StrEnum):
@@ -74,6 +78,10 @@ class Settings(BaseSettings):
     shutdown_timeout_seconds: PositiveInt = 15
     platform_grace_period_seconds: PositiveInt = 30
 
+    # The release flags that are on (ADR-0089). Each flag has its own `FLAG_<NAME>`, resolved by
+    # `load_settings`, which overwrites this field: do not set it from the environment.
+    enabled_flags: frozenset[str] = frozenset()
+
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     # OpenTelemetry (ADR-0050). The SDK reads `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER` and
@@ -103,5 +111,14 @@ class Settings(BaseSettings):
         return self
 
 
-def load_settings() -> Settings:
-    return Settings()
+def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
+    """Read the settings and the release flags, once.
+
+    In the test environment every flag not set by its own variable is on, so the suites run the
+    path being built; production and development take each flag's default (ADR-0089).
+    """
+    # The one read of the process environment for flags; a test passes its own mapping.
+    variables = os.environ if environ is None else environ  # noqa: TID251
+    settings = Settings()
+    flags = resolve_enabled_flags(FLAGS, variables, all_on=settings.environment is Environment.TEST)
+    return settings.model_copy(update={"enabled_flags": flags})

@@ -66,9 +66,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Check out
+      # The whole history: the age of a release flag is the date of the commit that
+      # declared it (ADR-0089, point 8).
+      - name: Check out with the history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Install the pinned tools
