@@ -3,6 +3,7 @@
 import os
 import re
 from collections.abc import Mapping
+from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -14,6 +15,14 @@ from foundation_auth.passwords import (
     DEFAULT_PROCESSES,
     DEFAULT_TIME_COST,
     PasswordHashParameters,
+)
+from foundation_auth.sessions import (
+    DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
+    DEFAULT_IDLE_LIFETIME_SECONDS,
+    PRODUCTION_COOKIE_NAME,
+    SessionCookieSettings,
+    SessionLifetimes,
+    is_production_cookie,
 )
 from pydantic import (
     Field,
@@ -122,6 +131,15 @@ class Settings(BaseSettings):
     argon2_memory_budget_mib: PositiveInt = DEFAULT_MEMORY_BUDGET_MIB
     argon2_processes: PositiveInt = DEFAULT_PROCESSES
 
+    # The session cookie and the session's lifetimes (ADR-0018). The defaults are production's:
+    # `__Host-session`, `Secure`. Development and tests set a plain name and no `Secure`, since
+    # WebKit refuses a `Secure` cookie on `http://localhost`; production refuses to start with
+    # anything else (`_production_cookie_is_the_strict_one`).
+    session_cookie_name: str = PRODUCTION_COOKIE_NAME
+    session_cookie_secure: bool = True
+    session_absolute_lifetime_seconds: PositiveInt = DEFAULT_ABSOLUTE_LIFETIME_SECONDS
+    session_idle_lifetime_seconds: PositiveInt = DEFAULT_IDLE_LIFETIME_SECONDS
+
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
@@ -174,6 +192,37 @@ class Settings(BaseSettings):
             memory_kib=self.argon2_memory_kib,
             time_cost=self.argon2_time_cost,
             parallelism=self.argon2_parallelism,
+        )
+
+    @model_validator(mode="after")
+    def _session_cookie_is_valid(self) -> Self:
+        try:
+            cookie = self.session_cookie()
+        except ValueError:
+            message = (
+                "APP_SESSION_COOKIE_NAME must be letters, digits, - and _, and a name with the "
+                "__Host- prefix needs APP_SESSION_COOKIE_SECURE"
+            )
+            raise ValueError(message) from None
+        if self.environment is Environment.PRODUCTION and not is_production_cookie(cookie):
+            message = (
+                "in production the session cookie must be __Host-session with Secure: "
+                "APP_SESSION_COOKIE_NAME and APP_SESSION_COOKIE_SECURE take another value only "
+                "in development and tests"
+            )
+            raise ValueError(message)
+        return self
+
+    def session_cookie(self) -> SessionCookieSettings:
+        """The cookie that carries the session, as the settings give it."""
+        return SessionCookieSettings(
+            name=self.session_cookie_name, secure=self.session_cookie_secure
+        )
+
+    def session_lifetimes(self) -> SessionLifetimes:
+        return SessionLifetimes(
+            absolute=timedelta(seconds=self.session_absolute_lifetime_seconds),
+            idle=timedelta(seconds=self.session_idle_lifetime_seconds),
         )
 
     @model_validator(mode="after")

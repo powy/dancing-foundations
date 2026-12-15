@@ -37,3 +37,38 @@ def test_the_settings_cannot_be_changed() -> None:
 def test_argon2_memory_below_eight_kib_per_lane_stops_the_start_naming_the_setting() -> None:
     with pytest.raises(ValueError, match="APP_ARGON2_MEMORY_KIB"):
         Settings(argon2_memory_kib=8, argon2_parallelism=2)
+
+
+@pytest.mark.req("CASE-SESSION-003")
+def test_production_starts_only_with_the_host_prefixed_secure_cookie() -> None:
+    assert Settings(environment=Environment.PRODUCTION).session_cookie().name == "__Host-session"
+    for name, secure in (("session", False), ("session", True), ("__Host-session", False)):
+        with pytest.raises(ValueError, match="SESSION_COOKIE"):
+            Settings(
+                environment=Environment.PRODUCTION,
+                session_cookie_name=name,
+                session_cookie_secure=secure,
+            )
+
+
+@pytest.mark.req("CASE-SESSION-003")
+def test_development_and_tests_may_use_a_plain_cookie() -> None:
+    for environment in (Environment.DEVELOPMENT, Environment.TEST):
+        settings = Settings(
+            environment=environment, session_cookie_name="session", session_cookie_secure=False
+        )
+
+        assert settings.session_cookie().secure is False
+
+
+@pytest.mark.req("CASE-SESSION-003")
+def test_a_host_prefixed_cookie_that_is_not_secure_is_refused_outside_production_too() -> None:
+    with pytest.raises(ValueError, match="__Host-"):
+        Settings(environment=Environment.DEVELOPMENT, session_cookie_secure=False)
+
+
+@pytest.mark.req("CASE-SESSION-002")
+def test_the_session_lifetimes_default_to_90_days_and_14_days() -> None:
+    lifetimes = Settings().session_lifetimes()
+
+    assert (lifetimes.absolute.days, lifetimes.idle.days) == (90, 14)

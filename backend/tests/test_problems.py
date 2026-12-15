@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 import pytest
+from csrf_proof import CSRF_PROOF
 from fastapi import Depends, FastAPI, Header
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field
@@ -100,7 +101,7 @@ def application_with_routes() -> FastAPI:
 @pytest.fixture
 def api() -> TestClient:
     # A failure is answered, then raised again for the server to log: the test reads the answer.
-    return TestClient(application_with_routes(), raise_server_exceptions=False)
+    return TestClient(application_with_routes(), raise_server_exceptions=False, headers=CSRF_PROOF)
 
 
 def assert_is_problem(response: Any, code: ProblemCode) -> dict[str, Any]:

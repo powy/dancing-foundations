@@ -7,6 +7,7 @@ edge as a generic `500`; the row is not there, and nothing of the database's mes
 
 import pytest
 import sqlalchemy as sa
+from csrf_proof import CSRF_PROOF
 from database_access import business_session, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
@@ -41,7 +42,9 @@ def test_a_commit_the_database_refuses_is_an_error_response_and_leaves_nothing(
             await session.commit()
         return {"status": "saved"}
 
-    response = TestClient(application, raise_server_exceptions=False).post("/api/probe")
+    response = TestClient(application, raise_server_exceptions=False, headers=CSRF_PROOF).post(
+        "/api/probe"
+    )
 
     assert response.status_code == 500
     assert response.headers["content-type"] == "application/problem+json"

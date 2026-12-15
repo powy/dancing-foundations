@@ -157,10 +157,12 @@ depends = ["services:test"]
 # worker per core, each with its own databases (ADR-0031); `--numprocesses` is not set in
 # the project's pytest options, so `mise run test:unit` stays in one process.
 # The report lists each test with its `req` identifiers: the second command fails when a `CASE-`
-# of `contract/behavior-cases.md` has no passing test (CTR-R13).
+# of `contract/behavior-cases.md` has no passing test (CTR-R13), in the backend's or in the
+# authentication package's.
 run = [
   "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database' --junitxml=junit-report.xml",
-  "uv run --locked --project scripts python -m repo_checks.behavior_cases coverage backend/junit-report.xml",
+  "uv run --locked --directory packages/auth pytest --junitxml=junit-report.xml",
+  "uv run --locked --project scripts python -m repo_checks.behavior_cases coverage backend/junit-report.xml packages/auth/junit-report.xml",
 ]
 
 # The code of `main` against the schema of this pull request (ADR-0075): during a deployment the
@@ -193,7 +195,8 @@ run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "$
 # development one: without a setting it takes the safest reading, production.
 [tasks."dev:api"]
 description = "Run the API with reload"
-env = { APP_ENVIRONMENT = "development" }
+# The plain session cookie: development runs on `http://localhost`, where WebKit refuses a `Secure` one (ADR-0018).
+env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false" }
 run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
 
 # The worker (ADR-0080, ADR-0035): the same checks as the API at start, then the jobs of the queue.

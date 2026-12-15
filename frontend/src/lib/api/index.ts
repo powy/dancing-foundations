@@ -1,12 +1,17 @@
 // The API client the application uses (ADR-0029). It is generated in `packages/api-client`
 // (ADR-0102); this file is the one place that configures it, so every call carries the request
-// identifier (ADR-0050, C10). Import from `@/lib/api`, never from `@app/api-client`: Biome
-// refuses it, since a file that skips this one sends no identifier.
+// identifier (ADR-0050, C10) and, when it can change state, the CSRF header (ADR-0018). Import
+// from `@/lib/api`, never from `@app/api-client`: Biome refuses it, since a file that skips this
+// one sends neither.
 import { client } from "@app/api-client";
+import { addCsrfHeader } from "./csrf";
 import { addRequestId } from "./request-id";
 
 // A module runs once, so the interceptor is registered once however many files import it.
 client.interceptors.request.use((request) => addRequestId(request, newRequestId()));
+// One place adds the CSRF proof to every request that can change state: a hand-written `fetch`
+// would lack it, which Biome's refusal of the bare client prevents (ADR-0018, ADR-0029).
+client.interceptors.request.use(addCsrfHeader);
 
 // `crypto.randomUUID` exists only in a secure context (HTTPS or localhost); a development
 // server reached by another address over HTTP has `getRandomValues` only.
