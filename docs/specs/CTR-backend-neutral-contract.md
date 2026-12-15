@@ -7,7 +7,7 @@ Tests carry requirement IDs in exact form: it("CTR-R4: ...") in TypeScript, @pyt
 -->
 
 Scope: contract
-Status: spec approved
+Status: slices in progress
 
 This spec is the one list of what the base (the FastAPI backend and the repository) must do so that a second backend and more frontends can exist. The mobile, Nest.js and Rust specs it names (`MOB`, `NEST`, `RUST`) are proposed separately and are not in the repository yet; the backoffice spec is [BKO](BKO-backoffice.md).
 
@@ -145,7 +145,7 @@ Feature flag: none — each slice adds files, tasks and tests; no slice changes 
 
 | Slice | Lands with | Behavior | Requirements | Safe on main | PR | Report | Status |
 |---|---|---|---|---|---|---|---|
-| CTR-S1 | First after the empty shell, on its generated client | `contract/` and its README; `contract/openapi.json` committed and fresh; the client generated from the file; the operation identifier rule and component name tests; the change-detection rule for `contract/`; reserved names; generator re-check | CTR-R1 to R5, R7, R33 | usable alone | | none | todo |
+| CTR-S1 | First after the empty shell, on its generated client | `contract/` and its README; `contract/openapi.json` committed and fresh; the client generated from the file; the operation identifier rule and component name tests; the change-detection rule for `contract/`; reserved names; generator re-check | CTR-R1 to R5, R7, R33 | usable alone | | [report](../reports/CTR/S1_2026-12-15-0920Z_none_contract-openapi.md) | in review |
 | CTR-S2 | First after the empty shell, on its settings and JSON logs | `contract/settings.md` with its two-way test; the log keys and their test | CTR-R19, R20 | usable alone | | none | todo |
 | CTR-S3 | With the task mechanism (the first step of the first complete path) | `contract/behavior-cases.md` created with the first `CASE-` entries (rollback leaves no job, commit leaves one, a killed worker's job is retried, a failing commit gives an error, no transaction during an external call); the `req` marker on those tests; the coverage check; the job status mapping; in `contract/commands.md`: the executable name every image exposes (the FastAPI image's), the process commands `serve` and `worker`, and `migrate` | CTR-R11 (start), R13, R21 (start), R22 | usable alone | | none | todo |
 | CTR-S4 | With the error format, before the first route | `contract/problem-codes.json` and the generated constants; codes by constraint; the three new codes; the validation rules written | CTR-R8, R9, R10 (rules), R12 | usable alone | | none | todo |

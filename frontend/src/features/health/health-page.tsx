@@ -1,7 +1,7 @@
 import { ParaglideMessage } from "@inlang/paraglide-js-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { getLivenessOptions, getReadinessOptions, zReadiness } from "@/lib/api";
+import { healthLivenessOptions, healthReadinessOptions, zReadiness } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 
 // What a check answered: the API's own code, or nothing when it did not answer; `undefined`
@@ -9,8 +9,8 @@ import { m } from "@/lib/paraglide/messages";
 type Answer = string | null | undefined;
 
 export function HealthPage() {
-  const liveness = useQuery(getLivenessOptions());
-  const readiness = useQuery(getReadinessOptions());
+  const liveness = useQuery(healthLivenessOptions());
+  const readiness = useQuery(healthReadinessOptions());
 
   const alive: Answer = liveness.isPending ? undefined : (liveness.data?.status ?? null);
   const ready = readinessAnswer(readiness);

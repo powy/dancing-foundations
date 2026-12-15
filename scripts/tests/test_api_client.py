@@ -56,11 +56,11 @@ def test_every_generated_file_is_marked_so_tsc_skips_it(tmp_path: Path) -> None:
 def test_check_exits_1_with_the_files_that_differ_and_0_when_fresh(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(api_client, "check_client", lambda root: ["changed: sdk.gen.ts"])
+    monkeypatch.setattr(api_client, "check_client", lambda root, client: ["changed: sdk.gen.ts"])
     assert api_client.main(["check"]) == 1
     assert "changed: sdk.gen.ts" in capsys.readouterr().err
 
-    monkeypatch.setattr(api_client, "check_client", lambda root: [])
+    monkeypatch.setattr(api_client, "check_client", lambda root, client: [])
     assert api_client.main(["check"]) == 0
 
 

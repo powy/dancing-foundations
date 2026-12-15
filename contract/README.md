@@ -1,0 +1,35 @@
+# The contract
+
+Everything a backend must respect, in files that belong to no backend (ADR-0120, spec [CTR](../docs/specs/CTR-backend-neutral-contract.md)). Nothing in this folder imports backend code, and no program lives here. Clients are generated from these files, never from a running backend.
+
+| File | What it is | Written by |
+| --- | --- | --- |
+| `openapi.json` | The public API document: OpenAPI 3.1, keys sorted. Committed; `mise run generate:contract` writes it from the FastAPI application, and CI fails when it is stale. | CTR-S1 |
+| `openapi-operator.json` | Reserved: the operator API document of the backoffice. Not written yet. | the BKO spec |
+| `releases/` | Reserved: the schemas of released application versions. Not written yet. | the MOB spec |
+| `problem-codes.json` | The public error code registry (ADR-0083) as data. | CTR-S4 |
+| `behavior-cases.md` | The rules a document cannot express, each with a `CONF-` or `CASE-` identifier. | CTR-S3, grown by every later slice |
+| `stored-formats.md` | What is written in shared database columns, to the byte. | CTR-S8 |
+| `auth-vectors.json` | Test vectors of the stored formats, made by the reference backend. | CTR-S8 |
+| `schema.sql` | The normalized `pg_dump` of the migrated database. | CTR-S7 |
+| `schema-exclusions/` | `<backend>.txt`: the database objects private to one backend. | CTR-S7 |
+| `settings.md` | Every environment variable a backend reads, and the keys of a JSON log line. | CTR-S2 |
+| `commands.md` | The required command set and the executable name of the images. | CTR-S3, completed in CTR-S12 |
+| `conformance.env` | The settings every backend honors under the conformance suite. | CTR-S5 |
+| `emails/` | The `.po` catalogs of the emails and one description per email. | CTR-S6 |
+
+A file marked as not written yet is a name kept for a later slice: `mise run lint` accepts these names and no other at the top of this folder.
+
+The names `packages/api-client` and `packages/operator-api-client` are reserved for the generated clients of the two documents. Until the first exists, the client of `openapi.json` is in `frontend/src/lib/api/generated/`.
+
+## Operation identifiers
+
+Every operation has an `operationId` of the form `<resource>_<action>`: lowercase letters, two or more parts joined by `_` (`items_list`, `auth_sign_in`, `config_get`). The resource is the noun the route is about and the action what it does to it. An identifier is set by hand on each route, never derived from a Python function name or a path: a route with none fails when the application starts (a route kept out of the document, such as the frontend's files, needs none). A third part is allowed (`account_session_revoke`). Two operations never share one. The identifier names the generated client's functions, so renaming one is a breaking change of every client.
+
+## Component names
+
+Every schema in `components` has an explicit contract name (`ItemResponse`). A name ends in neither `-Input` nor `-Output`, because a model is not used both as a request and as a response, and FastAPI's default validation components (`HTTPValidationError`, `ValidationError`) do not appear. Renaming a component is a breaking change of the generated client.
+
+## Changing the API
+
+Change the FastAPI code, then run `mise run generate:contract` and `mise run generate:client`, and commit both results with the change.

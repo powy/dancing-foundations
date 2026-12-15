@@ -50,7 +50,7 @@ async def database_answers(engine: AsyncEngine, timeout_seconds: float) -> bool:
 
 @router.get(
     "/readyz",
-    operation_id="get_readiness",
+    operation_id="health_readiness",
     responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": Readiness}},
 )
 async def get_readiness(request: Request, response: Response) -> Readiness:

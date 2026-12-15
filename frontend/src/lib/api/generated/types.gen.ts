@@ -41,59 +41,59 @@ export type Readiness = {
     status: 'ready' | 'not_ready';
 };
 
-export type GetPublicConfigData = {
+export type ConfigGetData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/config';
 };
 
-export type GetPublicConfigResponses = {
+export type ConfigGetResponses = {
     /**
      * Successful Response
      */
     200: PublicConfig;
 };
 
-export type GetPublicConfigResponse = GetPublicConfigResponses[keyof GetPublicConfigResponses];
+export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
 
-export type GetLivenessData = {
+export type HealthLivenessData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/healthz';
 };
 
-export type GetLivenessResponses = {
+export type HealthLivenessResponses = {
     /**
      * Successful Response
      */
     200: Liveness;
 };
 
-export type GetLivenessResponse = GetLivenessResponses[keyof GetLivenessResponses];
+export type HealthLivenessResponse = HealthLivenessResponses[keyof HealthLivenessResponses];
 
-export type GetReadinessData = {
+export type HealthReadinessData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/readyz';
 };
 
-export type GetReadinessErrors = {
+export type HealthReadinessErrors = {
     /**
      * Service Unavailable
      */
     503: Readiness;
 };
 
-export type GetReadinessError = GetReadinessErrors[keyof GetReadinessErrors];
+export type HealthReadinessError = HealthReadinessErrors[keyof HealthReadinessErrors];
 
-export type GetReadinessResponses = {
+export type HealthReadinessResponses = {
     /**
      * Successful Response
      */
     200: Readiness;
 };
 
-export type GetReadinessResponse = GetReadinessResponses[keyof GetReadinessResponses];
+export type HealthReadinessResponse = HealthReadinessResponses[keyof HealthReadinessResponses];

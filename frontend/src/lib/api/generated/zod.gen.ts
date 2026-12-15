@@ -28,14 +28,14 @@ export const zReadiness = z.object({
 /**
  * Successful Response
  */
-export const zGetPublicConfigResponse = zPublicConfig;
+export const zConfigGetResponse = zPublicConfig;
 
 /**
  * Successful Response
  */
-export const zGetLivenessResponse = zLiveness;
+export const zHealthLivenessResponse = zLiveness;
 
 /**
  * Successful Response
  */
-export const zGetReadinessResponse = zReadiness;
+export const zHealthReadinessResponse = zReadiness;
