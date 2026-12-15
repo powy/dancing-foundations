@@ -12,10 +12,18 @@
 FROM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS frontend
 # The package manager at the version `mise.toml` pins, the same as everywhere else (ADR-0035).
 RUN npm install --global --ignore-scripts pnpm@12.29.0
+WORKDIR /build
+# A frozen install needs the manifest of every member of the workspace, and the sources of the
+# ones the build uses only (ADR-0102, rule 9). The install is filtered to the web application and
+# what it depends on (`...`).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY frontend/package.json frontend/
+COPY e2e/package.json e2e/
+COPY packages/api-client/package.json packages/api-client/
+RUN pnpm install --frozen-lockfile --filter "frontend..."
+COPY packages/api-client/ packages/api-client/
+COPY frontend/ frontend/
 WORKDIR /build/frontend
-COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
-COPY frontend/ ./
 # The build checks the types, compiles the messages of the enabled languages and bundles.
 # `ENABLED_LOCALES` is passed by `mise run build:image` when the environment sets it, as
 # `build:web` reads it (ADR-0076).

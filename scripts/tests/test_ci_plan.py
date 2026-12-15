@@ -133,7 +133,11 @@ def test_a_change_to_the_image_files_needs_the_image_job_and_the_checks(
         "frontend/src/main.tsx",
         "frontend/tests/rules.test.ts",
         "frontend/package.json",
-        "frontend/pnpm-lock.yaml",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/api-client/src/index.ts",
+        "packages/api-client/package.json",
         "frontend/biome.json",
         "frontend/.dependency-cruiser.cjs",
     ],
@@ -332,7 +336,6 @@ def test_a_script_for_the_migration_checks_alone_does_not_build_the_image() -> N
         "e2e/tests/smoke.spec.ts",
         "e2e/playwright.config.ts",
         "e2e/package.json",
-        "e2e/pnpm-lock.yaml",
     ],
 )
 def test_a_change_to_the_end_to_end_suite_checks_its_lint_and_types_and_no_stack(

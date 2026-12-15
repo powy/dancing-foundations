@@ -2,14 +2,7 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
   "files": {
-    "includes": [
-      "**",
-      "!src/routeTree.gen.ts",
-      "!src/lib/api/generated",
-      "!src/lib/paraglide",
-      "!pnpm-lock.yaml",
-      "!**/*.md"
-    ]
+    "includes": ["**", "!src/routeTree.gen.ts", "!src/lib/paraglide", "!pnpm-lock.yaml", "!**/*.md"]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "plugins": [
@@ -69,8 +62,8 @@
                 "message": "Banned library (ADR-0047)."
               },
               {
-                "group": ["**/api/generated", "**/api/generated/**"],
-                "message": "Import from @/lib/api: a file of generated/ sends no request identifier (ADR-0029)."
+                "group": ["@app/api-client", "@app/api-client/**"],
+                "message": "Import from @/lib/api: the package alone sends no request identifier (ADR-0029)."
               }
             ]
           }
