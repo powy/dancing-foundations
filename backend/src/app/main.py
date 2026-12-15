@@ -10,9 +10,11 @@ from app.core import health, readiness
 from app.core.config import Environment, Settings, load_settings
 from app.core.database import create_database_engine
 from app.core.flags import FLAGS, log_flag_state
+from app.core.frontend import create_frontend_router
 from app.core.logs import configure_logging
 from app.core.readiness import ShutdownFlag
 from app.core.request_context import RequestContextMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.startup import run_startup_checks
 from app.core.telemetry import (
     flush_telemetry,
@@ -51,6 +53,8 @@ def create_app(settings: Settings) -> FastAPI:
     # The interactive pages and the schema route are not served in production: they would
     # publish the map of the API. `app.openapi()` still works, which client generation uses.
     is_production = settings.environment is Environment.PRODUCTION
+    # The interactive pages: they alone get the looser policy of `security_headers`.
+    documentation = frozenset() if is_production else frozenset({"/docs", "/redoc"})
     application = FastAPI(
         title="Application API",
         lifespan=lifespan,
@@ -62,6 +66,17 @@ def create_app(settings: Settings) -> FastAPI:
     application.state.shutdown_flag = ShutdownFlag()
     application.include_router(health.router)
     application.include_router(readiness.router)
+    # The frontend's router answers every address no other route took: it goes after all of them.
+    if settings.frontend_directory is not None:
+        application.include_router(
+            create_frontend_router(
+                settings.frontend_directory,
+                frozenset(
+                    {"healthz", "readyz", "openapi.json", *(p.lstrip("/") for p in documentation)}
+                ),
+            )
+        )
+    application.add_middleware(SecurityHeadersMiddleware, documentation_paths=documentation)
     # The request context goes in first and the tracing last, which makes tracing the outer
     # layer: the request's span is open when the identifier is read.
     application.add_middleware(RequestContextMiddleware)
