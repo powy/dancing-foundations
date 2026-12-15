@@ -11,6 +11,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from app.core.config import Environment, Settings
+from app.core.flags import FLAGS
 from app.core.telemetry import start_telemetry
 from app.main import create_app
 
@@ -29,7 +30,10 @@ def repository_root(backend_root: Path) -> Path:
 
 @pytest.fixture
 def test_settings() -> Settings:
-    return Settings(environment=Environment.TEST)
+    # Every declared flag is on (ADR-0089); a test of a flag's off path builds its own settings.
+    return Settings(
+        environment=Environment.TEST, enabled_flags=frozenset(flag.name for flag in FLAGS)
+    )
 
 
 @pytest.fixture
