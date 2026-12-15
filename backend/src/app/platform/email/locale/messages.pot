@@ -1,0 +1,8 @@
+# Source texts of the emails (ADR-0076). Every language's catalog must hold exactly these.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#. Last line of every email.
+msgid "You received this email because of your account at %(application)s."
+msgstr ""

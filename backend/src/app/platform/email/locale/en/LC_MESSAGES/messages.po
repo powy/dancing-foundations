@@ -1,0 +1,9 @@
+# English (US) texts of the emails.
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#. Last line of every email.
+msgid "You received this email because of your account at %(application)s."
+msgstr "You received this email because of your account at %(application)s."
