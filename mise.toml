@@ -71,6 +71,7 @@ run = [
   "pnpm --dir frontend run lint",
   "pnpm --dir frontend run boundaries",
   "pnpm --dir e2e run lint",
+  "uv run --locked --project scripts python -m repo_checks.contract check",
   "uv run --locked --project scripts python -m repo_checks.api_client check",
   "uv run --locked --project scripts python -m repo_checks.message_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.po_catalogs check",
@@ -196,10 +197,17 @@ run = "uv run --locked --project scripts python -m repo_checks.repo_settings con
 description = "Report any difference between the GitHub repository's settings and the files, and change nothing; an administrator's task, never CI"
 run = "uv run --locked --project scripts python -m repo_checks.repo_settings check"
 
-# The client is committed and never edited by hand (ADR-0029): the schema comes from the
-# imported application, so no service is needed. `lint` runs `check`, so a stale client fails CI.
+# The API document is committed (ADR-0120): `contract/openapi.json` is written from the imported
+# application, so no service is needed. `lint` runs `check`, so a stale document fails CI.
+[tasks."generate:contract"]
+description = "Regenerate the committed API document, contract/openapi.json, from the FastAPI application"
+run = "uv run --locked --project scripts python -m repo_checks.contract generate"
+
+# The client is committed and never edited by hand (ADR-0029). Its only input is the committed
+# document, never a backend (ADR-0120): run `generate:contract` first after an API change. `lint`
+# runs `check`, so a stale client fails CI.
 [tasks."generate:client"]
-description = "Regenerate the frontend API client from the API's schema"
+description = "Regenerate the frontend API client from contract/openapi.json"
 depends = ["web:install"]
 run = "uv run --locked --project scripts python -m repo_checks.api_client generate"
 

@@ -12,6 +12,7 @@ from app.core.database import create_database_engine
 from app.core.flags import FLAGS, log_flag_state
 from app.core.frontend import create_frontend_router
 from app.core.logs import configure_logging
+from app.core.openapi_names import operation_identifier
 from app.core.problem_handlers import install_problem_handlers
 from app.core.problem_openapi import install_problem_openapi
 from app.core.readiness import ShutdownFlag
@@ -59,6 +60,7 @@ def create_app(settings: Settings) -> FastAPI:
     documentation = frozenset() if is_production else frozenset({"/docs", "/redoc"})
     application = FastAPI(
         title="Application API",
+        generate_unique_id_function=operation_identifier,
         lifespan=lifespan,
         docs_url=None if is_production else "/docs",
         redoc_url=None if is_production else "/redoc",

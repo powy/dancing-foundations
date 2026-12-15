@@ -34,7 +34,8 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run test:main-on-new-schema` | Run the tests of the code on `main` (a checkout named by `MAIN_CHECKOUT`) against this checkout's migrations, as CI does (ADR-0075) |
 | `mise run build:image` / `mise run test:image` / `mise run scan:image` | Build the production image / check it on a real process (needs Docker and the network) / scan it with Trivy (needs the network; ADR-0100) |
 | `mise run repo:configure` / `mise run repo:check` | Bring the GitHub repository's settings (merge commits only, label `queue`, CodeQL default setup off, rulesets) to the files / report any difference. An administrator's tasks, with `gh` signed in; never run them in CI, and an agent never runs them (ADR-0210) |
-| `mise run generate:client` | Regenerate the frontend API client after any API change (ADR-0029) |
+| `mise run generate:contract` | Regenerate the committed API document `contract/openapi.json` from the FastAPI application, after any API change (ADR-0120) |
+| `mise run generate:client` | Regenerate the frontend API client from `contract/openapi.json`, after `generate:contract` (ADR-0029, ADR-0120) |
 
 Commits inside a branch may hold failing tests. Before proposing a pull request, `lint`, `typecheck`, `test` and, for frontend changes, `test:web` pass (ADR-0036).
 
@@ -59,6 +60,7 @@ Commits inside a branch may hold failing tests. Before proposing a pull request,
 ## Where things are
 
 - `backend/src/app/`: three levels, each using only the ones below it (ADR-0003). `core/`: infrastructure, no business table. `platform/<name>/`: shared capabilities (organizations, accounts, audit, files, tasks), used only through their `api.py`. `features/<feature>/`: one folder per business feature (router, service, models, schemas); a feature never imports another feature, and cross-feature flows go in `workflows/`.
+- `contract/`: what a backend must respect, in files that belong to no backend: the committed API document `openapi.json`, with the rule for operation identifiers and component names in its README (ADR-0120; spec `docs/specs/CTR-backend-neutral-contract.md`). Never edit a document by hand: change the code and run `mise run generate:contract`. The clients are generated from it, never from a running backend. A change there runs the checks of the clients (`ci_plan.py`).
 - `packages/auth/` (not built yet): the authentication package, versioned separately, with its own security tests (ADR-0046). Change it only for authentication work.
 - `e2e/` and `infra/e2e/`: the end-to-end suite (Playwright, TypeScript, its own packages and lockfile) and the stack it runs on: the production image, its database and an HTTPS proxy (Caddy), with the suite in Playwright's official container, at `https://localhost` (ADR-0101). `mise run e2e` builds the image and runs both; a second copy of the stack on one machine changes the `E2E_*` values of `.env`. The suite runs in the merge queue only, in `.github/workflows/end-to-end.yml`; its lint and types run with `mise run lint` and `typecheck`.
 - `scripts/`: the repository's own checks and the tests of its tool configuration, a small Python project of its own. `ruff.toml` at the root holds the lint and format rules of every Python file (ADR-0013); `scripts/tests/test_lint_rules.py` holds one deliberate fault per rule a decision record asks for: a rule added for a decision comes with its fault. Each Python project has its own `.python-version`, all equal (ADR-0012).

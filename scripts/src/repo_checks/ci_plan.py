@@ -100,6 +100,12 @@ SERVICES_TESTS = frozenset(
 E2E_SUITE_FOLDER = "e2e/"
 E2E_STACK_FOLDER = "infra/e2e/"
 E2E_STACK_JOBS = frozenset({"unit"})
+# The contract folder (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every
+# client. There is no conformance suite yet and the one client is the frontend's, whose lint (the
+# freshness of the document and of the client), types and tests run in these jobs. Each backend
+# or client added later is one more entry in the union, and the conformance job one more job.
+CONTRACT_FOLDER = "contract/"
+CONTRACT_JOBS = CHECKS_JOBS | {"web"}
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -130,6 +136,9 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that
     # reads documents goes in `EVERY_CHANGE_JOBS`, as the security job does, or changes
     # this rule when it is added.
+    # Its README and other documents are contract files too: this goes before the rule for documents.
+    if changed_path.startswith(CONTRACT_FOLDER):
+        return CONTRACT_JOBS
     if (
         changed_path.startswith("docs/")
         or changed_path.endswith(".md")

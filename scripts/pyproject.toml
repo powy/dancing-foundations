@@ -34,6 +34,7 @@ addopts = ["--strict-markers", "--strict-config", "-m", "not services and not im
 markers = [
   "services: starts the local services with Docker Compose",
   "image: uses Docker and the built production image (mise run test:image)",
+  "req(requirement_id): the spec requirement the test covers, in exact form, such as RFD-R1 (ADR-0030)",
   "e2e: starts the end-to-end stack with Docker Compose and runs Playwright's container on it (mise run e2e)",
 ]
 xfail_strict = true

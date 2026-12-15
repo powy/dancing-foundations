@@ -16,6 +16,6 @@ class Liveness(BaseModel):
 
 # Nothing external is checked here: a probe that reached the database would restart every
 # container in a loop during a database outage (ADR-0080).
-@router.get("/healthz", operation_id="get_liveness")
+@router.get("/healthz", operation_id="health_liveness")
 async def get_liveness() -> Liveness:
     return Liveness(status="ok")

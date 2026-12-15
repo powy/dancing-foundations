@@ -40,7 +40,9 @@ def application_with_the_flagged_route(enabled: frozenset[str]) -> FastAPI:
     application = create_app(Settings(environment=Environment.TEST, enabled_flags=enabled))
     router = APIRouter()
 
-    @router.get("/flagged", dependencies=[Depends(require_flag(UNFINISHED))])
+    @router.get(
+        "/flagged", operation_id="flags_read", dependencies=[Depends(require_flag(UNFINISHED))]
+    )
     def flagged() -> dict[str, str]:
         return {"status": "built"}
 

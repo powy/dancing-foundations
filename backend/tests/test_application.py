@@ -31,8 +31,8 @@ def test_the_application_keeps_the_settings_it_was_built_from(test_settings: Set
 def test_the_openapi_schema_lists_the_health_checks(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()
 
-    assert schema["paths"]["/healthz"]["get"]["operationId"] == "get_liveness"
-    assert schema["paths"]["/readyz"]["get"]["operationId"] == "get_readiness"
+    assert schema["paths"]["/healthz"]["get"]["operationId"] == "health_liveness"
+    assert schema["paths"]["/readyz"]["get"]["operationId"] == "health_readiness"
 
 
 def test_an_application_with_no_database_url_refuses_to_start(test_settings: Settings) -> None:
@@ -83,7 +83,7 @@ def test_importing_the_application_needs_no_environment_and_no_database(
 
 def test_every_route_names_its_operation(client: TestClient) -> None:
     # The operation identifier names the generated client's function: FastAPI's fallback
-    # (`get_liveness_healthz_get`) would rename it with the path (ADR-0029).
+    # (`get_liveness_healthz_get`; ADR-0120) would rename it with the path (ADR-0029).
     unnamed = [
         route.path
         for route in client.app.routes  # type: ignore[attr-defined]
