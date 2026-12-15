@@ -113,7 +113,7 @@ def upgrade() -> None:
         sa.Column("token_hash", sa.LargeBinary(), nullable=False),
         sa.Column("transport", sa.Text(), nullable=False),
         # Authentication assurance level, ready for a second factor (ADR-0017, ADR-0018).
-        sa.Column("aal", sa.SmallInteger(), server_default=sa.text("1"), nullable=False),
+        sa.Column("aal", sa.BigInteger(), server_default=sa.text("1"), nullable=False),
         _now_column("created_at"),
         _now_column("last_seen_at"),
         # The time of the last re-authentication, for "sudo mode" (ADR-0070, point 1).

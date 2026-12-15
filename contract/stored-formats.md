@@ -36,7 +36,7 @@ The database checks the part it can (`ck_accounts_email_is_normalized`: trimmed,
 | --- | --- |
 | `accounts.status` | `active`, `blocked`, `being_deleted` |
 | `sessions.transport` | `cookie`, `bearer` |
-| `sessions.aal` | `1`, `2`, `3` (a smallint: the authentication assurance level) |
+| `sessions.aal` | `1`, `2`, `3` (a bigint, as Squawk asks for any integer: the authentication assurance level) |
 | `auth_tokens.purpose` | `sign_up`, `email_change`, `password_reset` |
 | `auth_events.actor_type` | `account`, `system` |
 

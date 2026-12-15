@@ -179,13 +179,13 @@ CREATE TABLE public.sessions (
     account_id uuid NOT NULL,
     token_hash bytea NOT NULL,
     transport text NOT NULL,
-    aal smallint DEFAULT 1 NOT NULL,
+    aal bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
     reauthenticated_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     revoked_at timestamp with time zone,
-    CONSTRAINT ck_sessions_aal_known CHECK ((aal = ANY (ARRAY[1, 2, 3]))),
+    CONSTRAINT ck_sessions_aal_known CHECK ((aal = ANY (ARRAY[(1)::bigint, (2)::bigint, (3)::bigint]))),
     CONSTRAINT ck_sessions_hash_is_32_bytes CHECK ((octet_length(token_hash) = 32)),
     CONSTRAINT ck_sessions_transport_known CHECK ((transport = ANY (ARRAY['cookie'::text, 'bearer'::text])))
 );
