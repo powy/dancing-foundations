@@ -103,6 +103,23 @@ def merge_has_operations(source: str) -> bool:
     return False
 
 
+def runs_frozen_sql(source: str) -> bool:
+    """Tell whether a revision runs a library's SQL file, frozen unchanged (ADR-0053).
+
+    Such a revision declares `FROZEN_SQL = "<file>"`. The SQL is the library's, not the
+    project's to rewrite: it is out of the scope of the check, which is not an exception
+    that would need an expiry date (ADR-0078).
+    """
+    return any(
+        isinstance(node, ast.Assign | ast.AnnAssign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "FROZEN_SQL"
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        )
+        for node in ast.parse(source).body
+    )
+
+
 def without_bookkeeping(sql: str) -> str:
     """Remove Alembic's own table, which every history starts with, from the SQL."""
     return VERSION_TABLE.sub("", sql)
@@ -173,6 +190,9 @@ def main(arguments: list[str]) -> int:
     all_pass = True
     for file in files:
         source = (repository / file).read_text(encoding="utf-8")
+        if runs_frozen_sql(source):
+            sys.stdout.write(f"{file}: runs a library's frozen SQL file, out of scope.\n")
+            continue
         revision = parse_revision(source)
         revision_range = alembic_range(revision)
         if revision_range is None:

@@ -12,6 +12,7 @@ from repo_checks.migration_lint import (
     merge_has_operations,
     parse_revision,
     revision_files,
+    runs_frozen_sql,
     squawk_command,
     without_bookkeeping,
 )
@@ -166,3 +167,13 @@ def test_a_parent_that_is_not_a_literal_is_refused_rather_than_read_as_none() ->
 
     with pytest.raises(ValueError, match="not a literal"):
         parse_revision(source)
+
+
+def test_a_revision_that_freezes_a_library_file_is_out_of_scope() -> None:
+    assert runs_frozen_sql('FROZEN_SQL = "queue_sql/schema.sql"\n')
+    assert runs_frozen_sql('FROZEN_SQL: str = "queue_sql/schema.sql"\n')
+
+
+def test_an_ordinary_revision_stays_in_scope() -> None:
+    assert not runs_frozen_sql(REVISION_SOURCE)
+    assert not runs_frozen_sql('NOT_FROZEN_SQL = "x"\nother = FROZEN_SQL\n')
