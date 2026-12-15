@@ -64,6 +64,10 @@ def upgrade() -> None:
             "email = lower(btrim(email)) AND position('@' IN email) > 1",
             name=op.f("ck_accounts_email_is_normalized"),
         ),
+        # A longer value could not be indexed: refused as a validation error, not a failure.
+        sa.CheckConstraint(
+            "octet_length(email) <= 254", name=op.f("ck_accounts_email_is_at_most_254_bytes")
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_accounts")),
         # Every account's address is verified, so the constraint needs no condition (ADR-0070).
         sa.UniqueConstraint("email", name=op.f("uq_accounts_email")),
@@ -76,6 +80,11 @@ def upgrade() -> None:
         sa.Column("issuer", sa.Text(), nullable=False),
         sa.Column("subject", sa.Text(), nullable=False),
         _now_column("created_at"),
+        # The local method is identified by the account's identifier, never by the address.
+        sa.CheckConstraint(
+            "issuer <> 'local' OR subject = account_id::text",
+            name=op.f("ck_sign_in_methods_local_subject_is_account_id"),
+        ),
         sa.ForeignKeyConstraint(
             ["account_id"], ["accounts.id"], name=op.f("fk_sign_in_methods_account_id_accounts")
         ),
@@ -155,6 +164,12 @@ def upgrade() -> None:
         sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "octet_length(token_hash) = 32", name=op.f("ck_auth_tokens_hash_is_32_bytes")
+        ),
+        # The address becomes `accounts.email` when the link is used: same rules.
+        sa.CheckConstraint(
+            "email = lower(btrim(email)) AND position('@' IN email) > 1 "
+            "AND octet_length(email) <= 254",
+            name=op.f("ck_auth_tokens_email_is_normalized"),
         ),
         sa.CheckConstraint(
             "purpose IN ('sign_up', 'email_change', 'password_reset')",

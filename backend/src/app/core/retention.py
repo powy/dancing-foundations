@@ -80,7 +80,7 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     ),
     "sessions": Delay(
         days=7,
-        starts_at="Expiry or revocation, whichever comes first",
+        starts_at="Expiry (absolute, or idle: last use plus the idle delay) or revocation, whichever comes first",
         purge_condition="The session is expired or revoked; a live session is never purged",
         origin="ADR-0018, ADR-0079",
     ),
@@ -91,7 +91,7 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         origin="ADR-0017, ADR-0079",
     ),
     "auth_events": Delay(
-        days=365,
+        days=365,  # the function counts 12 calendar months
         starts_at="Recording date",
         purge_condition="Only through purge_auth_events, which fixes the 12 months itself",
         origin="ADR-0072, ADR-0079, ADR-0081",

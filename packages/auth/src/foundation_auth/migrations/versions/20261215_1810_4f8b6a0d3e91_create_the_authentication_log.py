@@ -41,6 +41,7 @@ CREATE FUNCTION purge_auth_events(batch_size integer) RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
+SET TimeZone = 'UTC'
 AS $$
 DECLARE
     removed integer;

@@ -27,7 +27,17 @@ DECLARED_RIGHTS = {
     "auth_factors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "auth_events": {"SELECT", "INSERT"},
 }
-ALL_RIGHTS = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+COLUMN_RIGHTS = ("SELECT", "INSERT", "UPDATE", "REFERENCES")
+ALL_RIGHTS = (
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "TRUNCATE",
+    "REFERENCES",
+    "TRIGGER",
+    "MAINTAIN",
+)
 HASH = "'\\x" + "ab" * 32 + "'"
 ARGON2 = "'$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA'"
 
@@ -52,15 +62,20 @@ def add_account(database: ClonedDatabase, email: str = "ada@example.org") -> uui
 
 
 def rights_of(database: ClonedDatabase, table: str) -> set[str]:
-    return {
-        privilege
-        for privilege in ALL_RIGHTS
-        if run(database.application_url, f"SELECT has_table_privilege('{table}', '{privilege}')")  # noqa: S608
-        == [(True,)]
-    }
+    found = set()
+    for privilege in ALL_RIGHTS:
+        query = f"SELECT has_table_privilege('{table}', '{privilege}')"  # noqa: S608
+        if run(database.application_url, query) == [(True,)]:
+            found.add(privilege)
+        # A right on one column only is a right too (ADR-0081: an excess fails).
+        if privilege in COLUMN_RIGHTS:
+            column_query = f"SELECT has_any_column_privilege('{table}', '{privilege}')"  # noqa: S608
+            if run(database.application_url, column_query) == [(True,)]:
+                found.add(privilege)
+    return found
 
 
-def test_the_package_owns_exactly_the_tables_its_revisions_create(
+def test_the_package_declares_the_tables_its_revisions_create(
     cloned_database: ClonedDatabase,
 ) -> None:
     present = {
@@ -120,15 +135,20 @@ def test_a_sign_in_method_is_unique_by_issuer_and_subject_and_its_credential_fol
     account = add_account(cloned_database)
     other = add_account(cloned_database, "grace@example.org")
     method = uuid.uuid7()
-    insert = "INSERT INTO sign_in_methods (id, account_id, issuer, subject) VALUES ('{}', '{}', 'local', '{}')"
-    owner_query(cloned_database, insert.format(method, account, account))
+    insert = "INSERT INTO sign_in_methods (id, account_id, issuer, subject) VALUES ('{}', '{}', '{}', '{}')"
+    owner_query(cloned_database, insert.format(method, account, "local", account))
     owner_query(
         cloned_database,
         f"INSERT INTO credentials (sign_in_method_id, password_hash) VALUES ('{method}', {ARGON2})",  # noqa: S608
     )
 
+    owner_query(cloned_database, insert.format(uuid.uuid7(), account, "https://idp.example", "s1"))
     with pytest.raises(IntegrityError, match="uq_sign_in_methods_issuer_subject"):
-        owner_query(cloned_database, insert.format(uuid.uuid7(), other, account))
+        owner_query(
+            cloned_database, insert.format(uuid.uuid7(), other, "https://idp.example", "s1")
+        )
+    with pytest.raises(IntegrityError, match="ck_sign_in_methods_local_subject_is_account_id"):
+        owner_query(cloned_database, insert.format(uuid.uuid7(), other, "local", account.hex))
     owner_query(cloned_database, f"DELETE FROM sign_in_methods WHERE id = '{method}'")  # noqa: S608
     assert owner_query(cloned_database, "SELECT count(*) FROM credentials") == [(0,)]
 
@@ -138,7 +158,7 @@ def test_a_credential_holds_an_argon2id_hash_only(cloned_database: ClonedDatabas
     method = uuid.uuid7()
     owner_query(
         cloned_database,
-        f"INSERT INTO sign_in_methods (id, account_id, issuer, subject) VALUES ('{method}', '{account}', 'local', 'x')",  # noqa: S608
+        f"INSERT INTO sign_in_methods (id, account_id, issuer, subject) VALUES ('{method}', '{account}', 'https://idp.example', 'x')",  # noqa: S608
     )
 
     with pytest.raises(IntegrityError, match="ck_credentials_hash_is_argon2id"):
@@ -258,8 +278,8 @@ def test_the_log_has_no_foreign_key_to_or_from_it(cloned_database: ClonedDatabas
 
 
 def old_and_recent_events(database: ClonedDatabase) -> None:
-    """Three lines: 13 months old, a day short of 12 months, and recent."""
-    for age in ("13 months", "11 months 29 days", "1 day"):
+    """Three lines: a minute past 12 months old, a minute short of it, and recent."""
+    for age in ("12 months 1 minute", "12 months -1 minute", "1 day"):
         owner_query(database, "ALTER TABLE auth_events DISABLE TRIGGER auth_events_recorded_at")
         owner_query(
             database,
@@ -290,8 +310,21 @@ def test_the_purge_takes_at_most_the_batch_it_is_given(cloned_database: ClonedDa
     )
 
     assert run(cloned_database.application_url, "SELECT purge_auth_events(2)") == [(2,)]
-    assert run(cloned_database.application_url, "SELECT purge_auth_events(0)") == [(1,)]
-    assert run(cloned_database.application_url, "SELECT count(*) FROM auth_events") == [(2,)]
+    assert run(cloned_database.application_url, "SELECT count(*) FROM auth_events") == [(3,)]
+
+
+def test_the_purge_never_takes_more_than_ten_thousand_lines_at_once(
+    cloned_database: ClonedDatabase,
+) -> None:
+    owner_query(cloned_database, "ALTER TABLE auth_events DISABLE TRIGGER auth_events_recorded_at")
+    owner_query(
+        cloned_database,
+        "INSERT INTO auth_events (id, occurred_at, recorded_at, actor_type, action)"
+        " SELECT gen_random_uuid(), now(), now() - interval '2 years', 'system', 'auth.sign_out'"
+        " FROM generate_series(1, 10001)",
+    )
+
+    assert run(cloned_database.application_url, "SELECT purge_auth_events(20000)") == [(10000,)]
 
 
 def test_the_purge_function_is_for_the_application_role_alone(
@@ -303,7 +336,7 @@ def test_the_purge_function_is_for_the_application_role_alone(
         " FROM pg_proc WHERE proname = 'purge_auth_events'",
     )
 
-    assert rows == [(True, ["search_path=pg_catalog, pg_temp"], False)]
+    assert rows == [(True, ["search_path=pg_catalog, pg_temp", "TimeZone=UTC"], False)]
 
 
 def test_the_log_refuses_an_actor_type_it_does_not_know(
@@ -314,4 +347,44 @@ def test_the_log_refuses_an_actor_type_it_does_not_know(
             cloned_database,
             "INSERT INTO auth_events (id, occurred_at, actor_type, action)"
             " VALUES (gen_random_uuid(), now(), 'robot', 'x')",
+        )
+
+
+def test_an_address_longer_than_254_bytes_is_refused_in_both_tables(
+    cloned_database: ClonedDatabase,
+) -> None:
+    long_address = "a" * 251 + "@b.c"
+
+    with pytest.raises(IntegrityError, match="ck_accounts_email_is_at_most_254_bytes"):
+        add_account(cloned_database, long_address)
+    with pytest.raises(IntegrityError, match="ck_auth_tokens_email_is_normalized"):
+        owner_query(
+            cloned_database,
+            "INSERT INTO auth_tokens (id, purpose, token_hash, email, expires_at)"  # noqa: S608
+            f" VALUES (gen_random_uuid(), 'sign_up', {HASH}, '{long_address}', now())",
+        )
+    with pytest.raises(IntegrityError, match="ck_auth_tokens_email_is_normalized"):
+        owner_query(
+            cloned_database,
+            "INSERT INTO auth_tokens (id, purpose, token_hash, email, expires_at)"  # noqa: S608
+            f" VALUES (gen_random_uuid(), 'sign_up', {HASH}, 'Mixed@Case.org', now())",
+        )
+
+
+def test_the_session_level_and_the_event_details_are_constrained(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account = add_account(cloned_database)
+
+    with pytest.raises(IntegrityError, match="ck_sessions_aal_known"):
+        owner_query(
+            cloned_database,
+            "INSERT INTO sessions (id, account_id, token_hash, transport, aal, expires_at)"  # noqa: S608
+            f" VALUES (gen_random_uuid(), '{account}', {HASH}, 'cookie', 4, now())",
+        )
+    with pytest.raises(IntegrityError, match="ck_auth_events_details_is_object"):
+        owner_query(
+            cloned_database,
+            "INSERT INTO auth_events (id, occurred_at, actor_type, action, details)"
+            " VALUES (gen_random_uuid(), now(), 'system', 'x', '[]')",
         )

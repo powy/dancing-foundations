@@ -15,10 +15,11 @@ This file holds, for now, the formats of the authentication tables. The shapes o
 
 1. Remove the whitespace (Unicode `White_Space`) at both ends.
 2. Convert to Unicode normalization form NFC.
-3. Convert to lowercase with the language-independent Unicode lowercase mapping.
-4. Refuse the address unless it holds exactly one `@`, with at least one character before it and one after.
+3. Convert to lowercase with the **full**, language-independent Unicode default case mapping (including its special cases, as Python's `str.lower` does: `İ` becomes `i` followed by U+0307), at the Unicode version of the runtime.
+4. Convert to NFC again, since lowercasing can undo it.
+5. Refuse the address unless it holds exactly one `@`, with at least one character before it and one after, and at most 254 bytes in UTF-8.
 
-Nothing else changes: no removal of dots or of a `+tag`, no change of the domain, no encoding of an international domain name. Examples:
+Every email goes to the stored normalized address, never to the submitted text. Nothing else changes: no removal of dots or of a `+tag`, no change of the domain, no encoding of an international domain name. Examples:
 
 | Submitted | Normalized |
 | --- | --- |
@@ -28,7 +29,7 @@ Nothing else changes: no removal of dots or of a `+tag`, no change of the domain
 | `ÉLISE@exemple.fr` (precomposed or `E` plus U+0301) | `élise@exemple.fr` (precomposed) |
 | `ada@@example.org`, `@example.org`, `ada.example.org` | refused |
 
-The database checks the part it can (`ck_accounts_email_is_normalized`: trimmed, lowercase, an `@` after the first character); the unique constraint `uq_accounts_email` makes an address belong to at most one account. An anonymized account (ADR-0072) has the address `deleted-<account id>@invalid`, which is unique and cannot receive mail.
+The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth_tokens_email_is_normalized`: trimmed, lowercase, an `@` after the first character, at most 254 bytes); the unique constraint `uq_accounts_email` makes an address belong to at most one account. An anonymized account (ADR-0072) has the address `deleted-<account id>@invalid`, which is unique and cannot receive mail.
 
 ## Status values
 
@@ -46,7 +47,7 @@ A new value is added by a migration that changes the check constraint (`ck_<tabl
 
 A row of `sign_in_methods` is identified by `(issuer, subject)`, never by an address (ADR-0070).
 
-- The **local** method (a password) has the issuer `local` and, as its subject, the account's identifier written as a text (lowercase, hyphenated). It never holds the address, which can change. `local` cannot be the issuer of an external provider, whose issuer is a URL.
+- The **local** method (a password) has the issuer `local` and, as its subject, the account's identifier written as a text (lowercase, hyphenated), which the database checks (`ck_sign_in_methods_local_subject_is_account_id`). It never holds the address, which can change. `local` cannot be the issuer of an external provider, whose issuer is a URL.
 - Its password is one row of `credentials`, whose key is the method's identifier and which is deleted with the method.
 
 ## Password hash
@@ -67,7 +68,7 @@ The token is never stored, logged or returned after the response that issues it.
 
 | Purpose | `account_id` | `email` | `language` |
 | --- | --- | --- | --- |
-| `sign_up` | empty: no account exists before its address is verified | the address to verify | the interface language of the email |
+| `sign_up` | empty: no account exists before its address is verified | the address to verify | the interface language of the email, a BCP 47 tag of an enabled language (`en`, `fr`) |
 | `email_change` | the account | the new address | empty |
 | `password_reset` | the account | the account's address | empty |
 
@@ -75,7 +76,7 @@ The database enforces that `account_id` is empty exactly when the purpose is `si
 
 ## Authentication events
 
-`auth_events` is append-only: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_auth_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it. Columns follow `audit_events` (ADR-0077): `occurred_at` is the application's clock, `recorded_at` the database's; `actor_id` is empty when the actor is unknown (a failed sign-in for an address with no account); `details` is a JSON object (`ck_auth_events_details_is_object`) holding only the fields its action allows.
+`auth_events` is append-only: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_auth_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it. Columns follow `audit_events` (ADR-0077), without `organization_id`, with `recorded_at` added and the actor types `account` and `system` only: `occurred_at` is the application's clock, `recorded_at` the database's; `actor_id` is empty when the actor is unknown (a failed sign-in for an address with no account); `details` is a JSON object (`ck_auth_events_details_is_object`) holding only the fields its action allows.
 
 An event never carries an address, a password, a token or a hash. The codes of the first sign-up and sign-in path:
 

@@ -65,6 +65,7 @@ $$;
 CREATE FUNCTION public.purge_auth_events(batch_size integer) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
+    SET "TimeZone" TO 'UTC'
     AS $$
 DECLARE
     removed integer;
@@ -101,6 +102,7 @@ CREATE TABLE public.accounts (
     deleted_at timestamp with time zone,
     last_active_at timestamp with time zone,
     inactivity_warned_at timestamp with time zone,
+    CONSTRAINT ck_accounts_email_is_at_most_254_bytes CHECK ((octet_length(email) <= 254)),
     CONSTRAINT ck_accounts_email_is_normalized CHECK (((email = lower(btrim(email))) AND (POSITION(('@'::text) IN (email)) > 1))),
     CONSTRAINT ck_accounts_status_known CHECK ((status = ANY (ARRAY['active'::text, 'blocked'::text, 'being_deleted'::text])))
 );
@@ -141,6 +143,7 @@ CREATE TABLE public.auth_tokens (
     expires_at timestamp with time zone NOT NULL,
     consumed_at timestamp with time zone,
     CONSTRAINT ck_auth_tokens_account_unless_sign_up CHECK (((purpose = 'sign_up'::text) = (account_id IS NULL))),
+    CONSTRAINT ck_auth_tokens_email_is_normalized CHECK (((email = lower(btrim(email))) AND (POSITION(('@'::text) IN (email)) > 1) AND (octet_length(email) <= 254))),
     CONSTRAINT ck_auth_tokens_hash_is_32_bytes CHECK ((octet_length(token_hash) = 32)),
     CONSTRAINT ck_auth_tokens_purpose_known CHECK ((purpose = ANY (ARRAY['sign_up'::text, 'email_change'::text, 'password_reset'::text])))
 );
@@ -195,7 +198,8 @@ CREATE TABLE public.sign_in_methods (
     account_id uuid NOT NULL,
     issuer text NOT NULL,
     subject text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_sign_in_methods_local_subject_is_account_id CHECK (((issuer <> 'local'::text) OR (subject = (account_id)::text)))
 );
 
 CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
