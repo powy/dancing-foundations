@@ -1,4 +1,4 @@
-"""The repository settings that files cannot hold, applied and checked from the files (ADR-0102).
+"""The repository settings that files cannot hold, applied and checked from the files (ADR-0210).
 
 `configure` brings a GitHub repository to the state the repository's files describe: merge
 commits only, the label `queue`, CodeQL's default setup off, and the rulesets of
