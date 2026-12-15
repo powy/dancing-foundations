@@ -13,6 +13,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { client } from "@/lib/api";
 import { server } from "../../../tests/server";
 import { CompleteSignUpPage, tokenOfFragment } from "./complete-sign-up-page";
+import { ForgotPasswordPage } from "./forgot-password-page";
+import { ResetPasswordPage } from "./reset-password-page";
 import { SignInPage } from "./sign-in-page";
 import { SignOutPage } from "./sign-out-page";
 import { SignUpPage } from "./sign-up-page";
@@ -30,6 +32,8 @@ const PAGES = {
   "/signup/complete": CompleteSignUpPage,
   "/sign-in": SignInPage,
   "/sign-out": SignOutPage,
+  "/forgot-password": ForgotPasswordPage,
+  "/reset-password": ResetPasswordPage,
 };
 
 // The page sits in a small router of its own, since it links to other pages.
@@ -200,5 +204,118 @@ describe("the sign-out page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("You are signed out.");
+  });
+});
+
+describe("the forgot password page", () => {
+  it("asks for a link and says the same thing whatever the address", async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post("*/api/auth/password-reset", async ({ request }) => {
+        bodies.push(await request.json());
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+    renderPage("/forgot-password");
+
+    await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send me the link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("If an account uses this address");
+    expect(bodies).toEqual([{ email: "ada@example.com", language: "en" }]);
+  });
+
+  it("shows the refusal of an address that is not one", async () => {
+    server.use(http.post("*/api/auth/password-reset", () => problem(422)));
+    renderPage("/forgot-password");
+
+    await userEvent.type(await screen.findByLabelText("Email address"), "nope");
+    await userEvent.click(screen.getByRole("button", { name: "Send me the link" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a valid email address.");
+  });
+
+  it("is reached from the sign-in page", async () => {
+    renderPage("/sign-in");
+
+    expect(await screen.findByRole("link", { name: "Forgot your password?" })).toBeInTheDocument();
+  });
+});
+
+describe("the reset page", () => {
+  it("reads the token of the fragment and changes the password", async () => {
+    window.history.replaceState(null, "", "/reset-password#token=abc123");
+    const bodies: unknown[] = [];
+    server.use(
+      http.post("*/api/auth/password-reset/complete", async ({ request }) => {
+        bodies.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage("/reset-password");
+
+    await userEvent.type(await screen.findByLabelText("New password"), PHRASE);
+    await userEvent.click(screen.getByRole("button", { name: "Change my password" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Your password is changed");
+    expect(bodies).toEqual([{ token: "abc123", password: PHRASE, language: "en" }]);
+    expect(window.location.hash).toBe("");
+  });
+
+  it("changes nothing until the form is submitted", async () => {
+    window.history.replaceState(null, "", "/reset-password#token=abc123");
+    const calls: string[] = [];
+    server.use(
+      http.post("*/api/auth/password-reset/complete", () => {
+        calls.push("complete");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage("/reset-password");
+
+    await screen.findByLabelText("New password");
+
+    expect(calls).toEqual([]);
+  });
+
+  it("explains a password that is too short, with the minimum the API gave", async () => {
+    window.history.replaceState(null, "", "/reset-password#token=abc123");
+    server.use(
+      http.post("*/api/auth/password-reset/complete", () =>
+        problem(422, {
+          errors: [
+            {
+              code: "string_too_short",
+              location: ["body", "password"],
+              params: { min_length: 12 },
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage("/reset-password");
+
+    await userEvent.type(await screen.findByLabelText("New password"), "short");
+    await userEvent.click(screen.getByRole("button", { name: "Change my password" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("at least 12 characters");
+  });
+
+  it("says a used or expired link is not valid, and offers a new one", async () => {
+    window.history.replaceState(null, "", "/reset-password#token=old");
+    server.use(http.post("*/api/auth/password-reset/complete", () => problem(400)));
+    renderPage("/reset-password");
+
+    await userEvent.type(await screen.findByLabelText("New password"), PHRASE);
+    await userEvent.click(screen.getByRole("button", { name: "Change my password" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("not valid any more");
+    expect(screen.getByRole("link", { name: "Ask for a new link" })).toBeInTheDocument();
+  });
+
+  it("asks for the link when the address holds none", async () => {
+    renderPage("/reset-password");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("needs the link from your email");
   });
 });

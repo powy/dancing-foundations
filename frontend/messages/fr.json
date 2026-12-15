@@ -47,5 +47,17 @@
   "signin_to_sign_up": "Pas encore de compte ? {#link}Créez-en un{/link}.",
   "signout_title": "Se déconnecter",
   "signout_submit": "Se déconnecter",
+  "signin_forgot": "{#link}Mot de passe oublié ?{/link}",
+  "forgot_title": "Réinitialiser votre mot de passe",
+  "forgot_intro": "Saisissez votre adresse e-mail. Si un compte l’utilise, nous vous envoyons un lien pour choisir un nouveau mot de passe.",
+  "forgot_sent": "Si un compte utilise cette adresse, un e-mail contenant un lien est en route. Ouvrez le lien pour choisir un nouveau mot de passe.",
+  "forgot_unavailable": "La réinitialisation du mot de passe n’est pas disponible pour le moment. Réessayez plus tard.",
+  "forgot_to_sign_in": "Retour à la {#link}connexion{/link}.",
+  "reset_title": "Choisir un nouveau mot de passe",
+  "reset_password_label": "Nouveau mot de passe",
+  "reset_submit": "Changer mon mot de passe",
+  "reset_done": "Votre mot de passe est changé, et vous êtes déconnecté partout. {#link}Connectez-vous{/link} avec votre nouveau mot de passe.",
+  "reset_missing_link": "Cette page demande le lien reçu par e-mail. {#link}Demandez un nouveau lien{/link}.",
+  "reset_invalid_link": "Ce lien n’est plus valable : il a déjà servi ou il a expiré. {#link}Demandez un nouveau lien{/link}.",
   "signout_done": "Vous êtes déconnecté."
 }
