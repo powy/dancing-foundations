@@ -3,8 +3,8 @@
 The deployed code runs against the new schema during a deployment, before it is replaced:
 the tests of `main` must still pass on that schema. The schema is what the revisions build,
 so the revisions of the pull request (`alembic.ini`, which names the series' folders, and every
-`versions/` folder) replace those of the `main` checkout; its `env.py`, its models and its tests
-stay: a change to `env.py` is checked by the pull request's own database tests, and a pull
+series folder whole: its `versions/` and the files its revisions read, such as a frozen SQL script)
+replace those of the `main` checkout; its `env.py`, its models and its tests stay: a change to `env.py` is checked by the pull request's own database tests, and a pull
 request that needs a new `env.py` for its revisions fails here, which is the safe direction.
 The tests of the migrations themselves belong to the pull request's code and are not run.
 """
@@ -26,13 +26,18 @@ def versions_folders(root: Path) -> list[Path]:
     )
 
 
+def series_folders(root: Path) -> list[Path]:
+    """List the folders of the migration series under a checkout (each holds a `versions/`)."""
+    return [folder.parent for folder in versions_folders(root)]
+
+
 def is_same_or_nested(first: Path, second: Path) -> bool:
     first, second = first.resolve(), second.resolve()
     return first == second or first in second.parents or second in first.parents
 
 
 def overlay(pull_request: Path, main_root: Path) -> list[Path]:
-    """Replace the revisions of `main_root` by those of `pull_request`; return the folders copied.
+    """Replace the series of `main_root` by those of `pull_request`; return the folders copied.
 
     It deletes revisions, so it refuses a target that is, contains or lies inside the pull
     request's own checkout, and a folder that is not a backend.
@@ -41,8 +46,8 @@ def overlay(pull_request: Path, main_root: Path) -> list[Path]:
         raise ValueError(f"{main_root} is the pull request's checkout or lies in it: refused")
     if not (main_root / BACKEND / "alembic.ini").is_file():
         raise ValueError(f"{main_root} holds no backend to receive the revisions: refused")
-    copied = versions_folders(pull_request)
-    for old_folder in versions_folders(main_root):
+    copied = series_folders(pull_request)
+    for old_folder in series_folders(main_root):
         shutil.rmtree(main_root / old_folder)
     shutil.copy2(pull_request / BACKEND / "alembic.ini", main_root / BACKEND / "alembic.ini")
     for folder in copied:
