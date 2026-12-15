@@ -42,7 +42,10 @@ export default defineConfig(({ command, mode }) => ({
     tailwindcss(),
   ],
   // The port comes from `WEB_PORT` (`.env.example`); a busy port is an error, not another port.
+  // The address is IPv4's loopback, as for the API: `localhost` may resolve to `::1` alone, where
+  // the clean-start check, which probes 127.0.0.1, would not find the server.
   server: {
+    host: "127.0.0.1",
     port: port("WEB_PORT", process.env.WEB_PORT, 5173),
     strictPort: true,
     proxy: Object.fromEntries(
