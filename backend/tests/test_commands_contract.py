@@ -65,7 +65,9 @@ def test_the_process_commands_are_serve_and_worker_and_run_their_modules(
 
 
 @pytest.mark.req("CTR-R21")
-def test_the_required_commands_so_far_are_migrate_and_it_runs(commands_text: str) -> None:
+def test_the_required_commands_so_far_are_migrate_and_the_benchmark_and_migrate_runs(
+    commands_text: str,
+) -> None:
     required = commands_in(commands_text, "Required commands")
 
     assert set(required) == {"migrate", "argon2_benchmark"}
@@ -123,3 +125,18 @@ def test_the_benchmark_command_prints_the_json_shape_of_the_file(commands_text: 
         "max_latency_ms",
         "peak_memory_mib",
     }
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_benchmark_refuses_no_round_with_a_usage_error(commands_text: str) -> None:
+    arguments = commands_in(commands_text, "Required commands")["argon2_benchmark"]
+    completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
+        [sys.executable, *arguments, "--rounds", "0"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+    assert completed.returncode == 2
+    assert "Traceback" not in completed.stderr

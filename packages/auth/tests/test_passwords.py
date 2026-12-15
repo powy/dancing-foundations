@@ -2,12 +2,16 @@
 
 import asyncio
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
+from foundation_auth import passwords
 from foundation_auth.passwords import (
     PHC_PREFIX,
     PasswordAccepted,
+    PasswordCheck,
     PasswordHashParameters,
     PasswordRejected,
     check_password,
@@ -90,7 +94,6 @@ def test_parameters_below_argon2s_minimum_are_refused(
         (256, 2, 6),  # the budget is shared by the processes
         (19, 1, 1),  # a budget too small for one hash still allows one
         (1024, 4, 13),
-        (256, 0, 13),  # a count of processes below 1 is read as 1
     ],
 )
 def test_the_concurrency_is_the_budget_over_the_memory_per_hash_over_the_processes(
@@ -99,29 +102,91 @@ def test_the_concurrency_is_the_budget_over_the_memory_per_hash_over_the_process
     assert concurrent_hashes_allowed(PasswordHashParameters(), budget_mib, processes) == expected
 
 
-def test_the_hashing_value_hashes_and_checks_in_a_thread_within_the_budget() -> None:
-    async def scenario() -> tuple[str, object, object, object]:
-        hashing = create_password_hashing(FAST, memory_budget_mib=1, processes=1)
-        stored = await hashing.hash("a password")
-        return (
-            stored,
-            await hashing.check("a password", stored),
-            await hashing.check("wrong", stored),
-            await hashing.check_unknown_account("a password"),
-        )
+def test_no_process_to_hash_is_refused() -> None:
+    with pytest.raises(ValueError, match="at least 1"):
+        concurrent_hashes_allowed(PasswordHashParameters(), 256, 0)
 
-    stored, right, wrong, unknown = asyncio.run(scenario())
+
+def test_the_hashing_value_hashes_and_checks_in_its_own_threads() -> None:
+    async def scenario() -> tuple[str, object, object]:
+        hashing = create_password_hashing(FAST, memory_budget_mib=1, processes=1)
+        try:
+            stored = await hashing.hash("a password")
+            return (
+                stored,
+                await hashing.check("a password", stored),
+                await hashing.check("wrong", stored),
+            )
+        finally:
+            hashing.shutdown()
+
+    stored, right, wrong = asyncio.run(scenario())
 
     assert stored.startswith(PHC_PREFIX)
     assert right == PasswordAccepted(None)
     assert wrong == PasswordRejected()
-    assert unknown == PasswordRejected()
 
 
-def test_the_semaphore_is_sized_from_the_budget() -> None:
-    hashing = create_password_hashing(PasswordHashParameters(), 256, 2)
+def test_an_unknown_account_is_checked_against_the_dummy_hash_and_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[str] = []
+    real_check = passwords.check_password
 
-    assert hashing.semaphore._value == 6  # noqa: SLF001 - the size is the point of the test
+    def spy(parameters: PasswordHashParameters, password: str, stored: str) -> PasswordCheck:
+        seen.append(stored)
+        return real_check(parameters, password, stored)
+
+    monkeypatch.setattr(passwords, "check_password", spy)
+
+    async def scenario() -> tuple[object, str]:
+        hashing = create_password_hashing(FAST, memory_budget_mib=1, processes=1)
+        try:
+            return await hashing.check_unknown_account("anything"), hashing.dummy_hash
+        finally:
+            hashing.shutdown()
+
+    outcome, dummy = asyncio.run(scenario())
+
+    assert outcome == PasswordRejected()
+    assert seen == [dummy]
+
+
+def test_cancelled_requests_never_let_more_hashes_run_than_the_budget_allows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lock = threading.Lock()
+    running = 0
+    peak = 0
+
+    def slow_hash(parameters: PasswordHashParameters, password: str) -> str:
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return "hash"
+
+    monkeypatch.setattr(passwords, "hash_password", slow_hash)
+    # 2 MiB of budget and 1 MiB per hash: two hashes at once.
+    parameters = PasswordHashParameters(memory_kib=1024, time_cost=1, parallelism=1)
+
+    async def scenario() -> None:
+        hashing = create_password_hashing(parameters, memory_budget_mib=2, processes=1)
+        try:
+            tasks = [asyncio.create_task(hashing.hash("a password")) for _ in range(8)]
+            await asyncio.sleep(0.01)
+            for task in tasks[:4]:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            hashing.shutdown()
+
+    asyncio.run(scenario())
+
+    assert 1 <= peak <= 2
 
 
 def test_the_dummy_hash_has_the_configured_parameters() -> None:

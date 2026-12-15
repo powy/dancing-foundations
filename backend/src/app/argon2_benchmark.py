@@ -24,10 +24,19 @@ DEFAULT_ROUNDS = 3
 def parse_counts(text: str) -> tuple[int, ...]:
     """`1,2,4` as numbers; every one is at least 1."""
     counts = tuple(int(piece) for piece in text.split(","))
-    if not counts or min(counts) < 1:
+    if min(counts) < 1:
         message = "counts are whole numbers of at least 1, comma-separated"
         raise argparse.ArgumentTypeError(message)
     return counts
+
+
+def parse_rounds(text: str) -> int:
+    """A whole number of at least 1."""
+    rounds = int(text)
+    if rounds < 1:
+        message = "rounds is a whole number of at least 1"
+        raise argparse.ArgumentTypeError(message)
+    return rounds
 
 
 def report(
@@ -70,7 +79,7 @@ def main(arguments: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="argon2_benchmark", description=__doc__)
     parser.add_argument("--concurrent", type=parse_counts, default=DEFAULT_CONCURRENT)
     parser.add_argument("--processes", type=parse_counts, default=None)
-    parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
+    parser.add_argument("--rounds", type=parse_rounds, default=DEFAULT_ROUNDS)
     parser.add_argument("--json", action="store_true", dest="as_json")
     options = parser.parse_args(arguments)
 

@@ -2,9 +2,9 @@
 
 The pure functions hash and check one password with the parameters they are given: nothing is read
 from the environment here, the application reads its settings and passes them in (ADR-0072). The
-`PasswordHashing` value adds what a server needs around them: a semaphore sized from a memory
-budget, a thread so the event loop never waits for a hash, and a dummy hash so an unknown account
-costs about what a known one does.
+`PasswordHashing` value adds what a server needs around them: a pool of threads sized from a
+memory budget, so the event loop never waits for a hash and no more hashes run than the budget
+allows, and a dummy hash so an unknown account costs about what a known one does.
 
 The library is pwdlib over argon2-cffi. A stored hash is a PHC string that carries its own
 parameters, so a hash made with older parameters still verifies; `check_password` says when it
@@ -13,6 +13,7 @@ should be replaced. A password is never truncated or normalized.
 
 import asyncio
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Final
 
@@ -91,27 +92,43 @@ def concurrent_hashes_allowed(
 
     At least 1, so a budget too small for one hash slows sign-in down instead of stopping it.
     """
-    per_process_kib = memory_budget_mib * _KIB_PER_MIB // max(processes, 1)
+    if processes < 1:
+        message = "the number of processes that hash is at least 1"
+        raise ValueError(message)
+    per_process_kib = memory_budget_mib * _KIB_PER_MIB // processes
     return max(per_process_kib // parameters.memory_kib, 1)
 
 
 @dataclass(frozen=True)
 class PasswordHashing:
-    """What an application holds to hash and verify without blocking or exhausting memory."""
+    """What an application holds to hash and verify without blocking or exhausting memory.
+
+    The hashes run in a pool of threads of their own, as many as the memory budget allows. A
+    thread cannot be cancelled: were the slots a semaphore around the default pool, a request
+    cancelled in the middle of a hash would free its slot while its thread went on using the
+    memory. With the pool, the threads are the limit, and email or other work keeps the default
+    pool to itself. Close it with `shutdown()` when the process stops.
+    """
 
     parameters: PasswordHashParameters
-    semaphore: asyncio.Semaphore
+    executor: ThreadPoolExecutor
     dummy_hash: str
 
     async def hash(self, password: str) -> str:
-        """Hash `password`, waiting for a free slot of the memory budget."""
-        async with self.semaphore:
-            return await asyncio.to_thread(hash_password, self.parameters, password)
+        """Hash `password`; it waits in the pool's queue for a free slot of the memory budget."""
+        return await asyncio.get_running_loop().run_in_executor(
+            self.executor, hash_password, self.parameters, password
+        )
 
     async def check(self, password: str, stored_hash: str) -> PasswordCheck:
         """Check `password` against a stored hash; the re-hash, when due, is in the same slot."""
-        async with self.semaphore:
-            return await asyncio.to_thread(check_password, self.parameters, password, stored_hash)
+        return await asyncio.get_running_loop().run_in_executor(
+            self.executor, check_password, self.parameters, password, stored_hash
+        )
+
+    def shutdown(self) -> None:
+        """Wait for the hashes under way and refuse new ones."""
+        self.executor.shutdown(wait=True, cancel_futures=True)
 
     async def check_unknown_account(self, password: str) -> PasswordRejected:
         """The same work as `check` for an account that does not exist, and always a rejection."""
@@ -125,8 +142,9 @@ def create_password_hashing(
     """Build the hashing of one process: one hash is computed here, for the dummy hash."""
     return PasswordHashing(
         parameters=parameters,
-        semaphore=asyncio.Semaphore(
-            concurrent_hashes_allowed(parameters, memory_budget_mib, processes)
+        executor=ThreadPoolExecutor(
+            max_workers=concurrent_hashes_allowed(parameters, memory_budget_mib, processes),
+            thread_name_prefix="password-hash",
         ),
         dummy_hash=hash_password(parameters, secrets.token_urlsafe(32)),
     )
