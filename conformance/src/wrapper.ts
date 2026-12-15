@@ -8,6 +8,10 @@ import { schemaProblems } from "./validation.js";
 
 export class ContractViolation extends Error {}
 
+// The generated client catches what its `fetch` throws and returns it as `error`, so a violation
+// is also kept here, and `setup.ts` fails the test that caused it, whatever the client did.
+export const violations: ContractViolation[] = [];
+
 /** The address of the application, and nothing else: the suite is told where it runs. */
 export function applicationAddress(): string {
   const address = process.env.CONFORMANCE_BASE_URL;
@@ -100,9 +104,11 @@ export async function validatingFetch(
     text,
   );
   if (faults.length > 0) {
-    throw new ContractViolation(
+    const violation = new ContractViolation(
       `${request.method} ${request.url} -> ${response.status}: ${faults.join("; ")}`,
     );
+    violations.push(violation);
+    throw violation;
   }
   return response;
 }

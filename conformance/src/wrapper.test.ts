@@ -76,4 +76,13 @@ describe("the response wrapper", () => {
 
     expect(responseFaults("GET", url("/x"), 404, PROBLEM, JSON.stringify(body))).not.toEqual([]);
   });
+
+  it("refuses an entry of errors with a member the format does not have", () => {
+    const body = JSON.parse(problem("validation_failed", 422, "/problems/validation-failed"));
+    body.errors = [{ location: ["query", "x"], code: "unknown_parameter", params: {}, input: "v" }];
+
+    expect(responseFaults("GET", url("/x"), 422, PROBLEM, JSON.stringify(body))).toEqual([
+      "an entry of errors has the members code, input, location, params",
+    ]);
+  });
 });

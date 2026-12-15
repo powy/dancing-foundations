@@ -19,7 +19,10 @@ from workflows import read_workflow
 
 OVERRIDE_FILE = "infra/e2e/conformance.yml"
 ENVIRONMENT_FILE = "contract/conformance.env"
-IMPORT = re.compile(r"""(?:from|import)\s+["']([^"']+)["']|from\s+["']([^"']+)["']""")
+IMPORT = re.compile(r"""(?:from|import)\s+["']([^"']+)["']""")
+# Cases listed and not yet tested: 003 to 008 need a route that reads a body; 012 needs a route
+# that fails on purpose, which no backend has.
+PENDING_CASES = {f"CONF-ERR-{number:03d}" for number in (3, 4, 5, 6, 7, 8, 12)}
 ALLOWED_PACKAGES = {"vitest", "vitest/config", "ajv/dist/2020.js", "@app/api-client"}
 
 
@@ -100,7 +103,7 @@ def test_the_suite_imports_no_backend_code_and_opens_no_database(repository_root
     for source in sources:
         text = source.read_text(encoding="utf-8")
         for match in IMPORT.finditer(text):
-            target = match.group(1) or match.group(2)
+            target = match.group(1)
             assert target.startswith(("./", "../", "node:")) or target in ALLOWED_PACKAGES, (
                 f"{source.name} imports {target}"
             )
@@ -128,14 +131,8 @@ def test_every_test_title_of_the_suite_starts_with_its_identifier(repository_roo
             assert match, f"{path.name}: {text!r}"
             titled.add(match.group(1))
     assert titled <= listed, sorted(titled - listed)
-
-
-def test_the_suite_has_the_folders_of_the_first_cases(repository_root: Path) -> None:
-    folders = {
-        path.name for path in (repository_root / "conformance").iterdir() if path.is_dir()
-    } - {"node_modules"}
-
-    assert {"errors", "config", "health", "serving", "src"} <= folders
+    # A listed case with no test is a gap: it is named here, with what it waits for.
+    assert listed - titled == PENDING_CASES, sorted(listed - titled)
 
 
 @pytest.mark.req("CTR-R25")
@@ -160,9 +157,11 @@ def test_a_wrong_image_parameter_fails_clearly_before_any_case_runs(
 ) -> None:
     wrong = ConformanceStack(repository_root)
     wrong.environment["IMAGE"] = "snacky-no-such-image:none"
-    wrong.environment["COMPOSE_PROJECT_NAME"] = "snacky-conformance-wrong-image"
+    # A stack a killed run left behind holds the subnet this one needs.
+    ConformanceStack(repository_root).compose("down", "--volumes", "--remove-orphans", check=False)
     try:
-        result = wrong.compose("up", "--detach", "--wait", "--pull", "never", check=False)
+        # Only the application's container: the other images need not be on the machine.
+        result = wrong.compose("up", "--detach", "--no-deps", "--pull", "never", "api", check=False)
     finally:
         wrong.compose("down", "--volumes", "--remove-orphans", check=False)
 

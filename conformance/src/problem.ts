@@ -36,6 +36,8 @@ export function problemFaults(status: number, contentType: string | null, body: 
     const field = isObject(entry) ? problemCodes.field_codes[String(entry.code)] : undefined;
     if (!isObject(entry) || field === undefined) {
       faults.push(`an entry of errors has no listed code: ${JSON.stringify(entry)}`);
+    } else if (Object.keys(entry).sort().join() !== "code,location,params") {
+      faults.push(`an entry of errors has the members ${Object.keys(entry).sort().join(", ")}`);
     } else {
       faults.push(...paramsProblems(String(entry.code), entry.params, field.params));
     }

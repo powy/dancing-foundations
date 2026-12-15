@@ -6,6 +6,7 @@ import { type JsonObject, openApiDocument } from "./contract.js";
 // inside each compiled schema; strict mode stays on for everything else.
 const validator = new Ajv2020({ strict: true, allErrors: true, validateFormats: false });
 validator.addKeyword("components");
+validator.addKeyword("discriminator");
 
 const compiled = new Map<string, ValidateFunction>();
 

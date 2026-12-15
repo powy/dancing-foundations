@@ -85,6 +85,10 @@ CLEAN_START_FILES = frozenset(
         "scripts/tests/test_clean_start.py",
     }
 )
+# The tests that start the conformance stack, and the one they take their `Stack` from.
+CONFORMANCE_DRIVER_FILES = frozenset(
+    {"scripts/tests/test_conformance_stack.py", "scripts/tests/test_end_to_end_stack.py"}
+)
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
 # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
 WORKFLOW_JOBS = frozenset({"lint", "unit"})
@@ -191,6 +195,8 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
         return BACKEND_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
+    if changed_path in CONFORMANCE_DRIVER_FILES:
+        return CHECKS_JOBS | CONFORMANCE_JOBS
     if changed_path in CLEAN_START_FILES:
         return CHECKS_JOBS | CLEAN_START_JOBS
     if changed_path.startswith("scripts/") or changed_path in CHECKS_CONFIGURATION_FILES:

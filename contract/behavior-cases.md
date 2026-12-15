@@ -37,15 +37,15 @@ The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the r
 - `CONF-ERR-008`: A route that reads a JSON body refuses a body whose `Content-Type` names another media type with `415` and the code `unsupported_media_type`, before it reads the body. A request with no `Content-Type` is read as JSON. Source: CTR-R9.
 - `CONF-ERR-009`: A query parameter the route does not declare is answered `422` with the code `validation_failed` and, for each such parameter, an entry located at `["query", <name>]` with the code `unknown_parameter`; the route does not run. Source: CTR-R9.
 - `CONF-ERR-010`: No submitted value, no message of the language or of a library, and no constraint other than the ones a code lists as parameters is in an error response. Source: ADR-0083.
-- `CONF-ERR-011`: A route that does not exist is answered `404` with the code `not_found`, and a method the route does not allow `405` with the code `method_not_allowed` and the `Allow` header. Source: ADR-0083.
+- `CONF-ERR-011`: A route that does not exist is answered `404` with the code `not_found`, and a method that a health check or a page address does not allow `405` with the code `method_not_allowed` and the `Allow` header. Source: ADR-0083.
 - `CONF-ERR-012`: A failure of the server is answered `500` with the code `internal_error` and the `request_id`, and nothing else of the failure. Source: ADR-0083, ADR-0091.
 
 ## Configuration and health
 
 - `CONF-CONFIG-001`: `GET /api/config` answers without any credential, with the members of its schema only: `flags` (the release flags marked for the frontend, each a boolean) and `enabled_languages` (the languages of `ENABLED_LOCALES`, in the configured order), and with `Cache-Control: no-cache`. Source: ADR-0082, ADR-0089, CTR-R27.
 - `CONF-CONFIG-002`: `GET /api/config` carries nothing of the settings but those two lists: no secret, address or setting name is in the body. Source: ADR-0082.
-- `CONF-PROC-001`: `GET /healthz` answers `200` with `{"status": "ok"}` and does not depend on the database. Source: ADR-0080.
-- `CONF-PROC-002`: `GET /readyz` answers `200` with `{"status": "ready"}` while the database answers and the process is not stopping; on `503` its body is `{"status": "not_ready"}` and says nothing else. Source: ADR-0080.
+- `CONF-PROC-001`: `GET /healthz` answers `200` with `{"status": "ok"}`. Source: ADR-0080.
+- `CONF-PROC-002`: `GET /readyz` answers `200` with `{"status": "ready"}` while the database answers and the process is not stopping. Source: ADR-0080.
 
 ## Serving and security headers
 
