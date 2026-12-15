@@ -1,4 +1,4 @@
-feat(db): add the authentication tables and their stored formats
+# feat(db): add the authentication tables and their stored formats
 
 - **Task ID:** 2026-12-15-1730Z_none_auth-tables
 - **Spec / slice:** none
