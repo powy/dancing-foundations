@@ -114,12 +114,14 @@ services:
     user: ${E2E_UID:-1000}:${E2E_GID:-1000}
     init: true
     shm_size: "1gb"
-    working_dir: /work
+    working_dir: /work/e2e
     environment:
       HOME: /tmp
       CI: ${CI:-}
     volumes:
-      - ../../e2e:/work
+      # The whole repository, as for the conformance suite: the workspace's `node_modules` of
+      # `e2e` links to the one at the root.
+      - ../..:/work
     depends_on:
       proxy:
         condition: service_healthy

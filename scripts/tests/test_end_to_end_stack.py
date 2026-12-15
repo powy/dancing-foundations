@@ -206,11 +206,19 @@ def test_the_suite_shares_the_network_of_the_proxy_so_the_address_is_https_local
     assert "ignoreHTTPSErrors: true" in configuration
 
 
-def test_the_suite_has_one_smoke_test_in_chromium(repository_root: Path) -> None:
+def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browsers(
+    repository_root: Path,
+) -> None:
     configuration = (repository_root / "e2e/playwright.config.ts").read_text(encoding="utf-8")
-    assert re.findall(r'name: "(\w+)"', configuration) == ["chromium"]
+    assert re.findall(r'name: "(\w+)"', configuration) == ["chromium", "firefox", "webkit"]
+    # The other two browsers run the cookie test only (ADR-0101, ADR-0082).
+    assert (
+        re.findall(r"testMatch: SESSION_COOKIE_TEST", configuration)
+        == ["testMatch: SESSION_COOKIE_TEST"] * 2
+    )
     assert sorted(path.name for path in (repository_root / "e2e/tests").iterdir()) == [
-        "smoke.spec.ts"
+        "session-cookie.spec.ts",
+        "smoke.spec.ts",
     ]
     # An `only` left in a test would silently skip the others; the suite refuses it.
     assert "forbidOnly: true" in configuration
