@@ -1,0 +1,62 @@
+# The production image: the API and the built frontend, without Node (ADR-0082). Build it from
+# the repository root: `mise run build:image`, which is `docker build --file infra/Dockerfile .`.
+#
+# Every base is pinned by version and digest, so a build reads the same bases tomorrow; Renovate
+# proposes the next ones (ADR-0038). The Python, uv, Node and pnpm versions are those of
+# `backend/.python-version` and `mise.toml`: a test keeps them equal.
+#
+# The shipped stage is Alpine: ADR-0078 makes every finding of the image scan block, and the
+# Debian image holds hundreds with no fix, which no dated exception list can carry.
+
+# The frontend: Node and the frontend's dependencies exist in this stage only.
+FROM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS frontend
+# The package manager at the version `mise.toml` pins, the same as everywhere else (ADR-0035).
+RUN npm install --global --ignore-scripts pnpm@12.29.0
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ ./
+# The build checks the types, compiles the messages of the enabled languages and bundles.
+# `ENABLED_LOCALES` is passed by `mise run build:image` when the environment sets it, as
+# `build:web` reads it (ADR-0076).
+ARG ENABLED_LOCALES
+RUN pnpm run build
+
+# The backend's environment, installed from the lockfile with no development dependency. The
+# project is installed in place (editable), at the path it runs from: the application finds
+# `alembic.ini` beside `src/`, as in the repository.
+FROM python:3.14.10-alpine@sha256:9585527f17c3a40b81ccc6ddaedf7c50752e761dab54968009f7a4b634d4cc67 AS backend
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
+ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
+RUN uv sync --locked --no-dev --no-install-project
+COPY backend/alembic.ini ./
+COPY backend/migrations ./migrations
+COPY backend/src ./src
+# The application's own code is compiled here, since the final image writes no bytecode.
+RUN uv sync --locked --no-dev \
+    && python -m compileall -q src migrations
+
+# The final image: the same Python base, the environment and the sources, the built pages. No
+# Node, no uv, no pip, no compiler: nothing that builds (pip also carries libraries of its own
+# that the scan reports). It runs as an account with no rights and no home, and writes nothing.
+FROM python:3.14.10-alpine@sha256:9585527f17c3a40b81ccc6ddaedf7c50752e761dab54968009f7a4b634d4cc67
+RUN addgroup -S -g 10001 app \
+    && adduser -S -D -H -u 10001 -G app -s /sbin/nologin app \
+    && rm -rf /usr/local/lib/python3.*/site-packages/pip* /usr/local/bin/pip* /usr/local/bin/idle*
+COPY --from=backend /app/backend /app/backend
+COPY --from=frontend /build/frontend/dist /app/frontend/dist
+WORKDIR /app/backend
+ENV PATH="/app/backend/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    APP_HOST=0.0.0.0 \
+    APP_PORT=8000 \
+    APP_FRONTEND_DIRECTORY=/app/frontend/dist
+USER 10001:10001
+EXPOSE 8000
+# Exec form: the application is process 1 and receives `SIGTERM` itself, which starts the
+# ordered shutdown (ADR-0080, ADR-0087). The platform's own probes call `/readyz`; the image
+# holds no `curl` to call it with, so it declares no `HEALTHCHECK`.
+CMD ["python", "-m", "app.serve"]

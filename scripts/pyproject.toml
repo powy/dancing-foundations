@@ -28,6 +28,10 @@ files = ["src", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Tests marked `services` start the Compose services: `mise run test:services` selects them.
-addopts = ["--strict-markers", "--strict-config", "-m", "not services"]
-markers = ["services: starts the local services with Docker Compose"]
+# Tests marked `image` use the built production image: `mise run test:image` selects them.
+addopts = ["--strict-markers", "--strict-config", "-m", "not services and not image"]
+markers = [
+  "services: starts the local services with Docker Compose",
+  "image: uses Docker and the built production image (mise run test:image)",
+]
 xfail_strict = true
