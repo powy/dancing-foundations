@@ -33,10 +33,13 @@ RUN pnpm run build
 
 # The backend's environment, installed from the lockfile with no development dependency. The
 # project is installed in place (editable), at the path it runs from: the application finds
-# `alembic.ini` beside `src/`, as in the repository.
+# `alembic.ini` beside `src/`, as in the repository. So is the authentication package, a path
+# dependency at `../packages/auth` (ADR-0046): the application finds its migrations from it.
 FROM python:3.14.10-alpine@sha256:9585527f17c3a40b81ccc6ddaedf7c50752e761dab54968009f7a4b634d4cc67 AS backend
 COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
 ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+COPY packages/auth/pyproject.toml /app/packages/auth/
+COPY packages/auth/src /app/packages/auth/src
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --locked --no-dev --no-install-project
@@ -45,7 +48,7 @@ COPY backend/migrations ./migrations
 COPY backend/src ./src
 # The application's own code is compiled here, since the final image writes no bytecode.
 RUN uv sync --locked --no-dev \
-    && python -m compileall -q src migrations
+    && python -m compileall -q src migrations ../packages/auth/src
 
 # The final image: the same Python base, the environment and the sources, the built pages. No
 # Node, no uv, no pip, no compiler: nothing that builds (pip also carries libraries of its own
@@ -55,6 +58,7 @@ RUN addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app -s /sbin/nologin app \
     && rm -rf /usr/local/lib/python3.*/site-packages/pip* /usr/local/bin/pip* /usr/local/bin/idle*
 COPY --from=backend /app/backend /app/backend
+COPY --from=backend /app/packages/auth /app/packages/auth
 COPY --from=frontend /build/frontend/dist /app/frontend/dist
 WORKDIR /app/backend
 ENV PATH="/app/backend/.venv/bin:$PATH" \

@@ -67,6 +67,9 @@ BACKEND_TESTS_FOLDER = "backend/tests/"
 # The revisions of a pull request: Squawk reads their SQL, and the tests of `main` run on the
 # schema they build (ADR-0075). Anything else in the backend cannot change that schema.
 MIGRATION_JOBS = BACKEND_JOBS | {"migrations", "compatibility"}
+# The authentication package holds its own migration series (ADR-0011, ADR-0046) and is installed
+# by the backend into the image: a change to it can alter the schema and the image.
+AUTH_PACKAGE_FOLDER = "packages/auth/"
 MIGRATION_FILES = frozenset(
     {
         "backend/alembic.ini",
@@ -141,7 +144,10 @@ def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
 
 
 def _is_migration_path(changed_path: str) -> bool:
-    return changed_path.startswith("backend/migrations/") or changed_path in MIGRATION_FILES
+    return (
+        changed_path.startswith(("backend/migrations/", AUTH_PACKAGE_FOLDER))
+        or changed_path in MIGRATION_FILES
+    )
 
 
 def _is_image_path(changed_path: str) -> bool:
@@ -199,7 +205,7 @@ def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
 
 def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     if _is_migration_path(changed_path):
-        if changed_path.startswith("backend/"):
+        if changed_path.startswith(("backend/", AUTH_PACKAGE_FOLDER)):
             return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
         return MIGRATION_JOBS
     if changed_path.startswith(BACKEND_TESTS_FOLDER):

@@ -12,6 +12,7 @@ import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 
+import foundation_auth
 import pytest
 import sqlalchemy as sa
 from alembic import command
@@ -27,6 +28,8 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 FIRST_REVISION = "accad2b8bbbd"
 # The head: the email outbox (ADR-0041). A test that adds a revision builds on it.
 HEAD_REVISION = "e75aab0db837"
+# The head of the authentication package's series (ADR-0046): it starts the series, no table yet.
+PACKAGE_SERIES_HEAD = "c3a91f5e2b07"
 
 
 @pytest.fixture
@@ -123,16 +126,35 @@ def test_the_series_upgrades_downgrades_and_upgrades_again(
     upgrade_downgrade_upgrade(alembic_config, url)
 
     assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
-    assert run_query(url, "SELECT version_num FROM alembic_version") == [(HEAD_REVISION,)]
+    assert sorted(run_query(url, "SELECT version_num FROM alembic_version")) == sorted(
+        [(HEAD_REVISION,), (PACKAGE_SERIES_HEAD,)]
+    )
 
 
-def test_the_application_series_has_one_head_under_its_label(alembic_config: Config) -> None:
+def test_each_series_has_one_head_under_its_label(alembic_config: Config) -> None:
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(alembic_config)
 
-    assert script.get_heads() == [HEAD_REVISION]
+    assert sorted(script.get_heads()) == sorted([HEAD_REVISION, PACKAGE_SERIES_HEAD])
     assert script.get_revision("app@head").revision == HEAD_REVISION
+    assert script.get_revision("auth@head").revision == PACKAGE_SERIES_HEAD
+
+
+def test_the_package_series_is_found_from_the_installed_package_not_from_a_folder(
+    alembic_config: Config, backend_root: Path
+) -> None:
+    import foundation_auth
+    from alembic.script import ScriptDirectory
+
+    configured = alembic_config.get_version_locations_list() or []
+    location = ScriptDirectory.from_config(alembic_config).get_revision("auth@head").path
+
+    assert foundation_auth.MIGRATIONS_LOCATION in configured
+    assert foundation_auth.SERIES_LABEL == "auth"
+    assert Path(location).parent == Path(foundation_auth.__file__).parent / "migrations/versions"
+    # No configured location reaches the package's folder through a path of the repository.
+    assert not any(".." in each for each in configured)
 
 
 def test_the_application_role_reads_the_identity_and_nothing_more(
@@ -279,9 +301,9 @@ def test_each_revision_commits_on_its_own(
         command.upgrade(Config(str(copied_migrations / "alembic.ini")), "heads")
 
     # The first revision stays applied; with one transaction for the whole run, nothing would.
-    assert run_query(
-        migrations_environment.owner_url, "SELECT version_num FROM alembic_version"
-    ) == [(HEAD_REVISION,)]
+    assert sorted(
+        run_query(migrations_environment.owner_url, "SELECT version_num FROM alembic_version")
+    ) == sorted([(HEAD_REVISION,), (PACKAGE_SERIES_HEAD,)])
 
 
 def test_an_unchanged_database_autogenerates_nothing(
@@ -330,6 +352,99 @@ def test_a_changed_model_autogenerates_exactly_that_change(
     )
 
 
+@pytest.fixture
+def package_tables(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[sa.Table, sa.Table]]:
+    """Two tables of the authentication package, in the database and in the models.
+
+    The package owns no table yet: the test makes it own two, as `foundation_auth.TABLE_NAMES`
+    will say, creates them in the migrated database, and declares the same tables in the
+    application's metadata, as it would when the application loads the package's models so
+    that its foreign keys to the account resolve.
+    """
+    names = frozenset({"auth_probe_accounts", "auth_probe_sessions"})
+    monkeypatch.setattr(foundation_auth, "TABLE_NAMES", names)
+    accounts = sa.Table(
+        "auth_probe_accounts", Base.metadata, sa.Column("id", sa.Integer, primary_key=True)
+    )
+    sessions = sa.Table(
+        "auth_probe_sessions",
+        Base.metadata,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("account_id", sa.ForeignKey("auth_probe_accounts.id"), nullable=False),
+    )
+    yield accounts, sessions
+    Base.metadata.remove(sessions)
+    Base.metadata.remove(accounts)
+
+
+def create_package_tables(url: str) -> None:
+    run_query(url, "CREATE TABLE auth_probe_accounts (id integer PRIMARY KEY)")
+    run_query(
+        url,
+        "CREATE TABLE auth_probe_sessions (id integer PRIMARY KEY, "
+        "account_id integer NOT NULL REFERENCES auth_probe_accounts (id))",
+    )
+
+
+def test_a_migrated_unchanged_database_with_the_packages_tables_autogenerates_nothing(
+    migrations_environment: ClonedDatabase,
+    alembic_config: Config,
+    package_tables: tuple[sa.Table, sa.Table],
+) -> None:
+    command.upgrade(alembic_config, "heads")
+    create_package_tables(migrations_environment.owner_url)
+
+    # The tables are in the database and in the models: the filter leaves them out of both sides.
+    command.check(alembic_config)
+
+
+def test_a_changed_application_model_autogenerates_only_that_change_beside_the_packages_tables(
+    migrations_environment: ClonedDatabase,
+    copied_migrations: Path,
+    package_tables: tuple[sa.Table, sa.Table],
+    drift_probe_table: sa.Table,
+) -> None:
+    configuration = Config(str(copied_migrations / "alembic.ini"))
+    command.upgrade(configuration, "heads")
+    create_package_tables(migrations_environment.owner_url)
+    # The queue's tables are in the database too, and in no model.
+    versions = copied_migrations / "migrations" / "app" / "versions"
+    before = set(versions.glob("*.py"))
+
+    command.revision(
+        configuration,
+        message="add the drift probe",
+        autogenerate=True,
+        head="app@head",
+        version_path=str(versions),
+    )
+
+    (generated,) = set(versions.glob("*.py")) - before
+    body = generated.read_text(encoding="utf-8")
+    upgrade_body = body.split("def upgrade()")[1].split("def downgrade()")[0]
+    # Exactly the expected operation: not nothing (a filter that excludes everything), and no
+    # operation on a table of the package or of the queue, in either direction.
+    assert re.findall(r"^\s+op\.(\w+)\(\s*['\"](\w+)", upgrade_body, re.MULTILINE) == [
+        ("create_table", "drift_probe")
+    ]
+    assert "auth_probe" not in body
+    assert "procrastinate" not in body
+
+
+def test_without_the_filter_the_packages_tables_would_be_proposed_again(
+    migrations_environment: ClonedDatabase,
+    alembic_config: Config,
+    package_tables: tuple[sa.Table, sa.Table],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    command.upgrade(alembic_config, "heads")
+    # The package does not declare its tables: what the filter prevents shows.
+    monkeypatch.setattr(foundation_auth, "TABLE_NAMES", frozenset())
+
+    with pytest.raises(CommandError, match="New upgrade operations detected"):
+        command.check(alembic_config)
+
+
 def test_the_upgrade_can_be_written_as_sql_for_the_linter(
     migrations_environment: ClonedDatabase, alembic_config: Config, test_server: TestServer
 ) -> None:
@@ -374,8 +489,13 @@ def test_the_revision_task_writes_into_the_application_series_under_its_label(
         capture_output=True,
         text=True,
     ).stdout
-    assert len(heads.strip().splitlines()) == 1
-    assert "(app)" in heads
+    # One head per series: the application's moved to the new revision, the package's did not.
+    lines = heads.strip().splitlines()
+    assert len(lines) == 2
+    assert [line for line in lines if "(app)" in line] == [
+        f"{generated.name.split('_')[2]} (app) (head)"
+    ]
+    assert f"{PACKAGE_SERIES_HEAD} (auth) (head)" in lines
 
 
 LEAVES_A_TABLE_BEHIND = """
