@@ -73,8 +73,13 @@ export function responseFaults(
     }
   }
   const declared = operation?.responses[String(status)] !== undefined;
-  if (declared && operation !== undefined)
-    return declaredFaults(operation, status, mediaType, body);
+  if (declared && operation !== undefined) {
+    const faults = declaredFaults(operation, status, mediaType, body);
+    // A declared error that carries a `code` is a problem document and must use a listed one;
+    // `/readyz`'s 503 declares its own body and is held to that schema only.
+    const isProblem = status >= 400 && typeof body === "object" && body !== null && "code" in body;
+    return isProblem ? [...faults, ...problemFaults(status, contentType, body)] : faults;
+  }
   if (status >= 400) return problemFaults(status, contentType, body);
   return [`status ${status} is not declared for ${method} ${url.pathname}`];
 }

@@ -110,7 +110,7 @@ E2E_SUITE_FOLDER = "e2e/"
 E2E_STACK_FOLDER = "infra/e2e/"
 E2E_STACK_JOBS = frozenset({"unit", "conformance"})
 # The contract folder and the conformance suite (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every
-# client. There is no conformance suite yet and the one client is the frontend's, whose lint (the
+# client. The conformance job runs the suite on the production image; the one client is the frontend's, whose lint (the
 # freshness of the document and of the client), types and tests run in these jobs. Each backend
 # or client added later is one more entry in the union, and the conformance job one more job.
 CONTRACT_PATHS = ("contract/", "conformance/")

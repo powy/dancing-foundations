@@ -17,5 +17,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vitest.config.ts", "src", "errors", "config", "health", "serving"]
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
 }
