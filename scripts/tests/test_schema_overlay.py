@@ -23,20 +23,20 @@ def test_the_revisions_of_the_pull_request_replace_those_of_main(tmp_path: Path)
     write(pull_request, "backend/migrations/env.py", "pull request environment")
     write(pull_request, "backend/migrations/app/versions/first.py", "first")
     write(pull_request, "backend/migrations/app/versions/added.py", "added")
+    write(pull_request, "backend/migrations/app/frozen_sql/schema.sql", "read by a revision")
     write(pull_request, "backend/migrations/auth/versions/second_series.py", "second series")
     write(pull_request, "backend/src/app/new_model.py", "code of the pull request")
 
     copied = overlay(pull_request, main)
 
-    assert copied == [
-        Path("backend/migrations/app/versions"),
-        Path("backend/migrations/auth/versions"),
-    ]
+    assert copied == [Path("backend/migrations/app"), Path("backend/migrations/auth")]
     assert sorted(path.name for path in (main / "backend/migrations/app/versions").iterdir()) == [
         "added.py",
         "first.py",
     ]
     assert (main / "backend/migrations/auth/versions/second_series.py").is_file()
+    # A file a revision reads beside its `versions/` comes with it.
+    assert (main / "backend/migrations/app/frozen_sql/schema.sql").is_file()
     assert (main / "backend/alembic.ini").read_text(encoding="utf-8") == "pull request ini"
     # What is not a revision stays the code of `main`.
     assert (main / "backend/migrations/env.py").read_text(encoding="utf-8") == "main environment"
