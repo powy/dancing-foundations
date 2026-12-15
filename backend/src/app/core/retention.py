@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 # The default delay of finished jobs (ADR-0079): a project that keeps them longer changes it here.
 FINISHED_JOBS_RETENTION_DAYS = 30
+# What an email was, to whom, when and with what result (its content is cleared at sending): ADR-0041.
+EMAIL_OUTBOX_RETENTION_DAYS = 30
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,12 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     "project_identity": Permanent(
         lifecycle="One row, for the life of the database: the name the start-up check reads",
         origin="ADR-0080",
+    ),
+    "email_outbox": Delay(
+        days=EMAIL_OUTBOX_RETENTION_DAYS,
+        starts_at="End of sending (sent or failed)",
+        purge_condition="The row is sent or failed; a queued row is never purged",
+        origin="ADR-0041, ADR-0079",
     ),
     "procrastinate_jobs": Delay(
         days=FINISHED_JOBS_RETENTION_DAYS,
