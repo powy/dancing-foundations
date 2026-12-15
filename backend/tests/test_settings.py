@@ -72,3 +72,17 @@ def test_the_session_lifetimes_default_to_90_days_and_14_days() -> None:
     lifetimes = Settings().session_lifetimes()
 
     assert (lifetimes.absolute.days, lifetimes.idle.days) == (90, 14)
+
+
+@pytest.mark.req("CASE-SESSION-003")
+def test_the_secure_flag_reads_the_four_words_of_the_contract_and_nothing_else(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_ENVIRONMENT", "development")
+    monkeypatch.setenv("APP_SESSION_COOKIE_NAME", "session")
+    for word, expected in (("false", False), ("0", False), ("true", True), ("1", True)):
+        monkeypatch.setenv("APP_SESSION_COOKIE_SECURE", word)
+        assert load_settings().session_cookie_secure is expected
+    monkeypatch.setenv("APP_SESSION_COOKIE_SECURE", "no")
+    with pytest.raises(ValidationError):
+        load_settings()

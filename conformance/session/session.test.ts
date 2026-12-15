@@ -35,7 +35,7 @@ describe("CSRF and the one transport", () => {
   it("CONF-SESSION-001: an Origin that is another site, another scheme, another port or null is refused", async () => {
     const origins = [
       "https://evil.example",
-      "http://localhost",
+      ownOrigin().replace("https:", "http:"),
       `${ownOrigin()}:8443`,
       `${ownOrigin()}.evil.example`,
       "null",
@@ -72,7 +72,9 @@ describe("CSRF and the one transport", () => {
 
   it("CONF-SESSION-004: GET and OPTIONS need neither the Origin nor the header", async () => {
     expect((await plainFetch("/api/config")).status).toBe(200);
-    expect((await plainFetch("/api/config", { method: "OPTIONS" })).status).not.toBe(403);
+    for (const method of ["HEAD", "OPTIONS"]) {
+      expect((await plainFetch("/api/config", { method })).status).not.toBe(403);
+    }
   });
 
   it("CONF-SESSION-005: a session cookie with an Authorization header is refused, on a safe method and with every proof", async () => {

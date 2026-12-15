@@ -28,8 +28,12 @@ logger = logging.getLogger(__name__)
 API_PREFIX = "/api"
 
 
-def is_api_path(path: str) -> bool:
-    return path == API_PREFIX or path.startswith(f"{API_PREFIX}/")
+def is_api_path(path: str, root_path: str = "") -> bool:
+    """Whether the guard applies: the path as routing reads it, with the root path and repeated
+    leading slashes removed (the frontend's router treats `//api/x` as an API address too)."""
+    routed = path.removeprefix(root_path) if root_path else path
+    normalized = "/" + routed.lstrip("/")
+    return normalized == API_PREFIX or normalized.startswith(f"{API_PREFIX}/")
 
 
 def refusal_of(
@@ -54,7 +58,7 @@ class SessionGuardMiddleware:
         self._cookie = cookie
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not is_api_path(scope["path"]):
+        if scope["type"] != "http" or not is_api_path(scope["path"], scope.get("root_path", "")):
             await self._app(scope, receive, send)
             return
         refusal = refusal_of(scope["method"], scope["scheme"], Headers(scope=scope), self._cookie)

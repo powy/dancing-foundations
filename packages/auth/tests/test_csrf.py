@@ -56,5 +56,8 @@ def test_an_unsafe_request_to_an_unknown_origin_is_refused() -> None:
 def test_the_origin_of_a_request_is_its_scheme_and_host() -> None:
     assert request_origin("https", "localhost") == "https://localhost"
     assert request_origin("http", "localhost:5173") == "http://localhost:5173"
+    assert request_origin("https", "Example.COM:443") == "https://example.com"
+    assert request_origin("http", "localhost:80") == "http://localhost"
+    assert request_origin("https", "localhost:8443") == "https://localhost:8443"
     assert request_origin("https", None) is None
     assert request_origin("https", "") is None

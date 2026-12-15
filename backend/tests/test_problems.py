@@ -394,3 +394,7 @@ def test_a_route_that_declares_two_codes_describes_both() -> None:
     descriptions = application.openapi()["paths"]["/api/two"]["get"]["responses"]["409"]
 
     assert descriptions["description"] == "Refund exceeds payment, Conflict"
+
+
+def test_the_generic_code_of_a_403_is_forbidden_not_the_csrf_refusal() -> None:
+    assert code_for_status(403) is FORBIDDEN

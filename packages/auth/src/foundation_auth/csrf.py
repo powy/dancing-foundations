@@ -4,8 +4,7 @@ A request that can change state (any method but GET, HEAD and OPTIONS) must come
 application's own origin and carry the custom header. A browser adds the `Origin` header to such
 a request and a page of another site cannot set a custom header without a preflight, which the
 API never allows: the two together stop a cross-site request. Sign-in and sign-out are checked
-like the rest. Bearer requests are exempt once they exist: a browser never attaches those by
-itself; until then every request is checked.
+like the rest.
 """
 
 from collections.abc import Mapping
@@ -16,6 +15,7 @@ from typing import Final
 CSRF_HEADER: Final = "x-csrf-protection"
 CSRF_HEADER_VALUE: Final = "1"
 SAFE_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
+DEFAULT_PORTS: Final = {"http": 80, "https": 443}
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,14 @@ CsrfDecision = CsrfAccepted | CsrfRefused
 
 def request_origin(scheme: str, host: str | None) -> str | None:
     """The origin a request was made to, as a browser writes it in `Origin`."""
-    return None if not host else f"{scheme}://{host}"
+    if not host:
+        return None
+    # A browser writes the scheme and host in lower case and leaves out the scheme's default port.
+    lowered_scheme, lowered_host = scheme.lower(), host.lower()
+    default_port = DEFAULT_PORTS.get(lowered_scheme)
+    if default_port is not None:
+        lowered_host = lowered_host.removesuffix(f":{default_port}")
+    return f"{lowered_scheme}://{lowered_host}"
 
 
 def check_csrf(method: str, headers: Mapping[str, str], own_origin: str | None) -> CsrfDecision:

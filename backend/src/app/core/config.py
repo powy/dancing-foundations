@@ -25,6 +25,7 @@ from foundation_auth.sessions import (
     is_production_cookie,
 )
 from pydantic import (
+    BeforeValidator,
     Field,
     NonNegativeFloat,
     NonNegativeInt,
@@ -44,6 +45,14 @@ LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 def parse_locales(value: str) -> tuple[str, ...]:
     """Split `en, fr` into its codes; an empty piece (`en,,fr`) is kept so the check refuses it."""
     return tuple(piece.strip() for piece in value.split(",")) if value.strip() else ()
+
+
+def strict_boolean(value: object) -> object:
+    """`true`, `false`, `1` or `0` and nothing else (contract/settings.md): no `yes` or `on`."""
+    if isinstance(value, str) and value.lower() not in {"true", "false", "1", "0"}:
+        message = "must be true, false, 1 or 0"
+        raise ValueError(message)
+    return value
 
 
 class Environment(StrEnum):
@@ -134,9 +143,9 @@ class Settings(BaseSettings):
     # The session cookie and the session's lifetimes (ADR-0018). The defaults are production's:
     # `__Host-session`, `Secure`. Development and tests set a plain name and no `Secure`, since
     # WebKit refuses a `Secure` cookie on `http://localhost`; production refuses to start with
-    # anything else (`_production_cookie_is_the_strict_one`).
+    # anything else (`_session_cookie_is_valid`).
     session_cookie_name: str = PRODUCTION_COOKIE_NAME
-    session_cookie_secure: bool = True
+    session_cookie_secure: Annotated[bool, BeforeValidator(strict_boolean)] = True
     session_absolute_lifetime_seconds: PositiveInt = DEFAULT_ABSOLUTE_LIFETIME_SECONDS
     session_idle_lifetime_seconds: PositiveInt = DEFAULT_IDLE_LIFETIME_SECONDS
 

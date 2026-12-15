@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from foundation_auth.csrf import CSRF_HEADER
 
 from app.core.config import Environment, Settings
+from app.core.session_guard import is_api_path
 from app.main import create_app
 
 ORIGIN = "http://testserver"
@@ -66,6 +67,21 @@ def test_an_unsafe_request_without_its_proof_is_refused_before_the_route(
 @pytest.mark.req("CASE-SESSION-006")
 def test_a_request_to_a_route_that_does_not_exist_is_refused_too(api: TestClient) -> None:
     refused(api.post("/api/nothing-here").json())
+
+
+@pytest.mark.req("CASE-SESSION-006")
+@pytest.mark.parametrize(
+    "path", ["http://testserver//api/changes", "http://testserver///api/changes", "/api/changes/"]
+)
+def test_the_guard_reads_the_address_as_the_frontend_does(api: TestClient, path: str) -> None:
+    refused(api.post(path).json())
+
+
+@pytest.mark.req("CASE-SESSION-006")
+def test_the_root_path_is_not_part_of_the_address_the_guard_reads() -> None:
+    assert is_api_path("/prefix/api/x", "/prefix")
+    assert not is_api_path("/prefix/other", "/prefix")
+    assert not is_api_path("/apix")
 
 
 @pytest.mark.req("CASE-SESSION-006")

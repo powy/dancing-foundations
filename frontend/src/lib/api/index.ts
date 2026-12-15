@@ -9,8 +9,9 @@ import { addRequestId } from "./request-id";
 
 // A module runs once, so the interceptor is registered once however many files import it.
 client.interceptors.request.use((request) => addRequestId(request, newRequestId()));
-// One place adds the CSRF proof to every request that can change state: a hand-written `fetch`
-// would lack it, which Biome's refusal of the bare client prevents (ADR-0018, ADR-0029).
+// One place adds the CSRF proof to every request that can change state: the generated client is
+// only imported here, so every call made through it carries it (ADR-0018, ADR-0029). A
+// hand-written `fetch` would lack it.
 client.interceptors.request.use(addCsrfHeader);
 
 // `crypto.randomUUID` exists only in a secure context (HTTPS or localhost); a development
