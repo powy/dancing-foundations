@@ -9,13 +9,12 @@ between the two, with no transaction open, and only for a link that is still usa
 make the server hash for the price of a made-up token.
 """
 
-import asyncio
 import datetime as dt
 import logging
 import uuid
 from typing import Annotated
 
-from fastapi import Request, Response
+from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
 from foundation_auth.emails import normalize_email
 from foundation_auth.password_policy import (
@@ -25,7 +24,7 @@ from foundation_auth.password_policy import (
     PasswordTooShort,
     password_faults,
 )
-from foundation_auth.passwords import PasswordHashing, create_password_hashing
+from foundation_auth.passwords import PasswordHashing
 from foundation_auth.sessions import set_cookie_header
 from foundation_auth.sign_up import (
     AddressTaken,
@@ -44,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.flags import SIGN_UP, require_flag
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
@@ -66,11 +66,12 @@ from app.platform.email.api import is_sendable_address
 
 logger = logging.getLogger(__name__)
 
-router = api_router()
+# FLAG-CLEANUP(sign_up): drop the dependency, and the flag, once sign-up is complete.
+router = api_router(dependencies=[Depends(require_flag(SIGN_UP))])
 
 MAX_EMAIL_LENGTH = 320
 LANGUAGE_FORMAT = r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
-TOKEN_FIELD_LENGTH = 64
+TOKEN_FIELD_LENGTH = 1024
 
 
 class SignUpRequest(BaseModel):
@@ -127,26 +128,9 @@ def email_context(settings: Settings, public_url: str) -> EmailContext:
     )
 
 
-_hashing_lock = asyncio.Lock()
-
-
-async def password_hashing_of(request: Request) -> PasswordHashing:
-    """The hashing of this process, made on the first use and closed with the application.
-
-    Making it computes one hash, so it runs off the event loop; `app.state` keeps it.
-    """
-    state = request.app.state
-    async with _hashing_lock:
-        hashing: PasswordHashing | None = getattr(state, "password_hashing", None)
-        if hashing is None:
-            settings: Settings = state.settings
-            hashing = await asyncio.to_thread(
-                create_password_hashing,
-                settings.argon2_parameters(),
-                settings.argon2_memory_budget_mib,
-                settings.argon2_processes,
-            )
-            state.password_hashing = hashing
+def password_hashing_of(request: Request) -> PasswordHashing:
+    """The hashing of this process, made at start and closed with the application."""
+    hashing: PasswordHashing = request.app.state.password_hashing
     return hashing
 
 
@@ -206,10 +190,10 @@ async def complete(body: SignUpCompleteRequest, request: Request) -> Response:
     engine = engine_of(request)
     # First block: only read, so a dead link costs no hash.
     async with unit_of_work(engine) as session:
-        usable = await link_is_usable(session, body.token, utc_now())
-    if not usable:
-        return problem(INVALID_LINK)
-    password_hash = await (await password_hashing_of(request)).hash(body.password)
+        refusal = await link_is_usable(session, body.token, utc_now())
+    if refusal is not None:
+        return answer_for(refusal, settings, utc_now())
+    password_hash = await password_hashing_of(request).hash(body.password)
 
     now = utc_now()
     outcome: SignUpOutcome = LinkNotUsable()

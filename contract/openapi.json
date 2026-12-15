@@ -302,7 +302,7 @@
             "type": "string"
           },
           "token": {
-            "maxLength": 64,
+            "maxLength": 1024,
             "title": "Token",
             "type": "string"
           }

@@ -104,7 +104,12 @@ def render(email: AuthEmail, context: EmailContext) -> EmailToSend:
                         "You already have an account at %(application)s",
                         application=context.application,
                     ),
-                    catalog.text("To sign in, open this link:"),
+                    catalog.text(
+                        "Someone asked to create an account with this email address, "
+                        "but an account already exists."
+                    )
+                    + "\n\n"
+                    + catalog.text("To sign in, open this link:"),
                     sign_in_link(context.public_url),
                     (
                         catalog.text(

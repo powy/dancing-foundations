@@ -34,6 +34,7 @@ SIGN_UP_PURPOSE: Final = "sign_up"
 LOCAL_ISSUER: Final = "local"
 DEFAULT_LINK_LIFETIME: Final = dt.timedelta(hours=24)
 ACTIVE: Final = "active"
+UNIQUE_ADDRESS: Final = "uq_accounts_email"
 COOKIE_TRANSPORT: Final = "cookie"
 SIGN_UP_COMPLETED: Final = "auth.sign_up_completed"
 ACCOUNT_ACTOR: Final = "account"
@@ -137,15 +138,23 @@ def _usable_link(token_hash: bytes, now: dt.datetime) -> Select[tuple[uuid.UUID,
     )
 
 
-async def link_is_usable(session: AsyncSession, token_value: str, now: dt.datetime) -> bool:
-    """Whether a link's token can still complete a sign-up: no write, no lock.
+async def link_is_usable(
+    session: AsyncSession, token_value: str, now: dt.datetime
+) -> LinkNotUsable | AddressTaken | None:
+    """Why a link cannot complete a sign-up, or `None` when it can: no write, no lock.
 
-    It lets the caller refuse a dead link before it spends the cost of hashing a password.
+    It lets the caller refuse a dead link, or one whose address has an account since, before it
+    spends the cost of hashing a password, so a link that can never be used up cannot make the
+    server hash again and again.
     """
     token_hash = hash_token(token_value)
     if token_hash is None:
-        return False
-    return (await session.execute(_usable_link(token_hash, now))).first() is not None
+        return LinkNotUsable()
+    link = (await session.execute(_usable_link(token_hash, now))).first()
+    if link is None:
+        return LinkNotUsable()
+    taken = await session.scalar(select(accounts.c.id).where(accounts.c.email == link.email))
+    return None if taken is None else AddressTaken()
 
 
 @dataclass(frozen=True)
@@ -177,7 +186,7 @@ AccountCreatedHook = Callable[[AsyncSession, uuid.UUID, dt.datetime], Awaitable[
 class SignUpCompletion:
     """What a person sent to complete: the link's token and the hash of the password they chose."""
 
-    token_value: str
+    token_value: str = field(repr=False)
     password_hash: str = field(repr=False)
     request_id: str | None
 
@@ -211,9 +220,20 @@ async def complete_sign_up(
 
     account_id = uuid.uuid7()
     method_id = uuid.uuid7()
-    await session.execute(
-        update(auth_tokens).where(auth_tokens.c.id == link_id).values(consumed_at=now)
+    # One conditional statement consumes the link (`stored-formats.md`); the lock above makes a
+    # second completion wait and find it used.
+    consumed = await session.scalar(
+        update(auth_tokens)
+        .where(
+            auth_tokens.c.id == link_id,
+            auth_tokens.c.consumed_at.is_(None),
+            auth_tokens.c.expires_at > now,
+        )
+        .values(consumed_at=now)
+        .returning(auth_tokens.c.id)
     )
+    if consumed is None:
+        return LinkNotUsable()
     try:
         await session.execute(
             insert(accounts).values(
@@ -225,8 +245,11 @@ async def complete_sign_up(
                 updated_at=now,
             )
         )
-    except IntegrityError:
+    except IntegrityError as error:
         # Two links for one address completed at once: the unique constraint is the last guard.
+        # Any other constraint is a bug, raised and answered once at the edge.
+        if getattr(getattr(error.orig, "diag", None), "constraint_name", None) != UNIQUE_ADDRESS:
+            raise
         return AddressTaken()
     await session.execute(
         insert(sign_in_methods).values(

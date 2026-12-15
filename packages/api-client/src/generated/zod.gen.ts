@@ -97,7 +97,7 @@ export const zServiceUnavailableProblem = z.object({
 export const zSignUpCompleteRequest = z.object({
     password: z.string(),
     terms_version: z.string().max(64),
-    token: z.string().max(64)
+    token: z.string().max(1024)
 });
 
 /**

@@ -37,6 +37,7 @@ def test_the_notice_for_an_address_with_an_account_offers_to_sign_in_and_holds_n
     message = render(AccountExistsEmail(recipient="ada@example.org", language="en"), CONTEXT)
 
     assert message.subject == "You already have an account at Snacky"
+    assert "Someone asked to create an account with this email address" in message.text
     assert "https://app.example.org/sign-in" in message.text
     assert "token" not in message.text
 

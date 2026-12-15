@@ -68,8 +68,8 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     ),
     "terms_acceptances": Permanent(
         lifecycle=(
-            "Kept while the account lives, as the history the data export lists; removed with "
-            "the account's own data when it is deleted"
+            "Kept while the account lives, as the history the data export lists; the right to "
+            "delete a row comes with the account-deletion work, which decides what goes"
         ),
         origin="C08, C09, ADR-0072",
     ),

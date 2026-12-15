@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from foundation_auth.passwords import create_password_hashing
 
 from app.core import health, public_config, readiness
 from app.core.config import Environment, Settings, load_settings
@@ -46,6 +47,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     try:
         instrument_engine(engine)
         await run_startup_checks(engine)
+        # Making it computes one hash, so it runs off the event loop.
+        application.state.password_hashing = await asyncio.to_thread(
+            create_password_hashing,
+            settings.argon2_parameters(),
+            settings.argon2_memory_budget_mib,
+            settings.argon2_processes,
+        )
         yield
     finally:
         try:

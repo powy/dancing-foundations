@@ -50,8 +50,9 @@ def application_with_the_flagged_route(enabled: frozenset[str]) -> FastAPI:
     return application
 
 
-def test_no_flag_is_declared_in_the_foundation() -> None:
-    assert FLAGS == ()
+def test_the_only_flag_of_the_foundation_is_the_one_of_sign_up_and_it_is_off_by_default() -> None:
+    assert [flag.name for flag in FLAGS] == ["sign_up"]
+    assert not FLAGS[0].default
 
 
 def test_a_route_behind_a_flag_that_is_off_answers_not_found() -> None:

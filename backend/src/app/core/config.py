@@ -256,10 +256,13 @@ class Settings(BaseSettings):
         if value is None:
             return None
         parts = urlsplit(value)
-        if parts.scheme not in {"http", "https"} or not parts.netloc or parts.path.strip("/"):
-            message = "APP_PUBLIC_URL must be an http or https address with no path"
-            raise ValueError(message)
-        if parts.query or parts.fragment or parts.username or parts.password:
+        is_origin = (
+            parts.scheme in {"http", "https"}
+            and parts.netloc
+            and not parts.path.strip("/")
+            and not (parts.query or parts.fragment or parts.username or parts.password)
+        )
+        if not is_origin:
             message = "APP_PUBLIC_URL must be an http or https address with no path"
             raise ValueError(message)
         return f"{parts.scheme}://{parts.netloc}"

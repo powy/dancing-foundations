@@ -8,12 +8,14 @@ import re
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import httpx
 import pytest
 from csrf_proof import CSRF_PROOF
 from database_access import owner_query
 from database_server import ClonedDatabase, TestServer
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from worker_processes import start_worker, stop_worker, wait_until
@@ -43,6 +45,7 @@ def application(database: ClonedDatabase, **settings: object) -> TestClient:
                 environment=Environment.TEST,
                 database_url=SecretStr(database.application_url),
                 public_url=PUBLIC_URL,
+                enabled_flags=frozenset({"sign_up"}),
                 enabled_locales=("en", "fr"),
                 **settings,  # type: ignore[arg-type]
             )
@@ -251,6 +254,7 @@ def test_without_a_public_address_sign_up_is_unavailable(cloned_database: Cloned
         environment=Environment.TEST,
         database_url=SecretStr(cloned_database.application_url),
         public_url=None,
+        enabled_flags=frozenset({"sign_up"}),
     )
     with TestClient(create_app(settings), headers=CSRF_PROOF) as client:
         response = client.post(SIGN_UP, json={"email": new_address()})
@@ -347,3 +351,52 @@ def messages_to(server: TestServer, recipient: str) -> list[dict[str, object]]:
     response.raise_for_status()
     found: list[dict[str, object]] = response.json()["messages"]
     return found
+
+
+@pytest.mark.req("CASE-AUTH-005")
+def test_a_second_link_for_an_address_that_has_an_account_is_refused_before_the_password_is_hashed(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = new_address()
+    api.post(SIGN_UP, json={"email": address})
+    api.post(SIGN_UP, json={"email": address})
+    bodies = [body for _, body in queued_emails(cloned_database, address)]
+    tokens = [LINK.search(body).group(1) for body in bodies]  # type: ignore[union-attr]
+    assert len(tokens) == 2
+    assert complete(api, tokens[0]).status_code == 201
+
+    hashed: list[str] = []
+    hashing = cast(FastAPI, api.app).state.password_hashing
+    original = hashing.hash
+
+    async def counting(password: str) -> str:
+        hashed.append(password)
+        return str(await original(password))
+
+    monkeypatch.setattr(type(hashing), "hash", lambda _self, password: counting(password))
+    refused = complete(api, tokens[1])
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "conflict"
+    assert hashed == []
+    assert count(cloned_database, "accounts") == 1
+    assert count(cloned_database, "auth_tokens", "consumed_at IS NULL") == 1
+
+
+def test_while_the_flag_is_off_the_sign_up_routes_do_not_exist(
+    cloned_database: ClonedDatabase,
+) -> None:
+    settings = Settings(
+        environment=Environment.TEST,
+        database_url=SecretStr(cloned_database.application_url),
+        public_url=PUBLIC_URL,
+        enabled_flags=frozenset(),
+    )
+    with TestClient(create_app(settings), headers=CSRF_PROOF) as client:
+        asked = client.post(SIGN_UP, json={"email": new_address()})
+        completed = client.post(
+            COMPLETE, json={"token": "A" * 43, "password": "x", "terms_version": "1"}
+        )
+
+    assert asked.status_code == completed.status_code == 404
+    assert count(cloned_database, "auth_tokens") == 0
