@@ -1,4 +1,4 @@
-# ADR-0103: The worker's entry point
+# ADR-0211: The worker's entry point
 
 - **Status:** Proposed
 - **Date:** 2026-12-14
