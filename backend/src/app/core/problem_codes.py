@@ -1,0 +1,104 @@
+"""The public codes of `contract/problem-codes.json` (ADR-0083, CTR-R8). Generated: do not edit.
+
+Change the file, then run `mise run generate:problem-codes`; `mise run lint` fails when
+this module and the file differ. A route, a service or a test names a code through the
+constants below, never by writing a new `ProblemCode` of its own.
+"""
+
+from app.core.problem_model import FieldErrorCode, ProblemCode, ProblemParams
+
+
+class GreaterThan(ProblemParams):
+    gt: int | float
+
+
+class GreaterOrEqual(ProblemParams):
+    ge: int | float
+
+
+class LessThan(ProblemParams):
+    lt: int | float
+
+
+class LessOrEqual(ProblemParams):
+    le: int | float
+
+
+class MaxLength(ProblemParams):
+    max_length: int
+
+
+class MinLength(ProblemParams):
+    min_length: int
+
+
+BAD_REQUEST = ProblemCode("bad_request", 400, "Bad request")
+CONFLICT = ProblemCode("conflict", 409, "Conflict")
+FORBIDDEN = ProblemCode("forbidden", 403, "Forbidden")
+INTERNAL_ERROR = ProblemCode("internal_error", 500, "Internal error")
+MALFORMED_JSON = ProblemCode("malformed_json", 400, "Malformed JSON")
+METHOD_NOT_ALLOWED = ProblemCode("method_not_allowed", 405, "Method not allowed")
+NOT_FOUND = ProblemCode("not_found", 404, "Not found")
+PAYLOAD_TOO_LARGE = ProblemCode("payload_too_large", 413, "Payload too large")
+PRECONDITION_FAILED = ProblemCode("precondition_failed", 412, "Precondition failed")
+PRECONDITION_REQUIRED = ProblemCode("precondition_required", 428, "Precondition required")
+SERVICE_UNAVAILABLE = ProblemCode("service_unavailable", 503, "Service unavailable")
+TOO_MANY_REQUESTS = ProblemCode("too_many_requests", 429, "Too many requests")
+UNAUTHENTICATED = ProblemCode("unauthenticated", 401, "Authentication required")
+UNSUPPORTED_MEDIA_TYPE = ProblemCode("unsupported_media_type", 415, "Unsupported media type")
+VALIDATION_FAILED = ProblemCode("validation_failed", 422, "Validation failed")
+
+PROBLEM_CODES: tuple[ProblemCode, ...] = (
+    BAD_REQUEST,
+    CONFLICT,
+    FORBIDDEN,
+    INTERNAL_ERROR,
+    MALFORMED_JSON,
+    METHOD_NOT_ALLOWED,
+    NOT_FOUND,
+    PAYLOAD_TOO_LARGE,
+    PRECONDITION_FAILED,
+    PRECONDITION_REQUIRED,
+    SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
+    UNAUTHENTICATED,
+    UNSUPPORTED_MEDIA_TYPE,
+    VALIDATION_FAILED,
+)
+
+
+FIELD_GREATER_THAN = FieldErrorCode("greater_than", GreaterThan)
+FIELD_GREATER_THAN_OR_EQUAL = FieldErrorCode("greater_than_or_equal", GreaterOrEqual)
+FIELD_INVALID = FieldErrorCode("invalid")
+FIELD_INVALID_CHOICE = FieldErrorCode("invalid_choice")
+FIELD_INVALID_FORMAT = FieldErrorCode("invalid_format")
+FIELD_INVALID_JSON = FieldErrorCode("invalid_json")
+FIELD_INVALID_TYPE = FieldErrorCode("invalid_type")
+FIELD_LESS_THAN = FieldErrorCode("less_than", LessThan)
+FIELD_LESS_THAN_OR_EQUAL = FieldErrorCode("less_than_or_equal", LessOrEqual)
+FIELD_REQUIRED = FieldErrorCode("required")
+FIELD_STRING_TOO_LONG = FieldErrorCode("string_too_long", MaxLength)
+FIELD_STRING_TOO_SHORT = FieldErrorCode("string_too_short", MinLength)
+FIELD_TOO_LONG = FieldErrorCode("too_long", MaxLength)
+FIELD_TOO_SHORT = FieldErrorCode("too_short", MinLength)
+FIELD_UNKNOWN_FIELD = FieldErrorCode("unknown_field")
+FIELD_UNKNOWN_PARAMETER = FieldErrorCode("unknown_parameter")
+
+FIELD_ERROR_CODES: tuple[FieldErrorCode, ...] = (
+    FIELD_GREATER_THAN,
+    FIELD_GREATER_THAN_OR_EQUAL,
+    FIELD_INVALID,
+    FIELD_INVALID_CHOICE,
+    FIELD_INVALID_FORMAT,
+    FIELD_INVALID_JSON,
+    FIELD_INVALID_TYPE,
+    FIELD_LESS_THAN,
+    FIELD_LESS_THAN_OR_EQUAL,
+    FIELD_REQUIRED,
+    FIELD_STRING_TOO_LONG,
+    FIELD_STRING_TOO_SHORT,
+    FIELD_TOO_LONG,
+    FIELD_TOO_SHORT,
+    FIELD_UNKNOWN_FIELD,
+    FIELD_UNKNOWN_PARAMETER,
+)

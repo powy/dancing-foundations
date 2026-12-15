@@ -9,7 +9,7 @@ The areas are the closed list of ADR-0124 (rule 5): `AUTH`, `SESSION`, `ORG`, `I
 
 A line is `` - `<identifier>`: <the guarantee, in one sentence>. Source: <the record or the proof>. `` and, for a `CASE-`, ` Not black-box: <why>.` The guarantee is about behavior; a value that is private to a backend (the content of a cursor, an `ETag`, the fingerprint of an idempotent request, the rate-limit key) is never part of one.
 
-This file grows with every slice that builds something observable. What it covers so far is background work and transactions; the other parts of CTR-R11 arrive with the slice that builds them.
+This file grows with every slice that builds something observable. What it covers so far is the error format and validation, values private to a backend, background work and transactions; the other parts of CTR-R11 arrive with the slice that builds them.
 
 ## Background work
 
@@ -22,6 +22,32 @@ This file grows with every slice that builds something observable. What it cover
 
 - `CASE-TXN-001`: When the database refuses a commit after the route wrote, the client gets an error response (a problem document with status `500` and the code `internal_error`), never a success; nothing the transaction wrote remains; and no text of the database's message or of the submitted values is in the response. Source: ADR-0083, ADR-0091 rule 3. Not black-box: it needs a constraint checked at the commit that no public route can trigger.
 - `CASE-TXN-002`: No database transaction is open while a job or a request waits on a call to an external service. Source: ADR-0009, ADR-0065. Not black-box: it is seen from the database's own list of sessions, which the suite never opens.
+
+## Errors and validation
+
+The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the rules about how they are used. Until the conformance suite exists (CTR-S5) the FastAPI backend's own tests prove them, and `conformance/errors/` will hold the table of invalid inputs with their expected codes, one fault at a time for a shape error.
+
+- `CONF-ERR-001`: Every error response is `application/problem+json` with exactly the members `type`, `title`, `status`, `code`, `params`, `errors` and `request_id`, and its `status` is the HTTP status. Source: ADR-0083.
+- `CONF-ERR-002`: The `code` of an error response, and of every entry of `errors`, is listed in `problem-codes.json`; `type` is `/problems/` followed by the code with its underscores written as dashes; `params` has exactly the parameters the schema of that code lists. Source: ADR-0083, CTR-R8.
+- `CONF-ERR-003`: The `location` of an entry of `errors` is the source of the value (`body`, `query`, `path`, `header` or `cookie`), then the path of the field, a name for an object and a number for a position in a list (`["body", "title"]`, `["body", "items", 2, "name"]`). A segment that is not shaped like a field name is written `*`. Source: ADR-0083, CTR-R10.
+- `CONF-ERR-004`: `errors` is unordered: a client compares it as a set of (`location`, `code`, `params`). Source: CTR-R10.
+- `CONF-ERR-005`: A body with a shape error (a value of the wrong JSON type, a missing required field, a field the route does not know) is answered `422` with the code `validation_failed` and at least one entry of `errors`, whose code is `invalid_type`, `required` or `unknown_field`. Source: CTR-R10.
+- `CONF-ERR-006`: A body that is not JSON is answered `400` with the code `malformed_json` and one entry of `errors`, located at `["body"]`, with the code `invalid_json`. The position of the fault is not in the answer. Source: CTR-R9, CTR-R10.
+- `CONF-ERR-007`: A body of the right shape that breaks constraints lists every one it breaks, one entry each, with the code of the constraint (`string_too_short`, `string_too_long`, `too_short`, `too_long`, `greater_than`, `greater_than_or_equal`, `less_than`, `less_than_or_equal`, `invalid_format`, `invalid_choice`) and its limit as the parameter (`max_length`, `min_length`, `gt`, `ge`, `lt`, `le`). Source: CTR-R9, CTR-R10.
+- `CONF-ERR-008`: A route that reads a JSON body refuses a body whose `Content-Type` names another media type with `415` and the code `unsupported_media_type`, before it reads the body. A request with no `Content-Type` is read as JSON. Source: CTR-R9.
+- `CONF-ERR-009`: A query parameter the route does not declare is answered `422` with the code `validation_failed` and, for each such parameter, an entry located at `["query", <name>]` with the code `unknown_parameter`; the route does not run. Source: CTR-R9.
+- `CONF-ERR-010`: No submitted value, no message of the language or of a library, and no constraint other than the ones a code lists as parameters is in an error response. Source: ADR-0083.
+- `CONF-ERR-011`: A route that does not exist is answered `404` with the code `not_found`, and a method the route does not allow `405` with the code `method_not_allowed` and the `Allow` header. Source: ADR-0083.
+- `CONF-ERR-012`: A failure of the server is answered `500` with the code `internal_error` and the `request_id`, and nothing else of the failure. Source: ADR-0083, ADR-0091.
+
+## Values private to a backend
+
+These values exist, but their content is not part of the contract: a client never reads, builds or compares them for anything but equality, and two backends may write them differently. Only the behavior around them is contract, in the lines of the other sections.
+
+- The content of a cursor: a client sends back the one it received, and a cursor it did not receive is refused.
+- An `ETag`: a client sends back the one it received in `If-Match`; its form is not read.
+- The fingerprint of an idempotent request: what a backend compares to tell a repeated request from a different one under the same `Idempotency-Key`.
+- The rate-limit key: what a backend counts a request against.
 
 ## Jobs shown outside the engine
 

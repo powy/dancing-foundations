@@ -7,7 +7,7 @@ Everything a backend must respect, in files that belong to no backend (ADR-0120,
 | `openapi.json` | The public API document: OpenAPI 3.1, keys sorted. Committed; `mise run generate:contract` writes it from the FastAPI application, and CI fails when it is stale. | CTR-S1 |
 | `openapi-operator.json` | Reserved: the operator API document of the backoffice. Not written yet. | the BKO spec |
 | `releases/` | Reserved: the schemas of released application versions. Not written yet. | the MOB spec |
-| `problem-codes.json` | The public error code registry (ADR-0083) as data. | CTR-S4 |
+| `problem-codes.json` | The public error code registry (ADR-0083) as data, edited by hand: the source of every backend's constants. | CTR-S4 |
 | `behavior-cases.md` | The rules a document cannot express, each with a `CONF-` or `CASE-` identifier. | CTR-S3, grown by every later slice |
 | `stored-formats.md` | What is written in shared database columns, to the byte. | CTR-S8 |
 | `auth-vectors.json` | Test vectors of the stored formats, made by the reference backend. | CTR-S8 |
@@ -33,3 +33,7 @@ Every schema in `components` has an explicit contract name (`ItemResponse`). A n
 ## Changing the API
 
 Change the FastAPI code, then run `mise run generate:contract` and `mise run generate:client`, and commit both results with the change.
+
+## Problem codes
+
+`problem-codes.json` is the closed list of the codes an API answer can carry. `codes` holds the codes of a problem: for each, its `status`, its problem `type` (`/problems/` and the code with dashes), its English `title` and the JSON Schema of its `params`. `field_codes` holds the codes of one field in error (`errors[].code`), each with the schema of its `params`; they are defined by the constraint (`string_too_long`), never by a validation library's error type. A `params` schema is an object that allows no other property, whose properties are all required integers or numbers (no submitted value can travel in a parameter), with a `title` that names its model when it has any. The FastAPI backend's constants are generated from the file: change it, then run `mise run generate:problem-codes`; `mise run lint` fails when the two differ. Adding a code to the file is a change of the public API.

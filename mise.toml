@@ -76,6 +76,7 @@ run = [
   "uv run --locked --project scripts python -m repo_checks.message_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.po_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.behavior_cases check",
+  "uv run --locked --project scripts python -m repo_checks.problem_codes check",
 ]
 
 [tasks.typecheck]
@@ -207,6 +208,12 @@ run = "uv run --locked --project scripts python -m repo_checks.repo_settings che
 [tasks."generate:contract"]
 description = "Regenerate the committed API document, contract/openapi.json, from the FastAPI application"
 run = "uv run --locked --project scripts python -m repo_checks.contract generate"
+
+# The public code registry is `contract/problem-codes.json`, edited by hand (CTR-R8); the FastAPI
+# backend's constants are written from it. `lint` runs `check`, so a stale module fails CI.
+[tasks."generate:problem-codes"]
+description = "Regenerate the backend's problem code constants from contract/problem-codes.json"
+run = "uv run --locked --project scripts python -m repo_checks.problem_codes generate"
 
 # The client is committed and never edited by hand (ADR-0029). Its only input is the committed
 # document, never a backend (ADR-0120): run `generate:contract` first after an API change. `lint`

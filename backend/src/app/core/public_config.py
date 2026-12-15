@@ -8,13 +8,14 @@ later cannot reach this answer; a value joins it by a line here, in the model an
 
 from collections.abc import Iterable
 
-from fastapi import APIRouter, Request, Response
+from fastapi import Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from app.core.config import Settings
+from app.core.contract_route import api_router
 from app.core.flags import FLAGS, FlagDefinition
 
-router = APIRouter()
+router = api_router()
 
 # The answer changes with a deployment, not with a request: the browser may keep it but asks the
 # server whether it is still current before using it.

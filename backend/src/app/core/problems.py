@@ -5,8 +5,9 @@ parameters that code allows, the fields in error and the request's identifier. A
 built from the allow-lists below and never from an exception, a submitted value or Pydantic's
 context: a code, a controlled location and typed parameters are all that leave the process.
 
-To add a business error, append a `ProblemCode` to `PROBLEM_CODES` with the model of its
-parameters (frozen, with no field that could hold a submitted value). A router returns it with
+The codes are generated from `contract/problem-codes.json` into `problem_codes.py`. To add a
+business error, add it to that file with the schema of its parameters (no field that could hold a
+submitted value) and run `mise run generate:problem-codes`. A router returns it with
 `problem(CODE, **params)`; a dependency, which cannot return a value to the route, raises
 `ProblemError(CODE, **params)` (ADR-0091, rule 4). Both end in the same body.
 
@@ -15,104 +16,38 @@ The functions of this module are pure, except `problem`, which reads the request
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from typing import Any
 
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from app.core.problem_codes import (
+    BAD_REQUEST,
+    FIELD_GREATER_THAN,
+    FIELD_GREATER_THAN_OR_EQUAL,
+    FIELD_INVALID,
+    FIELD_INVALID_CHOICE,
+    FIELD_INVALID_FORMAT,
+    FIELD_INVALID_JSON,
+    FIELD_INVALID_TYPE,
+    FIELD_LESS_THAN,
+    FIELD_LESS_THAN_OR_EQUAL,
+    FIELD_REQUIRED,
+    FIELD_STRING_TOO_LONG,
+    FIELD_STRING_TOO_SHORT,
+    FIELD_TOO_LONG,
+    FIELD_TOO_SHORT,
+    FIELD_UNKNOWN_FIELD,
+    FIELD_UNKNOWN_PARAMETER,
+    INTERNAL_ERROR,
+    PROBLEM_CODES,
+)
+from app.core.problem_model import FieldErrorCode, NoParams, ProblemCode, ProblemParams
 from app.core.request_id import current_request_id
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
-# A relative reference: the foundation has no address of its own (ADR-0083). A project with a
-# documentation site changes this one constant; clients compare `code`, never `type`.
-PROBLEM_TYPE_BASE = "/problems/"
-
-
-class ProblemParams(BaseModel):
-    """The parent of every model of parameters: frozen, and refusing any unknown parameter."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class NoParams(ProblemParams):
-    pass
-
-
-class MinLength(ProblemParams):
-    min_length: int
-
-
-class MaxLength(ProblemParams):
-    max_length: int
-
-
-class GreaterThan(ProblemParams):
-    gt: float
-
-
-class GreaterOrEqual(ProblemParams):
-    ge: float
-
-
-class LessThan(ProblemParams):
-    lt: float
-
-
-class LessOrEqual(ProblemParams):
-    le: float
-
-
-@dataclass(frozen=True)
-class ProblemCode:
-    """One public code: what it is called, its HTTP status and the type of its parameters."""
-
-    code: str
-    status: int
-    title: str
-    params: type[ProblemParams] = NoParams
-
-    def __post_init__(self) -> None:
-        # `headers` is the keyword of `problem` and `ProblemError` for the response's headers.
-        if "headers" in self.params.model_fields:
-            message = f"code {self.code}: 'headers' cannot be the name of a parameter"
-            raise ValueError(message)
-
-    @property
-    def type_reference(self) -> str:
-        return PROBLEM_TYPE_BASE + self.code.replace("_", "-")
-
-
-BAD_REQUEST = ProblemCode("bad_request", 400, "Bad request")
-UNAUTHENTICATED = ProblemCode("unauthenticated", 401, "Authentication required")
-FORBIDDEN = ProblemCode("forbidden", 403, "Forbidden")
-NOT_FOUND = ProblemCode("not_found", 404, "Not found")
-METHOD_NOT_ALLOWED = ProblemCode("method_not_allowed", 405, "Method not allowed")
-CONFLICT = ProblemCode("conflict", 409, "Conflict")
-PRECONDITION_FAILED = ProblemCode("precondition_failed", 412, "Precondition failed")
-PAYLOAD_TOO_LARGE = ProblemCode("payload_too_large", 413, "Payload too large")
-VALIDATION_FAILED = ProblemCode("validation_failed", 422, "Validation failed")
-PRECONDITION_REQUIRED = ProblemCode("precondition_required", 428, "Precondition required")
-TOO_MANY_REQUESTS = ProblemCode("too_many_requests", 429, "Too many requests")
-INTERNAL_ERROR = ProblemCode("internal_error", 500, "Internal error")
-SERVICE_UNAVAILABLE = ProblemCode("service_unavailable", 503, "Service unavailable")
-
-# The one list of public codes. A feature appends its business errors here, never elsewhere.
-PROBLEM_CODES: tuple[ProblemCode, ...] = (
-    BAD_REQUEST,
-    UNAUTHENTICATED,
-    FORBIDDEN,
-    NOT_FOUND,
-    METHOD_NOT_ALLOWED,
-    CONFLICT,
-    PRECONDITION_FAILED,
-    PAYLOAD_TOO_LARGE,
-    VALIDATION_FAILED,
-    PRECONDITION_REQUIRED,
-    TOO_MANY_REQUESTS,
-    INTERNAL_ERROR,
-    SERVICE_UNAVAILABLE,
-)
+# The first segment of the location of a fault in the body (CTR-R10).
+BODY_LOCATION = ("body",)
 
 
 def code_for_status(status_code: int) -> ProblemCode:
@@ -130,49 +65,42 @@ def code_for_status(status_code: int) -> ProblemCode:
 
 # --- Fields in error --------------------------------------------------------------------------
 
-
-@dataclass(frozen=True)
-class FieldErrorCode:
-    """A public code for one field in error, and the type of its parameters."""
-
-    code: str
-    params: type[ProblemParams] = NoParams
-
-
 # Pydantic's error types, translated through this table: an update of Pydantic cannot change the
 # public API, and a type that is not here becomes `invalid`, with no parameter.
-FIELD_ERROR_CODES: Mapping[str, FieldErrorCode] = {
-    "missing": FieldErrorCode("required"),
-    "string_too_short": FieldErrorCode("string_too_short", MinLength),
-    "string_too_long": FieldErrorCode("string_too_long", MaxLength),
-    "too_short": FieldErrorCode("too_short", MinLength),
-    "too_long": FieldErrorCode("too_long", MaxLength),
-    "greater_than": FieldErrorCode("greater_than", GreaterThan),
-    "greater_than_equal": FieldErrorCode("greater_than_or_equal", GreaterOrEqual),
-    "less_than": FieldErrorCode("less_than", LessThan),
-    "less_than_equal": FieldErrorCode("less_than_or_equal", LessOrEqual),
-    "string_type": FieldErrorCode("invalid_type"),
-    "int_type": FieldErrorCode("invalid_type"),
-    "float_type": FieldErrorCode("invalid_type"),
-    "bool_type": FieldErrorCode("invalid_type"),
-    "list_type": FieldErrorCode("invalid_type"),
-    "dict_type": FieldErrorCode("invalid_type"),
-    "model_attributes_type": FieldErrorCode("invalid_type"),
-    "int_parsing": FieldErrorCode("invalid_type"),
-    "float_parsing": FieldErrorCode("invalid_type"),
-    "bool_parsing": FieldErrorCode("invalid_type"),
-    "int_from_float": FieldErrorCode("invalid_type"),
-    "string_pattern_mismatch": FieldErrorCode("invalid_format"),
-    "uuid_parsing": FieldErrorCode("invalid_format"),
-    "datetime_parsing": FieldErrorCode("invalid_format"),
-    "datetime_from_date_parsing": FieldErrorCode("invalid_format"),
-    "date_parsing": FieldErrorCode("invalid_format"),
-    "enum": FieldErrorCode("invalid_choice"),
-    "literal_error": FieldErrorCode("invalid_choice"),
-    "json_invalid": FieldErrorCode("invalid_json"),
-    "extra_forbidden": FieldErrorCode("unknown_field"),
+PYDANTIC_FIELD_CODES: Mapping[str, FieldErrorCode] = {
+    "missing": FIELD_REQUIRED,
+    "string_too_short": FIELD_STRING_TOO_SHORT,
+    "string_too_long": FIELD_STRING_TOO_LONG,
+    "too_short": FIELD_TOO_SHORT,
+    "too_long": FIELD_TOO_LONG,
+    "greater_than": FIELD_GREATER_THAN,
+    "greater_than_equal": FIELD_GREATER_THAN_OR_EQUAL,
+    "less_than": FIELD_LESS_THAN,
+    "less_than_equal": FIELD_LESS_THAN_OR_EQUAL,
+    "string_type": FIELD_INVALID_TYPE,
+    "int_type": FIELD_INVALID_TYPE,
+    "float_type": FIELD_INVALID_TYPE,
+    "bool_type": FIELD_INVALID_TYPE,
+    "list_type": FIELD_INVALID_TYPE,
+    "dict_type": FIELD_INVALID_TYPE,
+    "model_attributes_type": FIELD_INVALID_TYPE,
+    "int_parsing": FIELD_INVALID_TYPE,
+    "float_parsing": FIELD_INVALID_TYPE,
+    "bool_parsing": FIELD_INVALID_TYPE,
+    "int_from_float": FIELD_INVALID_TYPE,
+    "string_pattern_mismatch": FIELD_INVALID_FORMAT,
+    "uuid_parsing": FIELD_INVALID_FORMAT,
+    "datetime_parsing": FIELD_INVALID_FORMAT,
+    "datetime_from_date_parsing": FIELD_INVALID_FORMAT,
+    "date_parsing": FIELD_INVALID_FORMAT,
+    "enum": FIELD_INVALID_CHOICE,
+    "literal_error": FIELD_INVALID_CHOICE,
+    "json_invalid": FIELD_INVALID_JSON,
+    "extra_forbidden": FIELD_UNKNOWN_FIELD,
+    # Raised by `contract_route`, not by Pydantic: a query parameter the route does not declare.
+    "unknown_parameter": FIELD_UNKNOWN_PARAMETER,
 }
-FALLBACK_FIELD_ERROR = FieldErrorCode("invalid")
+FALLBACK_FIELD_ERROR = FIELD_INVALID
 
 # A location segment is a field name: anything else may be a key the caller chose.
 _FIELD_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -211,7 +139,7 @@ def field_error(raw_error: Mapping[str, Any]) -> FieldError:
     Only the context keys the code's parameter model names are read, so an error message, an
     exception or a submitted value in the context never reaches the body.
     """
-    mapped = FIELD_ERROR_CODES.get(str(raw_error.get("type")), FALLBACK_FIELD_ERROR)
+    mapped = PYDANTIC_FIELD_CODES.get(str(raw_error.get("type")), FALLBACK_FIELD_ERROR)
     context = raw_error.get("ctx")
     context = context if isinstance(context, Mapping) else {}
     # Plain numbers only: a decimal bound would become a float, and money travels as a string.

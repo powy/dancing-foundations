@@ -35,6 +35,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run build:image` / `mise run test:image` / `mise run scan:image` | Build the production image / check it on a real process (needs Docker and the network) / scan it with Trivy (needs the network; ADR-0100) |
 | `mise run repo:configure` / `mise run repo:check` | Bring the GitHub repository's settings (merge commits only, label `queue`, CodeQL default setup off, rulesets) to the files / report any difference. An administrator's tasks, with `gh` signed in; never run them in CI, and an agent never runs them (ADR-0210) |
 | `mise run generate:contract` | Regenerate the committed API document `contract/openapi.json` from the FastAPI application, after any API change (ADR-0120) |
+| `mise run generate:problem-codes` | Regenerate the backend's problem code constants from `contract/problem-codes.json`, the hand-edited source of the public codes, after any change to it (CTR-R8, ADR-0083) |
 | `mise run generate:client` | Regenerate the frontend API client from `contract/openapi.json`, after `generate:contract` (ADR-0029, ADR-0120) |
 
 Commits inside a branch may hold failing tests. Before proposing a pull request, `lint`, `typecheck`, `test` and, for frontend changes, `test:web` pass (ADR-0036).
