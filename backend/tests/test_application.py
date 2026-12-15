@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.core.config import Environment, Settings
@@ -78,3 +79,36 @@ def test_importing_the_application_needs_no_environment_and_no_database(
 
     assert completed.returncode == 0, completed.stderr
     assert "/healthz" in json.loads(completed.stdout)["paths"]
+
+
+def test_every_route_names_its_operation(client: TestClient) -> None:
+    # The operation identifier names the generated client's function: FastAPI's fallback
+    # (`get_liveness_healthz_get`) would rename it with the path (ADR-0029).
+    unnamed = [
+        route.path
+        for route in client.app.routes  # type: ignore[attr-defined]
+        if isinstance(route, APIRoute) and route.operation_id is None
+    ]
+
+    assert unnamed == []
+
+
+def test_the_schema_export_is_the_same_text_every_time_and_needs_no_environment(
+    backend_root: Path,
+) -> None:
+    def export() -> str:
+        completed = subprocess.run(
+            [sys.executable, "-m", "app.export_openapi"],
+            capture_output=True,
+            text=True,
+            cwd=backend_root,
+            env={"PATH": "/usr/bin:/bin"},
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        return completed.stdout
+
+    first = export()
+
+    assert "/healthz" in json.loads(first)["paths"]
+    assert export() == first

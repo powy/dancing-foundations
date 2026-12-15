@@ -2,7 +2,13 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
   "files": {
-    "includes": ["**", "!src/routeTree.gen.ts", "!pnpm-lock.yaml", "!**/*.md"]
+    "includes": [
+      "**",
+      "!src/routeTree.gen.ts",
+      "!src/lib/api/generated",
+      "!pnpm-lock.yaml",
+      "!**/*.md"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
@@ -56,6 +62,10 @@
               {
                 "group": ["moment/*", "dayjs/*", "date-fns/*", "luxon/*", "axios/*"],
                 "message": "Banned library (ADR-0047)."
+              },
+              {
+                "group": ["**/api/generated", "**/api/generated/**"],
+                "message": "Import from @/lib/api: a file of generated/ sends no request identifier (ADR-0029)."
               }
             ]
           }
@@ -66,7 +76,9 @@
   "overrides": [
     {
       "includes": ["src/lib/api/**"],
-      "linter": { "rules": { "style": { "noRestrictedGlobals": "off" } } }
+      "linter": {
+        "rules": { "style": { "noRestrictedGlobals": "off", "noRestrictedImports": "off" } }
+      }
     }
   ]
 }
