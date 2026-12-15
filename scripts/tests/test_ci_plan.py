@@ -68,6 +68,7 @@ def test_a_change_to_the_backend_also_needs_the_database_tests_and_the_image(
         "unit",
         "database",
         "image",
+        "clean-start",
         "security",
     }
 
@@ -124,6 +125,7 @@ def test_a_change_to_the_frontend_needs_its_checks_build_and_hook_tests(changed_
         "unit",
         "web",
         "image",
+        "clean-start",
         "security",
     }
 
@@ -169,7 +171,7 @@ def test_a_change_to_the_local_services_needs_the_services_job(changed_path: str
     # tests start the database service too, so its files also plan the image job.
     jobs = jobs_for_changed_paths([changed_path])
     assert {"services", "unit", "security"} <= jobs
-    assert jobs - {"services", "unit", "security"} <= {"image"}
+    assert jobs - {"services", "unit", "security"} <= {"image", "clean-start"}
 
 
 @pytest.mark.parametrize(
@@ -323,3 +325,32 @@ def test_a_change_to_the_end_to_end_stack_runs_the_tests_that_read_its_files(
     changed_path: str,
 ) -> None:
     assert jobs_for_changed_paths([changed_path]) == {"unit", "security"}
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "backend/src/app/main.py",
+        "backend/migrations/versions/0001_identity.py",
+        "frontend/src/main.tsx",
+        "infra/docker-compose.yml",
+        ".env.example",
+        "mise.toml",
+        "scripts/src/repo_checks/clean_start.py",
+        "scripts/tests/test_clean_start.py",
+    ],
+)
+def test_a_change_to_what_setup_and_dev_start_needs_the_clean_start_job(
+    changed_path: str,
+) -> None:
+    assert "clean-start" in jobs_for_changed_paths([changed_path])
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    ["backend/tests/test_application.py", "scripts/src/repo_checks/commit_message.py", "README.md"],
+)
+def test_a_change_to_tests_or_documents_does_not_need_the_clean_start_job(
+    changed_path: str,
+) -> None:
+    assert "clean-start" not in jobs_for_changed_paths([changed_path])
