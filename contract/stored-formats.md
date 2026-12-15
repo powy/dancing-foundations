@@ -89,6 +89,14 @@ The token is never stored, logged or returned after the response that issues it.
 
 The database enforces that `account_id` is empty exactly when the purpose is `sign_up`. A pending sign-up holds no password.
 
+## Terms acceptance
+
+`terms_acceptances` is the application's table (ADR-0072), not the authentication package's: one row per account and version of the terms of use the account accepted (C09). Its key is (`account_id`, `version`), so the history the data export lists (C08) is kept and an acceptance is never changed, only added.
+
+- `version` is the text of the setting `APP_TERMS_VERSION` in force when the person accepted: letters, digits, `.`, `_` and `-`, 1 to 64 characters, never empty (`ck_terms_acceptances_version_not_empty`). A new text of the terms is a new version.
+- `accepted_at` is the application's instant of the request (`timestamptz`, UTC).
+- A row is written in the transaction that creates the account, in the same statement block as the account itself; no row exists for an account that did not accept.
+
 ## Authentication events
 
 `auth_events` is append-only: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_auth_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it. Columns follow `audit_events` (ADR-0077), without `organization_id`, with `recorded_at` added and the actor types `account` and `system` only: `occurred_at` is the application's clock, `recorded_at` the database's; `actor_id` is empty when the actor is unknown (a failed sign-in for an address with no account); `details` is a JSON object (`ck_auth_events_details_is_object`) holding only the fields its action allows.

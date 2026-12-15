@@ -4,10 +4,63 @@
 import * as z from 'zod';
 
 /**
+ * AccountCreated
+ */
+export const zAccountCreated = z.object({
+    account_id: z.string(),
+    email: z.string()
+});
+
+/**
+ * FieldError
+ *
+ * One field in error, as the body lists it.
+ */
+export const zFieldError = z.object({
+    code: z.string(),
+    location: z.array(z.union([z.string(), z.int()])),
+    params: z.record(z.string(), z.union([
+        z.int(),
+        z.number()
+    ]))
+});
+
+/**
  * Liveness
  */
 export const zLiveness = z.object({
     status: z.literal('ok')
+});
+
+/**
+ * NoParams
+ */
+export const zNoParams = z.record(z.string(), z.never());
+
+/**
+ * ConflictProblem
+ */
+export const zConflictProblem = z.object({
+    code: z.literal('conflict'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/conflict')
+});
+
+/**
+ * InvalidLinkProblem
+ */
+export const zInvalidLinkProblem = z.object({
+    code: z.literal('invalid_link'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(400),
+    title: z.string(),
+    type: z.literal('/problems/invalid-link')
 });
 
 /**
@@ -24,6 +77,58 @@ export const zPublicConfig = z.object({
 export const zReadiness = z.object({
     status: z.enum(['ready', 'not_ready'])
 });
+
+/**
+ * ServiceUnavailableProblem
+ */
+export const zServiceUnavailableProblem = z.object({
+    code: z.literal('service_unavailable'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(503),
+    title: z.string(),
+    type: z.literal('/problems/service-unavailable')
+});
+
+/**
+ * SignUpCompleteRequest
+ */
+export const zSignUpCompleteRequest = z.object({
+    password: z.string(),
+    terms_version: z.string().max(64),
+    token: z.string().max(64)
+});
+
+/**
+ * SignUpRequest
+ */
+export const zSignUpRequest = z.object({
+    email: z.string().max(320),
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
+});
+
+/**
+ * ValidationFailedProblem
+ */
+export const zValidationFailedProblem = z.object({
+    code: z.literal('validation_failed'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(422),
+    title: z.string(),
+    type: z.literal('/problems/validation-failed')
+});
+
+export const zAuthSignUpBody = zSignUpRequest;
+
+export const zAuthSignUpCompleteBody = zSignUpCompleteRequest;
+
+/**
+ * Successful Response
+ */
+export const zAuthSignUpCompleteResponse = zAccountCreated;
 
 /**
  * Successful Response

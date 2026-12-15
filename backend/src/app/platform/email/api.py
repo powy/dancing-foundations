@@ -7,6 +7,7 @@ Importing this module registers the sending task, so every process that imports 
 included, can run it.
 """
 
+import re
 import uuid
 from typing import Annotated, assert_never
 
@@ -18,7 +19,7 @@ from app.platform.email.models import QUEUED, EmailOutbox
 from app.platform.email.tasks import SEND_EMAIL, SendEmailArguments
 from app.platform.tasks.api import AlreadyQueued, Enqueued, enqueue
 
-__all__ = ["EmailToSend", "queue_email"]
+__all__ = ["EmailToSend", "is_sendable_address", "queue_email"]
 
 # One address, no space, no angle bracket, no line break: a header is never built from more.
 ADDRESS = r"\A[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\z"
@@ -26,6 +27,11 @@ MAX_ADDRESS_LENGTH = 254
 MAX_SUBJECT_LENGTH = 200
 # A subject is one line: a line break would end the header.
 SUBJECT = r"\A[^\r\n]+\z"
+
+
+def is_sendable_address(address: str) -> bool:
+    """Whether the outbox accepts `address` as a recipient: one plain ASCII address."""
+    return len(address) <= MAX_ADDRESS_LENGTH and re.fullmatch(ADDRESS, address) is not None
 
 
 class EmailToSend(BaseModel):

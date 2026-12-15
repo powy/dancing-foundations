@@ -7,3 +7,39 @@ msgstr ""
 #. Last line of every email.
 msgid "You received this email because of your account at %(application)s."
 msgstr "You received this email because of your account at %(application)s."
+
+#. Subject of the sign-up email.
+msgid "Confirm your email address for %(application)s"
+msgstr "Confirm your email address for %(application)s"
+
+#. Sign-up email, before the link.
+msgid "Open this link to choose a password and finish creating your account:"
+msgstr "Open this link to choose a password and finish creating your account:"
+
+#. Sign-up email, after the link.
+msgid "The link can be used once and expires in %(hours)d hours."
+msgstr "The link can be used once and expires in %(hours)d hours."
+
+#. Sign-up email, last paragraph.
+msgid "If you did not ask for this, ignore this email: no account is created without the link."
+msgstr "If you did not ask for this, ignore this email: no account is created without the link."
+
+#. Subject of the email sent when the address already has an account.
+msgid "You already have an account at %(application)s"
+msgstr "You already have an account at %(application)s"
+
+#. Account-exists email, first paragraph.
+msgid "Someone asked to create an account with this email address, but an account already exists."
+msgstr "Someone asked to create an account with this email address, but an account already exists."
+
+#. Account-exists email, before the link.
+msgid "To sign in, open this link:"
+msgstr "To sign in, open this link:"
+
+#. Account-exists email, after the link.
+msgid "If you forgot your password, you can reset it from the sign-in page."
+msgstr "If you forgot your password, you can reset it from the sign-in page."
+
+#. Account-exists email, last paragraph.
+msgid "If this was not you, you can ignore this email."
+msgstr "If this was not you, you can ignore this email."

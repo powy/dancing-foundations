@@ -37,6 +37,7 @@ CONFLICT = ProblemCode("conflict", 409, "Conflict")
 CSRF_FAILED = ProblemCode("csrf_failed", 403, "Request refused")
 FORBIDDEN = ProblemCode("forbidden", 403, "Forbidden")
 INTERNAL_ERROR = ProblemCode("internal_error", 500, "Internal error")
+INVALID_LINK = ProblemCode("invalid_link", 400, "Invalid link")
 MALFORMED_JSON = ProblemCode("malformed_json", 400, "Malformed JSON")
 METHOD_NOT_ALLOWED = ProblemCode("method_not_allowed", 405, "Method not allowed")
 NOT_FOUND = ProblemCode("not_found", 404, "Not found")
@@ -55,6 +56,7 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     CSRF_FAILED,
     FORBIDDEN,
     INTERNAL_ERROR,
+    INVALID_LINK,
     MALFORMED_JSON,
     METHOD_NOT_ALLOWED,
     NOT_FOUND,
@@ -78,6 +80,7 @@ FIELD_INVALID_JSON = FieldErrorCode("invalid_json")
 FIELD_INVALID_TYPE = FieldErrorCode("invalid_type")
 FIELD_LESS_THAN = FieldErrorCode("less_than", LessThan)
 FIELD_LESS_THAN_OR_EQUAL = FieldErrorCode("less_than_or_equal", LessOrEqual)
+FIELD_PASSWORD_TOO_COMMON = FieldErrorCode("password_too_common")
 FIELD_REQUIRED = FieldErrorCode("required")
 FIELD_STRING_TOO_LONG = FieldErrorCode("string_too_long", MaxLength)
 FIELD_STRING_TOO_SHORT = FieldErrorCode("string_too_short", MinLength)
@@ -96,6 +99,7 @@ FIELD_ERROR_CODES: tuple[FieldErrorCode, ...] = (
     FIELD_INVALID_TYPE,
     FIELD_LESS_THAN,
     FIELD_LESS_THAN_OR_EQUAL,
+    FIELD_PASSWORD_TOO_COMMON,
     FIELD_REQUIRED,
     FIELD_STRING_TOO_LONG,
     FIELD_STRING_TOO_SHORT,

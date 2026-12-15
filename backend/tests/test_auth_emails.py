@@ -1,0 +1,90 @@
+"""The sign-up emails: their text from the shared catalogs, their links, their layout."""
+
+import datetime as dt
+from pathlib import Path
+
+from foundation_auth.sign_up import AccountExistsEmail, SignUpLinkEmail
+
+from app.core.email_catalogs import CATALOG_DIRECTORY, load_catalog, parse_catalog
+from app.platform.accounts.auth_emails import EmailContext, render
+
+TOKEN = "T" * 43
+CONTEXT = EmailContext(
+    public_url="https://app.example.org", application="Snacky", link_lifetime_seconds=24 * 3600
+)
+EXPIRES = dt.datetime(2026, 12, 16, tzinfo=dt.UTC)
+
+
+def link_email(language: str = "en") -> SignUpLinkEmail:
+    return SignUpLinkEmail(
+        recipient="ada@example.org", language=language, token=TOKEN, expires_at=EXPIRES
+    )
+
+
+def test_the_link_email_carries_the_token_in_the_fragment_and_names_the_application() -> None:
+    message = render(link_email(), CONTEXT)
+
+    assert message.recipient == "ada@example.org"
+    assert message.subject == "Confirm your email address for Snacky"
+    assert f"https://app.example.org/signup/complete#token={TOKEN}" in message.text
+    assert "expires in 24 hours" in message.text
+    assert message.text.endswith("You received this email because of your account at Snacky.")
+    assert message.html is not None
+    assert f'href="https://app.example.org/signup/complete#token={TOKEN}"' in message.html
+
+
+def test_the_notice_for_an_address_with_an_account_offers_to_sign_in_and_holds_no_token() -> None:
+    message = render(AccountExistsEmail(recipient="ada@example.org", language="en"), CONTEXT)
+
+    assert message.subject == "You already have an account at Snacky"
+    assert "https://app.example.org/sign-in" in message.text
+    assert "token" not in message.text
+
+
+def test_an_email_is_in_the_language_asked_and_falls_back_to_english() -> None:
+    french = render(link_email("fr"), CONTEXT)
+    fallback = render(link_email("de"), CONTEXT)
+    regional = render(link_email("fr-CA"), CONTEXT)
+
+    assert french.subject == "Confirmez votre adresse e-mail pour Snacky"
+    assert regional.subject == french.subject
+    assert fallback.subject == "Confirm your email address for Snacky"
+
+
+def test_a_short_lifetime_is_told_as_one_hour_not_zero() -> None:
+    message = render(link_email(), EmailContext("https://app.example.org", "Snacky", 600))
+
+    assert "expires in 1 hours" in message.text
+
+
+def test_the_name_of_the_application_is_escaped_in_the_html_version() -> None:
+    message = render(
+        link_email(), EmailContext("https://app.example.org", "<b>Snacky</b> & Co", 3600)
+    )
+
+    assert message.html is not None
+    assert "<b>Snacky</b>" not in message.html
+    assert "&lt;b&gt;Snacky&lt;/b&gt; &amp; Co" in message.html
+
+
+def test_a_language_that_is_not_a_folder_name_reads_no_file(tmp_path: Path) -> None:
+    assert load_catalog("../../etc", tmp_path).translations == {}
+    assert load_catalog("xx", tmp_path).translations == {}
+
+
+def test_a_catalog_is_read_by_source_text_with_continued_lines_and_escapes() -> None:
+    catalog = parse_catalog(
+        'msgid ""\nmsgstr "Language: fr\\n"\n\n'
+        '#. a comment\nmsgid "Hello \\"you\\""\nmsgstr "Bonjour "\n"\\"toi\\""\n\n'
+        'msgid "Untranslated"\nmsgstr ""\n'
+    )
+
+    assert catalog == {'Hello "you"': 'Bonjour "toi"', "Untranslated": ""}
+
+
+def test_every_text_of_the_template_is_translated_in_the_shipped_french_catalog() -> None:
+    template = parse_catalog((CATALOG_DIRECTORY / "messages.pot").read_text("utf-8"))
+    french = load_catalog("fr").translations
+
+    assert set(template) == set(french)
+    assert all(french.values())

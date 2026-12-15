@@ -60,6 +60,8 @@ services:
     environment:
       APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres:5432/${POSTGRES_DB:-app}
       APP_TRUSTED_PROXY_ADDRESSES: ${E2E_PROXY_ADDRESS:-10.89.0.2}
+      # The address of the links in the emails: the proxy's, which is what a browser opens.
+      APP_PUBLIC_URL: https://localhost
     depends_on:
       migrate:
         condition: service_completed_successfully
