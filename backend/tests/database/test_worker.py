@@ -150,7 +150,7 @@ def test_a_job_that_outlasts_the_shutdown_timeout_is_asked_to_stop(
     assert exit_code == 0, log.read_text()
     # It waited for the job, then stopped: not at once, and not long after the timeout.
     assert SHUTDOWN_TIMEOUT_SECONDS - 0.5 <= stopped_after < SHUTDOWN_TIMEOUT_SECONDS + 5
-    # Without a retry strategy the library ends the job as aborted (ADR-0103, Consequences).
+    # Without a retry strategy the library ends the job as aborted (ADR-0211, Consequences).
     assert job_statuses(cloned_database)["endless"] == "aborted"
 
 
