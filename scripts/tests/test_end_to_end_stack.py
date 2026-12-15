@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -57,8 +58,28 @@ def read_environment_example(repository_root: Path) -> dict[str, str]:
 def test_the_stack_runs_the_application_behind_a_proxy_with_a_database_and_the_suite(
     compose: dict[str, Any],
 ) -> None:
-    # The worker joins the stack with the task mechanism (ADR-0034).
-    assert set(compose["services"]) == {"postgres", "migrate", "api", "proxy", "playwright"}
+    assert set(compose["services"]) == {
+        "postgres",
+        "migrate",
+        "api",
+        "worker",
+        "proxy",
+        "playwright",
+    }
+
+
+def test_the_worker_is_the_image_of_the_api_run_after_the_migration_with_its_settings(
+    compose: dict[str, Any],
+) -> None:
+    worker = compose["services"]["worker"]
+    api = compose["services"]["api"]
+    assert worker["image"] == api["image"]
+    assert worker["command"] == ["python", "-m", "app.worker"]
+    # The application's role, the same URL as the API's, and no setting that changes the
+    # environment: the worker runs as production does (ADR-0034).
+    assert worker["environment"] == {"APP_DATABASE_URL": api["environment"]["APP_DATABASE_URL"]}
+    assert worker["depends_on"] == {"migrate": {"condition": "service_completed_successfully"}}
+    assert "ports" not in worker
 
 
 def test_the_stack_opens_no_port_on_the_machine(compose: dict[str, Any]) -> None:
@@ -315,6 +336,19 @@ def test_the_suite_passes_against_the_stack(stack: Stack) -> None:
     result = stack.compose("run", "--rm", "playwright", capture=False, check=False)
 
     assert result.returncode == 0
+
+
+@pytest.mark.e2e
+def test_the_worker_passed_its_start_checks_and_is_waiting_for_jobs(stack: Stack) -> None:
+    # The container runs before its start checks end: wait for the library's first line.
+    deadline = time.monotonic() + 30
+    logs = ""
+    while "Starting worker" not in logs and time.monotonic() < deadline:
+        time.sleep(0.5)
+        logs = stack.compose("logs", "--no-color", "worker").stdout
+    assert "Starting worker" in logs, logs
+    containers = stack.compose("ps", "--quiet", "--status", "running", "worker").stdout.split()
+    assert len(containers) == 1
 
 
 @pytest.mark.e2e
