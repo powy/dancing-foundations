@@ -1,6 +1,5 @@
 """The names in the API document follow the contract's rules (ADR-0120, rule 3)."""
 
-import json
 from typing import Any
 
 import pytest
@@ -41,7 +40,7 @@ def test_a_misnamed_or_repeated_identifier_is_named() -> None:
 
 
 @pytest.mark.req("CTR-R4")
-def test_a_route_with_no_operation_id_fails_the_document(test_settings: Settings) -> None:
+def test_a_route_with_no_operation_id_fails_the_document() -> None:
     application = FastAPI(generate_unique_id_function=operation_identifier)
 
     with pytest.raises(ValueError, match="no operation_id"):
@@ -80,7 +79,7 @@ def test_the_default_validation_components_and_suffixes_are_named() -> None:
     async def get(limit: int) -> dict[str, int]:
         return {"limit": limit}
 
-    document = json.loads(json.dumps(application.openapi()))
+    document = application.openapi()
 
     assert component_problems(document) == [
         "component 'HTTPValidationError' is a generator artifact",

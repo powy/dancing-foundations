@@ -136,7 +136,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that
     # reads documents goes in `EVERY_CHANGE_JOBS`, as the security job does, or changes
     # this rule when it is added.
-    # Its README and other documents are contract files too: this goes before the rule for documents.
+
+    # A document under `contract/` is not a plain document: this goes before the rule for documents.
     if changed_path.startswith(CONTRACT_FOLDER):
         return CONTRACT_JOBS
     if (

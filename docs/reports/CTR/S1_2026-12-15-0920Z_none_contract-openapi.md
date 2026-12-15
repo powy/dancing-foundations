@@ -34,7 +34,7 @@ From a fresh checkout of the branch:
 - A file `contract/notes.json`, or a stray edit to a generated client file, makes `mise run lint` fail.
 
 ## Verification
-- `mise run lint`, `mise run typecheck`: pass. `mise run test:unit`: 315 backend passed; scripts 657 passed (before the last additions, rerun at the end). `mise run test:web`: pass. `mise run test`: 399 passed, 1 flaky queue test that passes alone (see Findings).
+- `mise run lint`, `mise run typecheck`: pass. `mise run test:unit`: 315 backend passed; scripts 662 passed. `mise run test:web`: pass. `mise run test`: 399 passed, 1 flaky queue test that passes alone (see Findings).
 - Seen failing on deliberate faults: a changed title in `contract/openapi.json` (`changed: contract/openapi.json`, exit 1); an extra `contract/notes.json` (`unexpected: contract/notes.json`, exit 1); a line appended to `sdk.gen.ts` (`changed: sdk.gen.ts`, exit 1); planted routes with no, a malformed and a repeated identifier, and a model used as input and output, in `tests/test_openapi_contract.py`.
 - Red-test gate: the tests were written with the code in one slice; no separate approval by the arbiter was asked for, since each new check is shown failing on a planted fault above.
 - Review: see the section below.

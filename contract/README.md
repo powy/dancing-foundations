@@ -24,7 +24,7 @@ The names `packages/api-client` and `packages/operator-api-client` are reserved 
 
 ## Operation identifiers
 
-Every operation has an `operationId` of the form `<resource>_<action>`: lowercase letters, two or more parts joined by `_` (`items_list`, `auth_sign_in`, `config_get`). The resource is the noun the route is about and the action what it does to it. An identifier is set by hand on each route, never derived from a Python function name or a path: a route with none fails when the application starts. Two operations never share one. The identifier names the generated client's functions, so renaming one is a breaking change of every client.
+Every operation has an `operationId` of the form `<resource>_<action>`: lowercase letters, two or more parts joined by `_` (`items_list`, `auth_sign_in`, `config_get`). The resource is the noun the route is about and the action what it does to it. An identifier is set by hand on each route, never derived from a Python function name or a path: a route with none fails when the application starts (a route kept out of the document, such as the frontend's files, needs none). A third part is allowed (`account_session_revoke`). Two operations never share one. The identifier names the generated client's functions, so renaming one is a breaking change of every client.
 
 ## Component names
 

@@ -15,6 +15,7 @@ from fastapi.routing import APIRoute
 OPERATION_ID_PATTERN = re.compile(r"^[a-z]+(_[a-z]+)+$")
 # What FastAPI adds by itself: validation components that ADR-0083 replaces, and the suffixes
 # it gives to a model used both as a request and as a response.
+HTTP_METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
 GENERATOR_COMPONENTS = frozenset({"HTTPValidationError", "ValidationError"})
 GENERATOR_SUFFIXES = ("-Input", "-Output")
 
@@ -38,6 +39,8 @@ def operation_id_problems(document: Mapping[str, Any]) -> list[str]:
     problems: list[str] = []
     for path, operations in document.get("paths", {}).items():
         for method, operation in operations.items():
+            if method not in HTTP_METHODS:
+                continue
             where = f"{method.upper()} {path}"
             identifier = operation.get("operationId", "")
             if not OPERATION_ID_PATTERN.fullmatch(identifier):
