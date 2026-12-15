@@ -78,7 +78,8 @@ def test_an_unknown_address_under_api_is_never_the_page(served: TestClient, path
     response = served.get(path)
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "Not Found"}
+    assert response.json()["code"] == "not_found"
+    assert response.headers["content-type"] == "application/problem+json"
     assert PAGE not in response.text
 
 
@@ -147,7 +148,7 @@ def test_a_path_cannot_leave_the_built_folder(
 
     assert "secret" not in response.text
     assert response.status_code in {404, 200}
-    assert response.text in {PAGE, '{"detail":"Not Found"}'}
+    assert response.text == PAGE or response.json()["code"] == "not_found"
 
 
 def test_the_health_check_answers_before_the_frontend(served: TestClient) -> None:
