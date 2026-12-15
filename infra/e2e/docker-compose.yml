@@ -71,6 +71,18 @@ services:
       retries: 30
       start_period: 3s
 
+  # The worker, from the same image and with the application role's database URL, like the API: it runs the jobs the
+  # API writes (ADR-0034, ADR-0052). It starts after the migration, and refuses a database that
+  # is behind (ADR-0080). It serves nothing, so nothing waits for it: no probe, no port.
+  worker:
+    image: ${IMAGE:-snacky-app:local}
+    command: ["python", "-m", "app.worker"]
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres:5432/${POSTGRES_DB:-app}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   # The one address of the stack: a fixed one, which is what the application trusts.
   proxy:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
