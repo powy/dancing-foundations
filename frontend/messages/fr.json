@@ -1,0 +1,19 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "health_title": "État de l’API",
+  "health_process": "Processus : {status}",
+  "health_readiness": "Prêt à servir : {status}",
+  "health_checking": "vérification…",
+  "health_not_answering": "ne répond pas",
+  "health_failing": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} vérification échoue.",
+        "countPlural=other": "{count} vérifications échouent."
+      }
+    }
+  ],
+  "health_back": "Retour à la {#link}page d’accueil{/link}."
+}

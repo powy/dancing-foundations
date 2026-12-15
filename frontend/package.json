@@ -7,11 +7,14 @@
     "dev": "vite",
     "build": "pnpm run typecheck && vite build",
     "lint": "biome check --error-on-warnings .",
-    "typecheck": "tsc --noEmit",
+    "messages": "node tools/compile-messages.ts --pseudo",
+    "typecheck": "pnpm run messages && tsc --noEmit",
     "test": "vitest run",
-    "boundaries": "depcruise --config .dependency-cruiser.cjs src"
+    "boundaries": "pnpm run messages && depcruise --config .dependency-cruiser.cjs src"
   },
   "dependencies": {
+    "@inlang/paraglide-js": "3.5.1",
+    "@inlang/paraglide-js-react": "1.0.5",
     "@radix-ui/react-slot": "1.5.3",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-router": "1.171.0",

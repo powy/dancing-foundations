@@ -31,6 +31,16 @@ CONFIGURATION_FILES = [
     "frontend/pnpm-workspace.yaml",
     "frontend/biome.json",
     "frontend/tsconfig.json",
+    # Biome loads its plugins, and the type check compiles the messages first (ADR-0076).
+    "frontend/biome-plugins/no-hardcoded-attribute-text.grit",
+    "frontend/biome-plugins/no-hardcoded-text.grit",
+    "frontend/project.inlang/settings.json",
+    "frontend/messages/en.json",
+    "frontend/messages/fr.json",
+    "frontend/messages/languages.json",
+    "frontend/tools/compile-messages.ts",
+    "frontend/tools/messages-project.ts",
+    "frontend/tools/pseudo.ts",
 ]
 MESSAGE = "feat(example): add an example\n\nThe hooks need a change to check.\n"
 CLEAN_SOURCE = "def double(number: int) -> int:\n    return number * 2\n"
