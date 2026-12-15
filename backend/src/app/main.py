@@ -12,6 +12,8 @@ from app.core.database import create_database_engine
 from app.core.flags import FLAGS, log_flag_state
 from app.core.frontend import create_frontend_router
 from app.core.logs import configure_logging
+from app.core.problem_handlers import install_problem_handlers
+from app.core.problem_openapi import install_problem_openapi
 from app.core.readiness import ShutdownFlag
 from app.core.request_context import RequestContextMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
@@ -64,6 +66,8 @@ def create_app(settings: Settings) -> FastAPI:
     )
     application.state.settings = settings
     application.state.shutdown_flag = ShutdownFlag()
+    install_problem_handlers(application)
+    install_problem_openapi(application)
     application.include_router(health.router)
     application.include_router(readiness.router)
     # The frontend's router answers every address no other route took: it goes after all of them.
