@@ -25,6 +25,8 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
+# The head: the task queue schema (ADR-0053). A test that adds a revision builds on it.
+HEAD_REVISION = "5b1c7e3a9d42"
 
 
 @pytest.fixture
@@ -121,7 +123,7 @@ def test_the_series_upgrades_downgrades_and_upgrades_again(
     upgrade_downgrade_upgrade(alembic_config, url)
 
     assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
-    assert run_query(url, "SELECT version_num FROM alembic_version") == [(FIRST_REVISION,)]
+    assert run_query(url, "SELECT version_num FROM alembic_version") == [(HEAD_REVISION,)]
 
 
 def test_the_application_series_has_one_head_under_its_label(alembic_config: Config) -> None:
@@ -129,8 +131,8 @@ def test_the_application_series_has_one_head_under_its_label(alembic_config: Con
 
     script = ScriptDirectory.from_config(alembic_config)
 
-    assert script.get_heads() == [FIRST_REVISION]
-    assert script.get_revision("app@head").revision == FIRST_REVISION
+    assert script.get_heads() == [HEAD_REVISION]
+    assert script.get_revision("app@head").revision == HEAD_REVISION
 
 
 def test_the_application_role_reads_the_identity_and_nothing_more(
@@ -251,7 +253,7 @@ def copied_migrations(backend_root: Path, tmp_path: Path) -> Path:
 def add_revision(copy: Path, source: str) -> None:
     versions = copy / "migrations" / "app" / "versions"
     (versions / "20261213_added_by_the_test.py").write_text(
-        source.format(first=FIRST_REVISION), encoding="utf-8"
+        source.format(first=HEAD_REVISION), encoding="utf-8"
     )
 
 
@@ -279,7 +281,7 @@ def test_each_revision_commits_on_its_own(
     # The first revision stays applied; with one transaction for the whole run, nothing would.
     assert run_query(
         migrations_environment.owner_url, "SELECT version_num FROM alembic_version"
-    ) == [(FIRST_REVISION,)]
+    ) == [(HEAD_REVISION,)]
 
 
 def test_an_unchanged_database_autogenerates_nothing(
@@ -323,7 +325,7 @@ def test_a_changed_model_autogenerates_exactly_that_change(
     assert re.findall(r"^\s+op\.(\w+)\(\s*['\"](\w+)", upgrade_body, re.MULTILINE) == [
         ("create_table", "drift_probe")
     ]
-    assert f"down_revision: str | Sequence[str] | None = '{FIRST_REVISION}'" in body.replace(
+    assert f"down_revision: str | Sequence[str] | None = '{HEAD_REVISION}'" in body.replace(
         '"', "'"
     )
 
@@ -364,7 +366,7 @@ def test_the_revision_task_writes_into_the_application_series_under_its_label(
     )
 
     (generated,) = set(versions.glob("*.py")) - before
-    assert FIRST_REVISION in generated.read_text(encoding="utf-8")
+    assert HEAD_REVISION in generated.read_text(encoding="utf-8")
     heads = subprocess.run(  # noqa: S603
         [sys.executable, "-m", "alembic", "heads"],
         cwd=copied_migrations,
@@ -429,3 +431,47 @@ def test_a_revision_that_cannot_be_undone_fails_the_cycle(
 
     with pytest.raises((AssertionError, ProgrammingError), match=message):
         upgrade_downgrade_upgrade(configuration, migrations_environment.owner_url)
+
+
+QUEUE_SQL = Path(__file__).resolve().parent.parent.parent / "migrations" / "app" / "queue_sql"
+
+
+def test_the_queue_schema_upgrades_a_database_that_already_has_data(
+    migrations_environment: ClonedDatabase, alembic_config: Config
+) -> None:
+    command.upgrade(alembic_config, FIRST_REVISION)
+    assert run_query(
+        migrations_environment.owner_url, "SELECT to_regclass('procrastinate_jobs')"
+    ) == [(None,)]
+
+    command.upgrade(alembic_config, "heads")
+
+    url = migrations_environment.owner_url
+    assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
+    assert run_query(url, "SELECT count(*) FROM procrastinate_jobs") == [(0,)]
+
+
+def test_the_application_role_has_the_queue_rights_and_cannot_change_its_structure(
+    migrations_environment: ClonedDatabase, alembic_config: Config
+) -> None:
+    command.upgrade(alembic_config, "heads")
+    url = migrations_environment.application_url
+
+    assert run_query(url, "SELECT has_table_privilege('procrastinate_jobs', 'INSERT')") == [(True,)]
+    assert run_query(url, "SELECT has_table_privilege('procrastinate_jobs', 'TRUNCATE')") == [
+        (False,)
+    ]
+    with pytest.raises(ProgrammingError, match="must be owner"):
+        run_query(url, "DROP TABLE procrastinate_jobs")
+
+
+def test_the_check_ignores_the_queue_tables_and_still_sees_a_dropped_application_table(
+    migrations_environment: ClonedDatabase, alembic_config: Config
+) -> None:
+    command.upgrade(alembic_config, "heads")
+    command.check(alembic_config)
+
+    run_query(migrations_environment.owner_url, "DROP TABLE project_identity")
+
+    with pytest.raises(CommandError, match="New upgrade operations detected"):
+        command.check(alembic_config)
