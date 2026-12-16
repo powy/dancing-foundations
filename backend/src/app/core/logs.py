@@ -74,10 +74,10 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+        # Always present, `null` when there is no request or span: a reader of the line, and
+        # `contract/settings.md`, can rely on the keys (CTR-R20).
         for name in _CONTEXT_FIELDS:
-            value = getattr(record, name, None)
-            if value is not None:
-                line[name] = value
+            line[name] = getattr(record, name, None)
         for name, value in record.__dict__.items():
             if name in _STANDARD_ATTRIBUTES or name in _CONTEXT_FIELDS or name in _DROPPED_FIELDS:
                 continue

@@ -60,8 +60,17 @@ def test_a_line_carries_the_identifiers_of_the_span_that_was_open(
     assert inside["trace_id"] == format(context.trace_id, "032x")
     assert inside["span_id"] == format(context.span_id, "016x")
     assert inside["request_id"] == "request-0001"
-    assert "trace_id" not in outside
-    assert "span_id" not in outside
+    assert outside["trace_id"] is None
+    assert outside["span_id"] is None
+
+
+def test_the_identifier_keys_are_null_outside_a_request_and_a_span(output: io.StringIO) -> None:
+    logging.getLogger("app.test").info("alone")
+
+    [line] = lines(output)
+    assert line["request_id"] is None
+    assert line["trace_id"] is None
+    assert line["span_id"] is None
 
 
 def test_a_known_secret_key_is_redacted_by_the_configured_logging(output: io.StringIO) -> None:
