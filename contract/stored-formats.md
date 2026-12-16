@@ -118,5 +118,6 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.sign_in_succeeded` | a sign-in created a session | `method` (`local`) |
 | `auth.sign_in_failed` | a sign-in was refused, whatever the reason | `method` (`local`) |
 | `auth.sign_out` | a session was ended by its owner | none |
+| `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
 
 A code is added by the slice that writes it, with its allowed fields, here.

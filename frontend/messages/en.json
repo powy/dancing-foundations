@@ -47,5 +47,17 @@
   "signin_to_sign_up": "No account yet? {#link}Create one{/link}.",
   "signout_title": "Sign out",
   "signout_submit": "Sign out",
+  "signin_forgot": "{#link}Forgot your password?{/link}",
+  "forgot_title": "Reset your password",
+  "forgot_intro": "Enter your email address. If an account uses it, we send you a link to choose a new password.",
+  "forgot_sent": "If an account uses this address, an email with a link is on its way. Open the link to choose a new password.",
+  "forgot_unavailable": "Password reset is not available right now. Try again later.",
+  "forgot_to_sign_in": "Back to {#link}sign in{/link}.",
+  "reset_title": "Choose a new password",
+  "reset_password_label": "New password",
+  "reset_submit": "Change my password",
+  "reset_done": "Your password is changed, and you are signed out everywhere. {#link}Sign in{/link} with your new password.",
+  "reset_missing_link": "This page needs the link from your email. {#link}Ask for a new link{/link}.",
+  "reset_invalid_link": "This link is not valid any more: it was used or it expired. {#link}Ask for a new link{/link}.",
   "signout_done": "You are signed out."
 }
