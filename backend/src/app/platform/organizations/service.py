@@ -10,7 +10,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
@@ -130,3 +130,84 @@ async def rename_organization(
     if row is None:
         return OrganizationVersionChanged()
     return OrganizationRenamed(StoredOrganization(organization_id, name, False, row.version))
+
+
+async def lock_organization(session: AsyncSession, organization_id: uuid.UUID) -> bool:
+    """Lock the organization's row until the transaction ends; `False` when there is none.
+
+    Every operation that can take an owner away takes this lock first, before the caller's
+    membership lock, and then checks the rule again (ADR-0069, rule 3): requests that change one
+    organization's memberships run one after the other, so each sees the state the last one left.
+    """
+    found = await session.scalar(
+        select(Organization.id).where(Organization.id == organization_id).with_for_update()
+    )
+    return found is not None
+
+
+@dataclass(frozen=True)
+class StoredMember:
+    """A membership as stored: its identifier, the account it gives a place to and its role."""
+
+    id: uuid.UUID
+    account_id: uuid.UUID
+    role: Role
+
+
+@dataclass(frozen=True)
+class MemberRoleChanged:
+    """The role was written (or already was the one asked); this is the stored state."""
+
+    member: StoredMember
+
+
+@dataclass(frozen=True)
+class LastOwnerRequired:
+    """The change would leave the organization with no owner: nothing was written."""
+
+
+async def lock_member(
+    session: AsyncSession, organization_id: uuid.UUID, account_id: uuid.UUID
+) -> StoredMember | None:
+    """The membership of this account in this organization, locked, or `None`.
+
+    The organization is part of the lookup, so a membership of another organization is never found.
+    """
+    row = (
+        await session.execute(
+            select(Membership.id, Membership.account_id, Membership.role)
+            .where(
+                Membership.organization_id == organization_id, Membership.account_id == account_id
+            )
+            .with_for_update()
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    return StoredMember(row.id, row.account_id, Role(row.role))
+
+
+async def change_member_role(
+    session: AsyncSession, organization_id: uuid.UUID, member: StoredMember, new_role: Role
+) -> MemberRoleChanged | LastOwnerRequired:
+    """Give a member a new role, unless that takes the organization's last owner away (C11).
+
+    The caller holds the organization's lock (`lock_organization`) and has asked `can()`: the
+    count of owners below is then the true one, and no other change can run before this ends.
+    """
+    if member.role is new_role:
+        return MemberRoleChanged(member)
+    if member.role is Role.OWNER:
+        owners = await session.scalar(
+            select(func.count())
+            .select_from(Membership)
+            .where(Membership.organization_id == organization_id, Membership.role == OWNER)
+        )
+        if owners is None or owners <= 1:
+            return LastOwnerRequired()
+    await session.execute(
+        update(Membership)
+        .where(Membership.organization_id == organization_id, Membership.id == member.id)
+        .values(role=new_role.value)
+    )
+    return MemberRoleChanged(StoredMember(member.id, member.account_id, new_role))

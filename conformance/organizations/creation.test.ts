@@ -1,23 +1,13 @@
 import { organizationCreate, organizationGet, organizationUpdate } from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import { proofHeaders, signUpAccount, withSession } from "../src/account.js";
+import { createdBy } from "./support.js";
 
 // Creating an organization and its general page (C11, ADR-0054, ADR-0067). Each case signs up its
 // own accounts through the email of the mail catcher. What needs a role other than the creator's,
 // or the personal organization (whose identifier no route gives), is in `CASE-ORG-007` to
 // `CASE-ORG-010`.
 const someOrganization = "00000000-0000-4000-8000-000000000000";
-
-async function createdBy(cookie: string, name: string) {
-  const { response, data } = await organizationCreate({
-    body: { name },
-    headers: withSession(cookie),
-  });
-  if (response?.status !== 201 || data === undefined) {
-    throw new Error(`creating an organization answered ${response?.status}`);
-  }
-  return data;
-}
 
 describe("POST /api/orgs", () => {
   it("CONF-ORG-002: creates an organization whose owner is the caller, with its version and address", async () => {
