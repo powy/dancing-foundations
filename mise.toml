@@ -220,6 +220,20 @@ run = "uv run --locked --project scripts python -m repo_checks.repo_settings che
 description = "Regenerate the committed API document, contract/openapi.json, from the FastAPI application"
 run = "uv run --locked --project scripts python -m repo_checks.contract generate"
 
+# The schema snapshot is committed (ADR-0121): the reference backend's migrations are run on a
+# throwaway copy of the test server's empty database, as the owner role, and the dump of the result
+# is normalized by `scripts/` into `contract/schema.sql`. `check:schema` fails when the file is
+# stale, or when two runs give different bytes; CI runs it in the `database` job. Both need Docker.
+[tasks."generate:schema"]
+description = "Regenerate the committed schema snapshot, contract/schema.sql, from the migrated test database"
+depends = ["services:test"]
+run = "uv run --locked --project scripts python -m repo_checks.schema_snapshot generate"
+
+[tasks."check:schema"]
+description = "Fail when contract/schema.sql is stale or its generation is not reproducible"
+depends = ["services:test"]
+run = "uv run --locked --project scripts python -m repo_checks.schema_snapshot check"
+
 # The public code registry is `contract/problem-codes.json`, edited by hand (CTR-R8); the FastAPI
 # backend's constants are written from it. `lint` runs `check`, so a stale module fails CI.
 [tasks."generate:problem-codes"]

@@ -11,8 +11,8 @@ Everything a backend must respect, in files that belong to no backend (ADR-0120,
 | `behavior-cases.md` | The rules a document cannot express, each with a `CONF-` or `CASE-` identifier. | CTR-S3, grown by every later slice |
 | `stored-formats.md` | What is written in shared database columns, to the byte. | CTR-S8 |
 | `auth-vectors.json` | Test vectors of the stored formats, made by the reference backend. | CTR-S8 |
-| `schema.sql` | The normalized `pg_dump` of the migrated database. | CTR-S7 |
-| `schema-exclusions/` | `<backend>.txt`: the database objects private to one backend. | CTR-S7 |
+| `schema.sql` | The normalized `pg_dump` of the database the reference backend's migrations build: statements sorted, no comment, owner or session setting, the objects private to the backend left out. Committed; `mise run generate:schema` writes it, and `mise run check:schema` (the `database` job) fails when it is stale. | CTR-S7 |
+| `schema-exclusions/` | `<backend>.txt`: the database objects private to one backend, one name per line: the migration tool's bookkeeping and the job engine's objects, nothing else. | CTR-S7 |
 | `settings.md` | Every environment variable a backend reads, and the keys of a JSON log line. | CTR-S2 |
 | `commands.md` | The required command set and the executable name of the images. | CTR-S3, completed in CTR-S12 |
 | `conformance.env` | The settings every backend honors under the conformance suite. | CTR-S5 |
@@ -37,3 +37,7 @@ Change the FastAPI code, then run `mise run generate:contract` and `mise run gen
 ## Problem codes
 
 `problem-codes.json` is the closed list of the codes an API answer can carry. `codes` holds the codes of a problem: for each, its `status`, its problem `type` (`/problems/` and the code with dashes), its English `title` and the JSON Schema of its `params`. `field_codes` holds the codes of one field in error (`errors[].code`), each with the schema of its `params`; they are defined by the constraint (`string_too_long`), never by a validation library's error type. A `params` schema is an object that allows no other property, whose properties are all required integers or numbers (no submitted value can travel in a parameter), with a `title` that names its model when it has any. The FastAPI backend's constants are generated from the file: change it, then run `mise run generate:problem-codes`; `mise run lint` fails when the two differ. Adding a code to the file is a change of the public API.
+
+## Changing the schema
+
+Write the migration, then run `mise run generate:schema` and commit `schema.sql` with it: its diff shows the effect of the migration. The task migrates a throwaway copy of the test database's empty database as the owner role, dumps it with the `pg_dump` of the server's own container (so with the pinned PostgreSQL), and normalizes the dump with `scripts/src/repo_checks/schema_snapshot.py`. A new object of the job engine or of the migration tool goes in `schema-exclusions/fastapi.txt`; the task fails when such an object is missing there, or when an entry names nothing. Every constraint and index is named by the convention of `docs/conventions.md`: another backend's migrations must produce the same names.

@@ -80,7 +80,6 @@ def test_a_change_to_the_backend_also_needs_the_database_tests_and_the_image(
     [
         "contract/openapi.json",
         "contract/README.md",
-        "contract/schema-exclusions/fastapi.txt",
         "conformance/package.json",
     ],
 )
@@ -95,6 +94,34 @@ def test_a_change_to_the_contract_needs_the_conformance_job_and_the_jobs_of_the_
         "unit",
         "web",
         "conformance",
+        "security",
+    }
+
+
+@pytest.mark.req("CTR-R17")
+@pytest.mark.parametrize(
+    "changed_path", ["contract/schema.sql", "contract/schema-exclusions/fastapi.txt"]
+)
+def test_a_change_to_the_schema_snapshot_also_needs_the_database_job(changed_path: str) -> None:
+    # `check:schema` migrates a database of the test server: it runs in the `database` job.
+    assert jobs_for_changed_paths([changed_path]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "web",
+        "conformance",
+        "database",
+        "security",
+    }
+
+
+@pytest.mark.req("CTR-R17")
+def test_a_change_to_the_code_that_makes_the_snapshot_runs_the_backend_jobs() -> None:
+    assert jobs_for_changed_paths(["scripts/src/repo_checks/schema_snapshot.py"]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "database",
         "security",
     }
 
