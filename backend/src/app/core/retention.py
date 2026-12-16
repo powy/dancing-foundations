@@ -81,6 +81,14 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         ),
         origin="ADR-0072, C08",
     ),
+    "account_settings": Permanent(
+        lifecycle=(
+            "Kept while the account lives; deleted by the application in the cleanup of an "
+            "account's deletion, with its profile (the work that builds the deletion writes "
+            "the step)"
+        ),
+        origin="ADR-0016, C04, C08",
+    ),
     "organizations": Permanent(
         lifecycle=(
             "Kept while it has a member; the personal one goes with its account's deletion, a "

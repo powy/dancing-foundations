@@ -106,6 +106,14 @@ These are the application's tables (ADR-0072, ADR-0044), not the authentication 
 - `memberships` holds `id`, `organization_id`, `account_id`, `role` and `created_at`. `role` is `owner`, `admin` or `member` (`ck_memberships_role_is_known`); an account has at most one membership per organization (`uq_memberships_organization_id_account_id`), and `UNIQUE (organization_id, id)` is there for the composite references of ADR-0044. The personal organization's one membership is its account's, as `owner`.
 - For now the application role may only read and insert in these three tables; the work that adds editing, leaving an organization or deletion grants what it needs.
 
+## Account settings
+
+`account_settings` (ADR-0016, C04) has at most one row per account: `account_id` (the key), `version`, `document` and `updated_at` (`timestamptz`, UTC). No row exists until the account saves a first change; an account with none reads the defaults, at version 1.
+
+- `version` is an integer of 1 or more (`ck_account_settings_version_positive`). The first change writes the row at version 2, and every later change adds 1, in the statement that checks the version it started from: a row at another version is not written. It is the number in the `ETag` (`"2"`, quoted) and in the `version` member of the response.
+- `document` is a JSON object (`ck_account_settings_document_is_an_object`) that holds only the settings the person set, never the defaults: `theme` (`light`, `dark` or `system`), `language` (a language code the application offers), `time_zone` (an IANA name), `product_emails` (a boolean). Clearing `language` or `time_zone` stores `null` under the name. A key the code does not know is kept, and written back, when another setting is saved; it is never shown.
+- The application role may read, insert and update the table.
+
 ## Authentication events
 
 `auth_events` is append-only: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_auth_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it. Columns follow `audit_events` (ADR-0077), without `organization_id`, with `recorded_at` added and the actor types `account` and `system` only: `occurred_at` is the application's clock, `recorded_at` the database's; `actor_id` is empty when the actor is unknown (a failed sign-in for an address with no account); `details` is a JSON object (`ck_auth_events_details_is_object`) holding only the fields its action allows.

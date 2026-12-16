@@ -4,6 +4,7 @@ Each test works on its own copy of the migrated database and drives the applicat
 a test client that runs the application's start-up. What is read back is read as the owner role.
 """
 
+import asyncio
 import json
 import threading
 import uuid
@@ -12,14 +13,20 @@ from collections.abc import Iterator
 import httpx
 import pytest
 from csrf_proof import CSRF_PROOF
-from database_access import owner_query
+from database_access import business_session, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from foundation_auth.passwords import PasswordHashParameters, hash_password
 from pydantic import SecretStr
 
+from app.core.clock import utc_now
 from app.core.config import Environment, Settings
 from app.main import create_app
+from app.platform.accounts.account_settings import (
+    SettingsSaved,
+    SettingsVersionChanged,
+    save_settings,
+)
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -184,39 +191,67 @@ def test_the_second_of_two_changes_from_the_same_version_is_refused_and_loses_no
 
 
 @pytest.mark.req("CASE-CONC-002")
-def test_two_simultaneous_changes_from_the_same_version_let_exactly_one_through(
-    cloned_database: ClonedDatabase,
+@pytest.mark.parametrize("rows_before", [0, 1], ids=["no row yet", "a row at version 2"])
+def test_two_simultaneous_changes_from_the_same_version_let_exactly_one_through_and_keep_its_own(
+    cloned_database: ClonedDatabase, rows_before: int
 ) -> None:
     with build_api(cloned_database) as api:
         account_id = signed_in(api, cloned_database)
         tag = api.get(SETTINGS).headers["etag"]
+        if rows_before:
+            tag = patch(api, {"language": "fr"}, tag).headers["etag"]
         token = api.cookies["session"]
         barrier = threading.Barrier(2)
-        answers: list[int] = []
+        answers: list[tuple[str, httpx.Response]] = []
 
-        def write(body: dict[str, object]) -> None:
-            with TestClient(api.app, headers=CSRF_PROOF) as other:
-                barrier.wait()
-                answers.append(
-                    other.patch(
-                        SETTINGS,
-                        json=body,
-                        headers={"If-Match": tag, "Cookie": f"session={token}"},
-                    ).status_code
-                )
+        def write(theme: str) -> None:
+            # No `with`: the application's start-up ran once, on `api`.
+            other = TestClient(api.app, headers=CSRF_PROOF)
+            barrier.wait()
+            response = other.patch(
+                SETTINGS,
+                json={"theme": theme},
+                headers={"If-Match": tag, "Cookie": f"session={token}"},
+            )
+            answers.append((theme, response))
 
-        threads = [
-            threading.Thread(target=write, args=({"theme": "dark"},)),
-            threading.Thread(target=write, args=({"theme": "light"},)),
-        ]
+        threads = [threading.Thread(target=write, args=(theme,)) for theme in ("dark", "light")]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
 
-    assert sorted(answers) == [200, 412]
+    assert sorted(response.status_code for _, response in answers) == [200, 412]
+    ((winning_theme, winner),) = [(t, r) for t, r in answers if r.status_code == 200]
     ((_, document),) = stored(cloned_database, account_id)
-    assert json.loads(str(document))["theme"] in {"dark", "light"}
+    assert json.loads(str(document))["theme"] == winning_theme
+    assert owner_query(
+        cloned_database,
+        f"SELECT version FROM account_settings WHERE account_id = '{account_id}'",  # noqa: S608
+    ) == [(winner.json()["version"],)]
+
+
+@pytest.mark.req("CASE-CONC-002")
+def test_the_write_itself_refuses_a_version_that_is_no_longer_current(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id = signed_in(api, cloned_database)
+    tag = api.get(SETTINGS).headers["etag"]
+    assert patch(api, {"theme": "dark"}, tag).status_code == 200  # the row is at version 2
+
+    async def write_from(version: int) -> object:
+        async with business_session(cloned_database) as session:
+            outcome = await save_settings(
+                session, uuid.UUID(account_id), version, {"theme": "light"}, utc_now()
+            )
+            await session.commit()
+            return outcome
+
+    assert isinstance(asyncio.run(write_from(1)), SettingsVersionChanged)
+    assert isinstance(asyncio.run(write_from(5)), SettingsVersionChanged)
+    ((version, document),) = stored(cloned_database, account_id)
+    assert (version, json.loads(str(document))) == (2, {"theme": "dark"})
+    assert isinstance(asyncio.run(write_from(2)), SettingsSaved)
 
 
 @pytest.mark.req("CASE-CONC-002")
@@ -278,7 +313,7 @@ def test_a_request_that_names_an_unknown_setting_or_a_bad_value_is_refused_and_w
     bad_bodies: list[tuple[dict[str, object], str, str]] = [
         ({"colour": "red"}, "colour", "unknown_field"),
         ({"theme": "purple"}, "theme", "invalid_choice"),
-        ({"theme": None}, "theme", "invalid_type"),
+        ({"theme": None}, "theme", "invalid_choice"),
         ({"product_emails": None}, "product_emails", "invalid_type"),
         ({"language": "de"}, "language", "invalid_choice"),
         ({"language": "not a language"}, "language", "invalid_format"),

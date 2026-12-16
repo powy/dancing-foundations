@@ -42,11 +42,12 @@ describe("GET and PATCH /api/account/settings", () => {
   });
 
   it("CONF-CONC-001: refuses a change without the CSRF proof", async () => {
-    const { response } = await accountSettingsUpdate({
+    const { response, error } = await accountSettingsUpdate({
       headers: { "If-Match": '"1"' },
       body: { theme: "dark" },
     });
 
     expect(response?.status).toBe(403);
+    expect((error as { code: string }).code).toBe("csrf_failed");
   });
 });
