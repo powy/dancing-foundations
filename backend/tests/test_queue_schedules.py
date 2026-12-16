@@ -17,6 +17,12 @@ from app.core.retention import (
 from app.platform.tasks import operations
 from app.platform.tasks.queue import app
 
+UPKEEP_TASKS = (
+    operations.RETRY_STALLED_JOBS,
+    operations.REMOVE_FINISHED_JOBS,
+    operations.PURGE_RATE_LIMIT_COUNTERS,
+)
+
 
 def periodic_tasks() -> dict[str, tuple[str, str | None]]:
     """The periodic tasks of the queue's app: name → (schedule, queueing lock)."""
@@ -46,13 +52,11 @@ def test_the_task_interface_alone_registers_the_upkeep_tasks() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
 
-    assert result.stdout.strip() == str(
-        sorted([operations.RETRY_STALLED_JOBS, operations.REMOVE_FINISHED_JOBS])
-    )
+    assert result.stdout.strip() == str(sorted(UPKEEP_TASKS))
 
 
 def test_each_periodic_task_has_a_queueing_lock_and_a_valid_schedule() -> None:
-    assert set(periodic_tasks()) == {operations.RETRY_STALLED_JOBS, operations.REMOVE_FINISHED_JOBS}
+    assert set(periodic_tasks()) == set(UPKEEP_TASKS)
     for name, (cron, queueing_lock) in periodic_tasks().items():
         assert next_run_after_epoch(cron) > 0, name
         # A slow run is never doubled: no second job is queued while one is pending.

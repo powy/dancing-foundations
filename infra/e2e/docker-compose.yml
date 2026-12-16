@@ -65,6 +65,10 @@ services:
       # Production has no default (ADR-0085): without it the limited routes answer 503. A value
       # for a disposable stack, as the database passwords above.
       APP_RATE_LIMIT_SECRET: e2e-stack-rate-limit-secret
+      # Every test comes from one client address: the address limits are out of reach.
+      APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX: "10000"
+      APP_RATE_LIMIT_SIGN_UP_ADDRESS_MAX: "10000"
+      APP_RATE_LIMIT_RESET_ADDRESS_MAX: "10000"
     depends_on:
       migrate:
         condition: service_completed_successfully

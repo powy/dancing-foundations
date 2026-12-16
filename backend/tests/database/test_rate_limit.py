@@ -34,8 +34,11 @@ from pydantic import SecretStr, ValidationError
 from sqlalchemy.exc import ProgrammingError
 
 from app.core.config import Environment, Settings
+from app.core.database import create_session_factory
 from app.core.unit_of_work import unit_of_work
 from app.main import create_app
+from app.platform.accounts import sign_in_routes
+from app.platform.tasks import operations
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -49,7 +52,7 @@ CHEAP = PasswordHashParameters(memory_kib=64, time_cost=1, parallelism=1)
 # Small limits, so a test reaches one with a few requests: the pair 3, the email 5, the address 8.
 SMALL: dict[str, object] = {
     "rate_limit_sign_in_pair_max": 3,
-    "rate_limit_sign_in_account_max": 5,
+    "rate_limit_sign_in_email_max": 5,
     "rate_limit_sign_in_address_max": 8,
     "rate_limit_sign_up_email_max": 2,
     "rate_limit_sign_up_address_max": 4,
@@ -383,7 +386,10 @@ def test_in_production_without_a_secret_the_routes_answer_503(
     "changes",
     [
         {"rate_limit_sign_in_pair_max": 6},  # above the account limit (5)
-        {"rate_limit_sign_in_account_max": 9},  # above the address limit (8)
+        {"rate_limit_sign_in_email_max": 9},  # above the address limit (8)
+        {"rate_limit_secret": SecretStr("short")},
+        {"rate_limit_secret": SecretStr("")},
+        {"rate_limit_timeout_seconds": 0.0001},
         {"rate_limit_sign_up_email_max": 5},  # above its address limit (4)
         {"rate_limit_reset_email_max": 5},
         {"rate_limit_sign_in_pair_max": 2},  # too strict: a person mistyping would be locked out
@@ -467,3 +473,50 @@ def test_a_new_window_starts_the_count_again_and_the_delay_is_the_time_to_its_en
         " window_end = window_end - interval '1 day'",
     )
     assert asyncio.run(attempt()) == Allowed()
+
+
+@pytest.mark.req("CASE-AUTH-017")
+def test_the_daily_task_purges_in_batches_and_only_what_ended_a_day_ago(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(operations, "PURGE_BATCH_SIZE", 2)
+    owner_query(
+        cloned_database,
+        "INSERT INTO rate_limit_counters (key, window_start, window_end, count)"
+        " SELECT 'old-' || n, now() - interval '30 hours', now() - interval '29 hours', 1"
+        " FROM generate_series(1, 5) AS n",
+    )
+    owner_query(
+        cloned_database,
+        "INSERT INTO rate_limit_counters (key, window_start, window_end, count) VALUES"
+        " ('running', now() - interval '1 hour', now() + interval '1 hour', 1)",
+    )
+
+    async def purge() -> int:
+        engine = engine_for(cloned_database)
+        try:
+            return await operations.purge_rate_limit_counters_in_batches(
+                create_session_factory(engine)
+            )
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(purge()) == 5
+    assert [key for key, _ in counters(cloned_database)] == ["running"]
+
+
+@pytest.mark.req("CASE-AUTH-017")
+def test_a_sign_in_whose_own_transaction_is_canceled_is_still_counted(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def failing(*_: object) -> None:
+        message = "the sign-in's own block fails"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(sign_in_routes, "record_sign_in_failed", failing)
+
+    with pytest.raises(RuntimeError):
+        sign_in(api, new_address())
+
+    # The count was committed by its own block, before the one that failed.
+    assert sorted(total for _, total in counters(cloned_database)) == [1, 1, 1]

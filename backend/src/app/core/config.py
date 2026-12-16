@@ -43,6 +43,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.flags import FLAGS, resolve_enabled_flags
 
+MIN_RATE_LIMIT_SECRET_LENGTH = 16
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 
 
@@ -178,12 +179,13 @@ class Settings(BaseSettings):
     # password. Unset in production, the limiter is unavailable and the limited routes answer 503;
     # development and tests use a fixed value of their own (`rate_limit_secret_bytes`).
     rate_limit_secret: Annotated[SecretStr | None, Field(repr=False)] = None
-    rate_limit_timeout_seconds: PositiveFloat = 2.0
+    # Bounded below: a timeout under a millisecond would read as 0, which PostgreSQL takes for none.
+    rate_limit_timeout_seconds: Annotated[float, Field(ge=0.05, le=30.0)] = 2.0
     # Sign-in: the pair of address and email is the strict limit, the email alone is looser, the
     # address looser still (ADR-0085, rule 10). A window is fixed and cut from the database's clock.
     rate_limit_sign_in_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
     rate_limit_sign_in_address_max: Annotated[int, Field(ge=1, le=10000)] = 30
-    rate_limit_sign_in_account_max: Annotated[int, Field(ge=1, le=10000)] = 10
+    rate_limit_sign_in_email_max: Annotated[int, Field(ge=1, le=10000)] = 10
     rate_limit_sign_in_pair_max: Annotated[int, Field(ge=3, le=10000)] = 5
     # Sign-up and password reset each send an email, so each has its own quota (C02).
     rate_limit_sign_up_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
@@ -278,18 +280,27 @@ class Settings(BaseSettings):
             idle=timedelta(seconds=self.session_idle_lifetime_seconds),
         )
 
+    @field_validator("rate_limit_secret", mode="after")
+    @classmethod
+    def _rate_limit_secret_is_long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        # An empty or short key would make the fingerprints a hash anyone can try candidates on.
+        if value is not None and len(value.get_secret_value()) < MIN_RATE_LIMIT_SECRET_LENGTH:
+            message = f"APP_RATE_LIMIT_SECRET must have at least {MIN_RATE_LIMIT_SECRET_LENGTH} characters"
+            raise ValueError(message)
+        return value
+
     @model_validator(mode="after")
     def _rate_limits_are_consistent(self) -> Self:
         # Both directions are checked (ADR-0085, rule 10): a floor on each value in its field, and
         # here the order that keeps the pair the strict limit and the address the loosest.
         ordered = (
             self.rate_limit_sign_in_pair_max
-            <= self.rate_limit_sign_in_account_max
+            <= self.rate_limit_sign_in_email_max
             <= self.rate_limit_sign_in_address_max
         )
         if not ordered:
             message = (
-                "APP_RATE_LIMIT_SIGN_IN_PAIR_MAX must not exceed APP_RATE_LIMIT_SIGN_IN_ACCOUNT_MAX, "
+                "APP_RATE_LIMIT_SIGN_IN_PAIR_MAX must not exceed APP_RATE_LIMIT_SIGN_IN_EMAIL_MAX, "
                 "which must not exceed APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX"
             )
             raise ValueError(message)
@@ -319,7 +330,7 @@ class Settings(BaseSettings):
                 return Policy(
                     window_seconds=self.rate_limit_sign_in_window_seconds,
                     address_max=self.rate_limit_sign_in_address_max,
-                    identifier_max=self.rate_limit_sign_in_account_max,
+                    identifier_max=self.rate_limit_sign_in_email_max,
                     pair_max=self.rate_limit_sign_in_pair_max,
                 )
             case Operation.SIGN_UP:

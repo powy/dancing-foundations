@@ -22,6 +22,7 @@ from foundation_auth.rate_limit import (
     check_rate_limits,
     quotas_for,
 )
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import Settings
 from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS
@@ -60,7 +61,8 @@ async def count_attempt(
     try:
         async with unit_of_work(engine_of(request)) as session:
             return await check_rate_limits(session, store, quotas)
-    except RateLimiterUnavailableError:
+    except RateLimiterUnavailableError, SQLAlchemyError, OSError, TimeoutError:
+        # Also a commit the database refuses, which raises when the block ends.
         logger.exception("the rate limiter is unavailable: refusing %s", operation)
         return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
 
