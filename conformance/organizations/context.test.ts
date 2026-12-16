@@ -38,7 +38,8 @@ function codeOf(
   const schema = response?.content?.["application/problem+json"]?.schema as
     | { $ref?: string }
     | undefined;
-  const name = schema?.$ref?.split("/").pop();
+  const reference = schema?.$ref;
+  const name = reference?.slice(reference.lastIndexOf("/") + 1);
   const components = document.components as {
     schemas?: { [name: string]: { properties?: { code?: { const?: string } } } };
   };
