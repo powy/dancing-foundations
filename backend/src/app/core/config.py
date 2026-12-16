@@ -7,6 +7,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
+from foundation_auth.passwords import (
+    DEFAULT_MEMORY_BUDGET_MIB,
+    DEFAULT_MEMORY_KIB,
+    DEFAULT_PARALLELISM,
+    DEFAULT_PROCESSES,
+    DEFAULT_TIME_COST,
+    PasswordHashParameters,
+)
 from pydantic import (
     Field,
     NonNegativeFloat,
@@ -105,6 +113,15 @@ class Settings(BaseSettings):
     email_smtp_timeout_seconds: PositiveFloat = 10.0
     email_from_address: str = "noreply@localhost"
 
+    # Argon2id (ADR-0019): OWASP's minimum configuration until the benchmark on the target machine
+    # says otherwise. The memory budget, divided by the memory of one hash and by the number of
+    # processes that hash, is how many hashes one process computes at once.
+    argon2_memory_kib: PositiveInt = DEFAULT_MEMORY_KIB
+    argon2_time_cost: PositiveInt = DEFAULT_TIME_COST
+    argon2_parallelism: PositiveInt = DEFAULT_PARALLELISM
+    argon2_memory_budget_mib: PositiveInt = DEFAULT_MEMORY_BUDGET_MIB
+    argon2_processes: PositiveInt = DEFAULT_PROCESSES
+
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
@@ -140,6 +157,24 @@ class Settings(BaseSettings):
             message = "ENABLED_LOCALES must be distinct language codes such as en or fr-CA"
             raise ValueError(message)
         return value
+
+    @model_validator(mode="after")
+    def _argon2_parameters_are_valid(self) -> Self:
+        # Argon2 needs at least 8 KiB of memory per lane: refuse at start, naming the settings.
+        try:
+            self.argon2_parameters()
+        except ValueError:
+            message = "APP_ARGON2_MEMORY_KIB must be at least 8 times APP_ARGON2_PARALLELISM"
+            raise ValueError(message) from None
+        return self
+
+    def argon2_parameters(self) -> PasswordHashParameters:
+        """The cost of one password hash, as the settings give it."""
+        return PasswordHashParameters(
+            memory_kib=self.argon2_memory_kib,
+            time_cost=self.argon2_time_cost,
+            parallelism=self.argon2_parallelism,
+        )
 
     @model_validator(mode="after")
     def _shutdown_fits_the_grace_period(self) -> Self:

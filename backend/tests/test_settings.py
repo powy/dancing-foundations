@@ -32,3 +32,8 @@ def test_the_settings_cannot_be_changed() -> None:
 
     with pytest.raises(ValidationError):
         settings.environment = Environment.PRODUCTION  # type: ignore[misc]
+
+
+def test_argon2_memory_below_eight_kib_per_lane_stops_the_start_naming_the_setting() -> None:
+    with pytest.raises(ValueError, match="APP_ARGON2_MEMORY_KIB"):
+        Settings(argon2_memory_kib=8, argon2_parallelism=2)
