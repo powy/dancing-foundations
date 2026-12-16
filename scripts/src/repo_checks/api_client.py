@@ -1,8 +1,8 @@
-"""Generate the frontend's API client from the committed API document, and check it is fresh (ADR-0120).
+"""Generate the API client from the committed API document, and check it is fresh (ADR-0120).
 
 The input is `contract/openapi.json`, never a running or imported backend: the client is made by
-the frontend's pinned `openapi-ts` from `frontend/openapi-ts.config.ts`. The result is committed in
-`frontend/src/lib/api/generated/`. `check` makes the client again in a temporary folder and fails
+the pinned `openapi-ts` of `packages/api-client`, from its `openapi-ts.config.ts`. The result is committed in
+`packages/api-client/src/generated/`. `check` makes the client again in a temporary folder and fails
 when it differs from the committed one, in a file's content, a missing file or a file that should
 not be there. That the document itself is fresh is `repo_checks.contract`'s check.
 """
@@ -28,7 +28,7 @@ class Client:
 
 
 # One entry per committed document: the operator API's client is one more, later.
-CLIENTS = (Client(Path("contract/openapi.json"), Path("frontend/src/lib/api/generated")),)
+CLIENTS = (Client(Path("contract/openapi.json"), Path("packages/api-client/src/generated")),)
 
 
 def differences(committed: Path, fresh: Path) -> list[str]:
@@ -63,7 +63,7 @@ def generate(root: Path, document: Path, output: Path) -> None:
         [  # noqa: S607
             "pnpm",
             "--dir",
-            "frontend",
+            "packages/api-client",
             "exec",
             "openapi-ts",
             "--file",

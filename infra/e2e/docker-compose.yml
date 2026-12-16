@@ -114,12 +114,16 @@ services:
     user: ${E2E_UID:-1000}:${E2E_GID:-1000}
     init: true
     shm_size: "1gb"
-    working_dir: /work
+    working_dir: /work/e2e
     environment:
       HOME: /tmp
       CI: ${CI:-}
+    # The suite's packages are links into the workspace's root `node_modules` (pnpm), so the
+    # whole repository is mounted, read-only; only the suite's own folder, where Playwright
+    # writes its results, is writable.
     volumes:
-      - ../../e2e:/work
+      - ../..:/work:ro
+      - ../../e2e:/work/e2e
     depends_on:
       proxy:
         condition: service_healthy

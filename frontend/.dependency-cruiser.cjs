@@ -65,9 +65,10 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    // The generated client is never edited, and its own files import each other in cycles; the
-    // compiled messages are rebuilt before every check and are not ours either.
-    exclude: { path: "^src/lib/(api/generated|paraglide)/" },
+    // The client package is generated, never edited, and its own files import each other in cycles
+    // (it is not ours to check here); the compiled messages are rebuilt before every check and are
+    // not ours either.
+    exclude: { path: "(^src/lib/paraglide/|packages/api-client/)" },
     tsConfig: { fileName: "tsconfig.json" },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {
