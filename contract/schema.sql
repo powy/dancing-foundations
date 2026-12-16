@@ -10,6 +10,9 @@ ALTER TABLE ONLY public.accounts
 ALTER TABLE ONLY public.accounts
     ADD CONSTRAINT uq_accounts_email UNIQUE (email);
 
+ALTER TABLE ONLY public.audit_events
+    ADD CONSTRAINT pk_audit_events PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.auth_events
     ADD CONSTRAINT pk_auth_events PRIMARY KEY (id);
 
@@ -118,6 +121,16 @@ ALTER TABLE ONLY public.terms_acceptances
 ALTER TABLE ONLY public.terms_acceptances
     ADD CONSTRAINT pk_terms_acceptances PRIMARY KEY (account_id, version);
 
+CREATE FUNCTION public.audit_events_set_recorded_at() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    NEW.recorded_at := now();
+    RETURN NEW;
+END
+$$;
+
 CREATE FUNCTION public.auth_events_set_recorded_at() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -125,6 +138,26 @@ CREATE FUNCTION public.auth_events_set_recorded_at() RETURNS trigger
 BEGIN
     NEW.recorded_at := now();
     RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION public.purge_audit_events(batch_size integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    SET "TimeZone" TO 'UTC'
+    AS $$
+DECLARE
+    removed integer;
+BEGIN
+    WITH doomed AS (
+        SELECT id FROM public.audit_events
+        WHERE recorded_at < now() - interval '12 months'
+        ORDER BY recorded_at
+        LIMIT least(greatest(batch_size, 1), 10000)
+    )
+    DELETE FROM public.audit_events AS e USING doomed AS d WHERE e.id = d.id;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RETURN removed;
 END
 $$;
 
@@ -169,6 +202,10 @@ BEGIN
 END
 $$;
 
+CREATE INDEX ix_audit_events_organization_id_occurred_at_id ON public.audit_events USING btree (organization_id, occurred_at, id);
+
+CREATE INDEX ix_audit_events_recorded_at ON public.audit_events USING btree (recorded_at);
+
 CREATE INDEX ix_auth_events_recorded_at ON public.auth_events USING btree (recorded_at);
 
 CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (account_id);
@@ -211,6 +248,24 @@ CREATE TABLE public.accounts (
     CONSTRAINT ck_accounts_email_is_at_most_254_bytes CHECK ((octet_length(email) <= 254)),
     CONSTRAINT ck_accounts_email_is_normalized CHECK (((email = lower(btrim(email))) AND (POSITION(('@'::text) IN (email)) > 1))),
     CONSTRAINT ck_accounts_status_known CHECK ((status = ANY (ARRAY['active'::text, 'blocked'::text, 'being_deleted'::text])))
+);
+
+CREATE TABLE public.audit_events (
+    id uuid NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    recorded_at timestamp with time zone DEFAULT now() NOT NULL,
+    actor_type text NOT NULL,
+    actor_id uuid,
+    organization_id uuid,
+    action text NOT NULL,
+    target_type text,
+    target_id uuid,
+    operation_id uuid,
+    details jsonb DEFAULT '{}'::jsonb NOT NULL,
+    request_id text,
+    trace_id text,
+    CONSTRAINT ck_audit_events_actor_type_known CHECK ((actor_type = ANY (ARRAY['account'::text, 'operator'::text, 'system'::text]))),
+    CONSTRAINT ck_audit_events_details_is_object CHECK ((jsonb_typeof(details) = 'object'::text))
 );
 
 CREATE TABLE public.auth_events (
@@ -388,11 +443,15 @@ CREATE TABLE public.terms_acceptances (
     CONSTRAINT ck_terms_acceptances_version_not_empty CHECK ((version <> ''::text))
 );
 
+CREATE TRIGGER audit_events_recorded_at BEFORE INSERT ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.audit_events_set_recorded_at();
+
 CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
 
 CREATE UNIQUE INDEX uq_invitations_one_open_per_address ON public.invitations USING btree (organization_id, email) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
 
 GRANT SELECT ON TABLE public.project_identity TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.audit_events TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
 
@@ -443,6 +502,9 @@ GRANT UPDATE(token_hash) ON TABLE public.invitations TO app_user;
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.organizations TO app_user;
+
+REVOKE ALL ON FUNCTION public.purge_audit_events(batch_size integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.purge_audit_events(batch_size integer) TO app_user;
 
 REVOKE ALL ON FUNCTION public.purge_auth_events(batch_size integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.purge_auth_events(batch_size integer) TO app_user;

@@ -7,10 +7,12 @@ application is imported here.
 from app.core.database import Base
 from app.core.identity import ProjectIdentity
 from app.platform.accounts.models import Profile, TermsAcceptance
+from app.platform.audit.models import AuditEvent
 from app.platform.email.models import EmailOutbox
 from app.platform.organizations.models import Membership, Organization
 
 __all__ = [
+    "AuditEvent",
     "Base",
     "EmailOutbox",
     "Membership",
