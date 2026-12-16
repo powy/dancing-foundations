@@ -75,6 +75,7 @@ run = [
   "uv run --locked --project scripts python -m repo_checks.api_client check",
   "uv run --locked --project scripts python -m repo_checks.message_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.po_catalogs check",
+  "uv run --locked --project scripts python -m repo_checks.behavior_cases check",
 ]
 
 [tasks.typecheck]
@@ -140,7 +141,12 @@ depends = ["services:test"]
 # The marker expression of the unit tests is replaced by one that selects everything. One
 # worker per core, each with its own databases (ADR-0031); `--numprocesses` is not set in
 # the project's pytest options, so `mise run test:unit` stays in one process.
-run = "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database'"
+# The report lists each test with its `req` identifiers: the second command fails when a `CASE-`
+# of `contract/behavior-cases.md` has no passing test (CTR-R13).
+run = [
+  "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database' --junitxml=junit-report.xml",
+  "uv run --locked --project scripts python -m repo_checks.behavior_cases coverage backend/junit-report.xml",
+]
 
 # The code of `main` against the schema of this pull request (ADR-0075): during a deployment the
 # deployed code, which is `main`'s, runs on the new schema. `MAIN_CHECKOUT` is a checkout of

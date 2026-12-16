@@ -19,6 +19,7 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 DUPLICATE_LABEL = "label-that-the-client-sent-twice"
 
 
+@pytest.mark.req("CASE-TXN-001")
 def test_a_commit_the_database_refuses_is_an_error_response_and_leaves_nothing(
     cloned_database: ClonedDatabase,
 ) -> None:
