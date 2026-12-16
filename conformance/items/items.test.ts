@@ -2,6 +2,7 @@ import { itemsCreate, itemsDelete, itemsGet, itemsList } from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import { createdBy } from "../organizations/support.js";
 import { proofHeaders, signUpAccount, withSession } from "../src/account.js";
+import { plainFetch } from "../src/http.js";
 
 // The example entity (C03, ADR-0044, ADR-0054). What needs a member who is not an owner, a
 // session time zone or the rows of a deleted organization is `CASE-ITEMS-001` to `CASE-ITEMS-008`.
@@ -76,14 +77,19 @@ describe("POST /api/orgs/{organization_id}/items", () => {
       { body: { title: "Chair", version: 7 }, field: "version" },
     ];
 
+    // Plain `fetch`: the generated client refuses these bodies before it sends them.
     for (const { body, field } of bodies) {
-      const { response, error } = await itemsCreate({
-        path: { organization_id: organization.id },
-        body: body as { title: string },
-        headers: withSession(owner.cookie),
+      const response = await plainFetch(`/api/orgs/${organization.id}/items`, {
+        method: "POST",
+        headers: {
+          ...proofHeaders(),
+          ...withSession(owner.cookie),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
       });
-      expect(response?.status).toBe(422);
-      expect(error).toMatchObject({
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
         code: "validation_failed",
         errors: [{ location: ["body", field] }],
       });
@@ -150,9 +156,8 @@ describe("the item of an organization", () => {
       path: { organization_id: first.id, item_id: nobody },
       headers,
     });
-    const malformed = await itemsGet({
-      path: { organization_id: first.id, item_id: "not-an-identifier" },
-      headers,
+    const malformed = await plainFetch(`/api/orgs/${first.id}/items/not-an-identifier`, {
+      headers: { ...proofHeaders(), ...withSession(owner.cookie) },
     });
     const deletedElsewhere = await itemsDelete({
       path: { organization_id: second.id, item_id: item.id },
@@ -161,7 +166,7 @@ describe("the item of an organization", () => {
 
     expect(elsewhere.response?.status).toBe(404);
     expect(unknown.response?.status).toBe(404);
-    expect(malformed.response?.status).toBe(422);
+    expect(malformed.status).toBe(422);
     expect(deletedElsewhere.response?.status).toBe(404);
     const still = await itemsGet({
       path: { organization_id: first.id, item_id: item.id },
