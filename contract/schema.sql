@@ -292,8 +292,11 @@ CREATE TABLE public.organizations (
     personal_account_id uuid,
     name text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_organizations_name_follows_the_kind CHECK (((is_personal AND (name IS NULL)) OR ((NOT is_personal) AND (name IS NOT NULL) AND (name <> ''::text)))),
-    CONSTRAINT ck_organizations_personal_has_its_account CHECK ((is_personal = (personal_account_id IS NOT NULL)))
+    CONSTRAINT ck_organizations_personal_has_its_account CHECK ((is_personal = (personal_account_id IS NOT NULL))),
+    CONSTRAINT ck_organizations_version_positive CHECK ((version >= 1))
 );
 
 CREATE TABLE public.profiles (
@@ -384,6 +387,14 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.accounts TO app_user;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.email_outbox TO app_user;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.rate_limit_counters TO app_user;
+
+GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(role) ON TABLE public.memberships TO app_user;
+
+GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(version) ON TABLE public.organizations TO app_user;
 
 REVOKE ALL ON FUNCTION public.purge_auth_events(batch_size integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.purge_auth_events(batch_size integer) TO app_user;

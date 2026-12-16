@@ -11,10 +11,10 @@ reveals which one it was. A request with no usable session is a `401` first: the
 known, so there is no membership to check. The refusal is raised, since a dependency cannot return
 a value to the route (ADR-0091).
 
-Not built yet, and due before the first organization route that writes: the second check, made
-each time a route opens a unit of work, with a shared lock on the membership row (ADR-0054); the
-rate limiting of repeated refusals (ADR-0085); and `Cache-Control: private, no-store` on the
-answers of these routes.
+Not built yet: the second check made by `unit_of_work` itself each time a route opens one, with a
+shared lock on the membership row (ADR-0054; the routes of `routes.py` make it with `lock_role`
+of `service.py`); the rate limiting of repeated refusals (ADR-0085); and `Cache-Control: private,
+no-store` on the answers of these routes.
 """
 
 import logging

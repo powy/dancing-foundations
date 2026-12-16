@@ -1,0 +1,239 @@
+"""The organization routes: create one, read it, rename it (C11).
+
+`POST /api/orgs` makes a team organization whose owner is the signed-in account. `GET` and `PATCH`
+on `/api/orgs/{organization_id}` go through the organization context (ADR-0054), so a non-member
+and an unknown organization both get the same `404`. A rename needs the right to rename
+(`can()`, ADR-0045), asked again in the unit of work with a shared lock on the caller's membership
+(ADR-0047), and the version read, sent in `If-Match` (ADR-0067): `428` without it, `412` when the
+name changed since. The personal organization has no name to change: its rename is a `409`.
+
+Each route decides before its first write; the refusals are returned (ADR-0091, rule 4).
+"""
+
+import uuid
+from typing import Annotated, Any, assert_never
+
+from fastapi import Depends, Header, Request, Response
+from foundation_auth.reauthentication import CurrentSession
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+
+from app.core.clock import utc_now
+from app.core.conditional import NoIfMatch, etag_of, parse_if_match
+from app.core.contract_route import api_router
+from app.core.current_session import NO_STORE, require_session
+from app.core.problem_codes import (
+    CONFLICT,
+    FORBIDDEN,
+    NOT_FOUND,
+    PRECONDITION_FAILED,
+    PRECONDITION_REQUIRED,
+    UNAUTHENTICATED,
+)
+from app.core.problem_openapi import problem_responses
+from app.core.problems import problem
+from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.organizations.context import OrganizationContext, require_organization_context
+from app.platform.organizations.permissions import Action, Role, can
+from app.platform.organizations.service import (
+    OrganizationRenamed,
+    OrganizationVersionChanged,
+    StoredOrganization,
+    create_organization,
+    lock_role,
+    read_organization,
+    rename_organization,
+)
+
+MAX_NAME_LENGTH = 100
+
+# No release flag: creating an organization needs a session, and only sign-up (behind `sign_up`)
+# makes an account.
+router = api_router()
+
+# A name is what a person typed, without the spaces around it, and never empty.
+OrganizationName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NAME_LENGTH)
+]
+
+
+class OrganizationCreation(BaseModel):
+    """What a person gives to create an organization: its name."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: OrganizationName
+
+
+def _without_defaults(schema: dict[str, Any]) -> None:
+    """Drop the `default` Pydantic writes for an optional field: a left-out field is unchanged."""
+    for property_schema in schema.get("properties", {}).values():
+        property_schema.pop("default", None)
+
+
+class OrganizationChange(BaseModel):
+    """A request to change an organization: only the fields it names (ADR-0062).
+
+    The name cannot be cleared: a team organization always has one.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", json_schema_extra=_without_defaults)
+
+    name: OrganizationName | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name_is_not_cleared(cls, value: object) -> object:
+        if value is None:
+            message = "the name cannot be cleared"
+            raise ValueError(message)
+        return value
+
+
+class OrganizationResponse(BaseModel):
+    """An organization as the caller sees it: its name is `null` for a personal one."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: uuid.UUID
+    name: str | None
+    is_personal: bool
+    # The role the caller holds in it.
+    role: Role
+    # The version the organization is at, to send back in `If-Match` (also the `ETag`).
+    version: int
+
+
+_VERSION_HEADERS = {
+    "ETag": {
+        "description": "The version of the organization, a quoted tag; sent back in `If-Match`.",
+        "schema": {"type": "string"},
+    },
+    "Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}},
+}
+
+
+def _answer(response: Response, stored: StoredOrganization, role: Role) -> OrganizationResponse:
+    response.headers["ETag"] = etag_of(stored.version)
+    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
+    return OrganizationResponse(
+        id=stored.id,
+        name=stored.name,
+        is_personal=stored.is_personal,
+        role=role,
+        version=stored.version,
+    )
+
+
+@router.post(
+    "/api/orgs",
+    operation_id="organization_create",
+    status_code=201,
+    responses={
+        201: {
+            "description": "The organization, with the caller as its owner.",
+            "headers": {
+                **_VERSION_HEADERS,
+                "Location": {
+                    "description": "The address of the organization.",
+                    "schema": {"type": "string"},
+                },
+            },
+        },
+        **problem_responses(UNAUTHENTICATED),
+    },
+)
+async def organization_create(
+    body: OrganizationCreation,
+    request: Request,
+    response: Response,
+    current: Annotated[CurrentSession, Depends(require_session)],
+) -> OrganizationResponse:
+    async with unit_of_work(engine_of(request)) as session:
+        stored = await create_organization(session, current.account_id, body.name, utc_now())
+    response.headers["Location"] = f"/api/orgs/{stored.id}"
+    return _answer(response, stored, Role.OWNER)
+
+
+@router.get(
+    "/api/orgs/{organization_id}",
+    operation_id="organization_get",
+    response_model=OrganizationResponse,
+    responses={
+        200: {"description": "The organization and its version.", "headers": _VERSION_HEADERS},
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN),
+    },
+)
+async def organization_get(
+    request: Request,
+    response: Response,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+) -> OrganizationResponse | Response:
+    if not can(context.role, Action.ORGANIZATION_VIEW):
+        return problem(FORBIDDEN, headers=NO_STORE)
+    async with unit_of_work(engine_of(request)) as session:
+        stored = await read_organization(session, context.organization_id)
+    if stored is None:
+        return problem(NOT_FOUND, headers=NO_STORE)
+    return _answer(response, stored, context.role)
+
+
+@router.patch(
+    "/api/orgs/{organization_id}",
+    operation_id="organization_update",
+    response_model=OrganizationResponse,
+    responses={
+        200: {"description": "The organization after the change.", "headers": _VERSION_HEADERS},
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            CONFLICT,
+            PRECONDITION_FAILED,
+            PRECONDITION_REQUIRED,
+        ),
+    },
+)
+async def organization_update(
+    body: OrganizationChange,
+    request: Request,
+    response: Response,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    if_match: Annotated[
+        str | None,
+        Header(
+            description="The version read with the organization; required.",
+            alias="If-Match",
+        ),
+    ] = None,
+) -> OrganizationResponse | Response:
+    tags = parse_if_match(if_match)
+    if isinstance(tags, NoIfMatch):
+        return problem(PRECONDITION_REQUIRED, headers=NO_STORE)
+    async with unit_of_work(engine_of(request)) as session:
+        # The membership may have changed since the dependency read it: ask again, under a lock.
+        role = await lock_role(session, context)
+        if role is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(role, Action.ORGANIZATION_RENAME):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        stored = await read_organization(session, context.organization_id)
+        if stored is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if stored.is_personal:
+            return problem(CONFLICT, headers=NO_STORE)
+        # An early exit: the statement of `rename_organization` is the guard that decides a race.
+        if stored.version not in tags.versions:
+            return problem(PRECONDITION_FAILED, headers=NO_STORE)
+        if body.name is None:
+            # Nothing is named, so nothing changes: no write, no new version.
+            return _answer(response, stored, role)
+        renamed = await rename_organization(
+            session, stored.id, body.name, stored.version, utc_now()
+        )
+    match renamed:
+        case OrganizationRenamed(organization=organization):
+            return _answer(response, organization, role)
+        case OrganizationVersionChanged():
+            return problem(PRECONDITION_FAILED, headers=NO_STORE)
+        case _:
+            assert_never(renamed)
