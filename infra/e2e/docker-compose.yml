@@ -62,6 +62,9 @@ services:
       APP_TRUSTED_PROXY_ADDRESSES: ${E2E_PROXY_ADDRESS:-10.89.0.2}
       # The address of the links in the emails: the proxy's, which is what a browser opens.
       APP_PUBLIC_URL: https://localhost
+      # Production has no default (ADR-0085): without it the limited routes answer 503. A value
+      # for a disposable stack, as the database passwords above.
+      APP_RATE_LIMIT_SECRET: e2e-stack-rate-limit-secret
     depends_on:
       migrate:
         condition: service_completed_successfully
