@@ -138,7 +138,7 @@ CREATE INDEX ix_sign_in_methods_account_id ON public.sign_in_methods USING btree
 
 CREATE TABLE public.account_settings (
     account_id uuid NOT NULL,
-    version integer NOT NULL,
+    version bigint NOT NULL,
     document jsonb NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_account_settings_document_is_an_object CHECK ((jsonb_typeof(document) = 'object'::text)),
