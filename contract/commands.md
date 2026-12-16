@@ -20,7 +20,8 @@ The process interface of ADR-0123 rule 1: what an image starts as a long-running
 | Command | Arguments | What it does | Exit codes | `--json` |
 | --- | --- | --- | --- | --- |
 | `migrate` | `-m alembic upgrade heads` | Applies every migration of every series to the database of `APP_MIGRATION_DATABASE_URL`, as the owner role, each revision in its own transaction, then stops. Running it again changes nothing. | `0` when the database is at every head; non-zero when a revision fails or the database is not reachable. | none: the command prints the migrations it applies, for a person |
+| `argon2_benchmark` | `-m app.argon2_benchmark` | Hashes passwords with the settings' Argon2id parameters, for each number of concurrent hashes (`--concurrent 1,2,4`, the default) and, when asked, each number of processes (`--processes 1,2`; default `APP_ARGON2_PROCESSES`), `--rounds` times (default 3), and prints the latency of a hash and the peak memory of the workers. Run it on the target machine before going to production. Writes nothing; needs no database. | `0` when it ran; non-zero on a wrong argument or setting. | `{"parameters": {"memory_kib", "time_cost", "parallelism"}, "concurrent_hashes_allowed_per_process", "results": [{"concurrent_hashes", "processes", "hashes", "median_latency_ms", "max_latency_ms", "peak_memory_mib"}]}` |
 
 ## Not written yet
 
-The rest of the required set arrives with the commands themselves: `seed` (CTR-S11), the configuration check, diagnostics, `operators create`, `operators reset`, set maintenance, run a periodic task now, the Argon2 benchmark, and `operators totp-code` (CTR-S12 and the BKO spec). Their names are reserved by CTR-R21.
+The rest of the required set arrives with the commands themselves: `seed` (CTR-S11), the configuration check, diagnostics, `operators create`, `operators reset`, set maintenance, run a periodic task now, and `operators totp-code` (CTR-S12 and the BKO spec). Their names are reserved by CTR-R21.

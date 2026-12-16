@@ -6,6 +6,8 @@ whole set is compared with the command line in CTR-S12, when it exists.
 """
 
 import importlib.util
+import json
+import os
 import re
 import shlex
 import subprocess
@@ -63,10 +65,12 @@ def test_the_process_commands_are_serve_and_worker_and_run_their_modules(
 
 
 @pytest.mark.req("CTR-R21")
-def test_the_required_commands_so_far_are_migrate_and_it_runs(commands_text: str) -> None:
+def test_the_required_commands_so_far_are_migrate_and_the_benchmark_and_migrate_runs(
+    commands_text: str,
+) -> None:
     required = commands_in(commands_text, "Required commands")
 
-    assert set(required) == {"migrate"}
+    assert set(required) == {"migrate", "argon2_benchmark"}
     assert required["migrate"] == ["-m", "alembic", "upgrade", "heads"]
     completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
         [sys.executable, *required["migrate"][:2], "--help"],
@@ -87,5 +91,52 @@ def test_every_row_of_the_tables_says_what_exit_codes_it_has(commands_text: str)
         if line.startswith("| `")
     ]
 
-    assert len(rows) == 3
+    assert len(rows) == 4
     assert all("`0`" in row for row in rows)
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_benchmark_command_prints_the_json_shape_of_the_file(commands_text: str) -> None:
+    arguments = commands_in(commands_text, "Required commands")["argon2_benchmark"]
+    env = {
+        **os.environ,  # noqa: TID251 - the child process needs the whole environment, plus two settings
+        "APP_ARGON2_MEMORY_KIB": "64",
+        "APP_ARGON2_TIME_COST": "1",
+    }
+    completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
+        [sys.executable, *arguments, "--concurrent", "2", "--rounds", "1", "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+        env=env,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    document = json.loads(completed.stdout)
+    assert set(document) == {"parameters", "concurrent_hashes_allowed_per_process", "results"}
+    assert document["parameters"] == {"memory_kib": 64, "time_cost": 1, "parallelism": 1}
+    assert [row["hashes"] for row in document["results"]] == [2]
+    assert set(document["results"][0]) == {
+        "concurrent_hashes",
+        "processes",
+        "hashes",
+        "median_latency_ms",
+        "max_latency_ms",
+        "peak_memory_mib",
+    }
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_benchmark_refuses_no_round_with_a_usage_error(commands_text: str) -> None:
+    arguments = commands_in(commands_text, "Required commands")["argon2_benchmark"]
+    completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
+        [sys.executable, *arguments, "--rounds", "0"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+    assert completed.returncode == 2
+    assert "Traceback" not in completed.stderr
