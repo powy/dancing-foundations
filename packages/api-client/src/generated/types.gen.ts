@@ -422,7 +422,7 @@ export type ItemCreation = {
 /**
  * ItemPage
  *
- * A page of items, newest first, and the cursor of the next page when there is one.
+ * A page of items in the order asked, and the cursor of the next page when there is one.
  */
 export type ItemPage = {
     /**
@@ -470,6 +470,15 @@ export type ItemResponse = {
      */
     version: number;
 };
+
+/**
+ * ItemSort
+ *
+ * The orderings of the list: the only ones declared, each with its index (ADR-0061).
+ *
+ * The identifier always follows, in the direction of the last criterion.
+ */
+export type ItemSort = '-created_at' | 'created_at' | 'title,-created_at';
 
 /**
  * Liveness
@@ -2030,6 +2039,10 @@ export type ItemsListData = {
          * The page size: 50 by default, 100 at most; a larger one is capped.
          */
         limit?: number | null;
+        /**
+         * The order: newest first by default; a cursor holds for one order.
+         */
+        sort?: ItemSort;
     };
     url: '/api/orgs/{organization_id}/items';
 };
@@ -2057,7 +2070,7 @@ export type ItemsListError = ItemsListErrors[keyof ItemsListErrors];
 
 export type ItemsListResponses = {
     /**
-     * A page of the organization's items, newest first.
+     * A page of the organization's items, in the order asked.
      */
     200: ItemPage;
 };

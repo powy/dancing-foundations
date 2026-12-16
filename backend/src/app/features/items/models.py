@@ -57,3 +57,14 @@ class Item(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+# The order by title, then newest first (ADR-0061). It serves that order alone, the directions
+# being mixed; it is named in full since an expression has no column name for the convention.
+Index(
+    "ix_items_organization_id_title_created_at_id",
+    Item.organization_id,
+    Item.title,
+    Item.created_at.desc(),
+    Item.id.desc(),
+)

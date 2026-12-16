@@ -8,13 +8,15 @@ time zone, the database's own refusals or the rows of an organization that is go
 import asyncio
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 import sqlalchemy as sa
 from database_access import business_session, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
+from httpx import Response
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_audit_events import build_api, create_account, new_id, sign_in, team_organization
 
@@ -364,3 +366,199 @@ def test_the_application_role_holds_exactly_the_rights_declared(
             return {str(row[0]) for row in rows}
 
     assert asyncio.run(held()) == {"SELECT", "INSERT", "DELETE"}
+
+
+def ordered_ids(client: TestClient, organization_id: str, sort: str, limit: int) -> list[str]:
+    """Every id of the list in the order asked, read page by page."""
+    seen: list[str] = []
+    cursor = None
+    while True:
+        query = {"sort": sort, "limit": limit, **({"cursor": cursor} if cursor else {})}
+        response = client.get(items_of(organization_id), params=query)
+        assert response.status_code == 200
+        body = response.json()
+        seen.extend(item["id"] for item in body["items"])
+        cursor = body["next_cursor"]
+        if cursor is None:
+            return seen
+
+
+def add_titled_item(
+    database: ClonedDatabase, organization_id: str, account_id: str, title: str, second: int
+) -> str:
+    item_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO items (id, organization_id, created_by, title, created_at, updated_at)"  # noqa: S608
+        f" VALUES ('{item_id}', '{organization_id}', '{account_id}', '{title}',"
+        f" timestamptz '2026-12-01 10:00:00+00' + interval '{second} seconds',"
+        f" timestamptz '2026-12-01 10:00:00+00' + interval '{second} seconds')",
+    )
+    return item_id
+
+
+@pytest.mark.req("CASE-ITEMS-012")
+def test_each_declared_order_pages_in_that_order_with_ties_broken_by_identifier(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(account_id, "member")])
+    # Two items share a title, two share an instant: every tie-breaker is used at a page boundary.
+    rows = [
+        (
+            add_titled_item(cloned_database, organization_id, account_id, title, second),
+            title,
+            second,
+        )
+        for title, second in (("pear", 1), ("apple", 2), ("pear", 3), ("fig", 3), ("apple", 2))
+    ]
+    sign_in(api, address)
+
+    def expected(key: object, reverse: bool) -> list[str]:
+        return [row[0] for row in sorted(rows, key=key, reverse=reverse)]  # type: ignore[call-overload]
+
+    newest = expected(lambda r: (r[2], r[0]), True)
+    oldest = expected(lambda r: (r[2], r[0]), False)
+    by_title = [row[0] for row in sorted(rows, key=lambda r: (r[1], -r[2], _reverse_text(r[0])))]
+    for size in (1, 2, 5):
+        assert ordered_ids(api, organization_id, "-created_at", size) == newest
+        assert ordered_ids(api, organization_id, "created_at", size) == oldest
+        assert ordered_ids(api, organization_id, "title,-created_at", size) == by_title
+
+
+def _reverse_text(value: str) -> tuple[int, ...]:
+    """A sort key that orders strings descending (identifiers are lowercase hex and dashes)."""
+    return tuple(-ord(character) for character in value)
+
+
+@pytest.mark.req("CASE-ITEMS-013")
+def test_an_unknown_order_is_refused_and_a_cursor_holds_for_its_own_order_only(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(account_id, "member")])
+    for second in (1, 2, 3):
+        add_item(cloned_database, organization_id, account_id, second)
+    sign_in(api, address)
+
+    unknown = api.get(items_of(organization_id), params={"sort": "description"})
+    cursor = api.get(items_of(organization_id), params={"limit": 1}).json()["next_cursor"]
+    other_order = api.get(
+        items_of(organization_id), params={"sort": "created_at", "cursor": cursor}
+    )
+
+    assert unknown.status_code == 422
+    assert unknown.json()["errors"][0]["location"] == ["query", "sort"]
+    assert other_order.status_code == 422
+    assert other_order.json()["errors"][0]["location"] == ["query", "cursor"]
+
+
+@pytest.mark.req("CASE-ITEMS-014")
+def test_a_walk_through_the_pages_loses_and_repeats_nothing_when_items_are_added_between(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(account_id, "member")])
+    original = [add_item(cloned_database, organization_id, account_id, s) for s in range(1, 7)]
+    sign_in(api, address)
+
+    first = api.get(items_of(organization_id), params={"limit": 2}).json()
+    # Items newer than everything seen arrive while the reader is on its first page.
+    arrived = [add_item(cloned_database, organization_id, account_id, s) for s in (20, 21)]
+    seen = [item["id"] for item in first["items"]]
+    cursor = first["next_cursor"]
+    while cursor is not None:
+        page = api.get(items_of(organization_id), params={"limit": 2, "cursor": cursor}).json()
+        seen.extend(item["id"] for item in page["items"])
+        cursor = page["next_cursor"]
+
+    assert seen == list(reversed(original))
+    assert not set(arrived) & set(seen)
+    assert len(seen) == len(set(seen))
+
+
+@pytest.mark.req("CASE-ITEMS-015")
+@pytest.mark.parametrize("sort", ["-created_at", "created_at", "title,-created_at"])
+def test_each_declared_order_is_served_by_an_index(
+    cloned_database: ClonedDatabase, sort: str
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(account_id, "member")])
+    for second in range(1, 4):
+        add_item(cloned_database, organization_id, account_id, second)
+    order = {
+        "-created_at": "created_at DESC, id DESC",
+        "created_at": "created_at, id",
+        "title,-created_at": "title, created_at DESC, id DESC",
+    }[sort]
+
+    engine = sa.create_engine(cloned_database.owner_url)
+    try:
+        with engine.begin() as connection:
+            # Sequential scans and explicit sorts off: a plan without an index has no way out.
+            connection.execute(sa.text("SET LOCAL enable_seqscan = off"))
+            connection.execute(sa.text("SET LOCAL enable_sort = off"))
+            plan = connection.execute(
+                sa.text(
+                    "EXPLAIN SELECT id FROM items"  # noqa: S608
+                    f" WHERE organization_id = '{organization_id}' ORDER BY {order} LIMIT 10"
+                )
+            ).all()
+    finally:
+        engine.dispose()
+
+    text = " ".join(str(row[0]) for row in plan)
+    assert "Index" in text
+    assert "Seq Scan" not in text
+    assert "Sort" not in text
+
+
+# The bound of SQL statements one request may run, per endpoint (ADR-0050). It is the measured
+# number, and a request that grows past it (an N+1 for one) fails here.
+QUERY_BOUND = {"create": 5, "list": 4, "get": 4, "delete": 5}
+
+
+def sql_statements(spans: InMemorySpanExporter) -> int:
+    return sum(
+        1 for span in spans.get_finished_spans() if "db.statement" in (span.attributes or {})
+    )
+
+
+@pytest.mark.req("CASE-ITEMS-016")
+def test_no_items_endpoint_runs_more_queries_than_its_bound_whatever_the_number_of_items(
+    api: TestClient, cloned_database: ClonedDatabase, spans: InMemorySpanExporter
+) -> None:
+    account_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(account_id, "owner")])
+    sign_in(api, address)
+
+    def measure(call: Callable[[], Response]) -> int:
+        spans.clear()
+        response = call()
+        assert response.status_code < 300
+        return sql_statements(spans)
+
+    def run(items_before: int) -> dict[str, int]:
+        for second in range(items_before):
+            add_item(cloned_database, organization_id, account_id, 100 + second)
+        created = {}
+        created["create"] = measure(
+            lambda: api.post(items_of(organization_id), json={"title": "N"})
+        )
+        listed = api.get(items_of(organization_id)).json()["items"]
+        target = listed[0]["id"]
+        return {
+            "create": created["create"],
+            "list": measure(lambda: api.get(items_of(organization_id), params={"limit": 50})),
+            "get": measure(lambda: api.get(f"{items_of(organization_id)}/{target}")),
+            "delete": measure(lambda: api.delete(f"{items_of(organization_id)}/{target}")),
+        }
+
+    few = run(1)
+    many = run(30)
+
+    for name, bound in QUERY_BOUND.items():
+        assert few[name] <= bound, (name, few)
+        assert many[name] <= bound, (name, many)
+    # The count does not follow the number of items or of items on the page.
+    assert many == few

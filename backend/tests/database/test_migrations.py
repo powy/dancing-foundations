@@ -27,7 +27,7 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
 # The head: the audit log (ADR-0077). A test that adds a revision builds on it.
-HEAD_REVISION = "0e8b6c2f4d97"
+HEAD_REVISION = "5c1f9a3d7e24"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
 PACKAGE_SERIES_HEAD = "b6d1e8f20a37"
