@@ -317,14 +317,21 @@ def test_a_route_declares_the_codes_it_can_return_with_the_schema_of_their_param
     )
 
 
-def test_the_schema_of_the_application_alone_is_unchanged_by_the_documentation() -> None:
+def test_the_schema_of_the_application_alone_documents_its_errors_as_problems() -> None:
     schema = create_app(Settings(environment=Environment.TEST)).openapi()
 
-    assert set(schema["paths"]) == {"/healthz", "/readyz", "/api/config"}
-    assert (
-        "components" not in schema
-        or "ValidationFailedProblem" not in schema["components"]["schemas"]
-    )
+    assert set(schema["paths"]) == {
+        "/healthz",
+        "/readyz",
+        "/api/config",
+        "/api/auth/sign-up",
+        "/api/auth/sign-up/complete",
+    }
+    # A route that reads a body documents its `422` as the problem, never FastAPI's own.
+    assert "HTTPValidationError" not in schema["components"]["schemas"]
+    assert "ValidationFailedProblem" in schema["components"]["schemas"]
+    # A route with nothing to validate documents no `422`.
+    assert "422" not in schema["paths"]["/api/config"]["get"]["responses"]
 
 
 def test_a_decimal_bound_is_not_sent_as_a_json_number() -> None:

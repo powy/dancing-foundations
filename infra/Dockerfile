@@ -40,6 +40,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b1
 ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 COPY packages/auth/pyproject.toml /app/packages/auth/
 COPY packages/auth/src /app/packages/auth/src
+# The texts of the emails, shared by every backend (CTR-R23): the application reads them at run time.
+COPY contract/emails /app/contract/emails
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --locked --no-dev --no-install-project
@@ -59,6 +61,7 @@ RUN addgroup -S -g 10001 app \
     && rm -rf /usr/local/lib/python3.*/site-packages/pip* /usr/local/bin/pip* /usr/local/bin/idle*
 COPY --from=backend /app/backend /app/backend
 COPY --from=backend /app/packages/auth /app/packages/auth
+COPY --from=backend /app/contract /app/contract
 COPY --from=frontend /build/frontend/dist /app/frontend/dist
 WORKDIR /app/backend
 ENV PATH="/app/backend/.venv/bin:$PATH" \

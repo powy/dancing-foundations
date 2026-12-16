@@ -7,7 +7,9 @@ from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
+from foundation_auth.password_policy import DEFAULT_MINIMUM_LENGTH
 from foundation_auth.passwords import (
     DEFAULT_MEMORY_BUDGET_MIB,
     DEFAULT_MEMORY_KIB,
@@ -149,6 +151,20 @@ class Settings(BaseSettings):
     session_absolute_lifetime_seconds: PositiveInt = DEFAULT_ABSOLUTE_LIFETIME_SECONDS
     session_idle_lifetime_seconds: PositiveInt = DEFAULT_IDLE_LIFETIME_SECONDS
 
+    # Sign-up (C02, C09). The address people use, with no path: the base of the links in emails,
+    # which no request can supply. Unset, no sign-up email can be made and sign-up answers 503.
+    public_url: str | None = None
+    application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
+    sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
+    # Kept out of the representation: a setting named for passwords never shows (ADR-0050).
+    password_minimum_length: Annotated[int, Field(ge=8, le=128, repr=False)] = (
+        DEFAULT_MINIMUM_LENGTH
+    )
+    # The version of the terms of use people accept at sign-up (C09). A new version is a new text.
+    terms_version: Annotated[
+        str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    ] = "1"
+
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
@@ -233,6 +249,23 @@ class Settings(BaseSettings):
             absolute=timedelta(seconds=self.session_absolute_lifetime_seconds),
             idle=timedelta(seconds=self.session_idle_lifetime_seconds),
         )
+
+    @field_validator("public_url", mode="after")
+    @classmethod
+    def _public_url_is_an_origin(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        is_origin = (
+            parts.scheme in {"http", "https"}
+            and parts.netloc
+            and not parts.path.strip("/")
+            and not (parts.query or parts.fragment or parts.username or parts.password)
+        )
+        if not is_origin:
+            message = "APP_PUBLIC_URL must be an http or https address with no path"
+            raise ValueError(message)
+        return f"{parts.scheme}://{parts.netloc}"
 
     @model_validator(mode="after")
     def _shutdown_fits_the_grace_period(self) -> Self:

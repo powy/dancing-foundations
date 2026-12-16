@@ -52,12 +52,10 @@ ANSWERED_BY_THE_FRAMEWORK = frozenset(
 # until it does: the list can only shrink.
 AWAITING_THE_FIRST_ROUTE = frozenset(
     {
-        "conflict",
         "forbidden",
         "payload_too_large",
         "precondition_failed",
         "precondition_required",
-        "service_unavailable",
         "too_many_requests",
         "unauthenticated",
     }
@@ -97,7 +95,9 @@ def test_the_constants_are_the_codes_of_the_file() -> None:
 def test_the_list_is_closed_the_code_of_a_framework_error_is_in_it() -> None:
     listed = set(REGISTRY["codes"])
 
-    assert ANSWERED_BY_THE_FRAMEWORK | AWAITING_THE_FIRST_ROUTE == listed
+    declared = declared_codes(DOCUMENT)
+
+    assert ANSWERED_BY_THE_FRAMEWORK | AWAITING_THE_FIRST_ROUTE | declared == listed
     assert not ANSWERED_BY_THE_FRAMEWORK & AWAITING_THE_FIRST_ROUTE
 
 

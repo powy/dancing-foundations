@@ -7,3 +7,39 @@ msgstr ""
 #. Last line of every email.
 msgid "You received this email because of your account at %(application)s."
 msgstr "Vous recevez cet e-mail en raison de votre compte sur %(application)s."
+
+#. Subject of the sign-up email.
+msgid "Confirm your email address for %(application)s"
+msgstr "Confirmez votre adresse e-mail pour %(application)s"
+
+#. Sign-up email, before the link.
+msgid "Open this link to choose a password and finish creating your account:"
+msgstr "Ouvrez ce lien pour choisir un mot de passe et terminer la création de votre compte :"
+
+#. Sign-up email, after the link.
+msgid "The link can be used once and expires in %(hours)d hours."
+msgstr "Le lien ne peut être utilisé qu'une seule fois et expire dans %(hours)d heures."
+
+#. Sign-up email, last paragraph.
+msgid "If you did not ask for this, ignore this email: no account is created without the link."
+msgstr "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : aucun compte n'est créé sans le lien."
+
+#. Subject of the email sent when the address already has an account.
+msgid "You already have an account at %(application)s"
+msgstr "Vous avez déjà un compte sur %(application)s"
+
+#. Account-exists email, first paragraph.
+msgid "Someone asked to create an account with this email address, but an account already exists."
+msgstr "Quelqu'un a demandé la création d'un compte avec cette adresse e-mail, mais un compte existe déjà."
+
+#. Account-exists email, before the link.
+msgid "To sign in, open this link:"
+msgstr "Pour vous connecter, ouvrez ce lien :"
+
+#. Account-exists email, after the link.
+msgid "If you forgot your password, you can reset it from the sign-in page."
+msgstr "Si vous avez oublié votre mot de passe, vous pouvez le réinitialiser depuis la page de connexion."
+
+#. Account-exists email, last paragraph.
+msgid "If this was not you, you can ignore this email."
+msgstr "Si ce n'était pas vous, vous pouvez ignorer cet e-mail."
