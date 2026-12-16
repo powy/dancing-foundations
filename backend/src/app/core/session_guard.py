@@ -1,0 +1,71 @@
+"""The checks every request under `/api` passes before routing: one transport, and CSRF (ADR-0018).
+
+Two refusals, both before the router runs, so a request that is refused reaches no route, no
+dependency and no database:
+
+- a request that carries the session cookie and an `Authorization` header is refused, so a bogus
+  bearer header cannot switch the CSRF check off; and
+- a request that can change state must come from the application's own origin and carry the
+  custom header (`foundation_auth.csrf`). Sign-in and sign-out are no exception.
+
+The decisions are the authentication package's; this module reads the request and answers.
+"""
+
+import logging
+
+from foundation_auth.csrf import CSRF_HEADER, CsrfRefused, check_csrf, request_origin
+from foundation_auth.sessions import BearerAndCookie, SessionCookieSettings, resolve_credentials
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from app.core.problem_codes import BAD_REQUEST, CSRF_FAILED
+from app.core.problem_model import NoParams, ProblemCode
+from app.core.problems import build_problem_response
+from app.core.request_id import current_request_id
+
+logger = logging.getLogger(__name__)
+
+API_PREFIX = "/api"
+
+
+def is_api_path(path: str, root_path: str = "") -> bool:
+    """Whether the guard applies: the path as routing reads it, with the root path and repeated
+    leading slashes removed (the frontend's router treats `//api/x` as an API address too)."""
+    routed = path.removeprefix(root_path) if root_path else path
+    normalized = "/" + routed.lstrip("/")
+    return normalized == API_PREFIX or normalized.startswith(f"{API_PREFIX}/")
+
+
+def refusal_of(
+    method: str, scheme: str, headers: Headers, cookie: SessionCookieSettings
+) -> tuple[ProblemCode, str] | None:
+    """The code and the reason (for the logs only) of a request to refuse, or `None`."""
+    lowered = {
+        name: headers[name] for name in ("authorization", "origin", CSRF_HEADER) if name in headers
+    }
+    # HTTP/2 may split the cookie in several headers: they are one, joined by `; `.
+    if "cookie" in headers:
+        lowered["cookie"] = "; ".join(headers.getlist("cookie"))
+    if resolve_credentials(lowered, cookie) == BearerAndCookie():
+        return BAD_REQUEST, "a session cookie and an Authorization header"
+    decision = check_csrf(method, lowered, request_origin(scheme, headers.get("host")))
+    return (CSRF_FAILED, decision.reason) if isinstance(decision, CsrfRefused) else None
+
+
+class SessionGuardMiddleware:
+    def __init__(self, app: ASGIApp, cookie: SessionCookieSettings) -> None:
+        self._app = app
+        self._cookie = cookie
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not is_api_path(scope["path"], scope.get("root_path", "")):
+            await self._app(scope, receive, send)
+            return
+        refusal = refusal_of(scope["method"], scope["scheme"], Headers(scope=scope), self._cookie)
+        if refusal is None:
+            await self._app(scope, receive, send)
+            return
+        code, reason = refusal
+        logger.warning("request refused: %s", reason, extra={"code": code.code})
+        response = build_problem_response(code, NoParams(), request_id=current_request_id.get())
+        await response(scope, receive, send)

@@ -19,6 +19,7 @@ from app.core.problem_openapi import install_problem_openapi
 from app.core.readiness import ShutdownFlag
 from app.core.request_context import RequestContextMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.session_guard import SessionGuardMiddleware
 from app.core.startup import run_startup_checks
 from app.core.telemetry import (
     flush_telemetry,
@@ -86,6 +87,8 @@ def create_app(settings: Settings) -> FastAPI:
                 ),
             )
         )
+    # Inside the request context and the security headers, which both apply to a refusal too.
+    application.add_middleware(SessionGuardMiddleware, cookie=settings.session_cookie())
     application.add_middleware(SecurityHeadersMiddleware, documentation_paths=documentation)
     # The request context goes in first and the tracing last, which makes tracing the outer
     # layer: the request's span is open when the identifier is read.

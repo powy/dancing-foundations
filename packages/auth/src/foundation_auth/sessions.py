@@ -1,0 +1,150 @@
+"""The session contract of ADR-0018, as decisions: the cookie, the lifetimes and the transport.
+
+Nothing here reads the environment, the clock or the database: the application passes in its
+settings and the instant, and stores what these functions decide (ADR-0072).
+"""
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Final
+
+COOKIE_NAME_FORMAT: Final = re.compile(r"[A-Za-z0-9_-]+")
+
+# The production cookie: a `__Host-` cookie must be `Secure`, have `Path=/` and no `Domain`.
+PRODUCTION_COOKIE_NAME: Final = "__Host-session"
+# Development and tests run over plain HTTP, where WebKit refuses a `Secure` cookie (ADR-0018).
+DEVELOPMENT_COOKIE_NAME: Final = "session"
+
+# 90 days absolute, 14 days idle (ADR-0018).
+DEFAULT_ABSOLUTE_LIFETIME_SECONDS: Final = 90 * 24 * 3600
+DEFAULT_IDLE_LIFETIME_SECONDS: Final = 14 * 24 * 3600
+# `last_seen_at` is written at most this often, so a busy session is not an update per request.
+LAST_SEEN_INTERVAL: Final = timedelta(minutes=5)
+
+
+@dataclass(frozen=True)
+class SessionCookieSettings:
+    name: str
+    secure: bool
+
+    def __post_init__(self) -> None:
+        if not COOKIE_NAME_FORMAT.fullmatch(self.name):
+            message = "the session cookie's name must be made of letters, digits, - and _"
+            raise ValueError(message)
+        if self.name.startswith("__Host-") and not self.secure:
+            message = "a cookie named with the __Host- prefix must be Secure"
+            raise ValueError(message)
+
+
+def is_production_cookie(settings: SessionCookieSettings) -> bool:
+    """Production starts only with `__Host-session`, `Secure` (ADR-0018)."""
+    return settings.name == PRODUCTION_COOKIE_NAME and settings.secure
+
+
+def set_cookie_header(settings: SessionCookieSettings, token: str, max_age_seconds: int) -> str:
+    """The `Set-Cookie` value that stores the session: HttpOnly, `Path=/`, no `Domain`, `Lax`."""
+    attributes = [f"{settings.name}={token}", f"Max-Age={max_age_seconds}", "Path=/", "HttpOnly"]
+    if settings.secure:
+        attributes.append("Secure")
+    attributes.append("SameSite=Lax")
+    return "; ".join(attributes)
+
+
+def clear_cookie_header(settings: SessionCookieSettings) -> str:
+    """The `Set-Cookie` value that removes the cookie: same name and attributes, already expired."""
+    return set_cookie_header(settings, "", 0)
+
+
+def cookie_token(cookie_header: str | None, settings: SessionCookieSettings) -> str | None:
+    """The session cookie's value in a `Cookie` header; a repeated cookie counts as none.
+
+    Two cookies of that name are ambiguous: refusing both is safer than guessing which one a
+    browser meant.
+    """
+    if cookie_header is None:
+        return None
+    values = [
+        value
+        for name, _, value in (piece.strip().partition("=") for piece in cookie_header.split(";"))
+        if name == settings.name
+    ]
+    return values[0] if len(values) == 1 else None
+
+
+@dataclass(frozen=True)
+class SessionLifetimes:
+    absolute: timedelta
+    idle: timedelta
+
+    def __post_init__(self) -> None:
+        if self.absolute <= timedelta(0) or self.idle <= timedelta(0):
+            message = "a session's lifetimes must be positive"
+            raise ValueError(message)
+
+    def expires_at(self, created_at: datetime) -> datetime:
+        return created_at + self.absolute
+
+
+@dataclass(frozen=True)
+class SessionActive:
+    """The session may be used; `touch` says whether `last_seen_at` is due for an update."""
+
+    touch: bool
+
+
+@dataclass(frozen=True)
+class SessionExpired:
+    """Past its absolute or its idle expiry: the same refusal for both, nothing says which."""
+
+
+SessionState = SessionActive | SessionExpired
+
+
+def session_state(
+    lifetimes: SessionLifetimes,
+    *,
+    now: datetime,
+    expires_at: datetime,
+    last_seen_at: datetime,
+) -> SessionState:
+    """Whether a session is still valid at `now`, enforced by the server (ADR-0018)."""
+    if now >= expires_at or now >= last_seen_at + lifetimes.idle:
+        return SessionExpired()
+    return SessionActive(touch=now - last_seen_at >= LAST_SEEN_INTERVAL)
+
+
+@dataclass(frozen=True)
+class CookieSession:
+    """The request carries a session cookie (possibly absent: no token)."""
+
+    token: str | None
+
+
+@dataclass(frozen=True)
+class BearerAndCookie:
+    """Both transports at once: refused, so a bogus bearer header cannot skip the CSRF check."""
+
+
+@dataclass(frozen=True)
+class BearerNotAccepted:
+    """A bearer token alone: the issuance is not built, so only the cookie is accepted."""
+
+
+Credentials = CookieSession | BearerAndCookie | BearerNotAccepted
+
+
+def resolve_credentials(headers: Mapping[str, str], settings: SessionCookieSettings) -> Credentials:
+    """Which credentials a request carries. Header names are matched in lower case."""
+    authorization = headers.get("authorization")
+    cookie_header = headers.get("cookie")
+    if authorization is None:
+        return CookieSession(cookie_token(cookie_header, settings))
+    return BearerAndCookie() if _names_cookie(cookie_header, settings) else BearerNotAccepted()
+
+
+def _names_cookie(cookie_header: str | None, settings: SessionCookieSettings) -> bool:
+    return cookie_header is not None and any(
+        piece.strip().partition("=")[0] == settings.name for piece in cookie_header.split(";")
+    )

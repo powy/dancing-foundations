@@ -12,5 +12,15 @@
       "password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxA",
       "phc": "$argon2id$v=19$m=1024,t=1,p=1$UtEjBY51qmvsbjzEvxH5+g$NvZOSw2mZghsBsQvTrqfnRHyUhWJyGgXvlBwRtxORQ0"
     }
+  ],
+  "tokens": [
+    {
+      "token": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "sha256_hex": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd"
+    },
+    {
+      "token": "__________________________________________8",
+      "sha256_hex": "af9613760f72635fbdb44a5a0a63c39f12af30f950a6ee5c971be188e89c4051"
+    }
   ]
 }
