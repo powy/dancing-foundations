@@ -6,7 +6,7 @@ A full-stack foundation for starting new projects: a FastAPI backend, a React fr
 
 **Windows: use WSL 2 only.** The project does not run on native Windows: the database driver's async mode fails there at the first query. Clone the repository inside a WSL 2 distribution (not under `C:\`) and run every command there; `mise run setup` refuses to start on native Windows (ADR-0088).
 
-You need [mise](https://mise.jdx.dev) (version 2026.12.5 or later) and Docker with Compose. Nothing else is installed globally: mise installs the pinned tools, uv installs Python and the backend's packages, pnpm installs the frontend's.
+You need [mise](https://mise.jdx.dev) (version 2026.12.5 or later) and Docker with Compose. Nothing else is installed globally: mise installs the pinned tools, uv installs Python and the backend's packages, pnpm installs the Node projects' (one workspace).
 
 ```sh
 mise run setup   # tools, dependencies, git hooks, local services, database migrations

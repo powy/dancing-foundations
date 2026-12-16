@@ -181,14 +181,53 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@biomejs/biome':
+      specifier: 2.6.10
+      version: 2.6.10
+    '@tanstack/react-query':
+      specifier: 5.108.7
+      version: 5.108.7
+    '@types/node':
+      specifier: 24.19.5
+      version: 24.19.5
+    typescript:
+      specifier: 6.0.3
+      version: 6.0.3
+    zod:
+      specifier: 4.6.7
+      version: 4.6.7
+
 overrides:
   cross-spawn@<7.1.1: 7.1.2
   js-yaml@>=4.0.0 <4.3.2: 4.3.2
+  semver@>=7.0.0 <7.8.6: 7.8.6
 
 importers:
 
-  .:
+  .: {}
+
+  e2e:
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 'catalog:'
+        version: 2.6.10
+      '@playwright/test':
+        specifier: 1.66.0
+        version: 1.66.0
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  frontend:
     dependencies:
+      '@app/api-client':
+        specifier: workspace:*
+        version: link:../packages/api-client
       '@inlang/paraglide-js':
         specifier: 3.5.1
         version: 3.5.1(typescript@6.0.3)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
@@ -199,7 +238,7 @@ importers:
         specifier: 1.5.3
         version: 1.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
-        specifier: 5.108.7
+        specifier: 'catalog:'
         version: 5.108.7(@types/react@19.3.3)(react@19.3.1)
       '@tanstack/react-router':
         specifier: 1.171.0
@@ -220,15 +259,12 @@ importers:
         specifier: 3.7.3
         version: 3.7.3
       zod:
-        specifier: 4.6.7
+        specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
       '@biomejs/biome':
-        specifier: 2.6.10
+        specifier: 'catalog:'
         version: 2.6.10
-      '@hey-api/openapi-ts':
-        specifier: 0.99.0
-        version: 0.99.0(typescript@6.0.3)
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
@@ -245,7 +281,7 @@ importers:
         specifier: 14.6.15
         version: 14.6.15(@testing-library/dom@10.4.2)
       '@types/node':
-        specifier: 24.19.5
+        specifier: 'catalog:'
         version: 24.19.5
       '@types/react':
         specifier: 19.3.3
@@ -269,7 +305,7 @@ importers:
         specifier: 4.3.5
         version: 4.3.5
       typescript:
-        specifier: 6.0.3
+        specifier: 'catalog:'
         version: 6.0.3
       vite:
         specifier: 8.4.2
@@ -277,6 +313,28 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(jsdom@31.2.0)(msw@3.0.10(@types/node@24.19.5)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+
+  packages/api-client:
+    dependencies:
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.7(@types/react@19.3.3)(react@19.3.1)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 'catalog:'
+        version: 2.6.10
+      '@hey-api/openapi-ts':
+        specifier: 0.99.0
+        version: 0.99.0(typescript@6.0.3)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
 
 packages:
 
@@ -767,6 +825,11 @@ packages:
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
 
+  '@playwright/test@1.66.0':
+    resolution: {integrity: sha512-P+EWb/ZNUIcVi5ohPAEZaNk1udV7Q+aW+AuQ4P2QKKOrU90AGjBL4TV0zZKNTON7KkEX6i7OQJisgwIqfozbAw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   '@radix-ui/react-compose-refs@1.1.7':
     resolution: {integrity: sha512-e6g9aoeXgkZmhXjQAgEYEfZp9Pn7xu/RquJI2SkR+QvAZy6rMP2zUcZJOXcmzAL2/arwQrx69L+3KfkJsqNG7Q==}
     peerDependencies:
@@ -1196,6 +1259,11 @@ packages:
 
   acorn@8.19.0:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
     engines: {node: '>=0.4.0'}
     hasBin: true
 
@@ -1830,6 +1898,16 @@ packages:
   pkg-types@2.4.0:
     resolution: {integrity: sha512-07Fys7iVx0X6TcviMOgogM1Lk33ZyqOezMnU79S+kffWqwolG/5W9V8EgQSeYCIfFTYVgssRbnH630Oa2+soBA==}
 
+  playwright-core@1.66.0:
+    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.66.0:
+    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
@@ -1918,11 +1996,6 @@ packages:
 
   semver@6.3.2:
     resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
-    hasBin: true
-
-  semver@7.8.4:
-    resolution: {integrity: sha512-rUCObTnP32Q08R2uuIrt7r9PlEonuTmtuXYcW6s5kjdlj3xbnwe+21yXptAUYcMAABLkYYTtnmzb3w3EDZfueA==}
-    engines: {node: '>=10'}
     hasBin: true
 
   semver@7.8.6:
@@ -2543,7 +2616,7 @@ snapshots:
       ansi-colors: 4.1.3
       cross-spawn: 7.1.2
       open: 11.0.0
-      semver: 7.8.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - magicast
 
@@ -2732,6 +2805,10 @@ snapshots:
     optional: true
 
   '@oxc-project/types@0.161.0': {}
+
+  '@playwright/test@1.66.0':
+    dependencies:
+      playwright: 1.66.0
 
   '@radix-ui/react-compose-refs@1.1.7(@types/react@19.3.3)(react@19.3.1)':
     dependencies:
@@ -3080,6 +3157,8 @@ snapshots:
       acorn: 8.19.0
 
   acorn@8.19.0: {}
+
+  acorn@8.19.2: {}
 
   ansi-colors@4.1.3: {}
 
@@ -3623,6 +3702,12 @@ snapshots:
       exsolve: 1.3.1
       pathe: 2.0.3
 
+  playwright-core@1.66.0: {}
+
+  playwright@1.66.0:
+    dependencies:
+      playwright-core: 1.66.0
+
   postcss@8.5.34:
     dependencies:
       nanoid: 3.3.20
@@ -3719,8 +3804,6 @@ snapshots:
   scheduler@0.28.0: {}
 
   semver@6.3.2: {}
-
-  semver@7.8.4: {}
 
   semver@7.8.6: {}
 
@@ -3833,7 +3916,7 @@ snapshots:
   unplugin@2.3.11:
     dependencies:
       '@jridgewell/remapping': 2.3.5
-      acorn: 8.19.0
+      acorn: 8.19.2
       picomatch: 4.0.7
       webpack-virtual-modules: 0.6.2
 

@@ -1,0 +1,38 @@
+# The one pnpm workspace of the repository (ADR-0102). Each project is listed by name, never by a
+# glob, so a new project is a visible change. `backend/`, `scripts/` and `contract/` are not
+# members: they are not Node projects.
+packages:
+  - frontend
+  - e2e
+  - packages/api-client
+
+# New dependencies are written without a range (ADR-0028).
+savePrefix: ""
+
+# The versions of the dependencies more than one project uses, written once; a project says
+# `catalog:`. `strict` refuses a version that is in no catalog for a dependency the catalog names.
+catalogMode: strict
+catalog:
+  "@biomejs/biome": 2.6.10
+  "@tanstack/react-query": 5.108.7
+  "@types/node": 24.19.5
+  typescript: 6.0.3
+  zod: 4.6.7
+
+# Packages whose install scripts or skills are refused: nothing a dependency asks to run at
+# install is allowed without a decision (ADR-0028). One list for every member (ADR-0102, rule 10).
+permissions:
+  "@tanstack/react-router":
+    skills: false
+  "@tanstack/router-plugin":
+    skills: false
+
+# Versions forced over what a dependency asks for. The client generator (@hey-api/openapi-ts,
+# a development dependency of `packages/api-client`) pins exact versions of these three packages
+# that have known vulnerabilities, and has no release that pins fixed ones. Each override takes
+# the fixed version within the same major. Remove an override once the generator asks for a fixed
+# version itself: `pnpm why <package>` shows who asks for it.
+overrides:
+  "cross-spawn@<7.1.1": "7.1.2"
+  "js-yaml@>=4.0.0 <4.3.2": "4.3.2"
+  "semver@>=7.0.0 <7.8.6": "7.8.6"

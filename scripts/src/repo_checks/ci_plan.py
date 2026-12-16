@@ -41,6 +41,10 @@ BACKEND_JOBS = CHECKS_JOBS | {"database"}
 # unit tests of the git hooks run Biome and tsc from a copy of the frontend's configuration, so a
 # change to it can break them.
 FRONTEND_JOBS = frozenset({"lint", "typecheck", "unit", "web", "image", "clean-start"})
+# The pnpm workspace (ADR-0102): its root files, its one lockfile and the packages the web application
+# uses. The end-to-end suite's lint and types run in `lint` and `typecheck` too, so the frontend's
+# jobs cover them. Each project added to the workspace later gets its own rule.
+WORKSPACE_PATHS = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "packages/")
 # The production image holds the backend and the built frontend, so a change to either builds and
 # scans it (ADR-0082, ADR-0078). Its own files, and the tests that read them, need the image job and
 # the unit tests; the tests of the image itself live in `scripts/`.
@@ -180,7 +184,7 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
         return BACKEND_JOBS
     if changed_path.startswith("backend/"):
         return BACKEND_JOBS | {"image"} | CLEAN_START_JOBS
-    if changed_path.startswith("frontend/"):
+    if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
     if changed_path in CLEAN_START_FILES:
         return CHECKS_JOBS | CLEAN_START_JOBS

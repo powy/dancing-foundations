@@ -7,9 +7,15 @@
 !backend/alembic.ini
 !backend/src/**
 !backend/migrations/**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!e2e/package.json
+!packages/api-client/package.json
+!packages/api-client/tsconfig.json
+!packages/api-client/openapi-ts.config.ts
+!packages/api-client/src/**
 !frontend/package.json
-!frontend/pnpm-lock.yaml
-!frontend/pnpm-workspace.yaml
 !frontend/index.html
 !frontend/tsconfig.json
 !frontend/vite.config.ts

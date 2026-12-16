@@ -20,7 +20,7 @@ Everything a backend must respect, in files that belong to no backend (ADR-0120,
 
 A file marked as not written yet is a name kept for a later slice: `mise run lint` accepts these names and no other at the top of this folder.
 
-The names `packages/api-client` and `packages/operator-api-client` are reserved for the generated clients of the two documents. Until the first exists, the client of `openapi.json` is in `frontend/src/lib/api/generated/`.
+The names `packages/api-client` and `packages/operator-api-client` are reserved for the generated clients of the two documents. The client of `openapi.json` is `packages/api-client`, a member of the pnpm workspace (ADR-0102).
 
 ## Operation identifiers
 
