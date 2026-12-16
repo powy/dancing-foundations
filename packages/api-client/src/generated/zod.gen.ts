@@ -51,6 +51,19 @@ export const zConflictProblem = z.object({
 });
 
 /**
+ * IncorrectPasswordProblem
+ */
+export const zIncorrectPasswordProblem = z.object({
+    code: z.literal('incorrect_password'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(403),
+    title: z.string(),
+    type: z.literal('/problems/incorrect-password')
+});
+
+/**
  * InvalidLinkProblem
  */
 export const zInvalidLinkProblem = z.object({
@@ -93,6 +106,13 @@ export const zPublicConfig = z.object({
  */
 export const zReadiness = z.object({
     status: z.enum(['ready', 'not_ready'])
+});
+
+/**
+ * ReauthenticationRequest
+ */
+export const zReauthenticationRequest = z.object({
+    password: z.string().max(1024)
 });
 
 /**
@@ -175,6 +195,13 @@ export const zAuthPasswordResetCompleteBody = zPasswordResetCompleteRequest;
  * The password is replaced and every session of the account ended.
  */
 export const zAuthPasswordResetCompleteResponse = z.void();
+
+export const zAuthReauthenticateBody = zReauthenticationRequest;
+
+/**
+ * The password is right: the session's proof of identity is recent.
+ */
+export const zAuthReauthenticateResponse = z.void();
 
 export const zAuthSignInBody = zSignInRequest;
 

@@ -73,6 +73,37 @@ export type FieldError = {
 };
 
 /**
+ * IncorrectPasswordProblem
+ */
+export type IncorrectPasswordProblem = {
+    /**
+     * Code
+     */
+    code: 'incorrect_password';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 403;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/incorrect-password';
+};
+
+/**
  * InvalidLinkProblem
  */
 export type InvalidLinkProblem = {
@@ -176,6 +207,16 @@ export type Readiness = {
      * Status
      */
     status: 'ready' | 'not_ready';
+};
+
+/**
+ * ReauthenticationRequest
+ */
+export type ReauthenticationRequest = {
+    /**
+     * Password
+     */
+    password: string;
 };
 
 /**
@@ -390,6 +431,39 @@ export type AuthPasswordResetCompleteResponses = {
 };
 
 export type AuthPasswordResetCompleteResponse = AuthPasswordResetCompleteResponses[keyof AuthPasswordResetCompleteResponses];
+
+export type AuthReauthenticateData = {
+    body: ReauthenticationRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/reauthenticate';
+};
+
+export type AuthReauthenticateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Incorrect password
+     */
+    403: IncorrectPasswordProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type AuthReauthenticateError = AuthReauthenticateErrors[keyof AuthReauthenticateErrors];
+
+export type AuthReauthenticateResponses = {
+    /**
+     * The password is right: the session's proof of identity is recent.
+     */
+    204: void;
+};
+
+export type AuthReauthenticateResponse = AuthReauthenticateResponses[keyof AuthReauthenticateResponses];
 
 export type AuthSignInData = {
     body: SignInRequest;

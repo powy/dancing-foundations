@@ -21,6 +21,7 @@ from foundation_auth.passwords import (
 from foundation_auth.sessions import (
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
     DEFAULT_IDLE_LIFETIME_SECONDS,
+    DEFAULT_REAUTHENTICATION_MAX_AGE_SECONDS,
     PRODUCTION_COOKIE_NAME,
     SessionCookieSettings,
     SessionLifetimes,
@@ -150,6 +151,8 @@ class Settings(BaseSettings):
     session_cookie_secure: Annotated[bool, BeforeValidator(strict_boolean)] = True
     session_absolute_lifetime_seconds: PositiveInt = DEFAULT_ABSOLUTE_LIFETIME_SECONDS
     session_idle_lifetime_seconds: PositiveInt = DEFAULT_IDLE_LIFETIME_SECONDS
+    # How recent a sign-in or a re-authentication must be for a sensitive change (ADR-0070).
+    reauthentication_max_age_seconds: PositiveInt = DEFAULT_REAUTHENTICATION_MAX_AGE_SECONDS
 
     # Sign-up (C02, C09). The address people use, with no path: the base of the links in emails,
     # which no request can supply. Unset, no sign-up email can be made and sign-up answers 503.
