@@ -54,8 +54,6 @@ AWAITING_THE_FIRST_ROUTE = frozenset(
     {
         "forbidden",
         "payload_too_large",
-        "precondition_failed",
-        "precondition_required",
         "too_many_requests",
     }
 )

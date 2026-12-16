@@ -12,6 +12,40 @@ export const zAccountCreated = z.object({
 });
 
 /**
+ * AccountSettingsChange
+ *
+ * A request to change settings: only the ones named, and only declared ones (ADR-0062).
+ *
+ * What is left out is not changed, which `model_fields_set` tells. A `null` clears an optional
+ * setting and is refused for a required one, since its type does not allow it.
+ */
+export const zAccountSettingsChange = z.object({
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish(),
+    product_emails: z.boolean().optional().default(false),
+    theme: z.enum([
+        'light',
+        'dark',
+        'system'
+    ]).optional().default('system'),
+    time_zone: z.string().max(64).nullish()
+});
+
+/**
+ * AccountSettingsResponse
+ */
+export const zAccountSettingsResponse = z.object({
+    language: z.string().nullable(),
+    product_emails: z.boolean(),
+    theme: z.enum([
+        'light',
+        'dark',
+        'system'
+    ]),
+    time_zone: z.string().nullable(),
+    version: z.int()
+});
+
+/**
  * EmailChangeCompleteRequest
  */
 export const zEmailChangeCompleteRequest = z.object({
@@ -107,6 +141,32 @@ export const zPasswordResetCompleteRequest = z.object({
 export const zPasswordResetRequest = z.object({
     email: z.string().max(320),
     language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
+});
+
+/**
+ * PreconditionFailedProblem
+ */
+export const zPreconditionFailedProblem = z.object({
+    code: z.literal('precondition_failed'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(412),
+    title: z.string(),
+    type: z.literal('/problems/precondition-failed')
+});
+
+/**
+ * PreconditionRequiredProblem
+ */
+export const zPreconditionRequiredProblem = z.object({
+    code: z.literal('precondition_required'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(428),
+    title: z.string(),
+    type: z.literal('/problems/precondition-required')
 });
 
 /**
@@ -215,6 +275,22 @@ export const zValidationFailedProblem = z.object({
     title: z.string(),
     type: z.literal('/problems/validation-failed')
 });
+
+/**
+ * The settings and their version.
+ */
+export const zAccountSettingsGetResponse = zAccountSettingsResponse;
+
+export const zAccountSettingsUpdateBody = zAccountSettingsChange;
+
+export const zAccountSettingsUpdateHeaders = z.object({
+    'If-Match': z.string().nullish()
+});
+
+/**
+ * The settings after the change.
+ */
+export const zAccountSettingsUpdateResponse = zAccountSettingsResponse;
 
 export const zAuthEmailChangeBody = zEmailChangeRequest;
 

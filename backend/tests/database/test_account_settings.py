@@ -106,7 +106,8 @@ def stored(database: ClonedDatabase, account_id: str) -> list[tuple[object, ...]
 
 def patch(api: TestClient, body: dict[str, object], if_match: str | None = None) -> httpx.Response:
     headers = {} if if_match is None else {"If-Match": if_match}
-    return api.patch(SETTINGS, json=body, headers=headers)
+    response: httpx.Response = api.patch(SETTINGS, json=body, headers=headers)
+    return response
 
 
 @pytest.mark.req("CASE-CONC-001")

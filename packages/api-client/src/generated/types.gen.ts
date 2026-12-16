@@ -20,6 +20,59 @@ export type AccountCreated = {
 };
 
 /**
+ * AccountSettingsChange
+ *
+ * A request to change settings: only the ones named, and only declared ones (ADR-0062).
+ *
+ * What is left out is not changed, which `model_fields_set` tells. A `null` clears an optional
+ * setting and is refused for a required one, since its type does not allow it.
+ */
+export type AccountSettingsChange = {
+    /**
+     * Language
+     */
+    language?: string | null;
+    /**
+     * Product Emails
+     */
+    product_emails?: boolean;
+    /**
+     * Theme
+     */
+    theme?: 'light' | 'dark' | 'system';
+    /**
+     * Time Zone
+     */
+    time_zone?: string | null;
+};
+
+/**
+ * AccountSettingsResponse
+ */
+export type AccountSettingsResponse = {
+    /**
+     * Language
+     */
+    language: string | null;
+    /**
+     * Product Emails
+     */
+    product_emails: boolean;
+    /**
+     * Theme
+     */
+    theme: 'light' | 'dark' | 'system';
+    /**
+     * Time Zone
+     */
+    time_zone: string | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * ConflictProblem
  */
 export type ConflictProblem = {
@@ -209,6 +262,68 @@ export type PasswordResetRequest = {
      * Language
      */
     language?: string | null;
+};
+
+/**
+ * PreconditionFailedProblem
+ */
+export type PreconditionFailedProblem = {
+    /**
+     * Code
+     */
+    code: 'precondition_failed';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 412;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/precondition-failed';
+};
+
+/**
+ * PreconditionRequiredProblem
+ */
+export type PreconditionRequiredProblem = {
+    /**
+     * Code
+     */
+    code: 'precondition_required';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 428;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/precondition-required';
 };
 
 /**
@@ -430,6 +545,76 @@ export type ValidationFailedProblem = {
      */
     type: '/problems/validation-failed';
 };
+
+export type AccountSettingsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/settings';
+};
+
+export type AccountSettingsGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+};
+
+export type AccountSettingsGetError = AccountSettingsGetErrors[keyof AccountSettingsGetErrors];
+
+export type AccountSettingsGetResponses = {
+    /**
+     * The settings and their version.
+     */
+    200: AccountSettingsResponse;
+};
+
+export type AccountSettingsGetResponse = AccountSettingsGetResponses[keyof AccountSettingsGetResponses];
+
+export type AccountSettingsUpdateData = {
+    body: AccountSettingsChange;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The version read with the settings; required.
+         */
+        'If-Match'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/account/settings';
+};
+
+export type AccountSettingsUpdateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Precondition failed
+     */
+    412: PreconditionFailedProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Precondition required
+     */
+    428: PreconditionRequiredProblem;
+};
+
+export type AccountSettingsUpdateError = AccountSettingsUpdateErrors[keyof AccountSettingsUpdateErrors];
+
+export type AccountSettingsUpdateResponses = {
+    /**
+     * The settings after the change.
+     */
+    200: AccountSettingsResponse;
+};
+
+export type AccountSettingsUpdateResponse = AccountSettingsUpdateResponses[keyof AccountSettingsUpdateResponses];
 
 export type AuthEmailChangeData = {
     body: EmailChangeRequest;

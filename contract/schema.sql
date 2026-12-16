@@ -1,3 +1,9 @@
+ALTER TABLE ONLY public.account_settings
+    ADD CONSTRAINT fk_account_settings_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.account_settings
+    ADD CONSTRAINT pk_account_settings PRIMARY KEY (account_id);
+
 ALTER TABLE ONLY public.accounts
     ADD CONSTRAINT pk_accounts PRIMARY KEY (id);
 
@@ -129,6 +135,15 @@ CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (accoun
 CREATE INDEX ix_sessions_account_id ON public.sessions USING btree (account_id);
 
 CREATE INDEX ix_sign_in_methods_account_id ON public.sign_in_methods USING btree (account_id);
+
+CREATE TABLE public.account_settings (
+    account_id uuid NOT NULL,
+    version integer NOT NULL,
+    document jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_account_settings_document_is_an_object CHECK ((jsonb_typeof(document) = 'object'::text)),
+    CONSTRAINT ck_account_settings_version_positive CHECK ((version >= 1))
+);
 
 CREATE TABLE public.accounts (
     id uuid NOT NULL,
@@ -297,6 +312,8 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_tokens TO app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credentials TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sessions TO app_user;
+
+GRANT SELECT,INSERT,UPDATE ON TABLE public.account_settings TO app_user;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.accounts TO app_user;
 
