@@ -120,10 +120,12 @@ services:
     environment:
       HOME: /tmp
       CI: ${CI:-}
+    # The suite's packages are links into the workspace's root `node_modules` (pnpm), so the
+    # whole repository is mounted, read-only; only the suite's own folder, where Playwright
+    # writes its results, is writable.
     volumes:
-      # The whole repository, as for the conformance suite: the workspace's `node_modules` of
-      # `e2e` links to the one at the root.
-      - ../..:/work
+      - ../..:/work:ro
+      - ../../e2e:/work/e2e
     depends_on:
       proxy:
         condition: service_healthy
