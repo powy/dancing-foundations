@@ -4,8 +4,42 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { authSignIn, authSignOut, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
-import type { AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+import { authPasswordReset, authPasswordResetComplete, authSignIn, authSignOut, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+
+/**
+ * Password Reset
+ */
+export const authPasswordResetMutation = (options?: Partial<Options<AuthPasswordResetData>>): UseMutationOptions<unknown, AuthPasswordResetError, Options<AuthPasswordResetData>> => {
+    const mutationOptions: UseMutationOptions<unknown, AuthPasswordResetError, Options<AuthPasswordResetData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authPasswordReset({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Complete
+ */
+export const authPasswordResetCompleteMutation = (options?: Partial<Options<AuthPasswordResetCompleteData>>): UseMutationOptions<AuthPasswordResetCompleteResponse, AuthPasswordResetCompleteError, Options<AuthPasswordResetCompleteData>> => {
+    const mutationOptions: UseMutationOptions<AuthPasswordResetCompleteResponse, AuthPasswordResetCompleteError, Options<AuthPasswordResetCompleteData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authPasswordResetComplete({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Sign In

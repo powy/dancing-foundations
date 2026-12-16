@@ -3,6 +3,7 @@
 import datetime as dt
 from pathlib import Path
 
+from foundation_auth.password_reset import PasswordChangedEmail, PasswordResetLinkEmail
 from foundation_auth.sign_up import AccountExistsEmail, SignUpLinkEmail
 
 from app.core.email_catalogs import CATALOG_DIRECTORY, load_catalog, parse_catalog
@@ -89,3 +90,24 @@ def test_every_text_of_the_template_is_translated_in_the_shipped_french_catalog(
 
     assert set(template) == set(french)
     assert all(french.values())
+
+
+def test_the_reset_email_has_its_link_in_the_fragment_and_a_lifetime_in_minutes() -> None:
+    email = PasswordResetLinkEmail(
+        recipient="ada@example.org", language="en", token=TOKEN, expires_at=EXPIRES
+    )
+
+    message = render(email, EmailContext("https://app.example.org", "Snacky", 1800))
+
+    assert message.subject == "Reset your password for Snacky"
+    assert f"https://app.example.org/reset-password#token={TOKEN}" in message.text
+    assert "expires in 30 minutes" in message.text
+    assert TOKEN not in repr(email)
+
+
+def test_the_notice_that_a_password_changed_is_translated_and_holds_no_token() -> None:
+    message = render(PasswordChangedEmail(recipient="ada@example.org", language="fr"), CONTEXT)
+
+    assert message.subject == "Votre mot de passe pour Snacky a changé"
+    assert "https://app.example.org/sign-in" in message.text
+    assert "token" not in message.text

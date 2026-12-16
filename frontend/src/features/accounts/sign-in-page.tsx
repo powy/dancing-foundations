@@ -80,6 +80,12 @@ export function SignInPage() {
       )}
       <p className="mt-4">
         <ParaglideMessage
+          message={m.signin_forgot}
+          markup={{ link: ({ children }) => <Link to="/forgot-password">{children}</Link> }}
+        />
+      </p>
+      <p className="mt-2">
+        <ParaglideMessage
           message={m.signin_to_sign_up}
           markup={{ link: ({ children }) => <Link to="/signup">{children}</Link> }}
         />

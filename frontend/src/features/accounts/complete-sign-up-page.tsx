@@ -12,7 +12,7 @@ import { TextField } from "./text-field";
 // (`APP_TERMS_VERSION`); a backend that asks for another refuses it with a field error.
 export const TERMS_VERSION = "1";
 
-type FieldProblem = { code: string; params: Record<string, number> };
+export type FieldProblem = { code: string; params: Record<string, number> };
 
 // What completing came to: the account, or the reason it was refused (ADR-0091).
 export type Completed =
@@ -46,7 +46,7 @@ export function tokenOfFragment(fragment: string): string | undefined {
   return token === null || token === "" ? undefined : token;
 }
 
-function problemText(problem: FieldProblem): string {
+export function problemText(problem: FieldProblem): string {
   switch (problem.code) {
     case "string_too_short":
       return m.complete_password_too_short({ min: problem.params.min_length ?? 0 });

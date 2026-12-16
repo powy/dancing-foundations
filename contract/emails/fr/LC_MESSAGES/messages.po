@@ -43,3 +43,35 @@ msgstr "Si vous avez oublié votre mot de passe, vous pouvez le réinitialiser d
 #. Account-exists email, last paragraph.
 msgid "If this was not you, you can ignore this email."
 msgstr "Si ce n'était pas vous, vous pouvez ignorer cet e-mail."
+
+#. Subject of the password reset email.
+msgid "Reset your password for %(application)s"
+msgstr "Réinitialisez votre mot de passe pour %(application)s"
+
+#. Password reset email, before the link.
+msgid "Someone asked to reset the password of your account. Open this link to choose a new one:"
+msgstr "Quelqu'un a demandé la réinitialisation du mot de passe de votre compte. Ouvrez ce lien pour en choisir un nouveau :"
+
+#. Password reset email, after the link.
+msgid "The link can be used once and expires in %(minutes)d minutes."
+msgstr "Le lien ne peut être utilisé qu'une seule fois et expire dans %(minutes)d minutes."
+
+#. Password reset email, last paragraph.
+msgid "If you did not ask for this, ignore this email: your password does not change without the link."
+msgstr "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : votre mot de passe ne change pas sans le lien."
+
+#. Subject of the email sent when a password changed.
+msgid "Your password for %(application)s changed"
+msgstr "Votre mot de passe pour %(application)s a changé"
+
+#. Password changed email, first paragraph.
+msgid "The password of your account was changed, and you were signed out everywhere."
+msgstr "Le mot de passe de votre compte a été modifié, et vous avez été déconnecté partout."
+
+#. Password changed email, before the link.
+msgid "To sign in with the new password, open this link:"
+msgstr "Pour vous connecter avec le nouveau mot de passe, ouvrez ce lien :"
+
+#. Password changed email, last paragraph.
+msgid "If this was not you, reset your password again from the sign-in page and contact us."
+msgstr "Si ce n'était pas vous, réinitialisez à nouveau votre mot de passe depuis la page de connexion et contactez-nous."

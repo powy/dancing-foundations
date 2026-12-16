@@ -121,6 +121,38 @@ export type NoParams = {
 };
 
 /**
+ * PasswordResetCompleteRequest
+ */
+export type PasswordResetCompleteRequest = {
+    /**
+     * Language
+     */
+    language?: string | null;
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * PasswordResetRequest
+ */
+export type PasswordResetRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Language
+     */
+    language?: string | null;
+};
+
+/**
  * PublicConfig
  */
 export type PublicConfig = {
@@ -298,6 +330,66 @@ export type ValidationFailedProblem = {
      */
     type: '/problems/validation-failed';
 };
+
+export type AuthPasswordResetData = {
+    body: PasswordResetRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password-reset';
+};
+
+export type AuthPasswordResetErrors = {
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthPasswordResetError = AuthPasswordResetErrors[keyof AuthPasswordResetErrors];
+
+export type AuthPasswordResetResponses = {
+    /**
+     * A link is on its way if the address can use one.
+     */
+    202: unknown;
+};
+
+export type AuthPasswordResetCompleteData = {
+    body: PasswordResetCompleteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password-reset/complete';
+};
+
+export type AuthPasswordResetCompleteErrors = {
+    /**
+     * Invalid link
+     */
+    400: InvalidLinkProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthPasswordResetCompleteError = AuthPasswordResetCompleteErrors[keyof AuthPasswordResetCompleteErrors];
+
+export type AuthPasswordResetCompleteResponses = {
+    /**
+     * The password is replaced and every session of the account ended.
+     */
+    204: void;
+};
+
+export type AuthPasswordResetCompleteResponse = AuthPasswordResetCompleteResponses[keyof AuthPasswordResetCompleteResponses];
 
 export type AuthSignInData = {
     body: SignInRequest;

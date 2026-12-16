@@ -12,6 +12,11 @@ from dataclasses import dataclass
 from html import escape
 from typing import assert_never
 
+from foundation_auth.password_reset import (
+    PasswordChangedEmail,
+    PasswordResetLinkEmail,
+    ResetEmail,
+)
 from foundation_auth.sign_up import AccountExistsEmail, AuthEmail, SignUpLinkEmail
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +25,7 @@ from app.platform.email.api import EmailToSend, queue_email
 
 FOOTER = "You received this email because of your account at %(application)s."
 SECONDS_PER_HOUR = 3600
+SECONDS_PER_MINUTE = 60
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,11 @@ class EmailContext:
 def sign_up_link(public_url: str, token: str) -> str:
     # The token is in the fragment, which a browser never sends to a server or a proxy (ADR-0050).
     return f"{public_url}/signup/complete#token={token}"
+
+
+def password_reset_link(public_url: str, token: str) -> str:
+    # In the fragment too (ADR-0050); the page asks for a new password before it consumes the link.
+    return f"{public_url}/reset-password#token={token}"
 
 
 def sign_in_link(public_url: str) -> str:
@@ -66,7 +77,7 @@ def _message(recipient: str, layout: Layout) -> EmailToSend:
     return EmailToSend(recipient=recipient, subject=layout.subject, text=text, html=html)
 
 
-def render(email: AuthEmail, context: EmailContext) -> EmailToSend:
+def render(email: AuthEmail | ResetEmail, context: EmailContext) -> EmailToSend:
     """The message for `email`, in its language; an untranslated text is the English source."""
     catalog = load_catalog(email.language)
     footer = catalog.text(FOOTER, application=context.application)
@@ -120,6 +131,57 @@ def render(email: AuthEmail, context: EmailContext) -> EmailToSend:
                     footer,
                 ),
             )
+        case PasswordResetLinkEmail():
+            minutes = max(1, math.ceil(context.link_lifetime_seconds / SECONDS_PER_MINUTE))
+            return _message(
+                email.recipient,
+                Layout(
+                    catalog.text(
+                        "Reset your password for %(application)s",
+                        application=context.application,
+                    ),
+                    catalog.text(
+                        "Someone asked to reset the password of your account. "
+                        "Open this link to choose a new one:"
+                    ),
+                    password_reset_link(context.public_url, email.token),
+                    (
+                        catalog.text(
+                            "The link can be used once and expires in %(minutes)d minutes.",
+                            minutes=minutes,
+                        ),
+                        catalog.text(
+                            "If you did not ask for this, ignore this email: "
+                            "your password does not change without the link."
+                        ),
+                    ),
+                    footer,
+                ),
+            )
+        case PasswordChangedEmail():
+            return _message(
+                email.recipient,
+                Layout(
+                    catalog.text(
+                        "Your password for %(application)s changed",
+                        application=context.application,
+                    ),
+                    catalog.text(
+                        "The password of your account was changed, "
+                        "and you were signed out everywhere."
+                    )
+                    + "\n\n"
+                    + catalog.text("To sign in with the new password, open this link:"),
+                    sign_in_link(context.public_url),
+                    (
+                        catalog.text(
+                            "If this was not you, reset your password again from the sign-in "
+                            "page and contact us."
+                        ),
+                    ),
+                    footer,
+                ),
+            )
         case _:
             assert_never(email)
 
@@ -130,5 +192,5 @@ class OutboxEmails:
     def __init__(self, context: EmailContext) -> None:
         self._context = context
 
-    async def queue(self, session: AsyncSession, email: AuthEmail) -> None:
+    async def queue(self, session: AsyncSession, email: AuthEmail | ResetEmail) -> None:
         await queue_email(session, render(email, self._context))
