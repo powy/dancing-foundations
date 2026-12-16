@@ -4,8 +4,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
-import type { AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+import { authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
 
 /**
  * Email Change
@@ -116,6 +116,23 @@ export const authSignOutMutation = (options?: Partial<Options<AuthSignOutData>>)
     const mutationOptions: UseMutationOptions<AuthSignOutResponse, DefaultError, Options<AuthSignOutData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await authSignOut({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Sign Out Everywhere Route
+ */
+export const authSignOutEverywhereMutation = (options?: Partial<Options<AuthSignOutEverywhereData>>): UseMutationOptions<AuthSignOutEverywhereResponse, AuthSignOutEverywhereError, Options<AuthSignOutEverywhereData>> => {
+    const mutationOptions: UseMutationOptions<AuthSignOutEverywhereResponse, AuthSignOutEverywhereError, Options<AuthSignOutEverywhereData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authSignOutEverywhere({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
