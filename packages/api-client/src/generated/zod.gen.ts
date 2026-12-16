@@ -92,6 +92,14 @@ export const zServiceUnavailableProblem = z.object({
 });
 
 /**
+ * SignInRequest
+ */
+export const zSignInRequest = z.object({
+    email: z.string().max(320),
+    password: z.string().max(1024)
+});
+
+/**
  * SignUpCompleteRequest
  */
 export const zSignUpCompleteRequest = z.object({
@@ -109,6 +117,27 @@ export const zSignUpRequest = z.object({
 });
 
 /**
+ * SignedInAccount
+ */
+export const zSignedInAccount = z.object({
+    account_id: z.string(),
+    email: z.string()
+});
+
+/**
+ * UnauthenticatedProblem
+ */
+export const zUnauthenticatedProblem = z.object({
+    code: z.literal('unauthenticated'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(401),
+    title: z.string(),
+    type: z.literal('/problems/unauthenticated')
+});
+
+/**
  * ValidationFailedProblem
  */
 export const zValidationFailedProblem = z.object({
@@ -120,6 +149,18 @@ export const zValidationFailedProblem = z.object({
     title: z.string(),
     type: z.literal('/problems/validation-failed')
 });
+
+export const zAuthSignInBody = zSignInRequest;
+
+/**
+ * Successful Response
+ */
+export const zAuthSignInResponse = zSignedInAccount;
+
+/**
+ * The session is ended on the server and the cookie cleared.
+ */
+export const zAuthSignOutResponse = z.void();
 
 export const zAuthSignUpBody = zSignUpRequest;
 

@@ -91,6 +91,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(readiness.router)
     application.include_router(public_config.router)
     application.include_router(accounts.router)
+    application.include_router(accounts.sign_in_router)
     # The frontend's router answers every address no other route took: it goes after all of them.
     if settings.frontend_directory is not None:
         application.include_router(

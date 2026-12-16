@@ -326,6 +326,8 @@ def test_the_schema_of_the_application_alone_documents_its_errors_as_problems() 
         "/api/config",
         "/api/auth/sign-up",
         "/api/auth/sign-up/complete",
+        "/api/auth/sign-in",
+        "/api/auth/sign-out",
     }
     # A route that reads a body documents its `422` as the problem, never FastAPI's own.
     assert "HTTPValidationError" not in schema["components"]["schemas"]

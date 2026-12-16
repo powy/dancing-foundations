@@ -178,6 +178,20 @@ export type ServiceUnavailableProblem = {
 };
 
 /**
+ * SignInRequest
+ */
+export type SignInRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
  * SignUpCompleteRequest
  */
 export type SignUpCompleteRequest = {
@@ -210,6 +224,51 @@ export type SignUpRequest = {
 };
 
 /**
+ * SignedInAccount
+ */
+export type SignedInAccount = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
+ * UnauthenticatedProblem
+ */
+export type UnauthenticatedProblem = {
+    /**
+     * Code
+     */
+    code: 'unauthenticated';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 401;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/unauthenticated';
+};
+
+/**
  * ValidationFailedProblem
  */
 export type ValidationFailedProblem = {
@@ -239,6 +298,51 @@ export type ValidationFailedProblem = {
      */
     type: '/problems/validation-failed';
 };
+
+export type AuthSignInData = {
+    body: SignInRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sign-in';
+};
+
+export type AuthSignInErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type AuthSignInError = AuthSignInErrors[keyof AuthSignInErrors];
+
+export type AuthSignInResponses = {
+    /**
+     * Successful Response
+     */
+    200: SignedInAccount;
+};
+
+export type AuthSignInResponse = AuthSignInResponses[keyof AuthSignInResponses];
+
+export type AuthSignOutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sign-out';
+};
+
+export type AuthSignOutResponses = {
+    /**
+     * The session is ended on the server and the cookie cleared.
+     */
+    204: void;
+};
+
+export type AuthSignOutResponse = AuthSignOutResponses[keyof AuthSignOutResponses];
 
 export type AuthSignUpData = {
     body: SignUpRequest;
