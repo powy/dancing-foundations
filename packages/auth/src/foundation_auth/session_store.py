@@ -65,3 +65,11 @@ async def end_session(session: AsyncSession, token_value: str) -> uuid.UUID | No
         delete(sessions).where(sessions.c.token_hash == token_hash).returning(sessions.c.account_id)
     )
     return ended
+
+
+async def end_all_sessions(session: AsyncSession, account_id: uuid.UUID) -> int:
+    """Delete every session of the account, and no other account's; how many were deleted."""
+    ended = await session.execute(
+        delete(sessions).where(sessions.c.account_id == account_id).returning(sessions.c.id)
+    )
+    return len(ended.all())

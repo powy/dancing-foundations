@@ -1066,6 +1066,27 @@
         "summary": "Sign Out Route"
       }
     },
+    "/api/auth/sign-out-everywhere": {
+      "post": {
+        "operationId": "auth_sign_out_everywhere",
+        "responses": {
+          "204": {
+            "description": "Every session of the account is ended and the cookie cleared."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Sign Out Everywhere Route"
+      }
+    },
     "/api/auth/sign-up": {
       "post": {
         "operationId": "auth_sign_up",

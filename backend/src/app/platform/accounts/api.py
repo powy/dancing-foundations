@@ -9,6 +9,7 @@ from app.platform.accounts.recent_authentication import (
 from app.platform.accounts.reset_routes import router as reset_router
 from app.platform.accounts.routes import router
 from app.platform.accounts.sign_in_routes import router as sign_in_router
+from app.platform.accounts.sign_out_everywhere_routes import router as sign_out_everywhere_router
 
 __all__ = [
     "email_change_router",
@@ -18,4 +19,5 @@ __all__ = [
     "reset_router",
     "router",
     "sign_in_router",
+    "sign_out_everywhere_router",
 ]
