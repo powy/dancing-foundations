@@ -123,6 +123,21 @@ export const zInvitationLink = z.object({
 });
 
 /**
+ * ItemChange
+ *
+ * A request to change an item: only the fields named, merged as RFC 7396 says (ADR-0062).
+ *
+ * Every field is nullable and has no default, so the published schema promises no value for a
+ * field that is left out: what is left out is not changed, which `model_fields_set` tells. A
+ * `null` clears the description; the title is required, so the validator refuses it (the `422`
+ * comes from a validator, not from the type). `version` is not a field: it is the `If-Match`.
+ */
+export const zItemChange = z.object({
+    description: z.string().max(5000).regex(/^[^\x00]*$/).nullish(),
+    title: z.string().min(1).max(200).regex(/^[^\x00]*$/).nullish()
+});
+
+/**
  * ItemCreation
  *
  * What a person gives to create an item.
@@ -774,6 +789,10 @@ export const zItemsCreatePath = z.object({
  */
 export const zItemsCreateResponse = zItemResponse;
 
+export const zItemsDeleteHeaders = z.object({
+    'If-Match': z.string().nullish()
+});
+
 export const zItemsDeletePath = z.object({
     item_id: z.uuid(),
     organization_id: z.uuid()
@@ -793,6 +812,22 @@ export const zItemsGetPath = z.object({
  * The item.
  */
 export const zItemsGetResponse = zItemResponse;
+
+export const zItemsUpdateBody = zItemChange;
+
+export const zItemsUpdateHeaders = z.object({
+    'If-Match': z.string().nullish()
+});
+
+export const zItemsUpdatePath = z.object({
+    item_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The item after the change.
+ */
+export const zItemsUpdateResponse = zItemResponse;
 
 export const zOrganizationLeavePath = z.object({
     organization_id: z.uuid()

@@ -11,8 +11,10 @@ import re
 import uuid
 from collections.abc import Callable, Iterator
 
+import httpx
 import pytest
 import sqlalchemy as sa
+from csrf_proof import CSRF_PROOF
 from database_access import business_session, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
@@ -28,6 +30,7 @@ from app.platform.organizations.service import lock_organization
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 INSTANT = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$")
+FIRST_VERSION = {"If-Match": '"1"'}
 
 
 @pytest.fixture
@@ -101,16 +104,21 @@ def test_only_owners_and_admins_delete(api: TestClient, cloned_database: ClonedD
     third = add_item(cloned_database, organization_id, member_id, 3)
 
     sign_in(api, member_address)
-    refused = api.delete(f"{items_of(organization_id)}/{first}")
+    refused = api.delete(f"{items_of(organization_id)}/{first}", headers=FIRST_VERSION)
     assert refused.status_code == 403
     assert count_items(cloned_database, organization_id) == 3
 
     api.cookies.clear()
     sign_in(api, admin_address)
-    assert api.delete(f"{items_of(organization_id)}/{second}").status_code == 204
+    assert (
+        api.delete(f"{items_of(organization_id)}/{second}", headers=FIRST_VERSION).status_code
+        == 204
+    )
     api.cookies.clear()
     sign_in(api, owner_address)
-    assert api.delete(f"{items_of(organization_id)}/{third}").status_code == 204
+    assert (
+        api.delete(f"{items_of(organization_id)}/{third}", headers=FIRST_VERSION).status_code == 204
+    )
     assert count_items(cloned_database, organization_id) == 1
 
 
@@ -234,7 +242,7 @@ def test_the_database_refuses_what_the_routes_never_write(
 
 
 @pytest.mark.req("CASE-ITEMS-008")
-def test_the_application_role_may_read_insert_and_delete_items_but_not_change_them(
+def test_the_application_role_may_read_insert_and_delete_items_but_not_change_their_owner(
     cloned_database: ClonedDatabase,
 ) -> None:
     import asyncio
@@ -253,7 +261,7 @@ def test_the_application_role_may_read_insert_and_delete_items_but_not_change_th
     asyncio.run(run("SELECT count(*) FROM items"))
     asyncio.run(run(f"DELETE FROM items WHERE id = '{item_id}'"))  # noqa: S608
     for statement in (
-        f"UPDATE items SET title = 'Other' WHERE id = '{item_id}'",  # noqa: S608
+        f"UPDATE items SET created_by = created_by WHERE id = '{item_id}'",  # noqa: S608
         "TRUNCATE items",
     ):
         with pytest.raises(DBAPIError, match="permission denied"):
@@ -367,7 +375,7 @@ def test_the_application_role_holds_exactly_the_rights_declared(
             )
             return {str(row[0]) for row in rows}
 
-    assert asyncio.run(held()) == {"SELECT", "INSERT", "DELETE"}
+    assert asyncio.run(held()) == {"SELECT", "INSERT", "DELETE"}  # `UPDATE` is by column only
 
 
 def ordered_ids(client: TestClient, organization_id: str, sort: str, limit: int) -> list[str]:
@@ -533,7 +541,8 @@ def test_each_declared_order_is_served_by_an_index(
 
 # The bound of SQL statements one request may run, per endpoint (ADR-0050). It is the measured
 # number, and a request that grows past it (an N+1 for one) fails here.
-QUERY_BOUND = {"create": 5, "list": 4, "get": 4, "delete": 5}
+QUERY_BOUND = {"create": 5, "list": 4, "get": 4, "update": 6, "delete": 6}
+VERSION_2 = {"If-Match": '"2"'}
 
 
 def sql_statements(spans: InMemorySpanExporter) -> int:
@@ -566,7 +575,16 @@ def test_no_items_endpoint_runs_more_queries_than_its_bound_whatever_the_number_
             "create": created,
             "list": measure(lambda: api.get(items_of(organization_id), params={"limit": 50})),
             "get": measure(lambda: api.get(f"{items_of(organization_id)}/{target}")),
-            "delete": measure(lambda: api.delete(f"{items_of(organization_id)}/{target}")),
+            "update": measure(
+                lambda: api.patch(
+                    f"{items_of(organization_id)}/{target}",
+                    json={"title": "Renamed"},
+                    headers=FIRST_VERSION,
+                )
+            ),
+            "delete": measure(
+                lambda: api.delete(f"{items_of(organization_id)}/{target}", headers=VERSION_2)
+            ),
         }
 
     few = run(1)
@@ -577,3 +595,186 @@ def test_no_items_endpoint_runs_more_queries_than_its_bound_whatever_the_number_
     assert many == QUERY_BOUND
     # The count does not follow the number of items or of items on the page.
     assert many == few
+
+
+def item_url(organization_id: str, item_id: str) -> str:
+    return f"{items_of(organization_id)}/{item_id}"
+
+
+def tag(version: int) -> dict[str, str]:
+    return {"If-Match": f'"{version}"'}
+
+
+@pytest.fixture
+def owned_item(api: TestClient, cloned_database: ClonedDatabase) -> tuple[str, str, str]:
+    """A signed-in owner, an organization and an item at version 1 with a title and a description."""
+    owner_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    sign_in(api, address)
+    created = api.post(
+        items_of(organization_id), json={"title": "Chair", "description": "Oak"}
+    ).json()
+    return organization_id, created["id"], address
+
+
+@pytest.mark.req("CASE-ITEMS-018")
+def test_the_application_role_changes_only_the_columns_an_edit_writes(
+    cloned_database: ClonedDatabase,
+) -> None:
+    async def held(column: str) -> bool:
+        async with business_session(cloned_database) as session:
+            return bool(
+                await session.scalar(
+                    sa.text("SELECT has_column_privilege(current_user, 'items', :c, 'UPDATE')"),
+                    {"c": column},
+                )
+            )
+
+    edited = {"title", "description", "version", "updated_at"}
+    columns = {"id", "organization_id", "created_by", "created_at", *edited}
+    assert {c for c in columns if asyncio.run(held(c))} == edited
+
+
+@pytest.mark.req("CASE-ITEMS-019")
+def test_a_patch_changes_only_the_fields_it_names_and_bumps_the_version(
+    api: TestClient, owned_item: tuple[str, str, str]
+) -> None:
+    organization_id, item_id, _ = owned_item
+    before = api.get(item_url(organization_id, item_id))
+    assert before.headers["etag"] == '"1"'
+
+    renamed = api.patch(
+        item_url(organization_id, item_id), json={"title": " Stool "}, headers=tag(1)
+    )
+
+    assert renamed.status_code == 200
+    body = renamed.json()
+    assert (body["title"], body["description"], body["version"]) == ("Stool", "Oak", 2)
+    assert renamed.headers["etag"] == '"2"'
+    assert body["created_at"] == before.json()["created_at"]
+    assert body["updated_at"] > before.json()["updated_at"]
+    assert api.get(item_url(organization_id, item_id)).json() == body
+
+    cleared = api.patch(
+        item_url(organization_id, item_id), json={"description": None}, headers=tag(2)
+    )
+    assert (cleared.json()["title"], cleared.json()["description"]) == ("Stool", None)
+    assert cleared.json()["version"] == 3
+
+    nothing = api.patch(item_url(organization_id, item_id), json={}, headers=tag(3))
+    assert nothing.status_code == 200
+    assert nothing.json() == cleared.json()
+
+
+@pytest.mark.req("CASE-ITEMS-020")
+def test_a_patch_from_a_stale_version_is_refused_and_the_first_change_stands(
+    api: TestClient, owned_item: tuple[str, str, str]
+) -> None:
+    organization_id, item_id, _ = owned_item
+    url = item_url(organization_id, item_id)
+
+    first = api.patch(url, json={"title": "Alice"}, headers=tag(1))
+    second = api.patch(url, json={"title": "Bob"}, headers=tag(1))
+
+    assert first.status_code == 200
+    assert second.status_code == 412
+    assert second.json()["code"] == "precondition_failed"
+    assert api.get(url).json()["title"] == "Alice"
+    # `*` and a tag that is no version name no version.
+    for header in ("*", '"x"', "abc", '"99999999999"'):
+        assert api.patch(url, json={"title": "C"}, headers={"If-Match": header}).status_code == 412
+
+
+@pytest.mark.req("CASE-ITEMS-021")
+def test_a_patch_without_if_match_is_428_and_a_weak_tag_is_accepted(
+    api: TestClient, owned_item: tuple[str, str, str]
+) -> None:
+    organization_id, item_id, _ = owned_item
+    url = item_url(organization_id, item_id)
+
+    missing = api.patch(url, json={"title": "Stool"})
+    weak = api.patch(url, json={"title": "Stool"}, headers={"If-Match": 'W/"1"'})
+
+    assert (missing.status_code, missing.json()["code"]) == (428, "precondition_required")
+    assert weak.status_code == 200
+    assert weak.headers["etag"] == '"2"'
+
+
+@pytest.mark.req("CASE-ITEMS-022")
+def test_a_patch_refuses_a_null_title_and_fields_it_does_not_know(
+    api: TestClient, owned_item: tuple[str, str, str]
+) -> None:
+    organization_id, item_id, _ = owned_item
+    url = item_url(organization_id, item_id)
+
+    for body, field in (
+        ({"title": None}, "title"),
+        ({"title": ""}, "title"),
+        ({"description": "x" * 5001}, "description"),
+        ({"version": 5}, "version"),
+        ({"created_by": new_id()}, "created_by"),
+    ):
+        response = api.patch(url, json=body, headers=tag(1))
+        assert response.status_code == 422, body
+        assert response.json()["errors"][0]["location"] == ["body", field]
+    assert api.get(url).json()["version"] == 1
+
+
+@pytest.mark.req("CASE-ITEMS-023")
+def test_a_delete_needs_the_current_version(
+    api: TestClient, cloned_database: ClonedDatabase, owned_item: tuple[str, str, str]
+) -> None:
+    organization_id, item_id, _ = owned_item
+    url = item_url(organization_id, item_id)
+    api.patch(url, json={"title": "Stool"}, headers=tag(1))
+
+    assert api.delete(url).status_code == 428
+    assert api.delete(url, headers=tag(1)).status_code == 412
+    assert count_items(cloned_database, organization_id) == 1
+    assert api.delete(url, headers={"If-Match": 'W/"2"'}).status_code == 204
+    assert api.delete(url, headers=tag(2)).status_code == 404
+
+
+@pytest.mark.req("CASE-ITEMS-024")
+def test_every_role_edits_and_the_refusals_come_before_the_version(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, _ = create_account(cloned_database)
+    member_id, member_address = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (member_id, "member")]
+    )
+    item_id = add_item(cloned_database, organization_id, owner_id)
+    url = item_url(organization_id, item_id)
+
+    sign_in(api, member_address)
+    assert api.patch(url, json={"title": "Edited"}).status_code == 428
+    assert api.patch(url, json={"title": "Edited"}, headers=tag(1)).status_code == 200
+    # An item of another organization and an unknown one are `404` before the version is asked.
+    other = team_organization(cloned_database, [(member_id, "member")])
+    assert api.patch(item_url(other, item_id), json={"title": "x"}).status_code == 404
+    assert api.patch(item_url(organization_id, new_id()), json={"title": "x"}).status_code == 404
+
+
+@pytest.mark.req("CASE-ITEMS-025")
+def test_two_changes_made_from_one_version_never_both_succeed(
+    api: TestClient, owned_item: tuple[str, str, str]
+) -> None:
+    organization_id, item_id, _ = owned_item
+    url = item_url(organization_id, item_id)
+
+    async def race() -> list[int]:
+        transport = httpx.ASGITransport(app=api.app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+            cookies=api.cookies,
+            headers=CSRF_PROOF,
+        ) as client:
+            answers = await asyncio.gather(
+                *(client.patch(url, json={"title": f"T{n}"}, headers=tag(1)) for n in range(6))
+            )
+        return sorted(a.status_code for a in answers)
+
+    assert asyncio.run(race()) == [200, 412, 412, 412, 412, 412]
+    assert api.get(url).json()["version"] == 2

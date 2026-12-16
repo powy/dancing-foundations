@@ -1,4 +1,4 @@
-import { itemsCreate, itemsDelete, itemsGet, itemsList } from "@app/api-client";
+import { itemsCreate, itemsDelete, itemsGet, itemsList, itemsUpdate } from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import { createdBy } from "../organizations/support.js";
 import { proofHeaders, signUpAccount, withSession } from "../src/account.js";
@@ -186,9 +186,15 @@ describe("the item of an organization", () => {
       headers: withSession(owner.cookie),
     };
 
-    const deleted = await itemsDelete(options);
+    const deleted = await itemsDelete({
+      ...options,
+      headers: { ...options.headers, "If-Match": `"${item.version}"` },
+    });
     const read = await itemsGet(options);
-    const again = await itemsDelete(options);
+    const again = await itemsDelete({
+      ...options,
+      headers: { ...options.headers, "If-Match": `"${item.version}"` },
+    });
     const listed = await itemsList({
       path: { organization_id: organization.id },
       headers: withSession(owner.cookie),
@@ -313,5 +319,145 @@ describe("GET /api/orgs/{organization_id}/items", () => {
         errors: [{ location: ["query", "cursor"], code: "invalid" }],
       });
     }
+  });
+});
+
+describe("PATCH and DELETE /api/orgs/{organization_id}/items/{item_id}", () => {
+  async function setup() {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const created = await itemsCreate({
+      path: { organization_id: organization.id },
+      body: { title: "Chair", description: "Oak" },
+      headers: withSession(owner.cookie),
+    });
+    const item = created.data;
+    if (item === undefined) {
+      throw new Error("the item was not created");
+    }
+    const options = {
+      path: { organization_id: organization.id, item_id: item.id },
+      headers: withSession(owner.cookie),
+    };
+    const versioned = (version: number | string) => ({
+      ...options,
+      headers: { ...options.headers, "If-Match": `"${version}"` },
+    });
+    return { owner, organization, item, created, options, versioned };
+  }
+
+  it("CONF-ITEMS-009: merges only the fields it names, bumps the version and answers the new ETag", async () => {
+    const { item, created, options, versioned } = await setup();
+    expect(created.response?.headers.get("etag")).toBe('"1"');
+
+    const renamed = await itemsUpdate({ ...versioned(item.version), body: { title: " Stool " } });
+    const cleared = await itemsUpdate({ ...versioned(2), body: { description: null } });
+    const read = await itemsGet(options);
+
+    expect(renamed.response?.status).toBe(200);
+    expect(renamed.response?.headers.get("etag")).toBe('"2"');
+    expect(renamed.response?.headers.get("cache-control")).toBe("no-store");
+    expect(renamed.data).toMatchObject({ title: "Stool", description: "Oak", version: 2 });
+    expect(renamed.data?.created_at).toBe(item.created_at);
+    expect(cleared.data).toMatchObject({ title: "Stool", description: null, version: 3 });
+    expect(read.data).toEqual(cleared.data);
+    expect(read.response?.headers.get("etag")).toBe('"3"');
+  });
+
+  it("CONF-ITEMS-010: refuses a change from a version that is no longer current with 412, and keeps the first", async () => {
+    const { options, versioned } = await setup();
+
+    const first = await itemsUpdate({ ...versioned(1), body: { title: "Alice" } });
+    const second = await itemsUpdate({ ...versioned(1), body: { title: "Bob" } });
+    const star = await itemsUpdate({
+      ...options,
+      headers: { ...options.headers, "If-Match": "*" },
+      body: { title: "Carol" },
+    });
+    const read = await itemsGet(options);
+
+    expect(first.response?.status).toBe(200);
+    expect([second.response?.status, (second.error as { code: string }).code]).toEqual([
+      412,
+      "precondition_failed",
+    ]);
+    expect(star.response?.status).toBe(412);
+    expect(read.data?.title).toBe("Alice");
+  });
+
+  it("CONF-ITEMS-011: needs an If-Match, with 428, and takes the tag with the weak prefix a proxy may add", async () => {
+    const { options } = await setup();
+
+    const missing = await itemsUpdate({ ...options, body: { title: "Stool" } });
+    const weak = await itemsUpdate({
+      ...options,
+      headers: { ...options.headers, "If-Match": 'W/"1"' },
+      body: { title: "Stool" },
+    });
+
+    expect([missing.response?.status, (missing.error as { code: string }).code]).toEqual([
+      428,
+      "precondition_required",
+    ]);
+    expect(weak.response?.status).toBe(200);
+    expect(weak.response?.headers.get("etag")).toBe('"2"');
+  });
+
+  it("CONF-ITEMS-012: refuses a null title and the fields it does not know with 422, and changes nothing", async () => {
+    const { organization, item, options } = await setup();
+    const bodies = [
+      { body: { title: null }, field: "title" },
+      { body: { title: "" }, field: "title" },
+      { body: { description: "x".repeat(5001) }, field: "description" },
+      { body: { version: 9 }, field: "version" },
+    ];
+
+    // Plain `fetch`: the generated client refuses these bodies before it sends them.
+    for (const { body, field } of bodies) {
+      const response = await plainFetch(`/api/orgs/${organization.id}/items/${item.id}`, {
+        method: "PATCH",
+        headers: {
+          ...proofHeaders(),
+          ...options.headers,
+          "If-Match": `"${item.version}"`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        code: "validation_failed",
+        errors: [{ location: ["body", field] }],
+      });
+    }
+    const read = await itemsGet(options);
+    expect(read.data?.version).toBe(1);
+  });
+
+  it("CONF-ITEMS-013: deletes only with the current version: 428 without one, 412 with a stale one", async () => {
+    const { options, versioned } = await setup();
+    await itemsUpdate({ ...versioned(1), body: { title: "Stool" } });
+
+    const missing = await itemsDelete(options);
+    const stale = await itemsDelete(versioned(1));
+    const kept = await itemsGet(options);
+    const deleted = await itemsDelete(versioned(2));
+
+    expect(missing.response?.status).toBe(428);
+    expect(stale.response?.status).toBe(412);
+    expect(kept.response?.status).toBe(200);
+    expect(deleted.response?.status).toBe(204);
+  });
+
+  it("CONF-ITEMS-014: answers 404 for an item that is not there before it asks for a version", async () => {
+    const { owner, organization } = await setup();
+
+    const result = await itemsUpdate({
+      path: { organization_id: organization.id, item_id: nobody },
+      headers: withSession(owner.cookie),
+      body: { title: "x" },
+    });
+
+    expect(result.response?.status).toBe(404);
   });
 });

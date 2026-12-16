@@ -16,6 +16,7 @@ PLAIN_CASES = [
     (Action.AUDIT_READ, {OWN}),
     (Action.ITEM_VIEW, {OWN, ADM, MEM}),
     (Action.ITEM_CREATE, {OWN, ADM, MEM}),
+    (Action.ITEM_UPDATE, {OWN, ADM, MEM}),
     (Action.ITEM_DELETE, {OWN, ADM}),
 ]
 

@@ -1,4 +1,4 @@
-"""The items of an organization: create, read, list and delete (C03, ADR-0044).
+"""The items of an organization: create, read, list, change and delete (C03, ADR-0044).
 
 Every function takes the session of the caller's unit of work and the organization it works in,
 and every query is scoped by that organization: an item of another one is never found, so the
@@ -8,11 +8,12 @@ route answers `404` and nothing says it exists (ADR-0054). Permissions are the r
 
 import datetime as dt
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, delete, or_, select, tuple_
+from sqlalchemy import ColumnElement, and_, delete, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
@@ -151,13 +152,50 @@ async def list_items(
     return [_stored(row) for row in (await session.scalars(statement)).all()]
 
 
+@dataclass(frozen=True)
+class ItemEdit:
+    """What an edit needs: the version it starts from, the fields it names and the instant."""
+
+    from_version: int
+    change: Mapping[str, Any]
+    now: dt.datetime
+
+
+async def update_item(
+    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID, edit: ItemEdit
+) -> StoredItem | None:
+    """Merge `change` into the item if, and only if, it is still at `edit.from_version`.
+
+    `edit.change` holds only the fields that were sent (RFC 7396, ADR-0062): an absent field is
+    not in the statement, so it keeps its value, and `None` clears an optional one. The version is
+    part of the statement and the new one is computed by the database, so two changes made from
+    the same version cannot both succeed (ADR-0067, ADR-0069). `None` when no row matched.
+    """
+    row = await session.scalar(
+        update(Item)
+        .where(
+            Item.organization_id == organization_id,
+            Item.id == item_id,
+            Item.version == edit.from_version,
+        )
+        .values(**edit.change, version=Item.version + 1, updated_at=edit.now)
+        .returning(Item)
+        .execution_options(populate_existing=True)
+    )
+    return None if row is None else _stored(row)
+
+
 async def delete_item(
-    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID
+    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID, from_version: int
 ) -> bool:
-    """Delete the item; `False` when this organization has none with that identifier."""
+    """Delete the item if it is still at `from_version`; `False` when no row matched."""
     deleted = await session.scalar(
         delete(Item)
-        .where(Item.organization_id == organization_id, Item.id == item_id)
+        .where(
+            Item.organization_id == organization_id,
+            Item.id == item_id,
+            Item.version == from_version,
+        )
         .returning(Item.id)
     )
     return deleted is not None
