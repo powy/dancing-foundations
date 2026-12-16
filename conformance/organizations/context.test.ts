@@ -10,14 +10,15 @@ import { applicationAddress } from "../src/wrapper.js";
 // in `CASE-ORG-002` and `CASE-ORG-005`.
 const origin = new URL(applicationAddress()).origin;
 const proof = { Origin: origin, "X-CSRF-Protection": "1" };
-const prefix = "/api/orgs/{organization_id}/";
+// The organization's own address and everything below it.
+const underOrganization = /^\/api\/orgs\/\{organization_id\}(\/.*)?$/;
 const someOrganization = "00000000-0000-4000-8000-000000000000";
 
 type Found = { method: string; path: string; responses: string[]; notFoundCode: string | null };
 
 function organizationOperations(document: OpenApiDocument): Found[] {
   return Object.entries(document.paths)
-    .filter(([path]) => path.startsWith(prefix))
+    .filter(([path]) => underOrganization.test(path))
     .flatMap(([path, item]) =>
       Object.entries(item).map(([method, operation]) => ({
         method: method.toUpperCase(),
@@ -29,13 +30,21 @@ function organizationOperations(document: OpenApiDocument): Found[] {
 }
 
 // The `code` a response documents, when its schema names a single one.
+// The document points to the problem's schema by a reference, which is followed here.
 function codeOf(
   response: OpenApiDocument["paths"][string][string]["responses"][string] | undefined,
-) {
+  document: OpenApiDocument = openApiDocument,
+): string | null {
   const schema = response?.content?.["application/problem+json"]?.schema as
-    | { properties?: { code?: { const?: string } } }
+    | { $ref?: string }
     | undefined;
-  return schema?.properties?.code?.const ?? null;
+  const name = schema?.$ref?.split("/").pop();
+  const components = document.components as {
+    schemas?: { [name: string]: { properties?: { code?: { const?: string } } } };
+  };
+  return (
+    (name === undefined ? undefined : components.schemas?.[name]?.properties?.code?.const) ?? null
+  );
 }
 
 describe("the routes under /api/orgs/{organization_id}", () => {
@@ -59,6 +68,23 @@ describe("the routes under /api/orgs/{organization_id}", () => {
       "PATCH",
       "DELETE",
     ]);
+  });
+
+  it("CONF-ORG-001: the code of a documented problem is found through its reference", () => {
+    const document = {
+      components: {
+        schemas: { NotFoundProblem: { properties: { code: { const: "not_found" } } } },
+      },
+      paths: {},
+    };
+    const response = {
+      content: {
+        "application/problem+json": { schema: { $ref: "#/components/schemas/NotFoundProblem" } },
+      },
+    };
+
+    expect(codeOf(response, document)).toBe("not_found");
+    expect(codeOf(undefined, document)).toBeNull();
   });
 
   it("CONF-ORG-001: every operation declares 401 and a not_found 404", () => {

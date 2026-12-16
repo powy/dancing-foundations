@@ -10,6 +10,11 @@ receive as an argument. It runs in its own short transaction, closed before the 
 reveals which one it was. A request with no usable session is a `401` first: the caller is not
 known, so there is no membership to check. The refusal is raised, since a dependency cannot return
 a value to the route (ADR-0091).
+
+Not built yet, and due before the first organization route that writes: the second check, made
+each time a route opens a unit of work, with a shared lock on the membership row (ADR-0054); the
+rate limiting of repeated refusals (ADR-0085); and `Cache-Control: private, no-store` on the
+answers of these routes.
 """
 
 import logging
@@ -71,9 +76,8 @@ async def require_organization_context(
         # Identifiers only, never a name or an address (ADR-0050). Rate limiting of repeated
         # refusals (ADR-0085) is not built yet.
         logger.warning(
-            "organization refused, no membership: organization %s, account %s",
-            organization_id,
-            current.account_id,
+            "organization refused, no membership",
+            extra={"organization_id": str(organization_id), "account_id": str(current.account_id)},
         )
         raise ProblemError(NOT_FOUND, headers=NO_STORE)
     return context

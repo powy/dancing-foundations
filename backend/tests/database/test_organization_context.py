@@ -31,6 +31,7 @@ PASSPHRASE = "a long passphrase for the tests"  # noqa: S105 - a made-up test va
 CHEAP = PasswordHashParameters(memory_kib=64, time_cost=1, parallelism=1)
 SIGN_IN = "/api/auth/sign-in"
 PREFIX = "/api/orgs/{organization_id}/"
+UNDER_ORGANIZATION = re.compile(r"/api/orgs/\{organization_id\}(/.*)?")
 
 probe = api_router()
 Context = Annotated[OrganizationContext, Depends(require_organization_context)]
@@ -43,6 +44,12 @@ class ProbeBody(BaseModel):
 # One route per method, standing for the routes a feature adds: they only answer the context.
 @probe.get(PREFIX + "probe", operation_id="probe_read")
 async def read(context: Context) -> dict[str, str]:
+    return {"role": context.role.value}
+
+
+# The organization's own address, which the next features' routes (view, rename) will take.
+@probe.get("/api/orgs/{organization_id}", operation_id="probe_organization")
+async def organization(context: Context) -> dict[str, str]:
     return {"role": context.role.value}
 
 
@@ -210,20 +217,33 @@ def organization_operations(application_schema: dict[str, Any]) -> list[tuple[st
     return [
         (method, path, operation)
         for path, item in application_schema["paths"].items()
-        if path.startswith(PREFIX)
+        if UNDER_ORGANIZATION.fullmatch(path)
         for method, operation in item.items()
     ]
+
+
+def code_of(response: httpx.Response) -> object:
+    """The problem code of a response, or its status text when the body is not a problem."""
+    try:
+        return response.json().get("code")
+    except ValueError:
+        return f"no problem body (status {response.status_code})"
 
 
 def valid_body(
     application_schema: dict[str, Any], operation: dict[str, Any]
 ) -> dict[str, Any] | None:
-    """A body of the right shape: every required string, number or boolean, with a plain value."""
+    """A body with every required field given a plain value of its type.
+
+    The refusal does not depend on it: a route's dependencies run before its own body is read, so
+    a guarded route answers 404 whatever the body. It keeps the request plausible all the same.
+    """
     content = operation.get("requestBody", {}).get("content", {}).get("application/json")
     if content is None:
         return None
-    reference = content["schema"]["$ref"].rsplit("/", 1)[-1]
-    schema = application_schema["components"]["schemas"][reference]
+    schema = content["schema"]
+    if "$ref" in schema:
+        schema = application_schema["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
     plain = {"string": "x", "integer": 1, "number": 1, "boolean": True}
     return {
         name: plain.get(schema["properties"][name].get("type"))
@@ -246,11 +266,13 @@ def test_every_organization_route_of_the_api_document_answers_404_to_a_non_membe
 
     answers = []
     for method, path, operation in operations:
-        url = re.sub(r"\{organization_id\}", organization_id, path)
+        url = re.sub(
+            r"\{[^}/]+\}", lambda _: new_id(), path.replace("{organization_id}", organization_id)
+        )
         # A request otherwise valid, so the refusal is the membership's and no other (ADR-0054).
         body = valid_body(schema, operation)
         response = api.request(method.upper(), url, json=body)
-        answers.append((method, path, response.status_code, response.json()["code"]))
+        answers.append((method, path, response.status_code, code_of(response)))
 
     assert [answer for answer in answers if answer[2:] != (404, "not_found")] == []
 
@@ -268,7 +290,7 @@ def test_every_route_under_an_organization_goes_through_the_context_dependency(
     routes = [
         route
         for route in api_routes(api.app.routes)  # type: ignore[attr-defined]
-        if route.path.startswith(PREFIX)
+        if UNDER_ORGANIZATION.fullmatch(route.path)
     ]
 
     assert routes
