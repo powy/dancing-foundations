@@ -1,0 +1,56 @@
+# Settings and logs
+
+What a backend reads from its environment and what it writes to its logs (ADR-0123, spec [CTR](../docs/specs/CTR-backend-neutral-contract.md), CTR-R19 and CTR-R20). Every backend reads the same variables with the same names, types and defaults, and the conformance stack starts each from the same environment file. A backend's tests compare this file with its settings, in both directions: a variable read and not listed fails, and so does a variable listed and not read.
+
+A shared setting never carries a framework word (no `UVICORN_`, `FASTAPI_`, `SQLALCHEMY_`, and the like). A setting that only one backend reads, such as a pool option of its own, starts with the name of that backend. None exists yet.
+
+## Environment variables
+
+Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a decimal, seconds when the name ends in `_SECONDS`); `list` (comma-separated, spaces around a piece ignored); `path`; `url` (holds a credential, so never logged or copied to an error); `enum` (one of the words in the meaning). A default of `none` means the variable is unset by default and the feature needs it, or does without it, as the meaning says. A variable that is set and invalid stops the process at start, and the message names the variable, never its value.
+
+| Name | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `APP_ENVIRONMENT` | enum | `production` | `development`, `test` or `production`. A process with no configuration is a production one. |
+| `APP_DATABASE_URL` | url | `none` | The application role's connection to the database. Needed to serve requests, not to import the application. |
+| `APP_MIGRATION_DATABASE_URL` | url | `none` | The owner role's connection, held only by the migration step. |
+| `APP_DATABASE_APPLICATION_ROLE` | text | `none` | The role the migrations grant rights to. |
+| `APP_DATABASE_POOL_SIZE` | integer | `10` | Connections kept in the pool; at least 1. |
+| `APP_DATABASE_MAX_OVERFLOW` | integer | `5` | Connections allowed above the pool size; 0 or more. |
+| `APP_DATABASE_POOL_TIMEOUT_SECONDS` | number | `5.0` | How long a request waits for a connection before it fails; above 0. |
+| `APP_DATABASE_POOL_RECYCLE_SECONDS` | integer | `1800` | A connection older than this is replaced; at least 1. |
+| `APP_READINESS_TIMEOUT_SECONDS` | number | `1.5` | How long the readiness probe waits for the database; above 0. |
+| `APP_HOST` | text | `127.0.0.1` | The address the process listens on. |
+| `APP_PORT` | integer | `8000` | The port the process listens on; at least 1. |
+| `APP_TRUSTED_PROXY_ADDRESSES` | text | `127.0.0.1,::1` | The addresses whose proxy headers are trusted, comma-separated. |
+| `APP_KEEP_ALIVE_TIMEOUT_SECONDS` | integer | `5` | How long an idle connection stays open; shorter than the proxy's own timeout. |
+| `APP_SHUTDOWN_DRAIN_SECONDS` | number | `5.0` | After the stop signal, how long readiness fails before connections are refused; 0 or more. |
+| `APP_SHUTDOWN_TIMEOUT_SECONDS` | integer | `15` | How long requests in progress, and running jobs, have to finish; at least 1. |
+| `APP_PLATFORM_GRACE_PERIOD_SECONDS` | integer | `30` | The platform's grace period; the drain plus the timeout must stay below it. |
+| `ENABLED_LOCALES` | list | `en` | The languages offered: distinct codes such as `en` or `fr-CA`, at least one. The frontend's build reads it too. |
+| `APP_EMAIL_SMTP_HOST` | text | `none` | The mail server. Unset, no email can be sent: the sending job fails and is retried. |
+| `APP_EMAIL_SMTP_PORT` | integer | `1025` | The mail server's port; at least 1. |
+| `APP_EMAIL_SMTP_TIMEOUT_SECONDS` | number | `10.0` | The timeout of a call to the mail server; above 0. |
+| `APP_EMAIL_FROM_ADDRESS` | text | `noreply@localhost` | The sender address of every email. |
+| `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |
+| `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
+| `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | text | `none` | Where telemetry is exported. With no endpoint, no exporter exists and nothing leaves the process. |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | text | `none` | The same, for traces only. |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | text | `none` | The same, for metrics only. |
+
+Two families are read without being rows above. `FLAG_<NAME>` sets the release flag `<NAME>` (upper case) to `true`, `false`, `1` or `0`; anything else stops the process at start, naming the variable. A flag with no variable is off unless its declaration says otherwise, and every flag is on in the `test` environment. The OpenTelemetry SDK reads its own `OTEL_*` variables (sampler, exporters, headers) as the OpenTelemetry specification defines them; this file lists only those a backend reads itself.
+
+## Log lines
+
+A backend writes one JSON object per line, on standard error. These keys are on every line, in every backend:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `timestamp` | text | The instant, RFC 3339 in UTC with six fractional digits (`2026-12-15T09:20:00.123456Z`). |
+| `level` | text | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
+| `message` | text | The event, with secrets redacted. |
+| `request_id` | text or `null` | The identifier of the request being handled; `null` outside a request. |
+| `trace_id` | text or `null` | The trace of the open span, 32 lower-case hexadecimal digits; `null` with no open span. |
+| `span_id` | text or `null` | The open span, 16 lower-case hexadecimal digits; `null` with no open span. |
+
+The three identifier keys are always present, with `null` when there is nothing to put in them. A line may carry other keys (the logger's name, fields passed with the event, an `exception` with its type and frames and never its message); a reader relies only on the six above.
