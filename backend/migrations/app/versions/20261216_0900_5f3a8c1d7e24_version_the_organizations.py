@@ -24,7 +24,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.execute(
         "ALTER TABLE organizations"
-        " ADD COLUMN version integer NOT NULL DEFAULT 1"
+        " ADD COLUMN version bigint NOT NULL DEFAULT 1"
         " CONSTRAINT ck_organizations_version_positive CHECK (version >= 1),"
         " ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now()"
     )

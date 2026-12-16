@@ -52,7 +52,6 @@ ANSWERED_BY_THE_FRAMEWORK = frozenset(
 # until it does: the list can only shrink.
 AWAITING_THE_FIRST_ROUTE = frozenset(
     {
-        "forbidden",
         "payload_too_large",
     }
 )

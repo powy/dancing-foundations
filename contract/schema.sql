@@ -292,7 +292,7 @@ CREATE TABLE public.organizations (
     personal_account_id uuid,
     name text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    version integer DEFAULT 1 NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_organizations_name_follows_the_kind CHECK (((is_personal AND (name IS NULL)) OR ((NOT is_personal) AND (name IS NOT NULL) AND (name <> ''::text)))),
     CONSTRAINT ck_organizations_personal_has_its_account CHECK ((is_personal = (personal_account_id IS NOT NULL))),
