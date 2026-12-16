@@ -4,8 +4,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountSettingsGet, accountSettingsUpdate, authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
-import type { AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -39,6 +39,24 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     }
     return [params];
 };
+
+export const accountGetQueryKey = (options?: Options<AccountGetData>) => createQueryKey('accountGet', options);
+
+/**
+ * Get Account
+ */
+export const accountGetOptions = (options?: Options<AccountGetData>) => queryOptions<AccountGetResponse, AccountGetError, AccountGetResponse, ReturnType<typeof accountGetQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await accountGet({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: accountGetQueryKey(options)
+});
 
 export const accountSettingsGetQueryKey = (options?: Options<AccountSettingsGetData>) => createQueryKey('accountSettingsGet', options);
 
@@ -74,6 +92,24 @@ export const accountSettingsUpdateMutation = (options?: Partial<Options<AccountS
     };
     return mutationOptions;
 };
+
+export const accountSignInMethodsListQueryKey = (options?: Options<AccountSignInMethodsListData>) => createQueryKey('accountSignInMethodsList', options);
+
+/**
+ * List Sign In Methods
+ */
+export const accountSignInMethodsListOptions = (options?: Options<AccountSignInMethodsListData>) => queryOptions<AccountSignInMethodsListResponse, AccountSignInMethodsListError, AccountSignInMethodsListResponse, ReturnType<typeof accountSignInMethodsListQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await accountSignInMethodsList({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: accountSignInMethodsListQueryKey(options)
+});
 
 /**
  * Email Change

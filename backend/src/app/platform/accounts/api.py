@@ -1,5 +1,6 @@
 """What the rest of the application uses of accounts: the sign-up, sign-in, password reset and re-authentication routes (ADR-0003, ADR-0072)."""
 
+from app.platform.accounts.account_routes import router as account_router
 from app.platform.accounts.email_change_routes import router as email_change_router
 from app.platform.accounts.reauthentication_routes import router as reauthentication_router
 from app.platform.accounts.recent_authentication import (
@@ -13,6 +14,7 @@ from app.platform.accounts.sign_in_routes import router as sign_in_router
 from app.platform.accounts.sign_out_everywhere_routes import router as sign_out_everywhere_router
 
 __all__ = [
+    "account_router",
     "email_change_router",
     "reauthentication_router",
     "require_recent_authentication",

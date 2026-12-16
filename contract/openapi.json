@@ -19,6 +19,42 @@
         "title": "AccountCreated",
         "type": "object"
       },
+      "AccountResponse": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "email_verified": {
+            "title": "Email Verified",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "email_verified",
+          "display_name"
+        ],
+        "title": "AccountResponse",
+        "type": "object"
+      },
       "AccountSettingsChange": {
         "additionalProperties": false,
         "description": "A request to change settings: only the ones named, and only declared ones (ADR-0062).\n\nEvery field is nullable and has no default, so the published schema promises no value for a\nsetting that is left out: what is left out is not changed, which `model_fields_set` tells. A\n`null` clears an optional setting; for a required one the validator below refuses it (the\n`422` comes from a validator, not from the type).",
@@ -753,6 +789,57 @@
         "title": "ServiceUnavailableProblem",
         "type": "object"
       },
+      "SignInMethodResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "provider"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "issuer"
+        ],
+        "title": "SignInMethodResponse",
+        "type": "object"
+      },
+      "SignInMethodsResponse": {
+        "properties": {
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/SignInMethodResponse"
+            },
+            "title": "Methods",
+            "type": "array"
+          }
+        },
+        "required": [
+          "methods"
+        ],
+        "title": "SignInMethodsResponse",
+        "type": "object"
+      },
       "SignInRequest": {
         "additionalProperties": false,
         "properties": {
@@ -964,6 +1051,42 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/account": {
+      "get": {
+        "operationId": "account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            },
+            "description": "The account.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Get Account"
+      }
+    },
     "/api/account/settings": {
       "get": {
         "operationId": "account_settings_get",
@@ -1104,6 +1227,42 @@
           }
         },
         "summary": "Update Settings"
+      }
+    },
+    "/api/account/sign-in-methods": {
+      "get": {
+        "operationId": "account_sign_in_methods_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInMethodsResponse"
+                }
+              }
+            },
+            "description": "The sign-in methods.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          }
+        },
+        "summary": "List Sign In Methods"
       }
     },
     "/api/auth/email-change": {

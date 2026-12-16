@@ -20,6 +20,28 @@ export type AccountCreated = {
 };
 
 /**
+ * AccountResponse
+ */
+export type AccountResponse = {
+    /**
+     * Display Name
+     */
+    display_name: string | null;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Email Verified
+     */
+    email_verified: boolean;
+    /**
+     * Id
+     */
+    id: string;
+};
+
+/**
  * AccountSettingsChange
  *
  * A request to change settings: only the ones named, and only declared ones (ADR-0062).
@@ -427,6 +449,34 @@ export type ServiceUnavailableProblem = {
 };
 
 /**
+ * SignInMethodResponse
+ */
+export type SignInMethodResponse = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Issuer
+     */
+    issuer: string | null;
+    /**
+     * Kind
+     */
+    kind: 'password' | 'provider';
+};
+
+/**
+ * SignInMethodsResponse
+ */
+export type SignInMethodsResponse = {
+    /**
+     * Methods
+     */
+    methods: Array<SignInMethodResponse>;
+};
+
+/**
  * SignInRequest
  */
 export type SignInRequest = {
@@ -548,6 +598,31 @@ export type ValidationFailedProblem = {
     type: '/problems/validation-failed';
 };
 
+export type AccountGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account';
+};
+
+export type AccountGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+};
+
+export type AccountGetError = AccountGetErrors[keyof AccountGetErrors];
+
+export type AccountGetResponses = {
+    /**
+     * The account.
+     */
+    200: AccountResponse;
+};
+
+export type AccountGetResponse = AccountGetResponses[keyof AccountGetResponses];
+
 export type AccountSettingsGetData = {
     body?: never;
     path?: never;
@@ -617,6 +692,31 @@ export type AccountSettingsUpdateResponses = {
 };
 
 export type AccountSettingsUpdateResponse = AccountSettingsUpdateResponses[keyof AccountSettingsUpdateResponses];
+
+export type AccountSignInMethodsListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/sign-in-methods';
+};
+
+export type AccountSignInMethodsListErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+};
+
+export type AccountSignInMethodsListError = AccountSignInMethodsListErrors[keyof AccountSignInMethodsListErrors];
+
+export type AccountSignInMethodsListResponses = {
+    /**
+     * The sign-in methods.
+     */
+    200: SignInMethodsResponse;
+};
+
+export type AccountSignInMethodsListResponse = AccountSignInMethodsListResponses[keyof AccountSignInMethodsListResponses];
 
 export type AuthEmailChangeData = {
     body: EmailChangeRequest;
