@@ -5,8 +5,8 @@ import * as z from 'zod';
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses } from './types.gen';
-import { zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zHealthLivenessResponse, zHealthReadinessResponse } from './zod.gen';
+import type { AuthSignInData, AuthSignInErrors, AuthSignInResponses, AuthSignOutData, AuthSignOutResponses, AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses } from './types.gen';
+import { zAuthSignInBody, zAuthSignInResponse, zAuthSignOutResponse, zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zHealthLivenessResponse, zHealthReadinessResponse } from './zod.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -21,6 +21,38 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Sign In
+ */
+export const authSignIn = <ThrowOnError extends boolean = false>(options: Options<AuthSignInData, ThrowOnError>): RequestResult<AuthSignInResponses, AuthSignInErrors, ThrowOnError> => (options.client ?? client).post<AuthSignInResponses, AuthSignInErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zAuthSignInBody,
+        path: z.never().optional(),
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zAuthSignInResponse.parseAsync(data),
+    url: '/api/auth/sign-in',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Sign Out Route
+ */
+export const authSignOut = <ThrowOnError extends boolean = false>(options?: Options<AuthSignOutData, ThrowOnError>): RequestResult<AuthSignOutResponses, unknown, ThrowOnError> => (options?.client ?? client).post<AuthSignOutResponses, unknown, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zAuthSignOutResponse.parseAsync(data),
+    url: '/api/auth/sign-out',
+    ...options
+});
 
 /**
  * Sign Up

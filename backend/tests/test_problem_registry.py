@@ -57,7 +57,6 @@ AWAITING_THE_FIRST_ROUTE = frozenset(
         "precondition_failed",
         "precondition_required",
         "too_many_requests",
-        "unauthenticated",
     }
 )
 

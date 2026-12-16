@@ -19,13 +19,13 @@ from sqlalchemy import Select, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from foundation_auth.session_store import start_session
 from foundation_auth.sessions import SessionLifetimes
 from foundation_auth.tables import (
     accounts,
     auth_events,
     auth_tokens,
     credentials,
-    sessions,
     sign_in_methods,
 )
 from foundation_auth.tokens import IssuedToken, hash_token, issue_token
@@ -35,7 +35,6 @@ LOCAL_ISSUER: Final = "local"
 DEFAULT_LINK_LIFETIME: Final = dt.timedelta(hours=24)
 ACTIVE: Final = "active"
 UNIQUE_ADDRESS: Final = "uq_accounts_email"
-COOKIE_TRANSPORT: Final = "cookie"
 SIGN_UP_COMPLETED: Final = "auth.sign_up_completed"
 ACCOUNT_ACTOR: Final = "account"
 ACCOUNT_TARGET: Final = "account"
@@ -282,35 +281,3 @@ async def complete_sign_up(
         session_token=started.token,
         session_expires_at=started.expires_at,
     )
-
-
-@dataclass(frozen=True)
-class StartedSession:
-    token: IssuedToken
-    expires_at: dt.datetime
-
-
-async def start_session(
-    session: AsyncSession,
-    *,
-    account_id: uuid.UUID,
-    now: dt.datetime,
-    lifetimes: SessionLifetimes,
-) -> StartedSession:
-    """Store a new cookie session for the account and return the token to send, once."""
-    token = issue_token()
-    expires_at = lifetimes.expires_at(now)
-    await session.execute(
-        insert(sessions).values(
-            id=uuid.uuid7(),
-            account_id=account_id,
-            token_hash=token.token_hash,
-            transport=COOKIE_TRANSPORT,
-            aal=1,
-            created_at=now,
-            last_seen_at=now,
-            reauthenticated_at=now,
-            expires_at=expires_at,
-        )
-    )
-    return StartedSession(token=token, expires_at=expires_at)
