@@ -29,10 +29,11 @@ permissions:
     skills: false
 
 # Versions forced over what a dependency asks for. The client generator (@hey-api/openapi-ts,
-# a development dependency of `packages/api-client`) pins exact versions of these two packages
+# a development dependency of `packages/api-client`) pins exact versions of these three packages
 # that have known vulnerabilities, and has no release that pins fixed ones. Each override takes
 # the fixed version within the same major. Remove an override once the generator asks for a fixed
 # version itself: `pnpm why <package>` shows who asks for it.
 overrides:
   "cross-spawn@<7.1.1": "7.1.2"
   "js-yaml@>=4.0.0 <4.3.2": "4.3.2"
+  "semver@>=7.0.0 <7.8.6": "7.8.6"
