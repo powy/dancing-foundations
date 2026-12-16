@@ -20,6 +20,16 @@
       "title": "Conflict",
       "type": "/problems/conflict"
     },
+    "csrf_failed": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Request refused",
+      "type": "/problems/csrf-failed"
+    },
     "forbidden": {
       "params": {
         "additionalProperties": false,

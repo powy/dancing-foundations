@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
+from csrf_proof import CSRF_PROOF
 from fastapi import FastAPI, Query
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,6 +37,8 @@ PROBLEM_TYPE = "application/problem+json"
 ANSWERED_BY_THE_FRAMEWORK = frozenset(
     {
         "bad_request",
+        # The CSRF check answers it before routing, for any unsafe request (ADR-0018).
+        "csrf_failed",
         "internal_error",
         "malformed_json",
         "method_not_allowed",
@@ -138,7 +141,7 @@ def test_every_route_of_the_document_refuses_an_unknown_query_parameter() -> Non
     # The refusal comes before the route runs, so no database is needed. A router built with a
     # plain `APIRouter` answers `200` or its own error here and fails the test.
     application = create_app(Settings(environment=Environment.TEST))
-    client = TestClient(application, raise_server_exceptions=False)
+    client = TestClient(application, raise_server_exceptions=False, headers=CSRF_PROOF)
     operations = [
         (method, path) for path, item in application.openapi()["paths"].items() for method in item
     ]
@@ -178,7 +181,7 @@ def contract_application() -> FastAPI:
 
 @pytest.fixture
 def api() -> TestClient:
-    return TestClient(contract_application(), raise_server_exceptions=False)
+    return TestClient(contract_application(), raise_server_exceptions=False, headers=CSRF_PROOF)
 
 
 def entries(response: Any) -> set[tuple[tuple[str | int, ...], str, str]]:

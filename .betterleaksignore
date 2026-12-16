@@ -25,3 +25,7 @@ contract/auth-vectors.json:generic-password:4
 contract/auth-vectors.json:generic-password:8
 # expires 2027-03-31: made-up password of a test vector (ADR-0019), not a secret
 contract/auth-vectors.json:generic-password:12
+# The token below is a test vector of the session token format (`contract/auth-vectors.json`): the
+# bytes 0 to 31 written as base64url with the hash they must give. A made-up value, no session has it.
+# expires 2027-03-31: made-up session token of a test vector (ADR-0018), not a secret
+contract/auth-vectors.json:generic-api-key:18

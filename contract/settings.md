@@ -6,7 +6,7 @@ A shared setting never carries a framework word (no `UVICORN_`, `FASTAPI_`, `SQL
 
 ## Environment variables
 
-Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a decimal, seconds when the name ends in `_SECONDS`); `list` (comma-separated, spaces around a piece ignored); `path`; `url` (holds a credential, so never logged or copied to an error); `enum` (one of the words in the meaning). A default of `none` means the variable is unset by default and the feature needs it, or does without it, as the meaning says. A variable that is set and invalid stops the process at start, and the message names the variable, never its value.
+Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a decimal, seconds when the name ends in `_SECONDS`); `boolean` (`true`, `false`, `1` or `0`); `list` (comma-separated, spaces around a piece ignored); `path`; `url` (holds a credential, so never logged or copied to an error); `enum` (one of the words in the meaning). A default of `none` means the variable is unset by default and the feature needs it, or does without it, as the meaning says. A variable that is set and invalid stops the process at start, and the message names the variable, never its value.
 
 | Name | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -36,6 +36,10 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_ARGON2_PARALLELISM` | integer | `1` | The lanes of one Argon2id password hash; at least 1. |
 | `APP_ARGON2_MEMORY_BUDGET_MIB` | integer | `256` | The memory all the processes of one instance may spend on password hashes at once, in MiB; at least 1. The hashes one process computes at once are this budget, divided by the memory of one hash and by `APP_ARGON2_PROCESSES`, and at least 1. |
 | `APP_ARGON2_PROCESSES` | integer | `1` | How many processes of one instance hash passwords and share the budget; at least 1. |
+| `APP_SESSION_COOKIE_NAME` | text | `__Host-session` | The name of the session cookie: letters, digits, `-` and `_`. Production starts only with `__Host-session`; development and tests use a plain name such as `session`, since WebKit refuses a `Secure` cookie on `http://localhost` (ADR-0018). |
+| `APP_SESSION_COOKIE_SECURE` | boolean | `true` | Whether the session cookie carries `Secure`. Production starts only with `true`; a `__Host-` name needs it. |
+| `APP_SESSION_ABSOLUTE_LIFETIME_SECONDS` | integer | `7776000` | How long a session lives from its creation, 90 days; at least 1. |
+| `APP_SESSION_IDLE_LIFETIME_SECONDS` | integer | `1209600` | How long a session lives without a request, 14 days; at least 1. |
 | `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |

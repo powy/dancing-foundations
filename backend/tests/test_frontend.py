@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from csrf_proof import CSRF_PROOF
 from fastapi.testclient import TestClient
 
 from app.core.config import Environment, Settings
@@ -27,7 +28,7 @@ def built_frontend(tmp_path: Path) -> Path:
 def served(built_frontend: Path) -> TestClient:
     settings = Settings(environment=Environment.TEST, frontend_directory=built_frontend)
     # `/readyz` needs the database the lifespan opens: here it fails, which still isn't the page.
-    return TestClient(create_app(settings), raise_server_exceptions=False)
+    return TestClient(create_app(settings), raise_server_exceptions=False, headers=CSRF_PROOF)
 
 
 @pytest.mark.parametrize("path", ["/", "/health", "/o/some-id/items", "/legal/privacy"])

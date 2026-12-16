@@ -37,7 +37,7 @@ The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the r
 - `CONF-ERR-008`: A route that reads a JSON body refuses a body whose `Content-Type` names another media type with `415` and the code `unsupported_media_type`, before it reads the body. A request with no `Content-Type` is read as JSON. Source: CTR-R9.
 - `CONF-ERR-009`: A query parameter the route does not declare is answered `422` with the code `validation_failed` and, for each such parameter, an entry located at `["query", <name>]` with the code `unknown_parameter`; the route does not run. Source: CTR-R9.
 - `CONF-ERR-010`: No submitted value, no message of the language or of a library, and no constraint other than the ones a code lists as parameters is in an error response. Source: ADR-0083.
-- `CONF-ERR-011`: A route that does not exist is answered `404` with the code `not_found`, and a method that a health check or a page address does not allow `405` with the code `method_not_allowed` and the `Allow` header. Source: ADR-0083.
+- `CONF-ERR-011`: A route that does not exist is, for a request that passes the checks of `CONF-SESSION-001` and `CONF-SESSION-002` (a safe method, or an unsafe one with its proof), answered `404` with the code `not_found`, and a method that a health check or a page address does not allow `405` with the code `method_not_allowed` and the `Allow` header. Source: ADR-0083.
 - `CONF-ERR-012`: A failure of the server is answered `500` with the code `internal_error` and the `request_id`, and nothing else of the failure. Source: ADR-0083, ADR-0091.
 
 ## Configuration and health
@@ -55,6 +55,22 @@ The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the r
 - `CONF-STATIC-004`: A file that does not exist (under `assets/`, or an address with an extension) is a real `404` with `Cache-Control: no-store`, never the HTML page. Source: ADR-0082.
 - `CONF-STATIC-005`: An unknown address under `/api` is a `404` problem document with the code `not_found`, never the HTML page. Source: ADR-0082, ADR-0083.
 - `CONF-STATIC-006`: A method other than `GET` or `HEAD` on a page address, and any method the health checks do not take, is a `405` problem document with the code `method_not_allowed` and an `Allow` header. Source: ADR-0082.
+
+## Sessions and CSRF
+
+The checks that run before routing, on every address under `/api`. The cases that need a signed-in session (the cookie a sign-in sets, expiry with short lifetimes, rotation, revocation) arrive with sign-in, as `CONF-AUTH-` cases.
+
+- `CONF-SESSION-001`: A request under `/api` with a method other than `GET`, `HEAD` or `OPTIONS` that has no `Origin` header, or whose `Origin` is not the address it was made to (its scheme, host and port), is answered `403` with the code `csrf_failed`, before any route runs, even for an address no route serves. Source: ADR-0018, CSRF contract.
+- `CONF-SESSION-002`: The same request with the right `Origin` but without the header `X-CSRF-Protection: 1` is answered `403` with the code `csrf_failed`. Source: ADR-0018, CSRF contract.
+- `CONF-SESSION-003`: A request with the right `Origin` and the header reaches routing: for a route that does not answer the method, the answer of routing (`404` with the code `not_found`, or `405`), not `403`. Source: ADR-0018, CSRF contract.
+- `CONF-SESSION-004`: `GET`, `HEAD` and `OPTIONS` need neither the `Origin` nor the header: such a request is never answered `403` by this check. Source: ADR-0018, CSRF contract.
+- `CONF-SESSION-005`: A request that carries the session cookie and an `Authorization` header, whatever their values and the method, is answered `400` with the code `bad_request`; a bogus `Authorization` header with no cookie does not skip the CSRF check. Source: ADR-0018, session contract.
+- `CASE-SESSION-001`: A session or single-use token is 32 bytes from the secure random generator, written as 43 characters of base64url without padding, and stored as the SHA-256 of the 32 bytes; a value that is not the canonical form of a token is no token, and a token is never in the text of an error or a representation. Source: `stored-formats.md`, ADR-0018, CTR-R15. Not black-box: the stored hash is in the database, which the suite never reads (CTR-D15).
+- `CASE-SESSION-002`: A session is refused once its absolute expiry has come or once its idle lifetime has passed since it was last seen, with one and the same outcome for both; `last_seen_at` is due for an update only when five minutes have passed since the last one. Source: ADR-0018. Not black-box: the instant of the last update is a database column, and no route signs in yet.
+- `CASE-SESSION-003`: The session cookie of production is `__Host-session` with `Secure`, `HttpOnly`, `Path=/`, `SameSite=Lax` and no `Domain`; development and tests use a plain name without `Secure` and the same other attributes; clearing it sets the same name and attributes with `Max-Age=0`; production refuses to start with another name or without `Secure`. Source: ADR-0018, ADR-0082. Not black-box: no route sets the cookie yet, and a refused start is no response. The cookie test of ADR-0082 will prove it in the three browsers once sign-in exists; it is written and skipped until then.
+- `CASE-SESSION-004`: Two cookies of the session's name in one request are no session: neither is read. Source: ADR-0018. Not black-box: no route reads a session yet.
+- `CASE-SESSION-005`: The credentials of a request are one of three: a cookie (or none), a cookie together with a bearer header (refused), or a bearer header alone (not accepted, since no bearer token is issued). Source: ADR-0018. Not black-box: the decision is seen through `CONF-SESSION-005`, and the bearer-only case needs the bearer routes.
+- `CASE-SESSION-006`: The CSRF decision is a function of the method, the `Origin` and `X-CSRF-Protection` headers and the address the request was made to: `Origin` that is `null`, another scheme, another host or another port is refused. Source: ADR-0018. Not black-box: the table of refused values is the unit proof behind `CONF-SESSION-001` and `CONF-SESSION-002`.
 
 ## Values private to a backend
 

@@ -34,6 +34,7 @@ class MinLength(ProblemParams):
 
 BAD_REQUEST = ProblemCode("bad_request", 400, "Bad request")
 CONFLICT = ProblemCode("conflict", 409, "Conflict")
+CSRF_FAILED = ProblemCode("csrf_failed", 403, "Request refused")
 FORBIDDEN = ProblemCode("forbidden", 403, "Forbidden")
 INTERNAL_ERROR = ProblemCode("internal_error", 500, "Internal error")
 MALFORMED_JSON = ProblemCode("malformed_json", 400, "Malformed JSON")
@@ -51,6 +52,7 @@ VALIDATION_FAILED = ProblemCode("validation_failed", 422, "Validation failed")
 PROBLEM_CODES: tuple[ProblemCode, ...] = (
     BAD_REQUEST,
     CONFLICT,
+    CSRF_FAILED,
     FORBIDDEN,
     INTERNAL_ERROR,
     MALFORMED_JSON,

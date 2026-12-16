@@ -54,6 +54,8 @@ def environment_name(field_name: str) -> str:
 def rendered_default(value: object) -> str:
     if value is None:
         return "none"
+    if isinstance(value, bool):
+        return "true" if value else "false"
     if isinstance(value, Enum):
         return str(value.value)
     if isinstance(value, tuple):
@@ -91,7 +93,7 @@ def test_a_listed_default_is_the_models_default() -> None:
 @pytest.mark.req("CTR-R19")
 def test_a_listed_variable_has_a_known_type_and_a_meaning_and_is_listed_once() -> None:
     rows = table_after("Environment variables")
-    types = {"text", "integer", "number", "list", "path", "url", "enum"}
+    types = {"text", "integer", "number", "boolean", "list", "path", "url", "enum"}
 
     assert len({row[0] for row in rows}) == len(rows)
     assert all(row[1] in types and row[3] for row in rows)

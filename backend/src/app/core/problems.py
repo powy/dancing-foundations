@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.core.problem_codes import (
     BAD_REQUEST,
+    CSRF_FAILED,
     FIELD_GREATER_THAN,
     FIELD_GREATER_THAN_OR_EQUAL,
     FIELD_INVALID,
@@ -57,7 +58,8 @@ def code_for_status(status_code: int) -> ProblemCode:
     real HTTP status always equals the body's `status` (ADR-0083).
     """
     for known in PROBLEM_CODES:
-        if known.status == status_code and known.params is NoParams:
+        # `csrf_failed` is a refusal with one cause, not the generic code of its status.
+        if known.status == status_code and known.params is NoParams and known is not CSRF_FAILED:
             return known
     generic = INTERNAL_ERROR if status_code >= 500 else BAD_REQUEST
     return ProblemCode(generic.code, status_code, generic.title)
