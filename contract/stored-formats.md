@@ -121,5 +121,7 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
 | `auth.reauthenticated` | a session's owner gave the password again, and the session's `reauthenticated_at` was set | `method` (`local`) |
 | `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, or an account with none | `method` (`local`) |
+| `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |
+| `auth.email_changed` | the link sent to the new address was used and the account's `email` was replaced | none |
 
 A code is added by the slice that writes it, with its allowed fields, here.

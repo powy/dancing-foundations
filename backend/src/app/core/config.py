@@ -161,6 +161,8 @@ class Settings(BaseSettings):
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
     # The link of a password reset is short-lived (C02: for example 30 minutes).
     reset_link_lifetime_seconds: PositiveInt = 30 * 60
+    # The link of an email change, sent to the new address, is as short-lived as a reset's.
+    email_change_link_lifetime_seconds: PositiveInt = 30 * 60
     # Kept out of the representation: a setting named for passwords never shows (ADR-0050).
     password_minimum_length: Annotated[int, Field(ge=8, le=128, repr=False)] = (
         DEFAULT_MINIMUM_LENGTH

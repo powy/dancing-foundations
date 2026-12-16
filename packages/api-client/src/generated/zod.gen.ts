@@ -12,6 +12,22 @@ export const zAccountCreated = z.object({
 });
 
 /**
+ * EmailChangeCompleteRequest
+ */
+export const zEmailChangeCompleteRequest = z.object({
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish(),
+    token: z.string().max(1024)
+});
+
+/**
+ * EmailChangeRequest
+ */
+export const zEmailChangeRequest = z.object({
+    email: z.string().max(320),
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
+});
+
+/**
  * FieldError
  *
  * One field in error, as the body lists it.
@@ -116,6 +132,19 @@ export const zReauthenticationRequest = z.object({
 });
 
 /**
+ * ReauthenticationRequiredProblem
+ */
+export const zReauthenticationRequiredProblem = z.object({
+    code: z.literal('reauthentication_required'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(403),
+    title: z.string(),
+    type: z.literal('/problems/reauthentication-required')
+});
+
+/**
  * ServiceUnavailableProblem
  */
 export const zServiceUnavailableProblem = z.object({
@@ -186,6 +215,15 @@ export const zValidationFailedProblem = z.object({
     title: z.string(),
     type: z.literal('/problems/validation-failed')
 });
+
+export const zAuthEmailChangeBody = zEmailChangeRequest;
+
+export const zAuthEmailChangeCompleteBody = zEmailChangeCompleteRequest;
+
+/**
+ * The account has its new address.
+ */
+export const zAuthEmailChangeCompleteResponse = z.void();
 
 export const zAuthPasswordResetBody = zPasswordResetRequest;
 

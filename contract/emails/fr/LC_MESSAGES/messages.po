@@ -75,3 +75,43 @@ msgstr "Pour vous connecter avec le nouveau mot de passe, ouvrez ce lien :"
 #. Password changed email, last paragraph.
 msgid "If this was not you, reset your password again from the sign-in page and contact us."
 msgstr "Si ce n'était pas vous, réinitialisez à nouveau votre mot de passe depuis la page de connexion et contactez-nous."
+
+#. Subject of the email sent to the new address of an email change.
+msgid "Confirm your new email address for %(application)s"
+msgstr "Confirmez votre nouvelle adresse e-mail pour %(application)s"
+
+#. Email change link email, before the link.
+msgid "Someone asked to change the email address of an account to this one. Open this link to confirm the change:"
+msgstr "Quelqu'un a demandé de remplacer l'adresse e-mail d'un compte par celle-ci. Ouvrez ce lien pour confirmer le changement :"
+
+#. Email change link email, last paragraph.
+msgid "If you did not ask for this, ignore this email: the address of the account does not change without the link."
+msgstr "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : l'adresse du compte ne change pas sans le lien."
+
+#. Subject of the notice sent to the current address when an email change is asked.
+msgid "A change of email address was asked for your account at %(application)s"
+msgstr "Un changement d'adresse e-mail a été demandé pour votre compte %(application)s"
+
+#. Email change requested notice, before the link.
+msgid "Someone asked to change the email address of your account. It changes only when the new address is confirmed."
+msgstr "Quelqu'un a demandé de changer l'adresse e-mail de votre compte. Elle ne change que lorsque la nouvelle adresse est confirmée."
+
+#. Email change requested notice, before the link.
+msgid "To sign in and check your account, open this link:"
+msgstr "Pour vous connecter et vérifier votre compte, ouvrez ce lien :"
+
+#. Email change notices, last paragraph.
+msgid "If this was not you, reset your password from the sign-in page and contact us."
+msgstr "Si ce n'était pas vous, réinitialisez votre mot de passe depuis la page de connexion et contactez-nous."
+
+#. Subject of the notice sent to the former address when an email change is confirmed.
+msgid "The email address of your account at %(application)s changed"
+msgstr "L'adresse e-mail de votre compte %(application)s a changé"
+
+#. Email changed notice, first paragraph.
+msgid "The email address of your account was changed. You now sign in with the new address."
+msgstr "L'adresse e-mail de votre compte a été modifiée. Vous vous connectez désormais avec la nouvelle adresse."
+
+#. Email changed notice, before the link.
+msgid "To sign in with the new address, open this link:"
+msgstr "Pour vous connecter avec la nouvelle adresse, ouvrez ce lien :"
