@@ -152,6 +152,13 @@ description = "Run the frontend tests"
 depends = ["web:install"]
 run = "pnpm --filter frontend run test"
 
+# The consumer project of the authentication package (ADR-0073): the built package, installed alone
+# in a fresh environment beside a minimal application, run against a database of the test server.
+[tasks."test:consumer"]
+description = "Run the authentication package's consumer project on the built package, in isolation"
+depends = ["services:test"]
+run = "uv run --locked --project scripts python packages/auth/consumer-test/run.py"
+
 [tasks.test]
 description = "Run the backend tests"
 depends = ["services:test"]
