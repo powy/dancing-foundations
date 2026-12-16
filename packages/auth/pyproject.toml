@@ -1,0 +1,39 @@
+[project]
+name = "foundation-auth"
+version = "0.0.0"
+description = "The authentication package: accounts, sessions and sign-in, with its own migration series (ADR-0046)"
+requires-python = ">=3.14"
+# Exact versions (ADR-0035); `uv.lock` holds the transitive ones. The package's revisions use
+# Alembic and SQLAlchemy only; the application that installs it brings the same libraries.
+dependencies = [
+  "alembic==1.20.1",
+  "sqlalchemy==2.1.10",
+]
+
+[dependency-groups]
+dev = [
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+]
+
+[build-system]
+requires = ["uv_build==0.13.13"]
+build-backend = "uv_build"
+
+# The package is `foundation_auth`, under `src/`; its migration files are inside it, so a
+# project that installs the package gets them (ADR-0011).
+[tool.uv.build-backend]
+module-name = "foundation_auth"
+
+[tool.mypy]
+strict = true
+# Strict mode (ADR-0014), plus two checks it leaves out.
+warn_unreachable = true
+enable_error_code = ["ignore-without-code"]
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+xfail_strict = true
+filterwarnings = ["error"]

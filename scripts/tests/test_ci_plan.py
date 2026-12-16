@@ -324,6 +324,8 @@ def test_a_path_with_a_line_break_cannot_add_an_output(tmp_path: Path) -> None:
         "backend/migrations/env.py",
         "backend/migrations/app/versions/20261213_0900_abc123_add_items.py",
         "backend/alembic.ini",
+        "packages/auth/src/foundation_auth/migrations/versions/20261215_1700_c3a91f5e2b07_start.py",
+        "packages/auth/pyproject.toml",
         ".squawk.toml",
         "scripts/src/repo_checks/migration_lint.py",
         "scripts/src/repo_checks/schema_overlay.py",

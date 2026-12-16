@@ -10,6 +10,7 @@ settings cannot break a revision written before it.
 
 from logging.config import fileConfig
 
+import foundation_auth
 from alembic import context
 from sqlalchemy import NullPool, create_engine
 
@@ -48,16 +49,30 @@ QUEUE_TABLES = frozenset(
 )
 
 
+def tables_of_other_series() -> frozenset[str]:
+    """Name the tables that another series owns: the queue's and the authentication package's.
+
+    Read at each call, so the package's list is the one of the installed version.
+    """
+    return QUEUE_TABLES | foundation_auth.TABLE_NAMES
+
+
 def include_object(
     obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
 ) -> bool:
-    """Leave the queue's tables out of the comparison with the models (ADR-0053).
+    """Leave the tables of the other series out of the comparison with the models (ADR-0011).
 
-    Procrastinate's tables are in the database and in no model: autogeneration would propose
-    to drop them and `alembic check` would fail. Only a table of that name is excluded (its
-    indexes and constraints follow it); a dropped application table is still detected.
+    Autogeneration compares the application's models with the database. The queue's tables
+    (ADR-0053) and the authentication package's (ADR-0046) are in the database and in no model
+    of the application: without this filter it proposes to drop them, and `alembic check`
+    fails. The filter works on both sides of the comparison, whatever `reflected` says: when the
+    application loads the package's models so that its foreign keys to the account resolve,
+    the tables are in the models too, and excluding only the database side would make
+    Alembic propose to create them again, in the application's series. Only a table of that
+    name is excluded (its indexes and constraints follow it); a dropped application table is
+    still detected.
     """
-    if type_ == "table" and reflected and name is not None and name in QUEUE_TABLES:
+    if type_ == "table" and name is not None and name in tables_of_other_series():
         return False
     return True
 

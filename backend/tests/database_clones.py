@@ -26,6 +26,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from alembic.util import coerce_resource_to_filename
 from database_server import ClonedDatabase, TestServer, render_url
 from psycopg import sql
 
@@ -237,11 +238,14 @@ def migrations_hash(configuration: Config) -> str:
     script = ScriptDirectory.from_config(configuration)
     digest = hashlib.sha256()
     files = [Path(script.dir) / "env.py"]
-    for location in sorted(str(path) for path in script.version_locations):
+    # A location is a folder or a resource of an installed package (`package:path`).
+    for location in sorted(
+        coerce_resource_to_filename(location) for location in script.version_locations
+    ):
         files.extend(
             sorted(
                 path
-                for path in Path(location).rglob("*")
+                for path in location.rglob("*")
                 if path.is_file() and "__pycache__" not in path.parts
             )
         )

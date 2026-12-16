@@ -39,6 +39,7 @@ run = [
   "mise install",
   "uv sync --locked --project scripts",
   "uv sync --locked --directory backend",
+  "uv sync --locked --directory packages/auth",
   "mise run web:install",
   "lefthook install",
   "mise run services:dev",
@@ -86,6 +87,7 @@ depends = ["web:install"]
 run = [
   "uv run --locked --directory scripts mypy",
   "uv run --locked --directory backend mypy",
+  "uv run --locked --directory packages/auth mypy",
   "pnpm --filter frontend run typecheck",
   "pnpm --filter e2e run typecheck",
   "pnpm --filter conformance run typecheck",
@@ -100,6 +102,7 @@ depends = ["web:install"]
 run = [
   "uv run --locked --directory scripts pytest",
   "uv run --locked --directory backend pytest",
+  "uv run --locked --directory packages/auth pytest",
 ]
 
 # One install for the whole workspace (ADR-0102): the web application, the end-to-end suite and
@@ -165,7 +168,11 @@ run = [
 # `main` (CI makes it with `git worktree add`); it receives this checkout's revisions, and its own
 # tests run on that schema. The tests of the migrations themselves are the pull request's, and
 # not run there; nor are the retention registry's (ADR-0079), which fail by design on any table the
-# pull request adds, since its declaration is in the pull request's code. The checkout is overwritten: make it for the purpose, never use a working
+# pull request adds, since its declaration is in the pull request's code; nor is the test of the template hash that writes a
+# second location in the ini with `:`, a separator the ini no longer uses (the authentication package's location holds one), nor the four that rewrite the one row of
+# `alembic_version` they believe there is: they test the code of `main` against a database of one
+# series, which this change makes two; nor the two that delete the authentication series' row by
+# its revision, the head of main's series, which a change adding a revision to it replaces. The checkout is overwritten: make it for the purpose, never use a working
 # copy. One worker per core, with the options of `test`.
 [tasks."test:main-on-new-schema"]
 description = "Run the tests of the code on main (MAIN_CHECKOUT) against this checkout's migrations"
@@ -173,7 +180,7 @@ depends = ["services:test"]
 run = [
   'uv run --locked --project scripts python -m repo_checks.schema_overlay . "${MAIN_CHECKOUT:?set MAIN_CHECKOUT to a throwaway checkout of main}"',
   'uv sync --locked --directory "${MAIN_CHECKOUT:?}/backend"',
-  "uv run --locked --directory \"${MAIN_CHECKOUT:?}/backend\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught",
+  "uv run --locked --directory \"${MAIN_CHECKOUT:?}/backend\" --with-editable \"${MAIN_CHECKOUT:?}/packages/auth\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --deselect=tests/test_database_clones.py::test_every_series_is_part_of_the_hash --deselect=tests/database/test_startup.py::test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision --deselect=tests/database/test_startup.py::test_another_projects_database_refuses_to_start_even_when_it_looks_ahead --deselect=tests/database/test_startup.py::test_the_application_role_can_read_the_version_table_and_the_identity_but_not_write --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_that_is_behind_the_code --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_where_only_the_package_series_is_behind --deselect=tests/database/test_startup.py::test_a_database_with_only_the_package_series_behind_refuses_to_start --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught",
 ]
 
 # Squawk reads the SQL of each revision the change adds or modifies, written with
@@ -263,7 +270,8 @@ depends = ["services:dev"]
 run = "uv run --locked --directory backend alembic upgrade heads"
 
 # With several heads Alembic refuses to guess where a new revision belongs: `--head app@head`
-# names the application's series, `--version-path` its folder (ADR-0011). The migration is
+# names the application's series, `--version-path` its folder (ADR-0011); the autogeneration
+# filter in `migrations/env.py` keeps the authentication package's tables out of it. The migration is
 # generated from the models, then reviewed by hand: autogeneration misses renames and some
 # constraints. Pass the message after `--`: `mise run db:revision -- -m "add items"`.
 [tasks."db:revision"]
@@ -318,7 +326,7 @@ run = "uv run --locked --directory scripts pytest -m image"
 # The scanner asks osv.dev and deps.dev, so this task needs the network.
 [tasks."scan:dependencies"]
 description = "Scan the lockfiles for known vulnerabilities and refused licenses"
-run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense --lockfile=scripts/uv.lock --lockfile=backend/uv.lock --lockfile=pnpm-lock.yaml"
+run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense --lockfile=scripts/uv.lock --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock --lockfile=pnpm-lock.yaml"
 
 # The development database and Mailpit. `--wait` returns once each service is healthy.
 [tasks."services:dev"]

@@ -43,6 +43,28 @@ def test_the_revisions_of_the_pull_request_replace_those_of_main(tmp_path: Path)
     assert not (main / "backend/src").exists()
 
 
+def test_a_package_that_holds_a_series_is_copied_whole(tmp_path: Path) -> None:
+    pull_request, main = tmp_path / "pull-request", tmp_path / "main"
+    write(main, "backend/alembic.ini", "main ini")
+    write(main, "packages/auth/pyproject.toml", "old package")
+    write(main, "packages/auth/src/auth/migrations/versions/removed.py", "removed")
+    write(pull_request, "backend/alembic.ini", "pull request ini")
+    write(pull_request, "packages/auth/pyproject.toml", "new package")
+    write(pull_request, "packages/auth/src/auth/migrations/versions/first.py", "first")
+    write(pull_request, "packages/auth/.venv/lib/leftover.py", "an environment")
+    # A package that is not Python's has no `pyproject.toml`: it is not a series' package.
+    write(pull_request, "packages/api-client/package.json", "{}")
+
+    copied = overlay(pull_request, main)
+
+    assert copied == [Path("packages/auth")]
+    assert (main / "packages/auth/pyproject.toml").read_text(encoding="utf-8") == "new package"
+    assert (main / "packages/auth/src/auth/migrations/versions/first.py").is_file()
+    assert not (main / "packages/auth/src/auth/migrations/versions/removed.py").exists()
+    assert not (main / "packages/auth/.venv").exists()
+    assert not (main / "packages/api-client").exists()
+
+
 def test_a_checkout_without_migrations_has_no_folder_of_revisions(tmp_path: Path) -> None:
     assert versions_folders(tmp_path) == []
 

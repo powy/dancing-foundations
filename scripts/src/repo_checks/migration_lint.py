@@ -16,8 +16,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-# `backend/migrations/<series>/versions/<revision>.py`, every series of ADR-0011.
-REVISION_FILE = re.compile(r"backend/migrations/[^/]+/versions/[^/]+\.py")
+# Every series of ADR-0011: the application's, `backend/migrations/<series>/versions/<revision>.py`,
+# and a package's, inside the package: `packages/<name>/src/<module>/migrations/versions/<revision>.py`.
+REVISION_FILE = re.compile(
+    r"(?:backend/migrations/[^/]+|packages/[^/]+/src/[^/]+/migrations)/versions/[^/]+\.py"
+)
 # Alembic's own bookkeeping table, written before the first revision: not the project's SQL.
 VERSION_TABLE = re.compile(r"CREATE TABLE alembic_version \(.*?\);\n", re.DOTALL)
 

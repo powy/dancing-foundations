@@ -121,7 +121,7 @@ def test_every_series_is_part_of_the_hash(copied_configuration: Config, tmp_path
     configuration_file.write_text(
         text.replace(
             "version_locations = %(here)s/migrations/app/versions",
-            f"version_locations = %(here)s/migrations/app/versions:{other_series}",
+            f"version_locations = %(here)s/migrations/app/versions;{other_series}",
         ),
         encoding="utf-8",
     )
@@ -130,3 +130,18 @@ def test_every_series_is_part_of_the_hash(copied_configuration: Config, tmp_path
     (other_series / "20261214_second_series.py").write_text("revision = 'y'\n", encoding="utf-8")
 
     assert migrations_hash(configured) != with_empty_series
+
+
+def test_the_authentication_package_series_is_part_of_the_hash(
+    copied_configuration: Config,
+) -> None:
+    configuration_file = Path(copied_configuration.config_file_name or "")
+    text = configuration_file.read_text(encoding="utf-8")
+    assert "foundation_auth:migrations/versions" in text
+    with_package = migrations_hash(copied_configuration)
+
+    configuration_file.write_text(
+        text.replace(";foundation_auth:migrations/versions", ""), encoding="utf-8"
+    )
+
+    assert migrations_hash(Config(str(configuration_file))) != with_package
