@@ -6,6 +6,104 @@ export type ClientOptions = {
 };
 
 /**
+ * AccountCreated
+ */
+export type AccountCreated = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
+ * ConflictProblem
+ */
+export type ConflictProblem = {
+    /**
+     * Code
+     */
+    code: 'conflict';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/conflict';
+};
+
+/**
+ * FieldError
+ *
+ * One field in error, as the body lists it.
+ */
+export type FieldError = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Location
+     */
+    location: Array<string | number>;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: number | number;
+    };
+};
+
+/**
+ * InvalidLinkProblem
+ */
+export type InvalidLinkProblem = {
+    /**
+     * Code
+     */
+    code: 'invalid_link';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 400;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/invalid-link';
+};
+
+/**
  * Liveness
  */
 export type Liveness = {
@@ -13,6 +111,13 @@ export type Liveness = {
      * Status
      */
     status: 'ok';
+};
+
+/**
+ * NoParams
+ */
+export type NoParams = {
+    [key: string]: never;
 };
 
 /**
@@ -40,6 +145,160 @@ export type Readiness = {
      */
     status: 'ready' | 'not_ready';
 };
+
+/**
+ * ServiceUnavailableProblem
+ */
+export type ServiceUnavailableProblem = {
+    /**
+     * Code
+     */
+    code: 'service_unavailable';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 503;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/service-unavailable';
+};
+
+/**
+ * SignUpCompleteRequest
+ */
+export type SignUpCompleteRequest = {
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Terms Version
+     */
+    terms_version: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * SignUpRequest
+ */
+export type SignUpRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Language
+     */
+    language?: string | null;
+};
+
+/**
+ * ValidationFailedProblem
+ */
+export type ValidationFailedProblem = {
+    /**
+     * Code
+     */
+    code: 'validation_failed';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 422;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/validation-failed';
+};
+
+export type AuthSignUpData = {
+    body: SignUpRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sign-up';
+};
+
+export type AuthSignUpErrors = {
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthSignUpError = AuthSignUpErrors[keyof AuthSignUpErrors];
+
+export type AuthSignUpResponses = {
+    /**
+     * A link is on its way if the address can use one.
+     */
+    202: unknown;
+};
+
+export type AuthSignUpCompleteData = {
+    body: SignUpCompleteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sign-up/complete';
+};
+
+export type AuthSignUpCompleteErrors = {
+    /**
+     * Invalid link
+     */
+    400: InvalidLinkProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type AuthSignUpCompleteError = AuthSignUpCompleteErrors[keyof AuthSignUpCompleteErrors];
+
+export type AuthSignUpCompleteResponses = {
+    /**
+     * Successful Response
+     */
+    201: AccountCreated;
+};
+
+export type AuthSignUpCompleteResponse = AuthSignUpCompleteResponses[keyof AuthSignUpCompleteResponses];
 
 export type ConfigGetData = {
     body?: never;

@@ -3,6 +3,7 @@
 **
 !packages/auth/pyproject.toml
 !packages/auth/src/**
+!contract/emails/**
 !backend/pyproject.toml
 !backend/uv.lock
 !backend/.python-version

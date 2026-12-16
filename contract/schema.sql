@@ -52,6 +52,12 @@ ALTER TABLE ONLY public.sign_in_methods
 ALTER TABLE ONLY public.sign_in_methods
     ADD CONSTRAINT uq_sign_in_methods_issuer_subject UNIQUE (issuer, subject);
 
+ALTER TABLE ONLY public.terms_acceptances
+    ADD CONSTRAINT fk_terms_acceptances_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.terms_acceptances
+    ADD CONSTRAINT pk_terms_acceptances PRIMARY KEY (account_id, version);
+
 CREATE FUNCTION public.auth_events_set_recorded_at() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -202,11 +208,20 @@ CREATE TABLE public.sign_in_methods (
     CONSTRAINT ck_sign_in_methods_local_subject_is_account_id CHECK (((issuer <> 'local'::text) OR (subject = (account_id)::text)))
 );
 
+CREATE TABLE public.terms_acceptances (
+    account_id uuid NOT NULL,
+    version text NOT NULL,
+    accepted_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_terms_acceptances_version_not_empty CHECK ((version <> ''::text))
+);
+
 CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
 
 GRANT SELECT ON TABLE public.project_identity TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.terms_acceptances TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.sign_in_methods TO app_user;
 

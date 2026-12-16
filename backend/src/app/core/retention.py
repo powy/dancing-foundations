@@ -66,6 +66,13 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         ),
         origin="ADR-0072, ADR-0079, C08",
     ),
+    "terms_acceptances": Permanent(
+        lifecycle=(
+            "Kept while the account lives, as the history the data export lists; the right to "
+            "delete a row comes with the account-deletion work, which decides what goes"
+        ),
+        origin="C08, C09, ADR-0072",
+    ),
     "sign_in_methods": Permanent(
         lifecycle="Kept while the account lives; removed by the account's owner or its deletion",
         origin="ADR-0017, ADR-0072",

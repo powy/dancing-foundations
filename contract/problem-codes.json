@@ -50,6 +50,16 @@
       "title": "Internal error",
       "type": "/problems/internal-error"
     },
+    "invalid_link": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 400,
+      "title": "Invalid link",
+      "type": "/problems/invalid-link"
+    },
     "malformed_json": {
       "params": {
         "additionalProperties": false,
@@ -254,6 +264,13 @@
           "le"
         ],
         "title": "LessOrEqual",
+        "type": "object"
+      }
+    },
+    "password_too_common": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
         "type": "object"
       }
     },
