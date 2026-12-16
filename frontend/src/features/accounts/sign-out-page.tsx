@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
+import { HomeLink } from "@/components/home-link";
 import { Button } from "@/components/ui/button";
 import { authSignOut } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
-import { HomeLink } from "./home-link";
 
 async function signOut(): Promise<void> {
   const { response } = await authSignOut();

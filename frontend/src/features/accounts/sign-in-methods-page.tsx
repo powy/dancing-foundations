@@ -1,9 +1,9 @@
 import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import { AccountPageFrame } from "@/components/account-page-frame";
 import { Button } from "@/components/ui/button";
 import { accountSignInMethodsList, authPasswordReset } from "@/lib/api";
 import { emailLanguage } from "@/lib/i18n";
 import { m } from "@/lib/paraglide/messages";
-import { AccountPageFrame } from "./account-page-frame";
 
 async function readMethods() {
   const { data } = await accountSignInMethodsList();

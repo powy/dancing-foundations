@@ -1,10 +1,10 @@
 import { ParaglideMessage } from "@inlang/paraglide-js-react";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { HomeLink } from "@/components/home-link";
+import { useAccount } from "@/components/use-account";
 import type { AccountResponse } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
-import { HomeLink } from "./home-link";
-import { useAccount } from "./use-account";
 
 type Props = { title: string; children: (account: AccountResponse) => ReactNode };
 
