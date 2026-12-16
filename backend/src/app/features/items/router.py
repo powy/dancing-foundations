@@ -8,7 +8,7 @@ organization's item is a `404`, never a `403`. Instants are written by the share
 """
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, assert_never
 
 from fastapi import Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -26,7 +26,10 @@ from app.core.pagination import (
 )
 from app.core.problem_codes import (
     FIELD_INVALID,
+    FIELD_INVALID_FORMAT,
     FORBIDDEN,
+    IDEMPOTENCY_KEY_IN_PROGRESS,
+    IDEMPOTENCY_KEY_REUSED,
     NOT_FOUND,
     PRECONDITION_FAILED,
     PRECONDITION_REQUIRED,
@@ -50,6 +53,17 @@ from app.features.items.service import (
     position_of,
     read_item,
     update_item,
+)
+from app.platform.idempotency.api import (
+    Claimed,
+    ClaimOutcome,
+    InProgress,
+    KeyReused,
+    Replay,
+    StoredResponse,
+    claim,
+    fingerprint_of,
+    store_response,
 )
 from app.platform.organizations.api import (
     Action,
@@ -201,6 +215,55 @@ _VERSIONED = {
         "schema": {"type": "string"},
     },
 }
+IdempotencyKeyHeader = Annotated[
+    str | None,
+    Header(
+        description="One UUID per action, sent again unchanged when the request is retried: the "
+        "first response is returned and nothing is created twice. Optional; kept 24 hours.",
+        alias="Idempotency-Key",
+    ),
+]
+
+
+def _parse_key(raw: str | None) -> uuid.UUID | None | Response:
+    """The key as a UUID, nothing when none was sent, or the `422` for a value that is not one."""
+    if raw is None:
+        return None
+    try:
+        parsed = uuid.UUID(raw)
+    except ValueError:
+        parsed = None
+    # Only the canonical written form: no braces, no `urn:`, no missing hyphens.
+    if parsed is not None and str(parsed) == raw.lower():
+        return parsed
+    error = FieldError(
+        location=("header", "Idempotency-Key"), code=FIELD_INVALID_FORMAT.code, params={}
+    )
+    return build_problem_response(
+        VALIDATION_FAILED,
+        NoParams(),
+        errors=(error,),
+        request_id=current_request_id.get(),
+        headers=NO_STORE,
+    )
+
+
+def _refusal_or_replay(outcome: ClaimOutcome) -> Response | None:
+    """The response a claim that did not succeed ends the request with; nothing for a new key."""
+    match outcome:
+        case Claimed():
+            return None
+        case Replay():
+            stored = outcome.response
+            return JSONResponse(stored.body, status_code=stored.status_code, headers=stored.headers)
+        case KeyReused():
+            return problem(IDEMPOTENCY_KEY_REUSED, headers=NO_STORE)
+        case InProgress():
+            return problem(IDEMPOTENCY_KEY_IN_PROGRESS, headers=NO_STORE)
+        case _:
+            assert_never(outcome)
+
+
 IfMatch = Annotated[
     str | None,
     Header(
@@ -227,15 +290,27 @@ IfMatch = Annotated[
                 },
             },
         },
-        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            VALIDATION_FAILED,
+            IDEMPOTENCY_KEY_REUSED,
+            IDEMPOTENCY_KEY_IN_PROGRESS,
+        ),
     },
 )
 async def items_create(
     body: ItemCreation,
     request: Request,
-    response: Response,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
-) -> ItemResponse | Response:
+    idempotency_key: IdempotencyKeyHeader = None,
+) -> Response:
+    key = _parse_key(idempotency_key)
+    if isinstance(key, Response):
+        return key
+    now = utc_now()
+    fingerprint = fingerprint_of(request.method, request.url.path, body.model_dump(mode="json"))
     async with unit_of_work(engine_of(request)) as session:
         # The organization and the membership are locked, so a deletion or a removal cannot slip
         # in between this check and the write (ADR-0054, ADR-0069).
@@ -244,6 +319,14 @@ async def items_create(
             return problem(NOT_FOUND, headers=NO_STORE)
         if not can(role, Action.ITEM_CREATE):
             return problem(FORBIDDEN, headers=NO_STORE)
+        # After the permission, so a member removed since the first request cannot replay it. The
+        # claim waits for a simultaneous request with the same key to commit (ADR-0068).
+        if key is not None:
+            claimed = _refusal_or_replay(
+                await claim(session, context.account_id, key, fingerprint, now)
+            )
+            if claimed is not None:
+                return claimed
         stored = await create_item(
             session,
             NewItem(
@@ -251,13 +334,20 @@ async def items_create(
                 created_by=context.account_id,
                 title=body.title,
                 description=body.description,
-                created_at=utc_now(),
+                created_at=now,
             ),
         )
-    response.headers["Location"] = f"/api/orgs/{context.organization_id}/items/{stored.id}"
-    response.headers["ETag"] = etag_of(stored.version)
-    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
-    return _item(stored)
+        content = _item(stored).model_dump(mode="json")
+        headers = {
+            "Location": f"/api/orgs/{context.organization_id}/items/{stored.id}",
+            "ETag": etag_of(stored.version),
+            **NO_STORE,
+        }
+        # The response is kept in the transaction of the creation: both stand or neither does.
+        if key is not None:
+            kept = StoredResponse(201, content, headers)
+            await store_response(session, context.account_id, key, kept)
+    return JSONResponse(content, status_code=201, headers=headers)
 
 
 @router.get(

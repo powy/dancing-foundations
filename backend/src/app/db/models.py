@@ -10,12 +10,14 @@ from app.features.items.models import Item
 from app.platform.accounts.models import Profile, TermsAcceptance
 from app.platform.audit.models import AuditEvent
 from app.platform.email.models import EmailOutbox
+from app.platform.idempotency.models import IdempotencyKey
 from app.platform.organizations.models import Membership, Organization
 
 __all__ = [
     "AuditEvent",
     "Base",
     "EmailOutbox",
+    "IdempotencyKey",
     "Item",
     "Membership",
     "Organization",

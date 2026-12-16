@@ -267,6 +267,68 @@ export type ForbiddenProblem = {
 };
 
 /**
+ * IdempotencyKeyInProgressProblem
+ */
+export type IdempotencyKeyInProgressProblem = {
+    /**
+     * Code
+     */
+    code: 'idempotency_key_in_progress';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/idempotency-key-in-progress';
+};
+
+/**
+ * IdempotencyKeyReusedProblem
+ */
+export type IdempotencyKeyReusedProblem = {
+    /**
+     * Code
+     */
+    code: 'idempotency_key_reused';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 422;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/idempotency-key-reused';
+};
+
+/**
  * IncorrectPasswordProblem
  */
 export type IncorrectPasswordProblem = {
@@ -2098,6 +2160,14 @@ export type ItemsListResponse = ItemsListResponses[keyof ItemsListResponses];
 
 export type ItemsCreateData = {
     body: ItemCreation;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.
+         */
+        'Idempotency-Key'?: string | null;
+    };
     path: {
         /**
          * Organization Id
@@ -2122,9 +2192,19 @@ export type ItemsCreateErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Validation failed
+     * Request in progress
      */
-    422: ValidationFailedProblem;
+    409: IdempotencyKeyInProgressProblem;
+    /**
+     * Response 422 Items Create
+     *
+     * Validation failed, Idempotency key reused
+     */
+    422: ({
+        code: 'validation_failed';
+    } & ValidationFailedProblem) | ({
+        code: 'idempotency_key_reused';
+    } & IdempotencyKeyReusedProblem);
 };
 
 export type ItemsCreateError = ItemsCreateErrors[keyof ItemsCreateErrors];
