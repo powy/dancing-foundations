@@ -164,8 +164,9 @@ def test_what_is_not_a_signed_token_is_refused(token: str) -> None:
 
 
 @pytest.mark.req("CASE-AUTH-020")
-def test_a_key_set_that_cannot_be_read_refuses_the_token() -> None:
-    assert refusal_of(signed(claims()), {"keys": "nope"}) is Refusal.MALFORMED
+@pytest.mark.parametrize("keys", [{"keys": "nope"}, {"nokeys": []}, {"keys": [5]}])
+def test_a_key_set_that_cannot_be_read_refuses_the_token(keys: dict[str, Any]) -> None:
+    assert refusal_of(signed(claims()), keys) is Refusal.MALFORMED
 
 
 @pytest.mark.req("CASE-AUTH-020")

@@ -74,14 +74,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         try:
-            oidc = getattr(application.state, "oidc", None)
-            if oidc is not None:
-                await oidc.close()
             hashing = getattr(application.state, "password_hashing", None)
             if hashing is not None:
                 # Waits for the hashes under way, off the event loop.
                 await asyncio.to_thread(hashing.shutdown)
             await engine.dispose()
+            oidc = getattr(application.state, "oidc", None)
+            if oidc is not None:
+                await oidc.close()
         finally:
             # Network I/O: off the event loop, and bounded (ADR-0009, ADR-0080).
             await asyncio.to_thread(flush_telemetry)

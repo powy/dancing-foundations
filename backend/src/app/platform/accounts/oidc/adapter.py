@@ -13,6 +13,7 @@ What the provider answered is never copied into an error or a log line (ADR-0083
 failure is `ProviderError`, with a fixed message.
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from urllib.parse import quote_plus, urlsplit
@@ -41,9 +42,16 @@ class ProviderAnswer:
     keys: dict[str, object]
 
 
+# The statuses a read is retried on (ADR-0065 rule 4); any other refusal is final.
+RETRIED_STATUSES = frozenset({429, 502, 503, 504})
+# One call to the adapter, every attempt and wait together, lasts at most this many times the
+# timeout of one request (ADR-0065 rule 3): a provider that drips bytes cannot hold a request.
+DEADLINE_FACTOR = 3
+
+
 def _is_transient(error: BaseException) -> bool:
     if isinstance(error, httpx.HTTPStatusError):
-        return error.response.status_code >= httpx.codes.INTERNAL_SERVER_ERROR
+        return error.response.status_code in RETRIED_STATUSES
     return isinstance(error, httpx.TransportError)
 
 
@@ -62,6 +70,7 @@ class OidcAdapter:
         self._client_secret = client_secret
         self._redirect_uri = redirect_uri
         self._client = client
+        self._deadline = DEADLINE_FACTOR * (client.timeout.read or 5.0)
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -75,12 +84,25 @@ class OidcAdapter:
 
     def _endpoint(self, document: dict[str, object], name: str) -> str:
         value = document.get(name)
-        if not isinstance(value, str) or urlsplit(value).scheme != urlsplit(self._issuer).scheme:
+        try:
+            usable = (
+                isinstance(value, str) and urlsplit(value).scheme == urlsplit(self._issuer).scheme
+            )
+        except ValueError:
+            usable = False
+        if not usable or not isinstance(value, str):
             raise ProviderError("the provider's discovery document has no usable " + name)
         return value
 
     async def provider(self) -> Provider:
         """The provider as the authorization request needs it."""
+        try:
+            async with asyncio.timeout(self._deadline):
+                return await self._provider()
+        except TimeoutError:
+            raise ProviderError("the provider took too long") from None
+
+    async def _provider(self) -> Provider:
         document = await self._discovery()
         return Provider(
             issuer=self._issuer,
@@ -91,6 +113,13 @@ class OidcAdapter:
 
     async def answer_to(self, code: str, code_verifier: str) -> ProviderAnswer:
         """Exchange the authorization code for the identity token, and read the provider's keys."""
+        try:
+            async with asyncio.timeout(self._deadline):
+                return await self._answer_to(code, code_verifier)
+        except TimeoutError:
+            raise ProviderError("the provider took too long") from None
+
+    async def _answer_to(self, code: str, code_verifier: str) -> ProviderAnswer:
         document = await self._discovery()
         token_endpoint = self._endpoint(document, "token_endpoint")
         jwks_uri = self._endpoint(document, "jwks_uri")
@@ -115,9 +144,12 @@ class OidcAdapter:
         id_token = body.get("id_token")
         if not isinstance(id_token, str) or not id_token:
             raise ProviderError("the provider's token response holds no identity token")
-        return ProviderAnswer(id_token=id_token, keys=await self._get_json(jwks_uri))
+        keys = await self._get_json(jwks_uri)
+        if not isinstance(keys.get("keys"), list):
+            raise ProviderError("the provider's key set is not a key set")
+        return ProviderAnswer(id_token=id_token, keys=keys)
 
-    @stamina.retry(on=_is_transient, attempts=ATTEMPTS, timeout=None)
+    @stamina.retry(on=_is_transient, attempts=ATTEMPTS, timeout=DEADLINE_FACTOR * 5.0)
     async def _fetch(self, address: str) -> httpx.Response:
         response = await self._client.get(address, headers={"Accept": "application/json"})
         response.raise_for_status()

@@ -22,6 +22,7 @@ from csrf_proof import CSRF_PROOF
 from database_access import owner_query
 from database_server import ClonedDatabase, TestServer
 from fastapi.testclient import TestClient
+from foundation_auth.tokens import issue_token
 from pydantic import SecretStr
 
 from app.core.clock import utc_now
@@ -127,8 +128,10 @@ def events(database: ClonedDatabase) -> list[tuple[object, ...]]:
     )
 
 
-def start(api: TestClient, path: str = START_SIGN_IN) -> str:
-    response = api.post(path)
+def start(api: TestClient, path: str = START_SIGN_IN, *, session_pair: str | None = None) -> str:
+    response = api.post(
+        path, headers=carrying(api, session_pair, binding=False) if session_pair else {}
+    )
     assert response.status_code == httpx.codes.OK, response.text
     assert response.headers["cache-control"] == "no-store"
     return str(response.json()["authorization_url"])
@@ -156,11 +159,32 @@ def sign_in_through_provider(api: TestClient) -> httpx.Response:
     return response
 
 
-def session_cookie(response: httpx.Response) -> dict[str, str]:
-    """The session cookie as a request header, so a test says which session a request carries."""
-    found = COOKIE.match(response.headers["set-cookie"])
+def session_cookie(response: httpx.Response) -> str:
+    """The `name=value` pair of the session cookie a response set."""
+    sessions = [c for c in response.headers.get_list("set-cookie") if not c.startswith("oidc=")]
+    found = COOKIE.match(sessions[0])
     assert found is not None
-    return {"Cookie": f"{found.group('name')}={found.group('value')}"}
+    return f"{found.group('name')}={found.group('value')}"
+
+
+def no_session_cookie(response: httpx.Response) -> bool:
+    """Whether a response sets no cookie but the clearing of the binding one."""
+    return all(c.startswith("oidc=") for c in response.headers.get_list("set-cookie"))
+
+
+def carrying(
+    api: TestClient, session_pair: str | None = None, *, binding: bool = True
+) -> dict[str, str]:
+    """A `Cookie` header: the session a request carries, and the binding cookie the browser holds.
+
+    The client's own jar holds the binding cookie the last start set; a test says which session
+    the request carries, and may leave the binding out (another browser).
+    """
+    pairs = [] if session_pair is None else [session_pair]
+    held = api.cookies.get("oidc")
+    if binding and held is not None:
+        pairs.append(f"oidc={held}")
+    return {"Cookie": "; ".join(pairs)}
 
 
 # --- The start ---------------------------------------------------------------------------------
@@ -275,7 +299,7 @@ def test_a_known_subject_is_signed_in_with_a_session_cookie_that_works(
     assert events(cloned_database) == [
         ("auth.sign_in_succeeded", account_id, '{"method": "oidc"}'),
     ]
-    account = api.get("/api/account", headers=session_cookie(response))
+    account = api.get("/api/account", headers=carrying(api, session_cookie(response)))
     assert account.status_code == httpx.codes.OK
     assert account.json()["email"] == address
     assert count(cloned_database, "oidc_exchanges", "consumed_at IS NOT NULL") == 1
@@ -289,12 +313,12 @@ def test_the_session_a_request_carried_is_ended_when_the_sign_in_succeeds(
     account_id = create_account(cloned_database, new_address(), issuer=issuer_address("main"))
     first = sign_in_through_provider(api)
 
-    second = api.get(at_provider(start(api)), headers=session_cookie(first))
+    second = api.get(at_provider(start(api)), headers=carrying(api, session_cookie(first)))
 
     assert second.status_code == httpx.codes.FOUND
     assert session_cookie(second) != session_cookie(first)
     assert count(cloned_database, "sessions", f"account_id = '{account_id}'") == 1
-    assert api.get("/api/account", headers=session_cookie(first)).status_code == 401
+    assert api.get("/api/account", headers=carrying(api, session_cookie(first))).status_code == 401
 
 
 @pytest.mark.req("CASE-AUTH-021")
@@ -307,7 +331,7 @@ def test_a_subject_no_account_holds_is_not_signed_in_and_nothing_is_created(
 
     assert response.status_code == httpx.codes.FOUND
     assert response.headers["location"] == SIGN_IN_PAGE
-    assert "set-cookie" not in response.headers
+    assert no_session_cookie(response)
     assert count(cloned_database, "accounts") == 0
     assert count(cloned_database, "sign_in_methods") == 0
     assert count(cloned_database, "sessions") == 0
@@ -326,7 +350,7 @@ def test_a_provider_announcing_an_existing_address_never_attaches_to_that_accoun
     response = sign_in_through_provider(api)
 
     assert response.headers["location"] == SIGN_IN_PAGE
-    assert "set-cookie" not in response.headers
+    assert no_session_cookie(response)
     assert count(cloned_database, "sessions") == 0
     assert count(cloned_database, "sign_in_methods") == methods_before == 0
     assert count(cloned_database, "accounts") == 1
@@ -364,6 +388,63 @@ def test_the_subject_of_another_issuer_is_another_sign_in_method(
     assert count(cloned_database, "sessions") == 0
 
 
+# --- The binding of an exchange to its browser ---------------------------------------------------
+
+
+@pytest.mark.req("CASE-AUTH-019")
+def test_a_start_sets_a_binding_cookie_and_stores_only_its_hash(
+    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase
+) -> None:
+    api = make_api()
+
+    response = api.post(START_SIGN_IN)
+
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith("oidc=")
+    assert "HttpOnly" in cookie
+    assert "SameSite=Lax" in cookie
+    value = api.cookies.get("oidc")
+    assert value is not None
+    assert count(cloned_database, "oidc_exchanges", f"nonce = '{value}'") == 0
+    assert count(cloned_database, "oidc_exchanges", "octet_length(browser_hash) = 32") == 1
+
+
+@pytest.mark.req("CASE-AUTH-019")
+@pytest.mark.parametrize("held", ["none", "another-browsers-cookie"])
+def test_a_return_from_a_browser_that_did_not_start_the_exchange_signs_nobody_in(
+    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase, held: str
+) -> None:
+    # Login CSRF: an attacker started the exchange and hands the return address to a victim.
+    api = make_api()
+    account_id = create_account(cloned_database, new_address(), issuer=issuer_address("main"))
+    returned = at_provider(start(api))
+    victim = make_api()
+    if held != "none":
+        victim.cookies.set("oidc", issue_token().value)
+
+    refused = victim.get(returned)
+
+    assert refused.headers["location"] == SIGN_IN_PAGE
+    assert "session=" not in "".join(refused.headers.get_list("set-cookie"))
+    assert count(cloned_database, "sessions", f"account_id = '{account_id}'") == 0
+    # The attacker's own browser is not harmed by the attempt: the exchange was not consumed.
+    assert api.get(returned).headers["location"] == HOME_PAGE
+
+
+@pytest.mark.req("CASE-AUTH-019")
+def test_the_binding_cookie_is_cleared_by_the_return(
+    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase
+) -> None:
+    api = make_api()
+    create_account(cloned_database, new_address(), issuer=issuer_address("main"))
+
+    response = sign_in_through_provider(api)
+
+    cleared = [c for c in response.headers.get_list("set-cookie") if c.startswith("oidc=")]
+    assert cleared
+    assert "Max-Age=0" in cleared[0]
+
+
 # --- The refusals --------------------------------------------------------------------------------
 
 
@@ -378,7 +459,7 @@ def test_a_token_for_another_audience_from_another_issuer_or_expired_signs_nobod
     response = sign_in_through_provider(api)
 
     assert response.headers["location"] == SIGN_IN_PAGE
-    assert "set-cookie" not in response.headers
+    assert no_session_cookie(response)
     assert count(cloned_database, "sessions") == 0
     assert events(cloned_database) == [("auth.sign_in_failed", None, '{"method": "oidc"}')]
     assert count(cloned_database, "accounts", f"id = '{account_id}'") == 1
@@ -429,13 +510,13 @@ def test_a_return_with_the_wrong_state_is_refused_and_the_real_exchange_stays_us
     api = make_api()
     create_account(cloned_database, new_address(), issuer=issuer_address("main"))
     returned = at_provider(start(api))
-    forged = re.sub(r"state=[^&]+", "state=" + "x" * 43, returned)
+    forged = re.sub(r"state=[^&]+", "state=" + issue_token().value, returned)
 
     refused = api.get(forged)
     accepted = api.get(returned)
 
     assert refused.headers["location"] == SIGN_IN_PAGE
-    assert "set-cookie" not in refused.headers
+    assert no_session_cookie(refused)
     assert accepted.headers["location"] == HOME_PAGE
 
 
@@ -448,9 +529,8 @@ def test_a_return_with_no_state_or_one_that_is_not_ours_is_refused(
 ) -> None:
     response = make_api().get(CALLBACK + query)
 
-    assert response.status_code in {httpx.codes.FOUND, httpx.codes.UNPROCESSABLE_ENTITY}
-    if response.status_code == httpx.codes.FOUND:
-        assert response.headers["location"] == SIGN_IN_PAGE
+    assert response.status_code == httpx.codes.FOUND
+    assert response.headers["location"] == SIGN_IN_PAGE
     assert count(cloned_database, "sessions") == 0
 
 
@@ -467,7 +547,7 @@ def test_a_return_that_is_replayed_finds_nothing(
 
     assert first.headers["location"] == HOME_PAGE
     assert replayed.headers["location"] == SIGN_IN_PAGE
-    assert "set-cookie" not in replayed.headers
+    assert no_session_cookie(replayed)
     assert count(cloned_database, "sessions", f"account_id = '{account_id}'") == 1
 
 
@@ -546,14 +626,16 @@ def test_a_new_sign_in_at_the_provider_makes_the_sessions_proof_recent(
     aged_session(cloned_database, account_id)
     login = at_the_provider_login_time(monkeypatch)
 
-    response = api.get(at_provider(start(api, START_REAUTHENTICATION)), headers=cookie)
+    response = api.get(
+        at_provider(start(api, START_REAUTHENTICATION)), headers=carrying(api, cookie)
+    )
 
     assert response.status_code == httpx.codes.FOUND
     assert response.headers["location"] == HOME_PAGE
     assert reauthenticated_at(cloned_database, account_id) == login
     # Only that session: the other account has none, and the session itself is still valid.
     assert count(cloned_database, "sessions", f"account_id = '{other}'") == 0
-    assert api.get("/api/account", headers=cookie).status_code == httpx.codes.OK
+    assert api.get("/api/account", headers=carrying(api, cookie)).status_code == httpx.codes.OK
     assert ("auth.reauthenticated", account_id, '{"method": "oidc"}') in events(cloned_database)
 
 
@@ -568,7 +650,9 @@ def test_an_authentication_time_older_than_the_maximum_age_does_not_count(
     aged_session(cloned_database, account_id)
     before = reauthenticated_at(cloned_database, account_id)
 
-    response = api.get(at_provider(start(api, START_REAUTHENTICATION)), headers=cookie)
+    response = api.get(
+        at_provider(start(api, START_REAUTHENTICATION)), headers=carrying(api, cookie)
+    )
 
     assert response.headers["location"] == SIGN_IN_PAGE
     assert reauthenticated_at(cloned_database, account_id) == before
@@ -589,7 +673,9 @@ def test_a_token_with_no_authentication_time_does_not_count(
     aged_session(cloned_database, account_id)
     before = reauthenticated_at(cloned_database, account_id)
 
-    response = api.get(at_provider(start(api, START_REAUTHENTICATION)), headers=cookie)
+    response = api.get(
+        at_provider(start(api, START_REAUTHENTICATION)), headers=carrying(api, cookie)
+    )
 
     assert response.headers["location"] == SIGN_IN_PAGE
     assert reauthenticated_at(cloned_database, account_id) == before
@@ -619,7 +705,9 @@ def test_a_return_for_another_subject_than_the_accounts_changes_nothing(
     before = reauthenticated_at(cloned_database, account_id)
     at_the_provider_login_time(monkeypatch)
 
-    response = api.get(at_provider(start(api, START_REAUTHENTICATION)), headers=cookie)
+    response = api.get(
+        at_provider(start(api, START_REAUTHENTICATION)), headers=carrying(api, cookie)
+    )
 
     assert response.headers["location"] == SIGN_IN_PAGE
     assert reauthenticated_at(cloned_database, account_id) == before
@@ -641,12 +729,41 @@ def test_a_reauthentication_started_from_a_session_ended_since_changes_nothing(
     owner_query(cloned_database, f"DELETE FROM sessions WHERE account_id = '{account_id}'")  # noqa: S608
     at_the_provider_login_time(monkeypatch)
 
-    response = api.get(returned, headers=cookie)
+    response = api.get(returned, headers=carrying(api, cookie))
 
     assert response.headers["location"] == SIGN_IN_PAGE
     assert count(cloned_database, "sessions") == 0
     # The exchange went with the session it belonged to, so the return found nothing.
     assert count(cloned_database, "oidc_exchanges", "purpose = 'reauthenticate'") == 0
+
+
+@pytest.mark.req("CASE-AUTH-022")
+@pytest.mark.parametrize("carries", ["no session", "another session"])
+def test_a_reauthentication_return_that_does_not_carry_the_session_it_started_from_changes_nothing(
+    make_api: Callable[..., TestClient],
+    cloned_database: ClonedDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    carries: str,
+) -> None:
+    # Someone holding a session starts a re-authentication and has its owner sign in again.
+    api = make_api()
+    account_id = create_account(cloned_database, new_address(), issuer=issuer_address("main"))
+    holder_session = session_cookie(sign_in_through_provider(api))
+    other_id = create_account(
+        cloned_database, new_address(), issuer=issuer_address("main"), subject="x"
+    )
+    other_session = "session=" + issue_token().value
+    aged_session(cloned_database, account_id)
+    before = reauthenticated_at(cloned_database, account_id)
+    returned = at_provider(start(api, START_REAUTHENTICATION, session_pair=holder_session))
+    at_the_provider_login_time(monkeypatch)
+    pair = None if carries == "no session" else other_session
+
+    response = api.get(returned, headers=carrying(api, pair))
+
+    assert response.headers["location"] == SIGN_IN_PAGE
+    assert reauthenticated_at(cloned_database, account_id) == before
+    assert count(cloned_database, "sessions", f"account_id = '{other_id}'") == 0
 
 
 # --- Retention -----------------------------------------------------------------------------------
@@ -661,8 +778,9 @@ def test_the_purge_removes_the_exchanges_that_expired_over_a_day_ago_and_no_othe
 
     def row(age: str) -> str:
         return (
-            "INSERT INTO oidc_exchanges (state_hash, purpose, nonce, code_verifier, created_at,"  # noqa: S608
-            " expires_at) VALUES (sha256(gen_random_uuid()::text::bytea), 'sign_in', 'n', 'v',"
+            "INSERT INTO oidc_exchanges (state_hash, purpose, nonce, code_verifier, browser_hash,"  # noqa: S608
+            " created_at, expires_at) VALUES (sha256(gen_random_uuid()::text::bytea), 'sign_in', 'n', 'v',"
+            " sha256('b'::bytea),"
             f" now() - interval '{age}' - interval '10 minutes', now() - interval '{age}')"
         )
 
@@ -670,8 +788,9 @@ def test_the_purge_removes_the_exchanges_that_expired_over_a_day_ago_and_no_othe
         owner_query(cloned_database, row(age))
     owner_query(
         cloned_database,
-        "INSERT INTO oidc_exchanges (state_hash, purpose, nonce, code_verifier, created_at,"
-        " expires_at) VALUES (sha256('live'::bytea), 'sign_in', 'n', 'v', now(),"
+        "INSERT INTO oidc_exchanges (state_hash, purpose, nonce, code_verifier, browser_hash,"
+        " created_at, expires_at) VALUES (sha256('live'::bytea), 'sign_in', 'n', 'v',"
+        " sha256('b'::bytea), now(),"
         " now() + interval '10 minutes')",
     )
 

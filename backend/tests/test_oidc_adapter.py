@@ -7,7 +7,8 @@ subject of `tests/database/test_oidc.py`.
 
 import asyncio
 import base64
-from collections.abc import Callable
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
 
 import httpx
 import pytest
@@ -17,7 +18,7 @@ from pydantic import SecretStr, ValidationError
 
 from app.core.config import Environment, Settings
 from app.main import create_app
-from app.platform.accounts.oidc.adapter import OidcAdapter, ProviderError
+from app.platform.accounts.oidc.adapter import ATTEMPTS, OidcAdapter, ProviderError
 
 ISSUER = "https://provider.example.org"
 CLIENT = "the client"
@@ -33,9 +34,11 @@ KEYS: dict[str, object] = {"keys": []}
 
 
 @pytest.fixture(autouse=True)
-def no_waiting_between_retries() -> None:
+def no_waiting_between_retries() -> Iterator[None]:
     # The retries happen, immediately: stamina's test mode keeps them and drops the backoff.
-    stamina.set_testing(True, attempts=3)
+    stamina.set_testing(True, attempts=ATTEMPTS)
+    yield
+    stamina.set_testing(False)
 
 
 def adapter_for(handler: Callable[[httpx.Request], httpx.Response]) -> OidcAdapter:
@@ -282,3 +285,79 @@ def test_the_routes_stay_in_the_contract_whatever_the_configuration() -> None:
         "/api/auth/oidc/reauthenticate",
         "/api/auth/oidc/callback",
     } <= (set(paths))
+
+
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+def test_the_statuses_adr_0065_names_are_retried(status: int) -> None:
+    attempts: list[int] = []
+
+    def refusing(_: httpx.Request) -> httpx.Response:
+        attempts.append(1)
+        return httpx.Response(status)
+
+    with pytest.raises(ProviderError):
+        asyncio.run(adapter_for(refusing).provider())
+
+    assert len(attempts) == ATTEMPTS
+
+
+@pytest.mark.parametrize("status", [500, 501, 400, 401])
+def test_the_other_failing_statuses_are_final(status: int) -> None:
+    attempts: list[int] = []
+
+    def refusing(_: httpx.Request) -> httpx.Response:
+        attempts.append(1)
+        return httpx.Response(status)
+
+    with pytest.raises(ProviderError):
+        asyncio.run(adapter_for(refusing).provider())
+
+    assert len(attempts) == 1
+
+
+class Dripping(httpx.AsyncByteStream):
+    """An answer that never ends: one byte at a time."""
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while True:
+            await asyncio.sleep(0.05)
+            yield b" "
+
+
+@pytest.mark.req("CASE-AUTH-019")
+def test_a_provider_that_drips_its_answer_is_abandoned_at_the_deadline() -> None:
+    # ADR-0065 rule 3: no per-read timeout ever fires here, only the total deadline can end it.
+    def slow(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=Dripping())
+
+    adapter = OidcAdapter(
+        issuer=ISSUER,
+        client_id=CLIENT,
+        client_secret=SECRET,
+        redirect_uri=CALLBACK,
+        client=httpx.AsyncClient(transport=httpx.MockTransport(slow), timeout=httpx.Timeout(0.2)),
+    )
+    started = time.monotonic()
+
+    with pytest.raises(ProviderError):
+        asyncio.run(adapter.provider())
+
+    assert time.monotonic() - started < 3
+
+
+@pytest.mark.parametrize("keys", [{"keys": "no"}, {"nokeys": []}])
+def test_a_key_set_that_is_not_one_is_a_provider_error(keys: dict[str, object]) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/jwks":
+            return httpx.Response(200, json=keys)
+        return provider_answering()(request)
+
+    with pytest.raises(ProviderError):
+        asyncio.run(adapter_for(handle).answer_to("c", "v"))
+
+
+def test_an_endpoint_that_is_not_an_address_is_a_provider_error() -> None:
+    document = {**DISCOVERY, "authorization_endpoint": "https://[bad"}
+
+    with pytest.raises(ProviderError):
+        asyncio.run(adapter_for(provider_answering(document)).provider())

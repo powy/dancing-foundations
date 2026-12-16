@@ -47,18 +47,22 @@ async def begin_exchange(
     state = issue_token()
     nonce = issue_token().value
     code_verifier = issue_token().value
+    browser = issue_token()
     await session.execute(
         insert(oidc_exchanges).values(
             state_hash=state.token_hash,
             purpose=purpose.value,
             nonce=nonce,
             code_verifier=code_verifier,
+            browser_hash=browser.token_hash,
             session_id=session_id,
             created_at=now,
             expires_at=now + EXCHANGE_LIFETIME,
         )
     )
-    return StartedExchange(state=state.value, nonce=nonce, code_verifier=code_verifier)
+    return StartedExchange(
+        state=state.value, nonce=nonce, code_verifier=code_verifier, browser=browser.value
+    )
 
 
 @dataclass(frozen=True)
@@ -73,7 +77,7 @@ class Exchange:
 
 
 async def consume_exchange(
-    session: AsyncSession, state_value: str, now: dt.datetime
+    session: AsyncSession, state_value: str, browser_value: str | None, now: dt.datetime
 ) -> Exchange | None:
     """The exchange a returned `state` stands for, consumed by the same statement, or `None`.
 
@@ -81,13 +85,15 @@ async def consume_exchange(
     refused whatever the reason (ADR-0017).
     """
     state_hash = hash_token(state_value)
-    if state_hash is None:
+    browser_hash = None if browser_value is None else hash_token(browser_value)
+    if state_hash is None or browser_hash is None:
         return None
     row = (
         await session.execute(
             update(oidc_exchanges)
             .where(
                 oidc_exchanges.c.state_hash == state_hash,
+                oidc_exchanges.c.browser_hash == browser_hash,
                 oidc_exchanges.c.consumed_at.is_(None),
                 oidc_exchanges.c.expires_at > now,
             )

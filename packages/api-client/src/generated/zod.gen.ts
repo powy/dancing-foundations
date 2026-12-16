@@ -360,9 +360,9 @@ export const zAuthEmailChangeCompleteBody = zEmailChangeCompleteRequest;
 export const zAuthEmailChangeCompleteResponse = z.void();
 
 export const zAuthOidcCallbackQuery = z.object({
-    code: z.string().max(2048).nullish(),
-    state: z.string().max(64).nullish(),
-    error: z.string().max(2048).nullish()
+    code: z.string().nullish(),
+    state: z.string().nullish(),
+    error: z.string().nullish()
 });
 
 /**

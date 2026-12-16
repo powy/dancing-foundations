@@ -46,7 +46,12 @@ from foundation_auth.oidc_store import (
 )
 from foundation_auth.rate_limit import Limited, Operation
 from foundation_auth.reauthentication import ReauthenticationRefused, find_current_session
-from foundation_auth.sessions import set_cookie_header
+from foundation_auth.sessions import (
+    SessionCookieSettings,
+    clear_cookie_header,
+    cookie_token,
+    set_cookie_header,
+)
 from foundation_auth.sign_in import Occasion, OpenSession
 from pydantic import BaseModel, ConfigDict
 
@@ -70,6 +75,15 @@ HOME_PAGE = "/"
 # provider's, a `state` is 43 characters).
 MAX_CODE_LENGTH = 2048
 MAX_STATE_LENGTH = 64
+# The cookie that binds an exchange to the browser that started it: HttpOnly, `Lax` (the return is
+# a top-level navigation), alive as long as the exchange.
+BINDING_COOKIE_LIFETIME_SECONDS = 600
+
+
+def binding_cookie(settings: Settings) -> SessionCookieSettings:
+    """The binding cookie: `__Host-oidc` where the session cookie is `__Host-session`."""
+    prefix = "__Host-" if settings.session_cookie_secure else ""
+    return SessionCookieSettings(name=f"{prefix}oidc", secure=settings.session_cookie_secure)
 
 
 def require_oidc(request: Request) -> OidcAdapter:
@@ -111,12 +125,18 @@ async def start_sign_in(
     "/api/auth/oidc/reauthenticate",
     operation_id="auth_oidc_start_reauthentication",
     response_model=OidcAuthorization,
-    responses=problem_responses(UNAUTHENTICATED, SERVICE_UNAVAILABLE),
+    responses=problem_responses(UNAUTHENTICATED, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
 )
 async def start_reauthentication(
     request: Request, adapter: Annotated[OidcAdapter, Depends(require_oidc)]
 ) -> Response:
     settings: Settings = request.app.state.settings
+    # Every start writes a row and calls the provider: counted like a sign-in's (ADR-0085).
+    decision = await count_attempt(request, Operation.SIGN_IN, None)
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        return too_many_requests(decision)
     async with unit_of_work(engine_of(request)) as session:
         current = await find_current_session(
             session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
@@ -148,15 +168,30 @@ async def _start(
         purpose,
         timedelta(seconds=settings.reauthentication_max_age_seconds),
     )
-    return JSONResponse(OidcAuthorization(authorization_url=address).model_dump(), headers=NO_STORE)
+    cookie = set_cookie_header(
+        binding_cookie(settings), started.browser, BINDING_COOKIE_LIFETIME_SECONDS
+    )
+    return JSONResponse(
+        OidcAuthorization(authorization_url=address).model_dump(),
+        headers={"Set-Cookie": cookie, **NO_STORE},
+    )
 
 
-def _redirect(settings: Settings, path: str, *, cookie: str | None = None) -> Response:
-    headers = dict(NO_STORE)
-    if cookie is not None:
-        headers["Set-Cookie"] = cookie
+def _redirect(
+    settings: Settings, path: str, *, cookie: str | None = None, spent: bool = True
+) -> Response:
     # `APP_PUBLIC_URL` is set whenever a provider is (settings validation).
-    return RedirectResponse(f"{settings.public_url}{path}", status_code=302, headers=headers)
+    response = RedirectResponse(
+        f"{settings.public_url}{path}", status_code=302, headers=dict(NO_STORE)
+    )
+    # The binding cookie has done its work once its exchange is consumed, whatever the outcome; a
+    # return that found no exchange leaves it, so a forged one cannot break a sign-in under way.
+    # The session cookie, if any, is the second `Set-Cookie`.
+    if spent:
+        response.headers.append("Set-Cookie", clear_cookie_header(binding_cookie(settings)))
+    if cookie is not None:
+        response.headers.append("Set-Cookie", cookie)
+    return response
 
 
 @router.get(
@@ -176,22 +211,36 @@ def _redirect(settings: Settings, path: str, *, cookie: str | None = None) -> Re
 async def callback(
     request: Request,
     adapter: Annotated[OidcAdapter, Depends(require_oidc)],
-    code: Annotated[str | None, Query(max_length=MAX_CODE_LENGTH)] = None,
-    state: Annotated[str | None, Query(max_length=MAX_STATE_LENGTH)] = None,
-    error: Annotated[str | None, Query(max_length=MAX_CODE_LENGTH)] = None,
+    code: Annotated[str | None, Query()] = None,
+    state: Annotated[str | None, Query()] = None,
+    error: Annotated[str | None, Query()] = None,
 ) -> Response:
     settings: Settings = request.app.state.settings
     engine = engine_of(request)
-    if state is None:
-        logger.warning("an identity provider return with no state was refused")
-        return _redirect(settings, SIGN_IN_PAGE)
+    # A value longer than any we or a provider make is not a return of ours: refused like any
+    # other, as a redirect (the callback never answers with anything else).
+    too_long = (
+        len(state or "") > MAX_STATE_LENGTH
+        or len(code or "") > MAX_CODE_LENGTH
+        or len(error or "") > MAX_CODE_LENGTH
+    )
+    if state is None or too_long:
+        logger.warning("an identity provider return with no usable state was refused")
+        return _redirect(settings, SIGN_IN_PAGE, spent=False)
 
     # First block: the exchange is consumed and committed, whatever follows.
     async with unit_of_work(engine) as session:
-        exchange = await consume_exchange(session, state, utc_now())
+        exchange = await consume_exchange(
+            session,
+            state,
+            cookie_token(
+                "; ".join(request.headers.getlist("cookie")) or None, binding_cookie(settings)
+            ),
+            utc_now(),
+        )
     if exchange is None:
         logger.warning("an identity provider return with an unknown or used state was refused")
-        return _redirect(settings, SIGN_IN_PAGE)
+        return _redirect(settings, SIGN_IN_PAGE, spent=False)
 
     # Between the blocks: the provider's answer, checked.
     identity = await _identity_of(adapter, settings, exchange, code=code, error=error)
@@ -294,6 +343,17 @@ async def _finish_reauthentication(
     if issuer is None or exchange.session_id is None:  # pragma: no cover - checked by the table
         return _redirect(settings, SIGN_IN_PAGE)
     async with unit_of_work(engine_of(request)) as session:
+        # The return must come back in the session it started from: otherwise someone holding a
+        # session could have its owner sign in again for them (ADR-0070, point 1).
+        current = await find_current_session(
+            session,
+            session_token_of(request, settings),
+            occasion.now,
+            settings.session_lifetimes(),
+        )
+        if current is None or current.session_id != exchange.session_id:
+            await record_oidc_refused(session, Purpose.REAUTHENTICATE, occasion)
+            return _redirect(settings, SIGN_IN_PAGE)
         outcome = await record_oidc_reauthentication(
             session,
             session_id=exchange.session_id,

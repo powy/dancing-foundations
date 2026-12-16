@@ -2,7 +2,7 @@
 
 `oidc_exchanges`: the short-lived server-side record of one sign-in or re-authentication through an
 external provider (ADR-0017). It holds what the return from the provider must match: the hash of
-the `state` sent to the browser, the `nonce` the identity token must carry and the PKCE verifier
+the `state` sent to the browser, the hash of a value only that browser holds, the `nonce` the identity token must carry and the PKCE verifier
 the code is exchanged with. None of them is ever kept in the session cookie. A row is consumed by
 one statement, so a return that is replayed finds nothing.
 
@@ -34,6 +34,9 @@ def upgrade() -> None:
         sa.Column("purpose", sa.Text(), nullable=False),
         sa.Column("nonce", sa.Text(), nullable=False),
         sa.Column("code_verifier", sa.Text(), nullable=False),
+        # The SHA-256 of a value the browser that started the exchange holds in a cookie of its
+        # own: a return from another browser finds nothing.
+        sa.Column("browser_hash", sa.LargeBinary(), nullable=False),
         # The session a re-authentication was started from; empty for a sign-in.
         sa.Column("session_id", sa.Uuid(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -45,6 +48,10 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "octet_length(state_hash) = 32", name=op.f("ck_oidc_exchanges_state_hash_is_32_bytes")
+        ),
+        sa.CheckConstraint(
+            "octet_length(browser_hash) = 32",
+            name=op.f("ck_oidc_exchanges_browser_hash_is_32_bytes"),
         ),
         # A re-authentication belongs to a session, a sign-in to none.
         sa.CheckConstraint(

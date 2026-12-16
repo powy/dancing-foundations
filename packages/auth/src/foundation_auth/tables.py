@@ -98,6 +98,7 @@ oidc_exchanges = Table(
     Column("purpose", Text),
     Column("nonce", Text),
     Column("code_verifier", Text),
+    Column("browser_hash", LargeBinary),
     Column("session_id", UUID(as_uuid=True)),
     Column("created_at", DateTime(timezone=True)),
     Column("expires_at", DateTime(timezone=True)),

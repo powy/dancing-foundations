@@ -873,6 +873,10 @@ export type AuthOidcStartReauthenticationErrors = {
      */
     401: UnauthenticatedProblem;
     /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
      * Service unavailable
      */
     503: ServiceUnavailableProblem;

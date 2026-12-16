@@ -96,6 +96,9 @@ class StartedExchange:
     state: str
     nonce: str
     code_verifier: str = field(repr=False)
+    # Held by the browser that started the exchange, in a cookie of its own: the return must carry
+    # it, so a return address handed to another browser signs nobody in (login CSRF).
+    browser: str = field(repr=False, default="")
 
 
 class Refusal(StrEnum):
@@ -172,7 +175,7 @@ def validate_id_token(
         decoded = jwt.decode(
             token, KeySet.import_key_set(cast(KeySetSerialization, keys)), algorithms=ALGORITHMS
         )
-    except JoseError as error:
+    except (JoseError, KeyError, TypeError, ValueError) as error:
         # A key set that cannot be read, a header with no usable algorithm and a token that is
         # not a JWT are the provider's or the sender's fault: refused like a bad signature.
         return TokenRefused(

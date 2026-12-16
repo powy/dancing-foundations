@@ -98,6 +98,7 @@ A row of `oidc_exchanges` is the server-side record of one sign-in or re-authent
 | `state_hash` | The key: the SHA-256 of the 32 bytes of the `state` sent to the browser, which is a token as above (43 characters). Only the hash is stored. |
 | `purpose` | `sign_in` or `reauthenticate` (`ck_oidc_exchanges_purpose_known`). |
 | `nonce`, `code_verifier` | Two tokens as above (43 characters each); the verifier is the PKCE verifier of the S256 challenge sent to the provider. |
+| `browser_hash` | The SHA-256 of a token as above that the browser which started the exchange holds in a cookie of its own; a return that does not carry it finds nothing (`ck_oidc_exchanges_browser_hash_is_32_bytes`). |
 | `session_id` | The session a re-authentication starts from, and nothing for a sign-in (`ck_oidc_exchanges_session_matches_purpose`); the row is deleted with the session. |
 | `created_at`, `expires_at` | The instants of the start and of the expiry, 10 minutes later. |
 | `consumed_at` | Set by the one statement that consumes the row, where it is empty and `expires_at` is ahead; a row that has it is never used again. |

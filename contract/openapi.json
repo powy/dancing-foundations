@@ -1466,7 +1466,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 2048,
                   "type": "string"
                 },
                 {
@@ -1483,7 +1482,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 64,
                   "type": "string"
                 },
                 {
@@ -1500,7 +1498,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 2048,
                   "type": "string"
                 },
                 {
@@ -1552,6 +1549,16 @@
               }
             },
             "description": "Authentication required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
           },
           "503": {
             "content": {

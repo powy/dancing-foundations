@@ -37,7 +37,7 @@ class TestServer(BaseSettings):
     mailpit_smtp_port: int
     mailpit_http_port: int
     # The mock identity provider of the OIDC tests (ADR-0017): `services:test` starts it too.
-    oidc_port: int
+    oidc_port: int = 8180
 
 
 @dataclass(frozen=True)
