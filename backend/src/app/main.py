@@ -28,6 +28,8 @@ from app.core.telemetry import (
     instrument_engine,
     start_telemetry,
 )
+from app.features.items import router as items_router
+from app.features.items import service as items_service
 from app.platform.accounts import api as accounts
 from app.platform.organizations import api as organizations
 
@@ -123,6 +125,10 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(organizations.router)
     application.include_router(organizations.invitation_router)
     application.include_router(organizations.activity_router)
+    application.include_router(items_router.router)
+    # What the features hold for an organization, deleted before the organization (C11): the
+    # platform module that deletes it cannot import a feature, so the application hands them over.
+    application.state.organization_cleanups = (items_service.delete_items_of_organization,)
     # The frontend's router answers every address no other route took: it goes after all of them.
     if settings.frontend_directory is not None:
         application.include_router(

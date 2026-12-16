@@ -123,6 +123,41 @@ export const zInvitationLink = z.object({
 });
 
 /**
+ * ItemCreation
+ *
+ * What a person gives to create an item.
+ */
+export const zItemCreation = z.object({
+    description: z.string().max(5000).nullish(),
+    title: z.string().min(1).max(200)
+});
+
+/**
+ * ItemResponse
+ *
+ * An item as the caller sees it.
+ */
+export const zItemResponse = z.object({
+    created_at: z.iso.datetime(),
+    created_by: z.uuid(),
+    description: z.string().nullable(),
+    id: z.uuid(),
+    title: z.string(),
+    updated_at: z.iso.datetime(),
+    version: z.int()
+});
+
+/**
+ * ItemPage
+ *
+ * A page of items, newest first, and the cursor of the next page when there is one.
+ */
+export const zItemPage = z.object({
+    items: z.array(zItemResponse),
+    next_cursor: z.string().nullable()
+});
+
+/**
  * Liveness
  */
 export const zLiveness = z.object({
@@ -701,6 +736,51 @@ export const zOrganizationInvitationResendPath = z.object({
  * The invitation, with a new link sent by email; the old one is dead.
  */
 export const zOrganizationInvitationResendResponse = zInvitationResponse;
+
+export const zItemsListPath = z.object({
+    organization_id: z.uuid()
+});
+
+export const zItemsListQuery = z.object({
+    cursor: z.string().max(512).nullish(),
+    limit: z.int().nullish()
+});
+
+/**
+ * A page of the organization's items, newest first.
+ */
+export const zItemsListResponse = zItemPage;
+
+export const zItemsCreateBody = zItemCreation;
+
+export const zItemsCreatePath = z.object({
+    organization_id: z.uuid()
+});
+
+/**
+ * The item, created by the caller.
+ */
+export const zItemsCreateResponse = zItemResponse;
+
+export const zItemsDeletePath = z.object({
+    item_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The item is deleted.
+ */
+export const zItemsDeleteResponse = z.void();
+
+export const zItemsGetPath = z.object({
+    item_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The item.
+ */
+export const zItemsGetResponse = zItemResponse;
 
 export const zOrganizationLeavePath = z.object({
     organization_id: z.uuid()

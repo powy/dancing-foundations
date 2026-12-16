@@ -1,0 +1,283 @@
+"""The routes of items, under `/api/orgs/{organization_id}/items` (C03, ADR-0054).
+
+Each goes through the organization context, so a non-member gets the `404` of every route under
+the organization, then asks `can()` again in its own unit of work with the membership read
+afresh (ADR-0045). An item is found only inside the organization of the path: another
+organization's item is a `404`, never a `403`. Instants are written by the shared serializer
+(ADR-0063), and `version` is read-only: the client never sends it.
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from app.core.clock import format_instant, utc_now
+from app.core.contract_route import api_router
+from app.core.current_session import NO_STORE
+from app.core.pagination import (
+    Position,
+    clamp_page_size,
+    context_hash,
+    decode_cursor,
+    encode_cursor,
+)
+from app.core.problem_codes import (
+    FIELD_INVALID,
+    FORBIDDEN,
+    NOT_FOUND,
+    UNAUTHENTICATED,
+    VALIDATION_FAILED,
+)
+from app.core.problem_model import NoParams
+from app.core.problem_openapi import problem_responses
+from app.core.problems import FieldError, build_problem_response, problem
+from app.core.request_id import current_request_id
+from app.core.unit_of_work import engine_of, unit_of_work
+from app.features.items.models import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
+from app.features.items.service import (
+    NewItem,
+    StoredItem,
+    create_item,
+    delete_item,
+    list_items,
+    read_item,
+)
+from app.platform.organizations.api import (
+    Action,
+    OrganizationContext,
+    can,
+    find_organization_context,
+    require_organization_context,
+)
+
+router = api_router()
+
+MAX_CURSOR_LENGTH = 512
+LIST_ENDPOINT = "items_list"
+Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]
+
+# A title is what a person typed, without the spaces around it, and never empty.
+ItemTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TITLE_MAX_LENGTH)
+]
+ItemDescription = Annotated[str, StringConstraints(max_length=DESCRIPTION_MAX_LENGTH)]
+
+
+class ItemCreation(BaseModel):
+    """What a person gives to create an item."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    title: ItemTitle
+    description: ItemDescription | None = None
+
+
+class ItemResponse(BaseModel):
+    """An item as the caller sees it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: uuid.UUID
+    title: str
+    description: str | None
+    # The account that created it, who is not necessarily who may change it.
+    created_by: uuid.UUID
+    created_at: Instant
+    updated_at: Instant
+    # Read-only: added by every update, to send back when editing (ADR-0067).
+    version: int
+
+
+class ItemPage(BaseModel):
+    """A page of items, newest first, and the cursor of the next page when there is one."""
+
+    model_config = ConfigDict(frozen=True)
+
+    items: list[ItemResponse]
+    next_cursor: str | None
+
+
+def _item(stored: StoredItem) -> ItemResponse:
+    return ItemResponse(
+        id=stored.id,
+        title=stored.title,
+        description=stored.description,
+        created_by=stored.created_by,
+        created_at=format_instant(stored.created_at),
+        updated_at=format_instant(stored.updated_at),
+        version=stored.version,
+    )
+
+
+def _next_cursor(items: list[StoredItem], limit: int, binding: str) -> str | None:
+    """The cursor after the last item of the page, only when the query found more than a page."""
+    if len(items) <= limit:
+        return None
+    last = items[limit - 1]
+    return encode_cursor(Position(last.created_at, last.id), binding)
+
+
+_PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
+
+
+@router.post(
+    "/api/orgs/{organization_id}/items",
+    operation_id="items_create",
+    status_code=201,
+    response_model=ItemResponse,
+    responses={
+        201: {
+            "description": "The item, created by the caller.",
+            "headers": {
+                **_PRIVATE,
+                "Location": {
+                    "description": "The address of the item.",
+                    "schema": {"type": "string"},
+                },
+            },
+        },
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
+    },
+)
+async def items_create(
+    body: ItemCreation,
+    request: Request,
+    response: Response,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+) -> ItemResponse | Response:
+    async with unit_of_work(engine_of(request)) as session:
+        # The membership may have changed since the dependency read it: ask again.
+        current = await find_organization_context(
+            session, context.organization_id, context.account_id
+        )
+        if current is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(current.role, Action.ITEM_CREATE):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        stored = await create_item(
+            session,
+            NewItem(
+                organization_id=context.organization_id,
+                created_by=context.account_id,
+                title=body.title,
+                description=body.description,
+                created_at=utc_now(),
+            ),
+        )
+    response.headers["Location"] = f"/api/orgs/{context.organization_id}/items/{stored.id}"
+    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
+    return _item(stored)
+
+
+@router.get(
+    "/api/orgs/{organization_id}/items",
+    operation_id=LIST_ENDPOINT,
+    response_model=ItemPage,
+    responses={
+        200: {
+            "description": "A page of the organization's items, newest first.",
+            "headers": _PRIVATE,
+        },
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
+    },
+)
+async def items_list(
+    request: Request,
+    response: Response,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    cursor: Annotated[
+        str | None,
+        Query(max_length=MAX_CURSOR_LENGTH, description="The `next_cursor` of the previous page."),
+    ] = None,
+    limit: Annotated[
+        int | None,
+        Query(description="The page size: 50 by default, 100 at most; a larger one is capped."),
+    ] = None,
+) -> ItemPage | Response:
+    binding = context_hash(LIST_ENDPOINT, str(context.organization_id))
+    size = clamp_page_size(limit)
+    async with unit_of_work(engine_of(request)) as session:
+        current = await find_organization_context(
+            session, context.organization_id, context.account_id
+        )
+        if current is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(current.role, Action.ITEM_VIEW):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        # The cursor is read after the permission: a refused caller learns nothing, not even this.
+        after = None if cursor is None else decode_cursor(cursor, binding)
+        if cursor is not None and after is None:
+            error = FieldError(location=("query", "cursor"), code=FIELD_INVALID.code, params={})
+            return build_problem_response(
+                VALIDATION_FAILED,
+                NoParams(),
+                errors=(error,),
+                request_id=current_request_id.get(),
+                headers=NO_STORE,
+            )
+        found = await list_items(session, context.organization_id, after, size + 1)
+    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
+    return ItemPage(
+        items=[_item(stored) for stored in found[:size]],
+        next_cursor=_next_cursor(found, size, binding),
+    )
+
+
+@router.get(
+    "/api/orgs/{organization_id}/items/{item_id}",
+    operation_id="items_get",
+    response_model=ItemResponse,
+    responses={
+        200: {"description": "The item.", "headers": _PRIVATE},
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
+    },
+)
+async def items_get(
+    item_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+) -> ItemResponse | Response:
+    async with unit_of_work(engine_of(request)) as session:
+        current = await find_organization_context(
+            session, context.organization_id, context.account_id
+        )
+        if current is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(current.role, Action.ITEM_VIEW):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        stored = await read_item(session, context.organization_id, item_id)
+    if stored is None:
+        return problem(NOT_FOUND, headers=NO_STORE)
+    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
+    return _item(stored)
+
+
+@router.delete(
+    "/api/orgs/{organization_id}/items/{item_id}",
+    operation_id="items_delete",
+    status_code=204,
+    responses={
+        204: {"description": "The item is deleted.", "headers": _PRIVATE},
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
+    },
+)
+async def items_delete(
+    item_id: uuid.UUID,
+    request: Request,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+) -> Response:
+    async with unit_of_work(engine_of(request)) as session:
+        current = await find_organization_context(
+            session, context.organization_id, context.account_id
+        )
+        if current is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(current.role, Action.ITEM_DELETE):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        deleted = await delete_item(session, context.organization_id, item_id)
+    if not deleted:
+        return problem(NOT_FOUND, headers=NO_STORE)
+    return Response(status_code=204, headers=NO_STORE)

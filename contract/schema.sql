@@ -55,6 +55,18 @@ ALTER TABLE ONLY public.invitations
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT uq_invitations_token_hash UNIQUE (token_hash);
 
+ALTER TABLE ONLY public.items
+    ADD CONSTRAINT fk_items_created_by_accounts FOREIGN KEY (created_by) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.items
+    ADD CONSTRAINT fk_items_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+ALTER TABLE ONLY public.items
+    ADD CONSTRAINT pk_items PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.items
+    ADD CONSTRAINT uq_items_organization_id_id UNIQUE (organization_id, id);
+
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT fk_memberships_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
 
@@ -214,6 +226,10 @@ CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (accoun
 
 CREATE INDEX ix_invitations_invited_by ON public.invitations USING btree (invited_by);
 
+CREATE INDEX ix_items_created_by ON public.items USING btree (created_by);
+
+CREATE INDEX ix_items_organization_id_created_at_id ON public.items USING btree (organization_id, created_at, id);
+
 CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (account_id);
 
 CREATE INDEX ix_oidc_exchanges_expires_at ON public.oidc_exchanges USING btree (expires_at);
@@ -349,6 +365,20 @@ CREATE TABLE public.invitations (
     CONSTRAINT ck_invitations_token_hash_is_a_sha256 CHECK ((length(token_hash) = 32))
 );
 
+CREATE TABLE public.items (
+    id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    created_by uuid NOT NULL,
+    title text NOT NULL,
+    description text,
+    version bigint DEFAULT '1'::bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_items_description_length CHECK (((description IS NULL) OR (char_length(description) <= 5000))),
+    CONSTRAINT ck_items_title_length CHECK (((char_length(title) >= 1) AND (char_length(title) <= 200))),
+    CONSTRAINT ck_items_version_positive CHECK ((version >= 1))
+);
+
 CREATE TABLE public.memberships (
     id uuid NOT NULL,
     organization_id uuid NOT NULL,
@@ -460,6 +490,8 @@ GRANT SELECT,INSERT ON TABLE public.profiles TO app_user;
 GRANT SELECT,INSERT ON TABLE public.terms_acceptances TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.invitations TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.items TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
 
