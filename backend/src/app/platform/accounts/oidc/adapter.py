@@ -44,7 +44,7 @@ class ProviderAnswer:
 
 # The statuses a read is retried on (ADR-0065 rule 4); any other refusal is final.
 RETRIED_STATUSES = frozenset({429, 502, 503, 504})
-# One call to the adapter, every attempt and wait together, lasts at most this many times the
+# One call to the adapter (its `asyncio.timeout` is the bound), every attempt and wait together, lasts at most this many times the
 # timeout of one request (ADR-0065 rule 3): a provider that drips bytes cannot hold a request.
 DEADLINE_FACTOR = 3
 
@@ -149,7 +149,7 @@ class OidcAdapter:
             raise ProviderError("the provider's key set is not a key set")
         return ProviderAnswer(id_token=id_token, keys=keys)
 
-    @stamina.retry(on=_is_transient, attempts=ATTEMPTS, timeout=DEADLINE_FACTOR * 5.0)
+    @stamina.retry(on=_is_transient, attempts=ATTEMPTS, timeout=None)
     async def _fetch(self, address: str) -> httpx.Response:
         response = await self._client.get(address, headers={"Accept": "application/json"})
         response.raise_for_status()

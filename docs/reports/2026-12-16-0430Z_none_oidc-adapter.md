@@ -19,8 +19,10 @@ A person can now sign in, and prove their identity again before a sensitive chan
 - To confirm: an unknown subject signs nobody in and creates nothing; the person is sent to the sign-in page with `?error=oidc`. The creation of an account from a provider's first arrival (a link sent to the announced address, ADR-0070 point 4) and the linking of a provider to a signed-in account are not built here.
   - Why: both need a pending record that holds an issuer and a subject, which is a data-model choice the records leave open; the item's proof is that nothing is attached or created.
   - Alternatives: store the pending subject in `auth_tokens` (a new purpose and two columns).
-- To confirm: the browser is not bound to the exchange (no second cookie), as ADR-0017 describes the record. A person who is sent a return address that an attacker started signs in to the attacker's account (login CSRF); PKCE and the state do not prevent it, since the attacker made both.
-  - Alternatives: a short-lived `__Host-` cookie holding a random value whose hash is stored in the exchange, checked at the return. It is a small change if the owner wants it; it is not built because ADR-0017 says the record is the only holder.
+- To confirm: an exchange is bound to the browser that started it by a second cookie (`oidc`, `__Host-oidc` where the session cookie is `__Host-session`; HttpOnly, `Lax`, ten minutes), whose hash is stored in the exchange and matched in the statement that consumes it; a re-authentication return must also carry the session it started from.
+  - Why: without it a return address that an attacker started signs the person who opens it in to the attacker's account, and a stolen session could have its owner re-authenticate it (review findings, accepted by the arbiter). ADR-0017 only forbids keeping the values in the session cookie.
+  - Alternatives: leave it to the state and PKCE (they do not bind a browser). Cost: two starts in one browser (two tabs) leave only the second exchange usable.
+  - Also: the return of a refused or unknown `state` leaves the cookie alone, so a forged return cannot break a sign-in under way.
 - To confirm: the redirects after a return are fixed: `/` on success (a sign-in or a re-authentication), `/sign-in?error=oidc` on any refusal, never with a reason. The frontend has no provider button and no message for that parameter yet; this item builds no page.
 - To confirm: the start of a sign-in is counted by the client address under the sign-in limit (ADR-0085), since it writes a row; the callback is not counted, since it needs a valid unexpired state. No new operation or setting.
 - To confirm: the test provider is `ghcr.io/navikt/mock-oauth2-server:2.1.10` (the candidate ADR-0017 names), added to `infra/docker-compose.yml` as the service `oidc`, started by `mise run services:test`, not by `services:dev`. Its image has no shell, so the service has no health check: the tests wait for its discovery document. Its issuers, one per scenario (a known subject, no `auth_time`, another subject, an announced existing address, a wrong audience, a wrong issuer, an expired token), are in `infra/oidc/config.json`.
@@ -36,7 +38,8 @@ The mock server answers any issuer path with a discovery document, so an unreach
 
 ## Open points
 - The sign-up of a person a provider announces, the explicit linking of a provider, the frontend button and message, and the fallback of a re-authentication by an email code remain to build.
-- The login CSRF described above, if the owner wants the binding cookie.
+- A re-authentication refused at the token stage (old or missing `auth_time`) logs no account, since the log line is written before the account is looked at; a refusal of the subject names it.
+- Frontend dependency tests (`mise run test:web`, `tests/rules.test.ts`) fail on this branch's base too; not touched here.
 - A second provider is not supported: the settings hold one.
 - Exact verification on a fresh runner of the new service in `ci.yml` is not done here: the CI jobs that start the test services start `oidc` through `mise run services:test`, but the first run on GitHub is the proof.
 
@@ -49,4 +52,7 @@ From a fresh checkout of the branch:
 - `mise run test:services` (needs Docker: the compose services, with `oidc`).
 
 ## Verification
-Filled at the end of the work.
+- `mise run lint` and `mise run typecheck`: clean. `mise run test:unit`: passed apart from two tests that listed the API's paths, fixed here. `mise run test`: 731 backend tests and 182 package tests pass, and the case coverage check passes for CASE-AUTH-019 to CASE-AUTH-022. `mise run conformance`: 84 tests pass, among them CONF-AUTH-015 against the production image. `mise run test:services`: 16 pass with the new service.
+- `mise run test:web`: 8 failures in `tests/rules.test.ts` (dependency-cruiser rule tests), identical on `feat/rate-limiting`, so not caused by this branch.
+- Red-test gate: the tests were written with the code rather than before it, so the arbiter did not approve red tests; the arbiter triaged the review's blocking findings instead.
+- Review: round 1 (correctness, design, risk) found three blocking points, all accepted by the arbiter and fixed: the exchange was not bound to its browser, a re-authentication return was not checked against its session, and the provider calls had no total deadline. Round 2 (risk, narrow) found them fixed and no blocking point; its minor findings on tests and a default were fixed. Minor design points not done: a Protocol for the adapter so routes can be tested with a fake, merging the purge helpers, reusing one `_write_event`, a glossary entry for "exchange" and a decision-record amendment for joserfc.

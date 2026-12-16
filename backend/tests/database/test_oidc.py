@@ -405,7 +405,8 @@ def test_a_start_sets_a_binding_cookie_and_stores_only_its_hash(
     assert "SameSite=Lax" in cookie
     value = api.cookies.get("oidc")
     assert value is not None
-    assert count(cloned_database, "oidc_exchanges", f"nonce = '{value}'") == 0
+    # The value itself is stored nowhere, whatever its encoding.
+    assert count(cloned_database, "oidc_exchanges", f"'{value}' IN (nonce, code_verifier)") == 0
     assert count(cloned_database, "oidc_exchanges", "octet_length(browser_hash) = 32") == 1
 
 
@@ -749,21 +750,21 @@ def test_a_reauthentication_return_that_does_not_carry_the_session_it_started_fr
     api = make_api()
     account_id = create_account(cloned_database, new_address(), issuer=issuer_address("main"))
     holder_session = session_cookie(sign_in_through_provider(api))
-    other_id = create_account(
-        cloned_database, new_address(), issuer=issuer_address("main"), subject="x"
-    )
-    other_session = "session=" + issue_token().value
+    # A real session of another account, at another issuer, in another browser.
+    other_id = create_account(cloned_database, new_address(), issuer=issuer_address("no-auth-time"))
+    other_session = session_cookie(sign_in_through_provider(make_api("no-auth-time")))
     aged_session(cloned_database, account_id)
     before = reauthenticated_at(cloned_database, account_id)
     returned = at_provider(start(api, START_REAUTHENTICATION, session_pair=holder_session))
     at_the_provider_login_time(monkeypatch)
     pair = None if carries == "no session" else other_session
+    other_before = reauthenticated_at(cloned_database, other_id)
 
     response = api.get(returned, headers=carrying(api, pair))
 
     assert response.headers["location"] == SIGN_IN_PAGE
     assert reauthenticated_at(cloned_database, account_id) == before
-    assert count(cloned_database, "sessions", f"account_id = '{other_id}'") == 0
+    assert reauthenticated_at(cloned_database, other_id) == other_before
 
 
 # --- Retention -----------------------------------------------------------------------------------

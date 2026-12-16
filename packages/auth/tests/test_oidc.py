@@ -41,7 +41,7 @@ PROVIDER = Provider(
     authorization_endpoint=f"{ISSUER}/authorize",
     redirect_uri="https://app.example.org/api/auth/oidc/callback",
 )
-STARTED = StartedExchange(state="s" * 43, nonce=NONCE, code_verifier="v" * 43)
+STARTED = StartedExchange(state="s" * 43, nonce=NONCE, code_verifier="v" * 43, browser="b" * 43)
 
 
 def instant(moment: dt.datetime) -> int:

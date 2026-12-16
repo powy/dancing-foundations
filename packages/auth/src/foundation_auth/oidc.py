@@ -98,7 +98,7 @@ class StartedExchange:
     code_verifier: str = field(repr=False)
     # Held by the browser that started the exchange, in a cookie of its own: the return must carry
     # it, so a return address handed to another browser signs nobody in (login CSRF).
-    browser: str = field(repr=False, default="")
+    browser: str = field(repr=False)
 
 
 class Refusal(StrEnum):
