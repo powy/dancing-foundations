@@ -4,8 +4,42 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
-import type { AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+import { authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+
+/**
+ * Email Change
+ */
+export const authEmailChangeMutation = (options?: Partial<Options<AuthEmailChangeData>>): UseMutationOptions<unknown, AuthEmailChangeError, Options<AuthEmailChangeData>> => {
+    const mutationOptions: UseMutationOptions<unknown, AuthEmailChangeError, Options<AuthEmailChangeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authEmailChange({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Complete
+ */
+export const authEmailChangeCompleteMutation = (options?: Partial<Options<AuthEmailChangeCompleteData>>): UseMutationOptions<AuthEmailChangeCompleteResponse, AuthEmailChangeCompleteError, Options<AuthEmailChangeCompleteData>> => {
+    const mutationOptions: UseMutationOptions<AuthEmailChangeCompleteResponse, AuthEmailChangeCompleteError, Options<AuthEmailChangeCompleteData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authEmailChangeComplete({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Password Reset

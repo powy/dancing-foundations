@@ -56,8 +56,6 @@ AWAITING_THE_FIRST_ROUTE = frozenset(
         "payload_too_large",
         "precondition_failed",
         "precondition_required",
-        # Only a dependency raises it, and no sensitive route declares the dependency yet.
-        "reauthentication_required",
         "too_many_requests",
     }
 )

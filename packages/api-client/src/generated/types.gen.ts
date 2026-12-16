@@ -51,6 +51,34 @@ export type ConflictProblem = {
 };
 
 /**
+ * EmailChangeCompleteRequest
+ */
+export type EmailChangeCompleteRequest = {
+    /**
+     * Language
+     */
+    language?: string | null;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * EmailChangeRequest
+ */
+export type EmailChangeRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Language
+     */
+    language?: string | null;
+};
+
+/**
  * FieldError
  *
  * One field in error, as the body lists it.
@@ -220,6 +248,37 @@ export type ReauthenticationRequest = {
 };
 
 /**
+ * ReauthenticationRequiredProblem
+ */
+export type ReauthenticationRequiredProblem = {
+    /**
+     * Code
+     */
+    code: 'reauthentication_required';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 403;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/reauthentication-required';
+};
+
+/**
  * ServiceUnavailableProblem
  */
 export type ServiceUnavailableProblem = {
@@ -371,6 +430,78 @@ export type ValidationFailedProblem = {
      */
     type: '/problems/validation-failed';
 };
+
+export type AuthEmailChangeData = {
+    body: EmailChangeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/email-change';
+};
+
+export type AuthEmailChangeErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Recent sign-in required
+     */
+    403: ReauthenticationRequiredProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthEmailChangeError = AuthEmailChangeErrors[keyof AuthEmailChangeErrors];
+
+export type AuthEmailChangeResponses = {
+    /**
+     * A link is on its way if the address can be used.
+     */
+    202: unknown;
+};
+
+export type AuthEmailChangeCompleteData = {
+    body: EmailChangeCompleteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/email-change/complete';
+};
+
+export type AuthEmailChangeCompleteErrors = {
+    /**
+     * Invalid link
+     */
+    400: InvalidLinkProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthEmailChangeCompleteError = AuthEmailChangeCompleteErrors[keyof AuthEmailChangeCompleteErrors];
+
+export type AuthEmailChangeCompleteResponses = {
+    /**
+     * The account has its new address.
+     */
+    204: void;
+};
+
+export type AuthEmailChangeCompleteResponse = AuthEmailChangeCompleteResponses[keyof AuthEmailChangeCompleteResponses];
 
 export type AuthPasswordResetData = {
     body: PasswordResetRequest;
