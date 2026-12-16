@@ -10,7 +10,7 @@ import datetime as dt
 import uuid
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, Text, Uuid, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Text, Uuid, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -39,7 +39,7 @@ class IdempotencyKey(Base):
     key: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     fingerprint: Mapped[str] = mapped_column(Text)
     state: Mapped[str] = mapped_column(Text)
-    response_status: Mapped[int | None] = mapped_column(SmallInteger)
+    response_status: Mapped[int | None] = mapped_column(Integer)
     response_body: Mapped[Any | None] = mapped_column(JSONB)
     response_headers: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     created_at: Mapped[dt.datetime] = mapped_column(

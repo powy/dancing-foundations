@@ -363,7 +363,7 @@ CREATE TABLE public.idempotency_keys (
     key uuid NOT NULL,
     fingerprint text NOT NULL,
     state text NOT NULL,
-    response_status smallint,
+    response_status integer,
     response_body jsonb,
     response_headers jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
