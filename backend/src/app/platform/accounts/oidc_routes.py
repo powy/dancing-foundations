@@ -58,6 +58,7 @@ from pydantic import BaseModel, ConfigDict
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.current_session import session_token_of
 from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
@@ -65,7 +66,7 @@ from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.accounts.oidc.adapter import OidcAdapter, ProviderError
 from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
-from app.platform.accounts.sign_in_routes import NO_STORE, session_token_of
+from app.platform.accounts.sign_in_routes import NO_STORE
 
 logger = logging.getLogger(__name__)
 

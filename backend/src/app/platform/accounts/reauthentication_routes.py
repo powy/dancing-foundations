@@ -27,13 +27,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.current_session import session_token_of
 from app.core.problem_codes import INCORRECT_PASSWORD, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.accounts.routes import password_hashing_of
-from app.platform.accounts.sign_in_routes import MAX_PASSWORD_LENGTH, NO_STORE, session_token_of
+from app.platform.accounts.sign_in_routes import MAX_PASSWORD_LENGTH, NO_STORE
 
 logger = logging.getLogger(__name__)
 
