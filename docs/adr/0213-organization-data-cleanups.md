@@ -20,7 +20,7 @@ An owner deletes a team organization with all it holds (C11). The deletion lives
 
 ## Decision
 
-- `delete_organization(session, organization_id, cleanups=())` runs each cleanup before it deletes its own tables, on the caller's session; a cleanup deletes only what its feature holds for that organization.
+- `delete_organization(session, organization_id, cleanups)` (no default, so a new caller cannot leave them out) runs each cleanup before it deletes its own tables, on the caller's session; a cleanup deletes only what its feature holds for that organization.
 - The application's assembly (`create_app`) sets `app.state.organization_cleanups`; the deletion route reads it.
 - A feature that adds a table owned by an organization adds its cleanup to that list in the same change, and states the table's deletion in the retention registry (ADR-0079).
 
@@ -28,6 +28,7 @@ An owner deletes a team organization with all it holds (C11). The deletion lives
 
 - A feature's table never blocks the deletion of an organization, and a refused deletion rolls the cleanups back with the rest.
 - The personal organization's deletion with its account will pass the same list when it is built.
+- Known limit: the cleanups run in the request's transaction while the organization's row is locked, so an organization with a very large number of rows holds its memberships still for that time. A batched deletion behind a "deleting" state is the follow-up when one feature needs it.
 - The `items` cleanup is the first one: `features/items/service.py`, `delete_items_of_organization`.
 
 **Depends on:** ADR-0003, ADR-0044, ADR-0079.

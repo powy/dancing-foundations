@@ -204,7 +204,7 @@ The example entity (C03). More cases join this section with its listing, its con
 
 - `CONF-ITEMS-001`: A member creates an item with `POST /api/orgs/{organization_id}/items` (a `title` of 1 to 200 characters, spaces around it removed, and an optional `description`): `201` with `id`, `title`, `description`, `created_by` (the caller), `created_at`, `updated_at` and `version` (`1`), a `Location` that is the item's address and `Cache-Control: no-store`; the item is then read at that address and listed. Source: C03, ADR-0044, ADR-0063.
 - `CONF-ITEMS-002`: Every instant of an item is RFC 3339 in UTC with six fractional digits and a final `Z`, whatever the time zone of the database's session. Source: ADR-0063.
-- `CONF-ITEMS-003`: A title that is empty, only spaces or longer than 200 characters, a description longer than 5000 characters and a field the route does not know are `422` `validation_failed`, each entry located at `["body", <field>]`, and nothing is created. Source: C03, ADR-0047, ADR-0083.
+- `CONF-ITEMS-003`: A title that is empty, only spaces, longer than 200 characters or holding a NUL character, a description longer than 5000 characters or holding one, and a field the route does not know are `422` `validation_failed`, each entry located at `["body", <field>]`, and nothing is created. Source: C03, ADR-0047, ADR-0083.
 - `CONF-ITEMS-004`: An account that is no member of the organization, and a request for an organization that does not exist, get the same `404` `not_found` on every items route, and a request with no session `401` `unauthenticated`; nothing of the organization's items is shown. Source: ADR-0054, ADR-0045.
 - `CONF-ITEMS-005`: An item is found only in the organization of the path: its identifier asked under another organization the caller belongs to is `404` `not_found`, never `403`, and so is an identifier that exists nowhere; a malformed identifier is `422`. Source: C03, ADR-0044.
 - `CONF-ITEMS-006`: An owner deletes an item with `DELETE /api/orgs/{organization_id}/items/{item_id}`: `204` with no body, and the item is `404` afterwards and absent from the list; deleting it again is `404`. Source: C03.
@@ -217,6 +217,9 @@ The example entity (C03). More cases join this section with its listing, its con
 - `CASE-ITEMS-006`: A deletion of an organization that is refused leaves its items. Source: C11. Not black-box: it counts the rows.
 - `CASE-ITEMS-007`: The database refuses an item with an empty or too long title, a too long description, an organization that does not exist and an author that does not exist. Source: ADR-0044, ADR-0069. Not black-box: it writes rows the routes never would.
 - `CASE-ITEMS-008`: The application's database role reads, inserts and deletes items and cannot change them or truncate the table. Source: ADR-0081. Not black-box: it connects with the role.
+- `CASE-ITEMS-009`: Creating or deleting an item locks the organization (`FOR KEY SHARE`) and then the caller's membership, as ADR-0054 and ADR-0069 ask: a member removed, or an organization deleted, while the request waits gives `404` `not_found`, never a database failure, and no item is written. Source: ADR-0054, ADR-0069. Not black-box: it holds the organization's lock from the test.
+- `CASE-ITEMS-010`: A deletion of an organization that fails after its items were deleted keeps them: the cleanup is rolled back with the rest. Source: ADR-0213, C11. Not black-box: it makes the deletion fail from inside.
+- `CASE-ITEMS-011`: The application hands the items cleanup to the deletion of an organization at assembly. Source: ADR-0213. Not black-box: it reads the application's state.
 
 ## Values private to a backend
 

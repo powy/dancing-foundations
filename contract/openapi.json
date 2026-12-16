@@ -713,6 +713,7 @@
             "anyOf": [
               {
                 "maxLength": 5000,
+                "pattern": "^[^\\x00]*$",
                 "type": "string"
               },
               {
@@ -724,6 +725,7 @@
           "title": {
             "maxLength": 200,
             "minLength": 1,
+            "pattern": "^[^\\x00]*$",
             "title": "Title",
             "type": "string"
           }

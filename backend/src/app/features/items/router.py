@@ -49,9 +49,13 @@ from app.platform.organizations.api import (
     OrganizationContext,
     can,
     find_organization_context,
+    lock_role_for_write,
     require_organization_context,
 )
 
+# No release flag: every route needs a session and a membership, and an account exists only through
+# sign-up, which is behind the flag `sign_up`. Only the routes that write lock the membership; the
+# reads, like the activity page's, take the plain check.
 router = api_router()
 
 MAX_CURSOR_LENGTH = 512
@@ -59,10 +63,18 @@ LIST_ENDPOINT = "items_list"
 Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]
 
 # A title is what a person typed, without the spaces around it, and never empty.
+# PostgreSQL text cannot hold a NUL character: it is refused as a bad value, not left to fail at
+# the write.
+NO_NUL = r"^[^\x00]*$"
 ItemTitle = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TITLE_MAX_LENGTH)
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=TITLE_MAX_LENGTH, pattern=NO_NUL
+    ),
 ]
-ItemDescription = Annotated[str, StringConstraints(max_length=DESCRIPTION_MAX_LENGTH)]
+ItemDescription = Annotated[
+    str, StringConstraints(max_length=DESCRIPTION_MAX_LENGTH, pattern=NO_NUL)
+]
 
 
 class ItemCreation(BaseModel):
@@ -148,13 +160,12 @@ async def items_create(
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
 ) -> ItemResponse | Response:
     async with unit_of_work(engine_of(request)) as session:
-        # The membership may have changed since the dependency read it: ask again.
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
+        # The organization and the membership are locked, so a deletion or a removal cannot slip
+        # in between this check and the write (ADR-0054, ADR-0069).
+        role = await lock_role_for_write(session, context)
+        if role is None:
             return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_CREATE):
+        if not can(role, Action.ITEM_CREATE):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await create_item(
             session,
@@ -270,12 +281,12 @@ async def items_delete(
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
 ) -> Response:
     async with unit_of_work(engine_of(request)) as session:
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
+        # The organization and the membership are locked, so a deletion or a removal cannot slip
+        # in between this check and the write (ADR-0054, ADR-0069).
+        role = await lock_role_for_write(session, context)
+        if role is None:
             return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_DELETE):
+        if not can(role, Action.ITEM_DELETE):
             return problem(FORBIDDEN, headers=NO_STORE)
         deleted = await delete_item(session, context.organization_id, item_id)
     if not deleted:

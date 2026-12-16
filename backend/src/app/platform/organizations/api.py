@@ -10,7 +10,7 @@ from app.platform.organizations.invitation_routes import router as invitation_ro
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.personal import create_personal_organization
 from app.platform.organizations.routes import router
-from app.platform.organizations.service import OrganizationCleanup
+from app.platform.organizations.service import OrganizationCleanup, lock_role_for_write
 
 __all__ = [
     "Action",
@@ -21,6 +21,7 @@ __all__ = [
     "can",
     "find_organization_context",
     "invitation_router",
+    "lock_role_for_write",
     "create_personal_organization",
     "router",
     "require_organization_context",

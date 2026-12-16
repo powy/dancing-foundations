@@ -128,7 +128,10 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(items_router.router)
     # What the features hold for an organization, deleted before the organization (C11): the
     # platform module that deletes it cannot import a feature, so the application hands them over.
-    application.state.organization_cleanups = (items_service.delete_items_of_organization,)
+    cleanups: tuple[organizations.OrganizationCleanup, ...] = (
+        items_service.delete_items_of_organization,
+    )
+    application.state.organization_cleanups = cleanups
     # The frontend's router answers every address no other route took: it goes after all of them.
     if settings.frontend_directory is not None:
         application.include_router(

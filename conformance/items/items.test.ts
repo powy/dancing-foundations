@@ -74,6 +74,8 @@ describe("POST /api/orgs/{organization_id}/items", () => {
       { body: { title: "   " }, field: "title" },
       { body: { title: "x".repeat(201) }, field: "title" },
       { body: { title: "Chair", description: "x".repeat(5001) }, field: "description" },
+      { body: { title: "a\u0000b" }, field: "title" },
+      { body: { title: "Chair", description: "a\u0000b" }, field: "description" },
       { body: { title: "Chair", version: 7 }, field: "version" },
     ];
 

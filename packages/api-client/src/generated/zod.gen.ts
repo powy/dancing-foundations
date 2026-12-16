@@ -128,8 +128,8 @@ export const zInvitationLink = z.object({
  * What a person gives to create an item.
  */
 export const zItemCreation = z.object({
-    description: z.string().max(5000).nullish(),
-    title: z.string().min(1).max(200)
+    description: z.string().max(5000).regex(/^[^\x00]*$/).nullish(),
+    title: z.string().min(1).max(200).regex(/^[^\x00]*$/)
 });
 
 /**

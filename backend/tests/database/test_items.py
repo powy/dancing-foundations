@@ -5,17 +5,21 @@ can see from outside are in `conformance/items/`; these need members who are not
 time zone, the database's own refusals or the rows of an organization that is gone.
 """
 
+import asyncio
 import re
+import uuid
 from collections.abc import Iterator
 
 import pytest
-from database_access import owner_query
+import sqlalchemy as sa
+from database_access import business_session, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_audit_events import build_api, create_account, new_id, sign_in, team_organization
 
 import app.core.database as database_module
+from app.platform.organizations.service import lock_organization
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -44,6 +48,11 @@ def add_item(
         f" timestamptz '2026-12-01 10:00:00+00' + interval '{second} seconds')",
     )
     return item_id
+
+
+async def session_time_zone(database: ClonedDatabase) -> str:
+    async with business_session(database) as session:
+        return str(await session.scalar(sa.text("SHOW TimeZone")))
 
 
 def count_items(database: ClonedDatabase, organization_id: str) -> int:
@@ -112,6 +121,7 @@ def test_a_session_time_zone_other_than_utc_changes_no_instant(
     item_id = add_item(cloned_database, organization_id, account_id, 5)
     with build_api(cloned_database) as client:
         sign_in(client, address)
+        assert asyncio.run(session_time_zone(cloned_database)) == "Pacific/Auckland"
         read = client.get(f"{items_of(organization_id)}/{item_id}").json()
         created = client.post(items_of(organization_id), json={"title": "New"}).json()
 
@@ -128,7 +138,7 @@ def test_the_list_pages_without_a_gap_or_a_repeat_and_ties_break_by_identifier(
     account_id, address = create_account(cloned_database)
     organization_id = team_organization(cloned_database, [(account_id, "member")])
     other_id = team_organization(cloned_database, [(account_id, "member")])
-    ids = [add_item(cloned_database, organization_id, account_id, s) for s in (1, 2, 2, 3, 4)]
+    ids = [add_item(cloned_database, organization_id, account_id, s) for s in (1, 2, 3, 3, 4)]
     add_item(cloned_database, other_id, account_id, 9)
     sign_in(api, address)
 
@@ -142,11 +152,10 @@ def test_the_list_pages_without_a_gap_or_a_repeat_and_ties_break_by_identifier(
         if cursor is None:
             break
 
-    assert sorted(seen) == sorted(ids)
-    assert len(seen) == len(set(seen)) == 5
-    # Newest first.
-    first_page = api.get(items_of(organization_id), params={"limit": 1}).json()["items"]
-    assert first_page[0]["title"] == "Item 4"
+    # Newest first, the two items of one instant in descending identifier order, and the page
+    # boundary falls between them.
+    tied = sorted(ids[2:4], reverse=True)
+    assert seen == [ids[4], *tied, ids[1], ids[0]]
 
 
 @pytest.mark.req("CASE-ITEMS-005")
@@ -245,3 +254,113 @@ def test_the_application_role_may_read_insert_and_delete_items_but_not_change_th
     ):
         with pytest.raises(DBAPIError, match="permission denied"):
             asyncio.run(run(statement))
+
+
+def create_status(client: TestClient, organization_id: str) -> int:
+    status: int = client.post(items_of(organization_id), json={"title": "Late"}).status_code
+    return status
+
+
+@pytest.mark.req("CASE-ITEMS-009")
+def test_a_member_removed_while_an_item_is_being_created_creates_nothing(
+    cloned_database: ClonedDatabase,
+) -> None:
+    owner_id, _ = create_account(cloned_database)
+    member_id, member_address = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (member_id, "member")]
+    )
+
+    async def scenario(client: TestClient) -> tuple[bool, int]:
+        # The route is started after the lock is held, so it meets the removal in progress.
+        async with business_session(cloned_database) as session, session.begin():
+            await lock_organization(session, uuid.UUID(organization_id))
+            await session.execute(
+                sa.text("DELETE FROM memberships WHERE account_id = :account"),
+                {"account": uuid.UUID(member_id)},
+            )
+            request = asyncio.create_task(asyncio.to_thread(create_status, client, organization_id))
+            await asyncio.sleep(1.0)
+            waited = not request.done()
+        return waited, await request
+
+    with build_api(cloned_database) as client:
+        sign_in(client, member_address)
+        waited, status = asyncio.run(scenario(client))
+
+    assert waited
+    assert status == 404
+    assert count_items(cloned_database, organization_id) == 0
+
+
+@pytest.mark.req("CASE-ITEMS-009")
+def test_an_item_created_while_its_organization_is_deleted_is_a_not_found_not_a_failure(
+    cloned_database: ClonedDatabase,
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+
+    async def scenario(client: TestClient) -> tuple[bool, int]:
+        async with business_session(cloned_database) as session, session.begin():
+            await lock_organization(session, uuid.UUID(organization_id))
+            request = asyncio.create_task(asyncio.to_thread(create_status, client, organization_id))
+            await asyncio.sleep(1.0)
+            waited = not request.done()
+            await session.execute(sa.text("DELETE FROM memberships"))
+            await session.execute(sa.text("DELETE FROM organizations"))
+        return waited, await request
+
+    with build_api(cloned_database) as client:
+        sign_in(client, address)
+        waited, status = asyncio.run(scenario(client))
+
+    assert waited
+    assert status == 404
+
+
+@pytest.mark.req("CASE-ITEMS-010")
+def test_a_deletion_that_fails_after_the_cleanup_keeps_the_items(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    add_item(cloned_database, organization_id, owner_id)
+
+    async def failing_event(*_: object, **__: object) -> None:
+        message = "the audit event cannot be written"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr("app.platform.organizations.routes.record_event", failing_event)
+    with build_api(cloned_database) as client:
+        sign_in(client, address)
+        with pytest.raises(RuntimeError, match="audit event"):
+            client.post(f"/api/orgs/{organization_id}/delete", json={"name": "Acme"})
+
+    assert count_items(cloned_database, organization_id) == 1
+
+
+@pytest.mark.req("CASE-ITEMS-011")
+def test_the_application_hands_the_items_cleanup_to_the_organizations_deletion(
+    cloned_database: ClonedDatabase,
+) -> None:
+    from app.features.items.service import delete_items_of_organization
+
+    with build_api(cloned_database) as client:
+        assert delete_items_of_organization in client.app.state.organization_cleanups  # type: ignore[attr-defined]
+
+
+@pytest.mark.req("CASE-ITEMS-008")
+def test_the_application_role_holds_exactly_the_rights_declared(
+    cloned_database: ClonedDatabase,
+) -> None:
+    async def held() -> set[str]:
+        async with business_session(cloned_database) as session:
+            rows = await session.execute(
+                sa.text(
+                    "SELECT p FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE',"
+                    "'REFERENCES','TRIGGER']) AS p WHERE has_table_privilege(current_user, 'items', p)"
+                )
+            )
+            return {str(row[0]) for row in rows}
+
+    assert asyncio.run(held()) == {"SELECT", "INSERT", "DELETE"}
