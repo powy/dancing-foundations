@@ -70,10 +70,16 @@ def test_only_the_revision_files_of_a_series_are_linted() -> None:
         "backend/migrations/app/versions/__pycache__/x.pyc",
         "backend/src/app/versions/x.py",
         "packages/auth/migrations/auth/versions/y.py",
+        "packages/auth/src/foundation_auth/migrations/versions/20261215_1700_c3a9_start.py",
+        "packages/auth/src/foundation_auth/migrations/versions/__pycache__/x.pyc",
+        "packages/auth/src/foundation_auth/__init__.py",
+        "packages/auth/tests/migrations/versions/z.py",
     ]
 
+    # The application's series, and a package's inside the package (ADR-0011).
     assert revision_files(changed) == [
-        "backend/migrations/app/versions/20261213_0900_b2c3_add_items.py"
+        "backend/migrations/app/versions/20261213_0900_b2c3_add_items.py",
+        "packages/auth/src/foundation_auth/migrations/versions/20261215_1700_c3a9_start.py",
     ]
 
 

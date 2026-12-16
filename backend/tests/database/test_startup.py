@@ -50,7 +50,11 @@ def test_a_database_at_the_code_revision_starts_and_is_ready(
 def test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision(
     cloned_database: ClonedDatabase, caplog: pytest.LogCaptureFixture
 ) -> None:
-    change(cloned_database, "UPDATE alembic_version SET version_num = 'from_a_later_release'")
+    change(
+        cloned_database,
+        "UPDATE alembic_version SET version_num = 'from_a_later_release' "
+        "WHERE version_num = 'e75aab0db837'",
+    )
 
     with caplog.at_level(logging.WARNING, logger="app.core.startup"):
         with TestClient(create_app(settings_for(cloned_database.application_url))) as client:
@@ -67,6 +71,26 @@ def test_a_database_behind_the_code_refuses_to_start(cloned_database: ClonedData
             pass
 
 
+def test_a_database_with_only_the_package_series_behind_refuses_to_start(
+    cloned_database: ClonedDatabase,
+) -> None:
+    change(cloned_database, "DELETE FROM alembic_version WHERE version_num = 'c3a91f5e2b07'")
+
+    with pytest.raises(StartupRefusedError, match="behind the code for the series 'auth'"):
+        with TestClient(create_app(settings_for(cloned_database.application_url))):
+            pass
+
+
+def test_a_database_with_only_the_application_series_behind_refuses_to_start(
+    cloned_database: ClonedDatabase,
+) -> None:
+    change(cloned_database, "DELETE FROM alembic_version WHERE version_num = 'e75aab0db837'")
+
+    with pytest.raises(StartupRefusedError, match="behind the code for the series 'app'"):
+        with TestClient(create_app(settings_for(cloned_database.application_url))):
+            pass
+
+
 def test_a_database_that_was_never_migrated_refuses_to_start(
     empty_database: ClonedDatabase,
 ) -> None:
@@ -78,7 +102,11 @@ def test_a_database_that_was_never_migrated_refuses_to_start(
 def test_another_projects_database_refuses_to_start_even_when_it_looks_ahead(
     cloned_database: ClonedDatabase,
 ) -> None:
-    change(cloned_database, "UPDATE alembic_version SET version_num = 'from_the_other_project'")
+    change(
+        cloned_database,
+        "UPDATE alembic_version SET version_num = 'from_the_other_project' "
+        "WHERE version_num = 'e75aab0db837'",
+    )
     change(cloned_database, "UPDATE project_identity SET name = 'other-project'")
 
     with pytest.raises(StartupRefusedError, match="'other-project'"):
@@ -102,7 +130,7 @@ def test_the_application_role_can_read_the_version_table_and_the_identity_but_no
     engine = sa.create_engine(cloned_database.application_url)
     try:
         with engine.connect() as connection:
-            assert connection.execute(sa.text("SELECT count(*) FROM alembic_version")).scalar() == 1
+            assert connection.execute(sa.text("SELECT count(*) FROM alembic_version")).scalar() == 2
         with pytest.raises(sa.exc.ProgrammingError, match="permission denied"):
             with engine.begin() as connection:
                 connection.execute(sa.text("DELETE FROM alembic_version"))

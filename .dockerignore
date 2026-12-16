@@ -1,6 +1,8 @@
 # The build context holds the sources of the image and nothing else: no secret, no
 # dependency folder, no build output, no git history (ADR-0082).
 **
+!packages/auth/pyproject.toml
+!packages/auth/src/**
 !backend/pyproject.toml
 !backend/uv.lock
 !backend/.python-version

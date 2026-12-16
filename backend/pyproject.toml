@@ -10,6 +10,7 @@ requires-python = ">=3.14"
 dependencies = [
   "alembic==1.20.1",
   "fastapi==0.168.0",
+  "foundation-auth",
   "opentelemetry-exporter-otlp-proto-http==1.46.1",
   "opentelemetry-instrumentation-fastapi==0.67b1",
   "opentelemetry-instrumentation-sqlalchemy==0.67b1",
@@ -20,6 +21,12 @@ dependencies = [
   "sqlalchemy[asyncio]==2.1.10",
   "uvicorn[standard]==0.56.0",
 ]
+
+# The authentication package, a path dependency installed in place: its migrations are found
+# from the installed package (ADR-0011, ADR-0046). The foundation leaves it for its own
+# repository before a second project uses it (docs/starting-a-project.md).
+[tool.uv.sources]
+foundation-auth = { path = "../packages/auth", editable = true }
 
 [dependency-groups]
 dev = [
