@@ -18,7 +18,7 @@ describe("GET and PATCH /api/account/settings", () => {
     expect((error as { code: string }).code).toBe("unauthenticated");
   });
 
-  it("CONF-CONC-001: changing answers 401 before its body is read, for a session token that is unknown", async () => {
+  it("CONF-CONC-001: changing answers 401 before its body is validated, for a session token that is unknown", async () => {
     const answers = [];
     for (const cookie of [undefined, "session=not-a-token", `session=${"A".repeat(43)}`]) {
       const response = await plainFetch("/api/account/settings", {

@@ -21,7 +21,7 @@
       },
       "AccountSettingsChange": {
         "additionalProperties": false,
-        "description": "A request to change settings: only the ones named, and only declared ones (ADR-0062).\n\nWhat is left out is not changed, which `model_fields_set` tells. A `null` clears an optional\nsetting and is refused for a required one, since its type does not allow it.",
+        "description": "A request to change settings: only the ones named, and only declared ones (ADR-0062).\n\nEvery field is nullable and has no default, so the published schema promises no value for a\nsetting that is left out: what is left out is not changed, which `model_fields_set` tells. A\n`null` clears an optional setting; for a required one the validator below refuses it (the\n`422` comes from a validator, not from the type).",
         "properties": {
           "language": {
             "anyOf": [
@@ -37,19 +37,31 @@
             "title": "Language"
           },
           "product_emails": {
-            "default": false,
-            "title": "Product Emails",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Emails"
           },
           "theme": {
-            "default": "system",
-            "enum": [
-              "light",
-              "dark",
-              "system"
+            "anyOf": [
+              {
+                "enum": [
+                  "light",
+                  "dark",
+                  "system"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Theme",
-            "type": "string"
+            "title": "Theme"
           },
           "time_zone": {
             "anyOf": [

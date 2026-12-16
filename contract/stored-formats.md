@@ -111,7 +111,7 @@ These are the application's tables (ADR-0072, ADR-0044), not the authentication 
 `account_settings` (ADR-0016, C04) has at most one row per account: `account_id` (the key), `version`, `document` and `updated_at` (`timestamptz`, UTC). No row exists until the account saves a first change; an account with none reads the defaults, at version 1.
 
 - `version` is an integer of 1 or more (`ck_account_settings_version_positive`). The first change writes the row at version 2, and every later change adds 1, in the statement that checks the version it started from: a row at another version is not written. It is the number in the `ETag` (`"2"`, quoted) and in the `version` member of the response.
-- `document` is a JSON object (`ck_account_settings_document_is_an_object`) that holds only the settings the person set, never the defaults: `theme` (`light`, `dark` or `system`), `language` (a language code the application offers), `time_zone` (an IANA name), `product_emails` (a boolean). Clearing `language` or `time_zone` stores `null` under the name. A key the code does not know is kept, and written back, when another setting is saved; it is never shown.
+- `document` is a JSON object (`ck_account_settings_document_is_an_object`) that holds only the settings the person set, never the defaults: `theme` (`light`, `dark` or `system`), `language` (a language code the application offers), `time_zone` (an IANA name), `product_emails` (a boolean). Clearing `language` or `time_zone` removes the key, so the setting reads its default again. A key the code does not know is kept, and written back, when another setting is saved; it is never shown.
 - The application role may read, insert and update the table.
 
 ## Authentication events

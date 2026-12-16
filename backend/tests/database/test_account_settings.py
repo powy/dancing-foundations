@@ -150,7 +150,7 @@ def test_a_change_with_the_version_read_is_stored_and_gives_the_next_version(
 def test_a_change_names_only_what_it_changes_and_null_clears_an_optional_setting(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
-    signed_in(api, cloned_database)
+    account_id = signed_in(api, cloned_database)
     tag = api.get(SETTINGS).headers["etag"]
     tag = patch(api, {"theme": "dark", "language": "fr", "time_zone": "Europe/Paris"}, tag).headers[
         "etag"
@@ -170,6 +170,12 @@ def test_a_change_names_only_what_it_changes_and_null_clears_an_optional_setting
     assert cleared.json()["language"] is None
     assert cleared.json()["theme"] == "dark"
     assert cleared.json()["time_zone"] == "Europe/Paris"
+    ((_, document),) = stored(cloned_database, account_id)
+    assert json.loads(str(document)) == {
+        "theme": "dark",
+        "time_zone": "Europe/Paris",
+        "product_emails": True,
+    }
 
 
 @pytest.mark.req("CASE-CONC-002")
@@ -314,8 +320,8 @@ def test_a_request_that_names_an_unknown_setting_or_a_bad_value_is_refused_and_w
     bad_bodies: list[tuple[dict[str, object], str, str]] = [
         ({"colour": "red"}, "colour", "unknown_field"),
         ({"theme": "purple"}, "theme", "invalid_choice"),
-        ({"theme": None}, "theme", "invalid_choice"),
-        ({"product_emails": None}, "product_emails", "invalid_type"),
+        ({"theme": None}, "theme", "invalid"),
+        ({"product_emails": None}, "product_emails", "invalid"),
         ({"language": "de"}, "language", "invalid_choice"),
         ({"language": "not a language"}, "language", "invalid_format"),
         ({"time_zone": "Mars/Olympus"}, "time_zone", "invalid"),

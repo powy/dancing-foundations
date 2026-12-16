@@ -9,6 +9,7 @@ accepted. Only a pure function reads the header, so every route reads it the sam
 from dataclasses import dataclass
 
 WEAK_PREFIX = "W/"
+MAX_VERSION_DIGITS = 10
 
 
 @dataclass(frozen=True)
@@ -43,5 +44,9 @@ def _version_of(tag: str) -> int | None:
     digits = unprefixed[1:-1]
     # `isdecimal` also accepts digits of other scripts, which `int` would read as numbers.
     if not (digits.isascii() and digits.isdecimal()):
+        return None
+    # A version is a small integer: refuse a longer number before `int` reads it (it raises past
+    # 4300 digits), so a huge tag is a mismatch, not an error.
+    if len(digits) > MAX_VERSION_DIGITS:
         return None
     return int(digits)

@@ -9,14 +9,14 @@ Both need a session, and both answer `401` without one, before any body is read.
 Each route reads, decides, then writes inside one unit of work (rule 4); the refusals are returned.
 """
 
-from typing import Annotated
+from typing import Annotated, assert_never
 
 from fastapi import Depends, Header, Request, Response
 from foundation_auth.reauthentication import CurrentSession
 from pydantic import BaseModel, ConfigDict
 
 from app.core.clock import utc_now
-from app.core.conditional import IfMatchVersions, NoIfMatch, etag_of, parse_if_match
+from app.core.conditional import NoIfMatch, etag_of, parse_if_match
 from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.problem_codes import (
@@ -32,6 +32,7 @@ from app.platform.accounts.account_settings import (
     AccountSettings,
     AccountSettingsChange,
     SettingsSaved,
+    SettingsVersionChanged,
     Theme,
     merge_document,
     read_settings,
@@ -121,11 +122,9 @@ async def update_settings(
         ),
     ] = None,
 ) -> AccountSettingsResponse | Response:
-    match parse_if_match(if_match):
-        case NoIfMatch():
-            return problem(PRECONDITION_REQUIRED, headers=NO_STORE)
-        case IfMatchVersions(versions=versions):
-            pass
+    tags = parse_if_match(if_match)
+    if isinstance(tags, NoIfMatch):
+        return problem(PRECONDITION_REQUIRED, headers=NO_STORE)
     change = body.named()
     settings: Settings = request.app.state.settings
     language = change.get("language")
@@ -133,11 +132,16 @@ async def update_settings(
         return refuse_fields(invalid_field("language", FIELD_INVALID_CHOICE.code))
     async with unit_of_work(engine_of(request)) as session:
         stored = await read_settings(session, current.account_id)
-        if stored.version not in versions:
+        # An early exit: the statement of `save_settings` is the guard that decides a race.
+        if stored.version not in tags.versions:
             return problem(PRECONDITION_FAILED, headers=NO_STORE)
         merged = merge_document(stored.document, change)
-        AccountSettings.model_validate(merged)
+        AccountSettings.model_validate(merged)  # the whole document must stay valid
         saved = await save_settings(session, current.account_id, stored.version, merged, utc_now())
-    if not isinstance(saved, SettingsSaved):
-        return problem(PRECONDITION_FAILED, headers=NO_STORE)
-    return _answer(response, saved.document, saved.version)
+    match saved:
+        case SettingsSaved(version=version, document=document):
+            return _answer(response, document, version)
+        case SettingsVersionChanged():
+            return problem(PRECONDITION_FAILED, headers=NO_STORE)
+        case _:
+            assert_never(saved)

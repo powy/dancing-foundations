@@ -16,17 +16,19 @@ export const zAccountCreated = z.object({
  *
  * A request to change settings: only the ones named, and only declared ones (ADR-0062).
  *
- * What is left out is not changed, which `model_fields_set` tells. A `null` clears an optional
- * setting and is refused for a required one, since its type does not allow it.
+ * Every field is nullable and has no default, so the published schema promises no value for a
+ * setting that is left out: what is left out is not changed, which `model_fields_set` tells. A
+ * `null` clears an optional setting; for a required one the validator below refuses it (the
+ * `422` comes from a validator, not from the type).
  */
 export const zAccountSettingsChange = z.object({
     language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish(),
-    product_emails: z.boolean().optional().default(false),
+    product_emails: z.boolean().nullish(),
     theme: z.enum([
         'light',
         'dark',
         'system'
-    ]).optional().default('system'),
+    ]).nullish(),
     time_zone: z.string().max(64).nullish()
 });
 
