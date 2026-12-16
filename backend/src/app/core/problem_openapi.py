@@ -14,12 +14,9 @@ from typing import Annotated, Any, Literal, Union, cast
 from fastapi import FastAPI
 from pydantic import ConfigDict, Field, create_model
 
-from app.core.problems import (
-    PROBLEM_MEDIA_TYPE,
-    VALIDATION_FAILED,
-    FieldError,
-    ProblemCode,
-)
+from app.core.problem_codes import VALIDATION_FAILED
+from app.core.problem_model import ProblemCode
+from app.core.problems import PROBLEM_MEDIA_TYPE, FieldError
 
 SCHEMA_PREFIX = "#/components/schemas/"
 JSON_MEDIA_TYPE = "application/json"

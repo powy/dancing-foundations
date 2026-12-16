@@ -1,0 +1,332 @@
+{
+  "codes": {
+    "bad_request": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 400,
+      "title": "Bad request",
+      "type": "/problems/bad-request"
+    },
+    "conflict": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 409,
+      "title": "Conflict",
+      "type": "/problems/conflict"
+    },
+    "forbidden": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Forbidden",
+      "type": "/problems/forbidden"
+    },
+    "internal_error": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 500,
+      "title": "Internal error",
+      "type": "/problems/internal-error"
+    },
+    "malformed_json": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 400,
+      "title": "Malformed JSON",
+      "type": "/problems/malformed-json"
+    },
+    "method_not_allowed": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 405,
+      "title": "Method not allowed",
+      "type": "/problems/method-not-allowed"
+    },
+    "not_found": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 404,
+      "title": "Not found",
+      "type": "/problems/not-found"
+    },
+    "payload_too_large": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 413,
+      "title": "Payload too large",
+      "type": "/problems/payload-too-large"
+    },
+    "precondition_failed": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 412,
+      "title": "Precondition failed",
+      "type": "/problems/precondition-failed"
+    },
+    "precondition_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 428,
+      "title": "Precondition required",
+      "type": "/problems/precondition-required"
+    },
+    "service_unavailable": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 503,
+      "title": "Service unavailable",
+      "type": "/problems/service-unavailable"
+    },
+    "too_many_requests": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 429,
+      "title": "Too many requests",
+      "type": "/problems/too-many-requests"
+    },
+    "unauthenticated": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 401,
+      "title": "Authentication required",
+      "type": "/problems/unauthenticated"
+    },
+    "unsupported_media_type": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 415,
+      "title": "Unsupported media type",
+      "type": "/problems/unsupported-media-type"
+    },
+    "validation_failed": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 422,
+      "title": "Validation failed",
+      "type": "/problems/validation-failed"
+    }
+  },
+  "field_codes": {
+    "greater_than": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "gt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "gt"
+        ],
+        "title": "GreaterThan",
+        "type": "object"
+      }
+    },
+    "greater_than_or_equal": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "ge": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ge"
+        ],
+        "title": "GreaterOrEqual",
+        "type": "object"
+      }
+    },
+    "invalid": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "invalid_choice": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "invalid_format": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "invalid_json": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "invalid_type": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "less_than": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "lt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lt"
+        ],
+        "title": "LessThan",
+        "type": "object"
+      }
+    },
+    "less_than_or_equal": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "le": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "le"
+        ],
+        "title": "LessOrEqual",
+        "type": "object"
+      }
+    },
+    "required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "string_too_long": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "max_length": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_length"
+        ],
+        "title": "MaxLength",
+        "type": "object"
+      }
+    },
+    "string_too_short": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "min_length": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_length"
+        ],
+        "title": "MinLength",
+        "type": "object"
+      }
+    },
+    "too_long": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "max_length": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_length"
+        ],
+        "title": "MaxLength",
+        "type": "object"
+      }
+    },
+    "too_short": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "min_length": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_length"
+        ],
+        "title": "MinLength",
+        "type": "object"
+      }
+    },
+    "unknown_field": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "unknown_parameter": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    }
+  }
+}
