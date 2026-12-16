@@ -18,4 +18,14 @@ MIGRATIONS_LOCATION = "foundation_auth:migrations/versions"
 # sides of its comparison (ADR-0011): they are in the database and in no model of the
 # application, or in a model the application loads so that its foreign keys resolve. A revision
 # that creates a table of the package adds its name here in the same change.
-TABLE_NAMES: frozenset[str] = frozenset()
+TABLE_NAMES: frozenset[str] = frozenset(
+    {
+        "accounts",
+        "sign_in_methods",
+        "credentials",
+        "sessions",
+        "auth_tokens",
+        "auth_factors",
+        "auth_events",
+    }
+)
