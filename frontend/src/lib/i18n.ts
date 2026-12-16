@@ -12,3 +12,10 @@ export function startLanguage(): void {
   }
   document.documentElement.lang = getLocale();
 }
+
+// The language the API is told for the emails it sends: the page's own, unless it is the
+// pseudo-locale, which no backend offers (the API then uses its first language).
+export function emailLanguage(): string | undefined {
+  const language = getLocale();
+  return language === PSEUDO_LOCALE ? undefined : language;
+}

@@ -25,6 +25,7 @@ from workflows import read_workflow, workflow_files
 from repo_checks import ci_plan
 
 COMPOSE_FILE = "infra/e2e/docker-compose.yml"
+MAIL_FILE = "infra/e2e/mail.yml"
 DOCKER = shutil.which("docker") or "docker"
 VARIABLE = re.compile(r"\$\{(?P<name>[A-Z0-9_]+)(?::-(?P<default>[^}]*))?\}")
 DEFAULT_IMAGE = "snacky-app:local"
@@ -80,6 +81,30 @@ def test_the_worker_is_the_image_of_the_api_run_after_the_migration_with_its_set
     assert worker["environment"] == {"APP_DATABASE_URL": api["environment"]["APP_DATABASE_URL"]}
     assert worker["depends_on"] == {"migrate": {"condition": "service_completed_successfully"}}
     assert "ports" not in worker
+
+
+def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite_and_the_sign_up_flag(
+    repository_root: Path,
+) -> None:
+    mail = yaml.safe_load((repository_root / MAIL_FILE).read_text(encoding="utf-8"))
+    services = mail["services"]
+    development = yaml.safe_load(
+        (repository_root / "infra/docker-compose.yml").read_text(encoding="utf-8")
+    )
+
+    # The same image as the development services, with no published port.
+    assert services["mailpit"]["image"] == development["services"]["mailpit"]["image"]
+    assert "ports" not in services["mailpit"]
+    # Only the worker runs as development, since production refuses plain SMTP; the API keeps
+    # its production settings and gets the sign-up flag.
+    assert services["worker"]["environment"] == {
+        "APP_ENVIRONMENT": "development",
+        "APP_EMAIL_SMTP_HOST": "mailpit",
+    }
+    assert services["api"]["environment"] == {"FLAG_SIGN_UP": "true"}
+    assert services["playwright"]["environment"]["MAILPIT_URL"] == "http://mailpit:8025"
+    for name in ("worker", "playwright"):
+        assert services[name]["depends_on"] == {"mailpit": {"condition": "service_healthy"}}
 
 
 def test_the_stack_opens_no_port_on_the_machine(compose: dict[str, Any]) -> None:
@@ -216,10 +241,9 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
         re.findall(r"testMatch: SESSION_COOKIE_TEST", configuration)
         == ["testMatch: SESSION_COOKIE_TEST"] * 2
     )
-    assert sorted(path.name for path in (repository_root / "e2e/tests").iterdir()) == [
-        "session-cookie.spec.ts",
-        "smoke.spec.ts",
-    ]
+    assert sorted(
+        path.name for path in (repository_root / "e2e/tests").iterdir() if path.is_file()
+    ) == ["session-cookie.spec.ts", "sign-up.spec.ts", "smoke.spec.ts"]
     # An `only` left in a test would silently skip the others; the suite refuses it.
     assert "forbidOnly: true" in configuration
 
@@ -325,9 +349,15 @@ class Stack:
         )  # fmt: skip
 
 
+class MailStack(Stack):
+    """The stack the suite runs on: the base file and the one that adds Mailpit."""
+
+    files = (COMPOSE_FILE, MAIL_FILE)
+
+
 @pytest.fixture(scope="module")
 def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[Stack]:
-    running = Stack(repository_root)
+    running = MailStack(repository_root)
     # A stack a former run left behind (a killed process) would hold the network's address.
     running.compose("down", "--volumes", "--remove-orphans", check=False)
     try:
