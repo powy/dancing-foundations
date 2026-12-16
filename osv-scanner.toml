@@ -15,6 +15,12 @@ license.override = ["MIT"]
 reason = "This repository's own package in scripts/, never published: it carries the repository's license (ADR-0039)."
 
 [[PackageOverrides]]
+name = "foundation-auth"
+ecosystem = "PyPI"
+license.override = ["MIT"]
+reason = "This repository's own package in packages/auth/, never published: it carries the repository's license (ADR-0039)."
+
+[[PackageOverrides]]
 name = "backend"
 ecosystem = "PyPI"
 license.override = ["MIT"]
