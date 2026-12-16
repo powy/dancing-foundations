@@ -8,7 +8,7 @@ The details are checked against the action's declaration before anything is writ
 import datetime as dt
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from opentelemetry import trace
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +23,7 @@ from app.platform.audit.registry import AuditAction, Details
 class Actor:
     """The person responsible for an action: an account, an operator or the system (ADR-0077)."""
 
-    type: str
+    type: Literal["account", "operator", "system"]
     id: uuid.UUID | None
 
 

@@ -75,16 +75,26 @@ def test_the_application_role_cannot_change_or_delete_a_log_line_or_the_table(
 def test_the_application_role_has_exactly_select_and_insert_on_the_log(
     cloned_database: ClonedDatabase,
 ) -> None:
-    rights = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
-    held = {
-        right
-        for right in rights
-        if run(
-            cloned_database.application_url,
-            f"SELECT has_table_privilege(current_user, 'audit_events', '{right}')",  # noqa: S608
-        )
-        == [(True,)]
-    }
+    rights = (
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE",
+        "TRUNCATE",
+        "REFERENCES",
+        "TRIGGER",
+        "MAINTAIN",
+    )
+    held = set()
+    for right in rights:
+        queries = [f"SELECT has_table_privilege(current_user, 'audit_events', '{right}')"]  # noqa: S608
+        # A right on one column only is a right too (ADR-0081: an excess fails).
+        if right in ("SELECT", "INSERT", "UPDATE", "REFERENCES"):
+            queries.append(
+                f"SELECT has_any_column_privilege(current_user, 'audit_events', '{right}')"
+            )  # noqa: S608
+        if any(run(cloned_database.application_url, q) == [(True,)] for q in queries):
+            held.add(right)
 
     assert held == {"SELECT", "INSERT"}
 

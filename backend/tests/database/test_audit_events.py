@@ -377,24 +377,78 @@ async def failing_record(*_arguments: object) -> None:
     raise EventNotWrittenError
 
 
+# Each action, as a call of the signed-in owner: (organization, member, other owner) are known.
+ACTIONS = {
+    "created": lambda api, org, member, other: api.post(ORGANIZATIONS, json={"name": "New"}),
+    "renamed": lambda api, org, member, other: api.patch(
+        f"{ORGANIZATIONS}/{org}", json={"name": "Globex"}, headers={"If-Match": '"1"'}
+    ),
+    "deleted": lambda api, org, member, other: api.post(
+        f"{ORGANIZATIONS}/{org}/delete", json={"name": "Acme"}
+    ),
+    "role_changed": lambda api, org, member, other: api.patch(
+        f"{ORGANIZATIONS}/{org}/members/{member}", json={"role": "admin"}
+    ),
+    "removed": lambda api, org, member, other: api.delete(
+        f"{ORGANIZATIONS}/{org}/members/{member}"
+    ),
+    "left": lambda api, org, member, other: api.post(f"{ORGANIZATIONS}/{org}/leave"),
+    "invited": lambda api, org, member, other: api.post(
+        f"{ORGANIZATIONS}/{org}/invitations", json={"email": "new@example.org", "role": "member"}
+    ),
+}
+
+
+def business_rows(database: ClonedDatabase) -> list[list[tuple[Any, ...]]]:
+    return [
+        owner_query(database, f"SELECT * FROM {table} ORDER BY id")  # noqa: S608
+        for table in ("organizations", "memberships", "invitations", "email_outbox")
+    ]
+
+
+@pytest.mark.parametrize("action", list(ACTIONS))
 def test_an_event_that_cannot_be_written_rolls_the_action_back(
-    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch, action: str
 ) -> None:
     owner_id, address = create_account(cloned_database)
-    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    other_id, _ = create_account(cloned_database)
+    member_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (other_id, "owner"), (member_id, "member")]
+    )
+    before = business_rows(cloned_database)
     monkeypatch.setattr("app.platform.organizations.routes.record_event", failing_record)
+    monkeypatch.setattr("app.platform.organizations.invitation_routes.record_event", failing_record)
     with build_api(cloned_database) as api:
         sign_in(api, address)
 
         with pytest.raises(EventNotWrittenError):
-            api.post(ORGANIZATIONS, json={"name": "New"})
-        with pytest.raises(EventNotWrittenError):
-            api.post(f"{ORGANIZATIONS}/{organization_id}/delete", json={"name": "Acme"})
+            ACTIONS[action](api, organization_id, member_id, other_id)
 
-    # The creation and the deletion both left the data as it was.
-    assert owner_query(cloned_database, "SELECT name FROM organizations") == [("Acme",)]
-    assert owner_query(cloned_database, "SELECT count(*) FROM memberships") == [(1,)]
+    assert business_rows(cloned_database) == before
     assert events(cloned_database) == []
+
+
+def test_an_acceptance_whose_event_cannot_be_written_leaves_the_invitation_open(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner_id, owner_address = create_account(cloned_database)
+    _, guest_address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    sign_in(api, owner_address)
+    body = {"email": guest_address, "role": "member"}
+    assert api.post(f"{ORGANIZATIONS}/{organization_id}/invitations", json=body).status_code == 201
+    api.cookies.clear()
+    sign_in(api, guest_address)
+    (token,) = tokens_in_outbox(cloned_database)
+    before = business_rows(cloned_database)
+    monkeypatch.setattr("app.platform.organizations.invitation_routes.record_event", failing_record)
+
+    with pytest.raises(EventNotWrittenError):
+        api.post("/api/invitations/accept", json={"token": token})
+
+    assert business_rows(cloned_database) == before
+    assert [row[0] for row in events(cloned_database)] == ["membership.invited"]
 
 
 def test_a_request_without_a_session_records_nothing(

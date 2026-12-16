@@ -3,6 +3,7 @@
 import datetime as dt
 import re
 import uuid
+from typing import get_args
 
 import pytest
 from pydantic import ValidationError
@@ -15,6 +16,7 @@ from app.platform.audit.registry import (
     NoDetails,
     RoleChangeDetails,
     RoleDetails,
+    RoleName,
 )
 from app.platform.audit.service import (
     DetailsNotAllowedError,
@@ -22,9 +24,14 @@ from app.platform.audit.service import (
     account_actor,
     event_values,
 )
+from app.platform.organizations.permissions import Role
 
 NOW = dt.datetime(2026, 12, 16, 12, 0, tzinfo=dt.UTC)
 SOMEONE = uuid.UUID("018f0000-0000-7000-8000-000000000001")
+
+
+def test_the_role_names_of_the_details_are_the_roles() -> None:
+    assert set(get_args(RoleName)) == {role.value for role in Role}
 
 
 def test_every_action_has_a_code_of_the_form_area_dot_name_and_a_label_key() -> None:
