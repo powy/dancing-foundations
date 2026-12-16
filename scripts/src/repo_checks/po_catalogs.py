@@ -1,4 +1,10 @@
-"""Check the server's gettext catalogs of the emails against their template (ADR-0076).
+"""Check the gettext catalogs of the emails, and the description of each email (ADR-0076, CTR-R23).
+
+The catalogs live in `contract/emails/`, read by every backend. Beside them, one `<email>.md`
+describes each email: its message identifiers (the source texts), the named values of each, and
+the exact form of its link. The description and the template must agree: every text of the
+template is described, every described text is in the template, and the named values listed are
+the parameters of the text.
 
 The template `messages.pot` lists the source texts. Every language has a `.po` catalog that must
 translate exactly those texts: none missing, none left over from a text that was removed or
@@ -13,7 +19,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-LOCALE_FOLDER = Path("backend/src/app/platform/email/locale")
+LOCALE_FOLDER = Path("contract/emails")
+README = "README.md"
 TEMPLATE = "messages.pot"
 STATUS_FILE = "languages.json"
 CATALOG = Path("LC_MESSAGES/messages.po")
@@ -22,6 +29,9 @@ STATUSES = ("reviewed", "draft, not reviewed")
 # `%(name)s`, `%(count)d`: the parameters of a Python format; `%%` is a literal percent sign.
 PARAMETER = re.compile(r"%\((\w+)\)[sdif]")
 KEYWORD = re.compile(r"^(msgctxt|msgid_plural|msgid|msgstr(?:\[(\d+)\])?)\s+(.*)$")
+# A described message: `- "<source text>" | values: name, name` (`values: none` when it has none).
+MESSAGE_LINE = re.compile(r'^- "(.+)" \| values: (.+)$')
+LINK_LINE = re.compile(r"^Link: (\S.*)$")
 ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
 
 
@@ -163,6 +173,56 @@ def problems_in_declarations(
     return problems
 
 
+def problems_in_description(
+    name: str, content: str, template: dict[str, Entry]
+) -> tuple[list[str], set[str]]:
+    """What is wrong in one email's description, and the source texts it describes."""
+    file = f"{LOCALE_FOLDER}/{name}"
+    lines = content.splitlines()
+    problems: list[str] = []
+    described: set[str] = set()
+    if not any(LINK_LINE.match(line) for line in lines):
+        problems.append(f"{file}: no `Link:` line (write `Link: none` when the email has no link)")
+    for line in lines:
+        match = MESSAGE_LINE.match(line)
+        if match is None:
+            continue
+        text, listed = match.group(1), match.group(2)
+        if text not in template:
+            problems.append(f'{file}: "{text}" is not in {TEMPLATE}')
+            continue
+        described.add(text)
+        values = set() if listed.strip() == "none" else {v.strip() for v in listed.split(",")}
+        source = template[text]
+        expected = parameters_of(source.msgid) | parameters_of(source.plural or "")
+        if values != expected:
+            problems.append(
+                f'{file}: "{text}" lists the values {sorted(values)}, '
+                f"the text has {sorted(expected)}"
+            )
+    if not described:
+        problems.append(f"{file}: describes no message")
+    return problems, described
+
+
+def problems_in_descriptions(folder: Path, template: dict[str, Entry]) -> list[str]:
+    """Every email has a description, and every text of the template is in one."""
+    files = sorted(path for path in folder.glob("*.md") if path.name != README)
+    problems: list[str] = []
+    described: set[str] = set()
+    for path in files:
+        found, texts = problems_in_description(
+            path.name, path.read_text(encoding="utf-8"), template
+        )
+        problems += found
+        described |= texts
+    problems += [
+        f'{LOCALE_FOLDER}: "{text}" is in {TEMPLATE} and in no email description'
+        for text in sorted(template.keys() - described)
+    ]
+    return problems
+
+
 def load(path: Path, display: str) -> tuple[dict[str, Entry], list[str]]:
     """Read one catalog; a file that cannot be parsed is a problem, not an exception."""
     try:
@@ -191,7 +251,11 @@ def check(root: Path) -> list[str]:
         problems += problems_in_catalog(language, catalog, template)
     settings = json.loads((root / SETTINGS_FILE).read_text(encoding="utf-8"))
     statuses = json.loads((folder / STATUS_FILE).read_text(encoding="utf-8"))
-    return problems + problems_in_declarations(languages, set(settings["locales"]), statuses)
+    return (
+        problems
+        + problems_in_descriptions(folder, template)
+        + problems_in_declarations(languages, set(settings["locales"]), statuses)
+    )
 
 
 def main(arguments: list[str]) -> int:
