@@ -19,6 +19,7 @@ WORKDIR /build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY frontend/package.json frontend/
 COPY e2e/package.json e2e/
+COPY conformance/package.json conformance/
 COPY packages/api-client/package.json packages/api-client/
 RUN pnpm install --frozen-lockfile --filter "frontend..."
 COPY packages/api-client/ packages/api-client/

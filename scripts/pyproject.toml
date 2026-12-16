@@ -30,11 +30,18 @@ testpaths = ["tests"]
 # Tests marked `services` start the Compose services: `mise run test:services` selects them.
 # Tests marked `image` use the built production image: `mise run test:image` selects them.
 # Tests marked `e2e` start the end-to-end stack: `mise run e2e` selects them.
-addopts = ["--strict-markers", "--strict-config", "-m", "not services and not image and not e2e"]
+# Tests marked `conformance` start the same stack for the conformance suite: `mise run conformance`.
+addopts = [
+  "--strict-markers",
+  "--strict-config",
+  "-m",
+  "not services and not image and not e2e and not conformance",
+]
 markers = [
   "services: starts the local services with Docker Compose",
   "image: uses Docker and the built production image (mise run test:image)",
   "req(requirement_id): the spec requirement the test covers, in exact form, such as RFD-R1 (ADR-0030)",
   "e2e: starts the end-to-end stack with Docker Compose and runs Playwright's container on it (mise run e2e)",
+  "conformance: starts the end-to-end stack with Docker Compose and runs the conformance suite on it (mise run conformance)",
 ]
 xfail_strict = true

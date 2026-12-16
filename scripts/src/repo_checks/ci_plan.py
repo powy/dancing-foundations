@@ -23,6 +23,7 @@ ALL_JOBS = frozenset(
         "compatibility",
         "web",
         "image",
+        "conformance",
         "clean-start",
     }
 )
@@ -40,7 +41,9 @@ BACKEND_JOBS = CHECKS_JOBS | {"database"}
 # jobs through `mise run lint` and `typecheck`; the `web` job builds it and runs its tests. The
 # unit tests of the git hooks run Biome and tsc from a copy of the frontend's configuration, so a
 # change to it can break them.
-FRONTEND_JOBS = frozenset({"lint", "typecheck", "unit", "web", "image", "clean-start"})
+FRONTEND_JOBS = frozenset(
+    {"lint", "typecheck", "unit", "web", "image", "conformance", "clean-start"}
+)
 # The pnpm workspace (ADR-0102): its root files, its one lockfile and the packages the web application
 # uses. The end-to-end suite's lint and types run in `lint` and `typecheck` too, so the frontend's
 # jobs cover them. Each project added to the workspace later gets its own rule.
@@ -49,6 +52,8 @@ WORKSPACE_PATHS = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "pac
 # scans it (ADR-0082, ADR-0078). Its own files, and the tests that read them, need the image job and
 # the unit tests; the tests of the image itself live in `scripts/`.
 IMAGE_JOBS = frozenset({"image", "unit"})
+# The conformance suite runs on the production image too: whatever builds a different image runs it.
+CONFORMANCE_JOBS = frozenset({"conformance"})
 IMAGE_FILES = frozenset({"infra/Dockerfile", ".dockerignore", ".trivyignore"})
 # The image tests start the `postgres` service and use its roles (ADR-0081).
 # The files the image tests share with the services tests: the markers, the fixtures, the lock.
@@ -80,6 +85,10 @@ CLEAN_START_FILES = frozenset(
         "scripts/tests/test_clean_start.py",
     }
 )
+# The tests that start the conformance stack, and the one they take their `Stack` from.
+CONFORMANCE_DRIVER_FILES = frozenset(
+    {"scripts/tests/test_conformance_stack.py", "scripts/tests/test_end_to_end_stack.py"}
+)
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
 # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
 WORKFLOW_JOBS = frozenset({"lint", "unit"})
@@ -103,13 +112,13 @@ SERVICES_TESTS = frozenset(
 # the suite's lint and types, which `lint` and `typecheck` run, and the tests that read its files.
 E2E_SUITE_FOLDER = "e2e/"
 E2E_STACK_FOLDER = "infra/e2e/"
-E2E_STACK_JOBS = frozenset({"unit"})
+E2E_STACK_JOBS = frozenset({"unit", "conformance"})
 # The contract folder and the conformance suite (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every
-# client. There is no conformance suite yet and the one client is the frontend's, whose lint (the
+# client. The conformance job runs the suite on the production image; the one client is the frontend's, whose lint (the
 # freshness of the document and of the client), types and tests run in these jobs. Each backend
 # or client added later is one more entry in the union, and the conformance job one more job.
 CONTRACT_PATHS = ("contract/", "conformance/")
-CONTRACT_JOBS = CHECKS_JOBS | {"web"}
+CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"}
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -154,7 +163,7 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
     if changed_path == RENOVATE_CONFIGURATION:
         return RENOVATE_JOBS
     if _is_image_path(changed_path):
-        return IMAGE_JOBS | CHECKS_JOBS
+        return IMAGE_JOBS | CHECKS_JOBS | CONFORMANCE_JOBS
     if changed_path.startswith(".github/"):
         return WORKFLOW_JOBS
     return _jobs_for_service_path(changed_path)
@@ -178,14 +187,16 @@ def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
 def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     if _is_migration_path(changed_path):
         if changed_path.startswith("backend/"):
-            return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS
+            return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
         return MIGRATION_JOBS
     if changed_path.startswith(BACKEND_TESTS_FOLDER):
         return BACKEND_JOBS
     if changed_path.startswith("backend/"):
-        return BACKEND_JOBS | {"image"} | CLEAN_START_JOBS
+        return BACKEND_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
+    if changed_path in CONFORMANCE_DRIVER_FILES:
+        return CHECKS_JOBS | CONFORMANCE_JOBS
     if changed_path in CLEAN_START_FILES:
         return CHECKS_JOBS | CLEAN_START_JOBS
     if changed_path.startswith("scripts/") or changed_path in CHECKS_CONFIGURATION_FILES:

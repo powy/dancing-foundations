@@ -11,6 +11,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !e2e/package.json
+!conformance/package.json
 !packages/api-client/package.json
 !packages/api-client/tsconfig.json
 !packages/api-client/openapi-ts.config.ts

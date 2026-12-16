@@ -9,7 +9,7 @@ The areas are the closed list of ADR-0124 (rule 5): `AUTH`, `SESSION`, `ORG`, `I
 
 A line is `` - `<identifier>`: <the guarantee, in one sentence>. Source: <the record or the proof>. `` and, for a `CASE-`, ` Not black-box: <why>.` The guarantee is about behavior; a value that is private to a backend (the content of a cursor, an `ETag`, the fingerprint of an idempotent request, the rate-limit key) is never part of one.
 
-This file grows with every slice that builds something observable. What it covers so far is the error format and validation, values private to a backend, background work and transactions; the other parts of CTR-R11 arrive with the slice that builds them.
+This file grows with every slice that builds something observable. What it covers so far is the error format and validation, configuration, health, serving and the security headers, values private to a backend, background work and transactions; the other parts of CTR-R11 arrive with the slice that builds them.
 
 ## Background work
 
@@ -25,7 +25,7 @@ This file grows with every slice that builds something observable. What it cover
 
 ## Errors and validation
 
-The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the rules about how they are used. Until the conformance suite exists (CTR-S5) the FastAPI backend's own tests prove them, and `conformance/errors/` will hold the table of invalid inputs with their expected codes, one fault at a time for a shape error.
+The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the rules about how they are used. `conformance/errors/` holds the table of invalid inputs with their expected codes, one fault at a time for a shape error. Its rows for a body (`CONF-ERR-003` to `CONF-ERR-008`) arrive with the first route that reads one; until then the FastAPI backend's own tests prove those lines.
 
 - `CONF-ERR-001`: Every error response is `application/problem+json` with exactly the members `type`, `title`, `status`, `code`, `params`, `errors` and `request_id`, and its `status` is the HTTP status. Source: ADR-0083.
 - `CONF-ERR-002`: The `code` of an error response, and of every entry of `errors`, is listed in `problem-codes.json`; `type` is `/problems/` followed by the code with its underscores written as dashes; `params` has exactly the parameters the schema of that code lists. Source: ADR-0083, CTR-R8.
@@ -37,8 +37,24 @@ The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the r
 - `CONF-ERR-008`: A route that reads a JSON body refuses a body whose `Content-Type` names another media type with `415` and the code `unsupported_media_type`, before it reads the body. A request with no `Content-Type` is read as JSON. Source: CTR-R9.
 - `CONF-ERR-009`: A query parameter the route does not declare is answered `422` with the code `validation_failed` and, for each such parameter, an entry located at `["query", <name>]` with the code `unknown_parameter`; the route does not run. Source: CTR-R9.
 - `CONF-ERR-010`: No submitted value, no message of the language or of a library, and no constraint other than the ones a code lists as parameters is in an error response. Source: ADR-0083.
-- `CONF-ERR-011`: A route that does not exist is answered `404` with the code `not_found`, and a method the route does not allow `405` with the code `method_not_allowed` and the `Allow` header. Source: ADR-0083.
+- `CONF-ERR-011`: A route that does not exist is answered `404` with the code `not_found`, and a method that a health check or a page address does not allow `405` with the code `method_not_allowed` and the `Allow` header. Source: ADR-0083.
 - `CONF-ERR-012`: A failure of the server is answered `500` with the code `internal_error` and the `request_id`, and nothing else of the failure. Source: ADR-0083, ADR-0091.
+
+## Configuration and health
+
+- `CONF-CONFIG-001`: `GET /api/config` answers without any credential, with the members of its schema only: `flags` (the release flags marked for the frontend, each a boolean) and `enabled_languages` (the languages of `ENABLED_LOCALES`, in the configured order), and with `Cache-Control: no-cache`. Source: ADR-0082, ADR-0089, CTR-R27.
+- `CONF-CONFIG-002`: `GET /api/config` carries nothing of the settings but those two lists: no secret, address or setting name is in the body. Source: ADR-0082.
+- `CONF-PROC-001`: `GET /healthz` answers `200` with `{"status": "ok"}`. Source: ADR-0080.
+- `CONF-PROC-002`: `GET /readyz` answers `200` with `{"status": "ready"}` while the database answers and the process is not stopping. Source: ADR-0080.
+
+## Serving and security headers
+
+- `CONF-STATIC-001`: Every response, whatever its status and its kind (a page, a file, an API answer, an error), carries `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and the `Content-Security-Policy` of ADR-0099 with its exact value. Source: ADR-0099, CTR-R27.
+- `CONF-STATIC-002`: An address no route took, with no extension and outside `/api`, answers `200` with the HTML page and `Cache-Control: no-cache`. Source: ADR-0082.
+- `CONF-STATIC-003`: A built file whose name carries a fingerprint of its content is sent with `Cache-Control: public, max-age=31536000, immutable`. Source: ADR-0082.
+- `CONF-STATIC-004`: A file that does not exist (under `assets/`, or an address with an extension) is a real `404` with `Cache-Control: no-store`, never the HTML page. Source: ADR-0082.
+- `CONF-STATIC-005`: An unknown address under `/api` is a `404` problem document with the code `not_found`, never the HTML page. Source: ADR-0082, ADR-0083.
+- `CONF-STATIC-006`: A method other than `GET` or `HEAD` on a page address, and any method the health checks do not take, is a `405` problem document with the code `method_not_allowed` and an `Allow` header. Source: ADR-0082.
 
 ## Values private to a backend
 

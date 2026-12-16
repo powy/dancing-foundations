@@ -68,6 +68,7 @@ def test_a_change_to_the_backend_also_needs_the_database_tests_and_the_image(
         "unit",
         "database",
         "image",
+        "conformance",
         "clean-start",
         "security",
     }
@@ -83,14 +84,17 @@ def test_a_change_to_the_backend_also_needs_the_database_tests_and_the_image(
         "conformance/package.json",
     ],
 )
-def test_a_change_to_the_contract_needs_the_jobs_of_the_client(changed_path: str) -> None:
+def test_a_change_to_the_contract_needs_the_conformance_job_and_the_jobs_of_the_client(
+    changed_path: str,
+) -> None:
     # A document under `contract/` is not a plain document: the client generated from it and
-    # its freshness check run in these jobs.
+    # its freshness check run in these jobs, and the conformance suite proves a backend keeps it.
     assert jobs_for_changed_paths([changed_path]) == {
         "lint",
         "typecheck",
         "unit",
         "web",
+        "conformance",
         "security",
     }
 
@@ -123,6 +127,7 @@ def test_a_change_to_the_image_files_needs_the_image_job_and_the_checks(
         "typecheck",
         "unit",
         "image",
+        "conformance",
         "security",
     }
 
@@ -151,6 +156,7 @@ def test_a_change_to_the_frontend_needs_its_checks_build_and_hook_tests(changed_
         "unit",
         "web",
         "image",
+        "conformance",
         "clean-start",
         "security",
     }
@@ -346,10 +352,11 @@ def test_a_change_to_the_end_to_end_suite_checks_its_lint_and_types_and_no_stack
 
 
 @pytest.mark.parametrize("changed_path", ["infra/e2e/docker-compose.yml", "infra/e2e/Caddyfile"])
-def test_a_change_to_the_end_to_end_stack_runs_the_tests_that_read_its_files(
+def test_a_change_to_the_end_to_end_stack_runs_the_tests_that_read_its_files_and_the_suite_on_it(
     changed_path: str,
 ) -> None:
-    assert jobs_for_changed_paths([changed_path]) == {"unit", "security"}
+    # The conformance suite runs on this stack (ADR-0124); the end-to-end suite is the queue's.
+    assert jobs_for_changed_paths([changed_path]) == {"unit", "conformance", "security"}
 
 
 @pytest.mark.parametrize(
