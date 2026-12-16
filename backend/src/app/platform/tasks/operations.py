@@ -161,3 +161,43 @@ async def purge_rate_limit_counters(timestamp: int) -> None:
     finally:
         await engine.dispose()
     logger.info("purged %d rate-limit counters", removed)
+
+
+# An exchange with a provider lives 10 minutes (ADR-0017); its row is removed a day after it
+# expired, whether it was used or not (ADR-0079). Expiry is checked when a return is read, so the
+# purge only keeps the table small.
+PURGE_OIDC_EXCHANGES = "platform.tasks.purge_oidc_exchanges"
+PURGE_OIDC_EXCHANGES_CRON = "47 3 * * *"
+OIDC_EXCHANGE_DOOMED = text(
+    "DELETE FROM oidc_exchanges WHERE state_hash IN ("
+    "SELECT state_hash FROM oidc_exchanges"
+    " WHERE expires_at < clock_timestamp() - interval '24 hours'"
+    " ORDER BY expires_at LIMIT :size)"
+)
+
+
+async def purge_oidc_exchanges_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> int:
+    """Remove the exchanges that expired over a day ago, one short transaction per batch."""
+    total = 0
+    for _ in range(MAX_PURGE_BATCHES):
+        async with session_factory() as session, session.begin():
+            result = await session.execute(OIDC_EXCHANGE_DOOMED, {"size": PURGE_BATCH_SIZE})
+            removed = int(result.rowcount)  # type: ignore[attr-defined]
+        total += removed
+        if removed < PURGE_BATCH_SIZE:
+            break
+    return total
+
+
+@app.periodic(cron=PURGE_OIDC_EXCHANGES_CRON)
+@app.task(name=PURGE_OIDC_EXCHANGES, queueing_lock=PURGE_OIDC_EXCHANGES)
+async def purge_oidc_exchanges(timestamp: int) -> None:
+    """Delete the exchanges with a provider past their retention; idempotent by nature."""
+    engine = create_database_engine(load_settings())
+    try:
+        removed = await purge_oidc_exchanges_in_batches(create_session_factory(engine))
+    finally:
+        await engine.dispose()
+    logger.info("purged %d identity provider exchanges", removed)

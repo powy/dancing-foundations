@@ -452,6 +452,19 @@
         "title": "NoParams",
         "type": "object"
       },
+      "OidcAuthorization": {
+        "properties": {
+          "authorization_url": {
+            "title": "Authorization Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url"
+        ],
+        "title": "OidcAuthorization",
+        "type": "object"
+      },
       "PasswordResetCompleteRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1440,6 +1453,156 @@
           }
         },
         "summary": "Complete"
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "operationId": "auth_oidc_callback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Always a redirect: to the main page when the person is signed in or has re-authenticated, to the sign-in page otherwise."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Callback"
+      }
+    },
+    "/api/auth/oidc/reauthenticate": {
+      "post": {
+        "operationId": "auth_oidc_start_reauthentication",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcAuthorization"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Start Reauthentication"
+      }
+    },
+    "/api/auth/oidc/sign-in": {
+      "post": {
+        "operationId": "auth_oidc_start_sign_in",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcAuthorization"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Start Sign In"
       }
     },
     "/api/auth/password-reset": {

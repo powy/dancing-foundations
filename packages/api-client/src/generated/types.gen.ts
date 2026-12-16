@@ -257,6 +257,16 @@ export type NoParams = {
 };
 
 /**
+ * OidcAuthorization
+ */
+export type OidcAuthorization = {
+    /**
+     * Authorization Url
+     */
+    authorization_url: string;
+};
+
+/**
  * PasswordResetCompleteRequest
  */
 export type PasswordResetCompleteRequest = {
@@ -820,6 +830,93 @@ export type AuthEmailChangeCompleteResponses = {
 };
 
 export type AuthEmailChangeCompleteResponse = AuthEmailChangeCompleteResponses[keyof AuthEmailChangeCompleteResponses];
+
+export type AuthOidcCallbackData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Code
+         */
+        code?: string | null;
+        /**
+         * State
+         */
+        state?: string | null;
+        /**
+         * Error
+         */
+        error?: string | null;
+    };
+    url: '/api/auth/oidc/callback';
+};
+
+export type AuthOidcCallbackErrors = {
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type AuthOidcCallbackError = AuthOidcCallbackErrors[keyof AuthOidcCallbackErrors];
+
+export type AuthOidcStartReauthenticationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/oidc/reauthenticate';
+};
+
+export type AuthOidcStartReauthenticationErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthOidcStartReauthenticationError = AuthOidcStartReauthenticationErrors[keyof AuthOidcStartReauthenticationErrors];
+
+export type AuthOidcStartReauthenticationResponses = {
+    /**
+     * Successful Response
+     */
+    200: OidcAuthorization;
+};
+
+export type AuthOidcStartReauthenticationResponse = AuthOidcStartReauthenticationResponses[keyof AuthOidcStartReauthenticationResponses];
+
+export type AuthOidcStartSignInData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/oidc/sign-in';
+};
+
+export type AuthOidcStartSignInErrors = {
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthOidcStartSignInError = AuthOidcStartSignInErrors[keyof AuthOidcStartSignInErrors];
+
+export type AuthOidcStartSignInResponses = {
+    /**
+     * Successful Response
+     */
+    200: OidcAuthorization;
+};
+
+export type AuthOidcStartSignInResponse = AuthOidcStartSignInResponses[keyof AuthOidcStartSignInResponses];
 
 export type AuthPasswordResetData = {
     body: PasswordResetRequest;

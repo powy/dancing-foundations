@@ -5,8 +5,8 @@ import * as z from 'zod';
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountGetData, AccountGetErrors, AccountGetResponses, AccountSettingsGetData, AccountSettingsGetErrors, AccountSettingsGetResponses, AccountSettingsUpdateData, AccountSettingsUpdateErrors, AccountSettingsUpdateResponses, AccountSignInMethodsListData, AccountSignInMethodsListErrors, AccountSignInMethodsListResponses, AuthEmailChangeCompleteData, AuthEmailChangeCompleteErrors, AuthEmailChangeCompleteResponses, AuthEmailChangeData, AuthEmailChangeErrors, AuthEmailChangeResponses, AuthPasswordResetCompleteData, AuthPasswordResetCompleteErrors, AuthPasswordResetCompleteResponses, AuthPasswordResetData, AuthPasswordResetErrors, AuthPasswordResetResponses, AuthReauthenticateData, AuthReauthenticateErrors, AuthReauthenticateResponses, AuthSignInData, AuthSignInErrors, AuthSignInResponses, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereErrors, AuthSignOutEverywhereResponses, AuthSignOutResponses, AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses } from './types.gen';
-import { zAccountGetResponse, zAccountSettingsGetResponse, zAccountSettingsUpdateBody, zAccountSettingsUpdateHeaders, zAccountSettingsUpdateResponse, zAccountSignInMethodsListResponse, zAuthEmailChangeBody, zAuthEmailChangeCompleteBody, zAuthEmailChangeCompleteResponse, zAuthPasswordResetBody, zAuthPasswordResetCompleteBody, zAuthPasswordResetCompleteResponse, zAuthReauthenticateBody, zAuthReauthenticateResponse, zAuthSignInBody, zAuthSignInResponse, zAuthSignOutEverywhereResponse, zAuthSignOutResponse, zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zHealthLivenessResponse, zHealthReadinessResponse } from './zod.gen';
+import type { AccountGetData, AccountGetErrors, AccountGetResponses, AccountSettingsGetData, AccountSettingsGetErrors, AccountSettingsGetResponses, AccountSettingsUpdateData, AccountSettingsUpdateErrors, AccountSettingsUpdateResponses, AccountSignInMethodsListData, AccountSignInMethodsListErrors, AccountSignInMethodsListResponses, AuthEmailChangeCompleteData, AuthEmailChangeCompleteErrors, AuthEmailChangeCompleteResponses, AuthEmailChangeData, AuthEmailChangeErrors, AuthEmailChangeResponses, AuthOidcCallbackData, AuthOidcCallbackErrors, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationErrors, AuthOidcStartReauthenticationResponses, AuthOidcStartSignInData, AuthOidcStartSignInErrors, AuthOidcStartSignInResponses, AuthPasswordResetCompleteData, AuthPasswordResetCompleteErrors, AuthPasswordResetCompleteResponses, AuthPasswordResetData, AuthPasswordResetErrors, AuthPasswordResetResponses, AuthReauthenticateData, AuthReauthenticateErrors, AuthReauthenticateResponses, AuthSignInData, AuthSignInErrors, AuthSignInResponses, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereErrors, AuthSignOutEverywhereResponses, AuthSignOutResponses, AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses } from './types.gen';
+import { zAccountGetResponse, zAccountSettingsGetResponse, zAccountSettingsUpdateBody, zAccountSettingsUpdateHeaders, zAccountSettingsUpdateResponse, zAccountSignInMethodsListResponse, zAuthEmailChangeBody, zAuthEmailChangeCompleteBody, zAuthEmailChangeCompleteResponse, zAuthOidcCallbackQuery, zAuthOidcStartReauthenticationResponse, zAuthOidcStartSignInResponse, zAuthPasswordResetBody, zAuthPasswordResetCompleteBody, zAuthPasswordResetCompleteResponse, zAuthReauthenticateBody, zAuthReauthenticateResponse, zAuthSignInBody, zAuthSignInResponse, zAuthSignOutEverywhereResponse, zAuthSignOutResponse, zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zHealthLivenessResponse, zHealthReadinessResponse } from './zod.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -116,6 +116,47 @@ export const authEmailChangeComplete = <ThrowOnError extends boolean = false>(op
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Callback
+ */
+export const authOidcCallback = <ThrowOnError extends boolean = false>(options?: Options<AuthOidcCallbackData, ThrowOnError>): RequestResult<unknown, AuthOidcCallbackErrors, ThrowOnError> => (options?.client ?? client).get<unknown, AuthOidcCallbackErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zAuthOidcCallbackQuery.optional()
+    }).parseAsync(data),
+    url: '/api/auth/oidc/callback',
+    ...options
+});
+
+/**
+ * Start Reauthentication
+ */
+export const authOidcStartReauthentication = <ThrowOnError extends boolean = false>(options?: Options<AuthOidcStartReauthenticationData, ThrowOnError>): RequestResult<AuthOidcStartReauthenticationResponses, AuthOidcStartReauthenticationErrors, ThrowOnError> => (options?.client ?? client).post<AuthOidcStartReauthenticationResponses, AuthOidcStartReauthenticationErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zAuthOidcStartReauthenticationResponse.parseAsync(data),
+    url: '/api/auth/oidc/reauthenticate',
+    ...options
+});
+
+/**
+ * Start Sign In
+ */
+export const authOidcStartSignIn = <ThrowOnError extends boolean = false>(options?: Options<AuthOidcStartSignInData, ThrowOnError>): RequestResult<AuthOidcStartSignInResponses, AuthOidcStartSignInErrors, ThrowOnError> => (options?.client ?? client).post<AuthOidcStartSignInResponses, AuthOidcStartSignInErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zAuthOidcStartSignInResponse.parseAsync(data),
+    url: '/api/auth/oidc/sign-in',
+    ...options
 });
 
 /**

@@ -1,0 +1,69 @@
+{
+  "interactiveLogin": false,
+  "tokenCallbacks": [
+    {
+      "issuerId": "main",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {
+            "sub": "subject-ada",
+            "email": "ada@example.org",
+            "email_verified": true,
+            "auth_time": 1000
+          }
+        }
+      ]
+    },
+    {
+      "issuerId": "no-auth-time",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {"sub": "subject-ada", "email": "ada@example.org", "email_verified": true}
+        }
+      ]
+    },
+    {
+      "issuerId": "other-subject",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {"sub": "subject-grace", "email": "grace@example.org", "email_verified": true, "auth_time": 1000}
+        }
+      ]
+    },
+    {
+      "issuerId": "announces-an-existing-address",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {"sub": "subject-stranger", "email": "ada@example.org", "email_verified": true}
+        }
+      ]
+    },
+    {
+      "issuerId": "wrong-audience",
+      "requestMappings": [
+        {"requestParam": "code", "match": "*", "claims": {"sub": "subject-ada", "aud": ["someone-else"]}}
+      ]
+    },
+    {
+      "issuerId": "wrong-issuer",
+      "requestMappings": [
+        {"requestParam": "code", "match": "*", "claims": {"sub": "subject-ada", "iss": "https://evil.example"}}
+      ]
+    },
+    {
+      "issuerId": "expired",
+      "tokenExpiry": -3600,
+      "requestMappings": [
+        {"requestParam": "code", "match": "*", "claims": {"sub": "subject-ada"}}
+      ]
+    }
+  ]
+}

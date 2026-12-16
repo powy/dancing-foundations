@@ -345,8 +345,8 @@ run = "docker compose --profile observability up -d --wait observability"
 
 # The test database is disposable and not durable (ADR-0032).
 [tasks."services:test"]
-description = "Start the disposable test database and Mailpit, and wait until healthy"
-run = "docker compose up -d --wait postgres-test mailpit"
+description = "Start the disposable test database, Mailpit and the mock identity provider, and wait until they run"
+run = "docker compose up -d --wait postgres-test mailpit oidc"
 
 # Starts its own copies of the services under a throwaway project name and free ports,
 # and removes them: it never touches the services of `services:dev` or `services:test`.

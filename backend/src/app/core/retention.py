@@ -142,6 +142,15 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         ),
         origin="ADR-0079, ADR-0085",
     ),
+    "oidc_exchanges": Delay(
+        days=1,
+        starts_at="Expiry of the exchange (10 minutes after it starts)",
+        purge_condition=(
+            "The exchange is expired, used or not; a return finds nothing once it has expired, "
+            "whatever the purge does"
+        ),
+        origin="ADR-0017, ADR-0079",
+    ),
     "procrastinate_jobs": Delay(
         days=FINISHED_JOBS_RETENTION_DAYS,
         starts_at="End of execution",

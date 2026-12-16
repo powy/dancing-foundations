@@ -52,6 +52,12 @@ ALTER TABLE ONLY public.memberships
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT uq_memberships_organization_id_id UNIQUE (organization_id, id);
 
+ALTER TABLE ONLY public.oidc_exchanges
+    ADD CONSTRAINT fk_oidc_exchanges_session_id_sessions FOREIGN KEY (session_id) REFERENCES public.sessions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.oidc_exchanges
+    ADD CONSTRAINT pk_oidc_exchanges PRIMARY KEY (state_hash);
+
 ALTER TABLE ONLY public.organizations
     ADD CONSTRAINT fk_organizations_personal_account_id_accounts FOREIGN KEY (personal_account_id) REFERENCES public.accounts(id);
 
@@ -156,6 +162,10 @@ CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (accoun
 
 CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (account_id);
 
+CREATE INDEX ix_oidc_exchanges_expires_at ON public.oidc_exchanges USING btree (expires_at);
+
+CREATE INDEX ix_oidc_exchanges_session_id ON public.oidc_exchanges USING btree (session_id);
+
 CREATE INDEX ix_rate_limit_counters_window_end ON public.rate_limit_counters USING btree (window_end);
 
 CREATE INDEX ix_sessions_account_id ON public.sessions USING btree (account_id);
@@ -259,6 +269,21 @@ CREATE TABLE public.memberships (
     CONSTRAINT ck_memberships_role_is_known CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'member'::text])))
 );
 
+CREATE TABLE public.oidc_exchanges (
+    state_hash bytea NOT NULL,
+    purpose text NOT NULL,
+    nonce text NOT NULL,
+    code_verifier text NOT NULL,
+    session_id uuid,
+    created_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    consumed_at timestamp with time zone,
+    CONSTRAINT ck_oidc_exchanges_expiry_after_creation CHECK ((expires_at > created_at)),
+    CONSTRAINT ck_oidc_exchanges_purpose_known CHECK ((purpose = ANY (ARRAY['sign_in'::text, 'reauthenticate'::text]))),
+    CONSTRAINT ck_oidc_exchanges_session_matches_purpose CHECK (((purpose = 'reauthenticate'::text) = (session_id IS NOT NULL))),
+    CONSTRAINT ck_oidc_exchanges_state_hash_is_32_bytes CHECK ((octet_length(state_hash) = 32))
+);
+
 CREATE TABLE public.organizations (
     id uuid NOT NULL,
     is_personal boolean NOT NULL,
@@ -345,6 +370,8 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_factors TO app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_tokens TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credentials TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.oidc_exchanges TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sessions TO app_user;
 

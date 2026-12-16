@@ -195,6 +195,14 @@ class Settings(BaseSettings):
     rate_limit_reset_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
     rate_limit_reset_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
 
+    # Sign-in through an external OpenID Connect provider (ADR-0017). Off unless the three are set,
+    # together; the provider then returns to `APP_PUBLIC_URL`. The secret is never logged.
+    oidc_issuer: str | None = None
+    oidc_client_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    oidc_client_secret: Annotated[SecretStr | None, Field(repr=False)] = None
+    # Every call to the provider: discovery, its keys and the token endpoint (ADR-0065).
+    oidc_timeout_seconds: Annotated[float, Field(gt=0, le=60.0)] = 5.0
+
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
@@ -364,6 +372,54 @@ class Settings(BaseSettings):
             message = "APP_PUBLIC_URL must be an http or https address with no path"
             raise ValueError(message)
         return f"{parts.scheme}://{parts.netloc}"
+
+    @field_validator("oidc_issuer", mode="after")
+    @classmethod
+    def _oidc_issuer_is_an_address(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        if (
+            parts.scheme not in {"http", "https"}
+            or not parts.netloc
+            or parts.query
+            or parts.fragment
+        ):
+            message = "APP_OIDC_ISSUER must be an http or https address with no query"
+            raise ValueError(message)
+        return value
+
+    def oidc_is_configured(self) -> bool:
+        """Whether sign-in through an external provider is on: the issuer, client and secret are set."""
+        return (
+            self.oidc_issuer is not None
+            and self.oidc_client_id is not None
+            and self.oidc_client_secret is not None
+        )
+
+    @model_validator(mode="after")
+    def _oidc_is_complete_and_safe(self) -> Self:
+        # Activated by configuration (ADR-0017): all of it, or none of it. A half-set provider is
+        # a typo, and a process that ignored it would show no provider with no word of why.
+        names = (self.oidc_issuer, self.oidc_client_id, self.oidc_client_secret)
+        if any(value is not None for value in names) and not self.oidc_is_configured():
+            message = (
+                "APP_OIDC_ISSUER, APP_OIDC_CLIENT_ID and APP_OIDC_CLIENT_SECRET are set together "
+                "or not at all"
+            )
+            raise ValueError(message)
+        if not self.oidc_is_configured():
+            return self
+        if self.public_url is None:
+            message = "APP_OIDC_ISSUER needs APP_PUBLIC_URL: the provider returns to that address"
+            raise ValueError(message)
+        # The code and the client's secret travel to the provider: never in clear in production.
+        if self.environment is Environment.PRODUCTION and not (self.oidc_issuer or "").startswith(
+            "https://"
+        ):
+            message = "in production APP_OIDC_ISSUER must be an https address"
+            raise ValueError(message)
+        return self
 
     @model_validator(mode="after")
     def _shutdown_fits_the_grace_period(self) -> Self:

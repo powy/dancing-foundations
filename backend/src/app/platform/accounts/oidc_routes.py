@@ -1,0 +1,304 @@
+"""Sign in, and re-authenticate, through an external OpenID Connect provider (ADR-0017, ADR-0070).
+
+Off unless `APP_OIDC_ISSUER`, `APP_OIDC_CLIENT_ID` and `APP_OIDC_CLIENT_SECRET` are set: every
+route here then answers `404`, as a route that does not exist (the routes stay in the OpenAPI
+document, so the generated client does not depend on the configuration).
+
+- `POST /api/auth/oidc/sign-in` and `POST /api/auth/oidc/reauthenticate` start an exchange and
+  answer the address of the provider the browser goes to. They are `POST`s, so the CSRF check of
+  every unsafe request applies; the second needs a usable session.
+- `GET /api/auth/oidc/callback` is where the provider returns, the one `GET` that creates a
+  session (ADR-0018). It always answers a redirect: to the main page when the person is signed in
+  (or has re-authenticated), to the sign-in page otherwise. The reason of a refusal is logged and
+  never sent: the browser learns nothing an attacker could use.
+
+The code is exchanged at the provider with no transaction open (rule 4): the exchange is consumed
+and committed first, so a return that is replayed finds nothing, then the provider is called, then
+a second block writes the session or the proof.
+"""
+
+import logging
+import uuid
+from datetime import timedelta
+from typing import Annotated, assert_never
+
+from fastapi import Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
+from foundation_auth.oidc import (
+    Exchange,
+    Expected,
+    Identity,
+    OidcNotSignedIn,
+    OidcSignedIn,
+    Purpose,
+    Refusal,
+    TokenRefused,
+    authorization_url,
+    begin_exchange,
+    check_recent_authentication,
+    consume_exchange,
+    record_oidc_reauthentication,
+    record_oidc_refused,
+    record_oidc_sign_in,
+    validate_id_token,
+)
+from foundation_auth.rate_limit import Limited, Operation
+from foundation_auth.reauthentication import ReauthenticationRefused, find_current_session
+from foundation_auth.sessions import set_cookie_header
+from foundation_auth.sign_in import Occasion, OpenSession
+from pydantic import BaseModel, ConfigDict
+
+from app.core.clock import utc_now
+from app.core.config import Settings
+from app.core.contract_route import api_router
+from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
+from app.core.problem_openapi import problem_responses
+from app.core.problems import problem
+from app.core.request_id import current_request_id
+from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.accounts.oidc.adapter import OidcAdapter, ProviderError
+from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
+from app.platform.accounts.sign_in_routes import NO_STORE, session_token_of
+
+logger = logging.getLogger(__name__)
+
+SIGN_IN_PAGE = "/sign-in?error=oidc"
+HOME_PAGE = "/"
+# The longest `code` and `state` a return can carry: longer is not ours (a code is opaque and the
+# provider's, a `state` is 43 characters).
+MAX_CODE_LENGTH = 2048
+MAX_STATE_LENGTH = 64
+
+
+def require_oidc(request: Request) -> OidcAdapter:
+    """The adapter, or `404` while no provider is configured."""
+    adapter: OidcAdapter | None = getattr(request.app.state, "oidc", None)
+    if adapter is None:
+        raise HTTPException(status_code=404)
+    return adapter
+
+
+router = api_router(dependencies=[Depends(require_oidc)])
+
+
+class OidcAuthorization(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    authorization_url: str
+
+
+@router.post(
+    "/api/auth/oidc/sign-in",
+    operation_id="auth_oidc_start_sign_in",
+    response_model=OidcAuthorization,
+    responses=problem_responses(TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
+)
+async def start_sign_in(
+    request: Request, adapter: Annotated[OidcAdapter, Depends(require_oidc)]
+) -> Response:
+    # Every start writes a row: counted by the client's address like a sign-in (ADR-0085).
+    decision = await count_attempt(request, Operation.SIGN_IN, None)
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        return too_many_requests(decision)
+    return await _start(request, adapter, Purpose.SIGN_IN, None)
+
+
+@router.post(
+    "/api/auth/oidc/reauthenticate",
+    operation_id="auth_oidc_start_reauthentication",
+    response_model=OidcAuthorization,
+    responses=problem_responses(UNAUTHENTICATED, SERVICE_UNAVAILABLE),
+)
+async def start_reauthentication(
+    request: Request, adapter: Annotated[OidcAdapter, Depends(require_oidc)]
+) -> Response:
+    settings: Settings = request.app.state.settings
+    async with unit_of_work(engine_of(request)) as session:
+        current = await find_current_session(
+            session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
+        )
+    if current is None:
+        return problem(UNAUTHENTICATED, headers=NO_STORE)
+    return await _start(request, adapter, Purpose.REAUTHENTICATE, current.session_id)
+
+
+async def _start(
+    request: Request, adapter: OidcAdapter, purpose: Purpose, session_id: uuid.UUID | None
+) -> Response:
+    settings: Settings = request.app.state.settings
+    # The provider is read first, with no transaction open; the row is written after.
+    try:
+        provider = await adapter.provider()
+    except ProviderError:
+        return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
+    async with unit_of_work(engine_of(request)) as session:
+        started = await begin_exchange(
+            session,
+            purpose=purpose,
+            session_id=session_id,
+            now=utc_now(),
+        )
+    address = authorization_url(
+        provider,
+        started,
+        purpose,
+        timedelta(seconds=settings.reauthentication_max_age_seconds),
+    )
+    return JSONResponse(OidcAuthorization(authorization_url=address).model_dump(), headers=NO_STORE)
+
+
+def _redirect(settings: Settings, path: str, *, cookie: str | None = None) -> Response:
+    headers = dict(NO_STORE)
+    if cookie is not None:
+        headers["Set-Cookie"] = cookie
+    # `APP_PUBLIC_URL` is set whenever a provider is (settings validation).
+    return RedirectResponse(f"{settings.public_url}{path}", status_code=302, headers=headers)
+
+
+@router.get(
+    "/api/auth/oidc/callback",
+    operation_id="auth_oidc_callback",
+    status_code=302,
+    response_class=Response,
+    responses={
+        302: {
+            "description": (
+                "Always a redirect: to the main page when the person is signed in or has "
+                "re-authenticated, to the sign-in page otherwise."
+            )
+        }
+    },
+)
+async def callback(
+    request: Request,
+    adapter: Annotated[OidcAdapter, Depends(require_oidc)],
+    code: Annotated[str | None, Query(max_length=MAX_CODE_LENGTH)] = None,
+    state: Annotated[str | None, Query(max_length=MAX_STATE_LENGTH)] = None,
+    error: Annotated[str | None, Query(max_length=MAX_CODE_LENGTH)] = None,
+) -> Response:
+    settings: Settings = request.app.state.settings
+    engine = engine_of(request)
+    if state is None:
+        logger.warning("an identity provider return with no state was refused")
+        return _redirect(settings, SIGN_IN_PAGE)
+
+    # First block: the exchange is consumed and committed, whatever follows.
+    async with unit_of_work(engine) as session:
+        exchange = await consume_exchange(session, state, utc_now())
+    if exchange is None:
+        logger.warning("an identity provider return with an unknown or used state was refused")
+        return _redirect(settings, SIGN_IN_PAGE)
+
+    # Between the blocks: the provider's answer, checked.
+    identity = await _identity_of(adapter, settings, exchange, code=code, error=error)
+    if isinstance(identity, TokenRefused):
+        logger.warning("an identity provider return was refused: %s", identity.reason.value)
+        async with unit_of_work(engine) as session:
+            await record_oidc_refused(
+                session, exchange.purpose, Occasion(utc_now(), current_request_id.get())
+            )
+        return _redirect(settings, SIGN_IN_PAGE)
+
+    # Second block: the session or the proof.
+    now = utc_now()
+    occasion = Occasion(now=now, request_id=current_request_id.get())
+    match exchange.purpose:
+        case Purpose.SIGN_IN:
+            return await _finish_sign_in(request, settings, identity, occasion)
+        case Purpose.REAUTHENTICATE:
+            return await _finish_reauthentication(request, settings, exchange, identity, occasion)
+        case unreachable:
+            assert_never(unreachable)
+
+
+async def _identity_of(
+    adapter: OidcAdapter,
+    settings: Settings,
+    exchange: Exchange,
+    *,
+    code: str | None,
+    error: str | None,
+) -> Identity | TokenRefused:
+    if error is not None or code is None:
+        # The person denied access, or the provider failed: no code to exchange.
+        return TokenRefused(Refusal.MALFORMED)
+    try:
+        answer = await adapter.answer_to(code, exchange.code_verifier)
+    except ProviderError:
+        return TokenRefused(Refusal.MALFORMED)
+    issuer = settings.oidc_issuer
+    client_id = settings.oidc_client_id
+    if issuer is None or client_id is None:  # pragma: no cover - the adapter exists only when set
+        return TokenRefused(Refusal.MALFORMED)
+    now = utc_now()
+    identity = validate_id_token(
+        answer.id_token,
+        answer.keys,
+        Expected(issuer=issuer, client_id=client_id, nonce=exchange.nonce, now=now),
+    )
+    if isinstance(identity, TokenRefused) or exchange.purpose is Purpose.SIGN_IN:
+        return identity
+    # A re-authentication counts only if the person really authenticated again, just now.
+    refusal = check_recent_authentication(
+        identity,
+        exchange_created_at=exchange.created_at,
+        now=now,
+        max_age=timedelta(seconds=settings.reauthentication_max_age_seconds),
+    )
+    return identity if refusal is None else refusal
+
+
+async def _finish_sign_in(
+    request: Request, settings: Settings, identity: Identity, occasion: Occasion
+) -> Response:
+    issuer = settings.oidc_issuer
+    if issuer is None:  # pragma: no cover - the adapter exists only when set
+        return _redirect(settings, SIGN_IN_PAGE)
+    async with unit_of_work(engine_of(request)) as session:
+        outcome = await record_oidc_sign_in(
+            session,
+            issuer=issuer,
+            identity=identity,
+            occasion=occasion,
+            opening=OpenSession(
+                lifetimes=settings.session_lifetimes(),
+                previous_token=session_token_of(request, settings),
+            ),
+        )
+    match outcome:
+        case OidcSignedIn():
+            max_age = int((outcome.started.expires_at - occasion.now).total_seconds())
+            cookie = set_cookie_header(
+                settings.session_cookie(), outcome.started.token.value, max_age
+            )
+            return _redirect(settings, HOME_PAGE, cookie=cookie)
+        case OidcNotSignedIn():
+            logger.warning("an identity provider sign-in matched no account: %s", outcome.reason)
+            return _redirect(settings, SIGN_IN_PAGE)
+        case unreachable:
+            assert_never(unreachable)
+
+
+async def _finish_reauthentication(
+    request: Request,
+    settings: Settings,
+    exchange: Exchange,
+    identity: Identity,
+    occasion: Occasion,
+) -> Response:
+    issuer = settings.oidc_issuer
+    if issuer is None or exchange.session_id is None:  # pragma: no cover - checked by the table
+        return _redirect(settings, SIGN_IN_PAGE)
+    async with unit_of_work(engine_of(request)) as session:
+        outcome = await record_oidc_reauthentication(
+            session,
+            session_id=exchange.session_id,
+            issuer=issuer,
+            identity=identity,
+            occasion=occasion,
+        )
+    if isinstance(outcome, ReauthenticationRefused):
+        return _redirect(settings, SIGN_IN_PAGE)
+    return _redirect(settings, HOME_PAGE)
