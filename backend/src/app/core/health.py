@@ -2,10 +2,11 @@
 
 from typing import Literal
 
-from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
-router = APIRouter()
+from app.core.contract_route import api_router
+
+router = api_router()
 
 
 class Liveness(BaseModel):

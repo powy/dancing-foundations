@@ -16,16 +16,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import Environment, Settings
 from app.core.logs import configure_logging
-from app.core.problem_openapi import problem_responses
-from app.core.problems import (
+from app.core.problem_codes import (
     CONFLICT,
     FORBIDDEN,
+    MALFORMED_JSON,
     PROBLEM_CODES,
     UNAUTHENTICATED,
     VALIDATION_FAILED,
-    ProblemCode,
+)
+from app.core.problem_model import ProblemCode, ProblemParams
+from app.core.problem_openapi import problem_responses
+from app.core.problems import (
     ProblemError,
-    ProblemParams,
     ProblemResponse,
     code_for_status,
     field_error,
@@ -159,13 +161,15 @@ def test_a_header_that_fails_validation_is_located_without_its_value(api: TestCl
     assert body["errors"][0]["location"] == ["header", "x-token"]
 
 
-def test_an_unreadable_body_is_a_validation_problem(api: TestClient) -> None:
+def test_an_unreadable_body_is_a_malformed_json_problem(api: TestClient) -> None:
     response = api.post(
         "/api/signup", content=b'{"password": ', headers={"content-type": "application/json"}
     )
 
-    body = assert_is_problem(response, VALIDATION_FAILED)
-    assert [error["code"] for error in body["errors"]] == ["invalid_json"]
+    body = assert_is_problem(response, MALFORMED_JSON)
+    assert [(error["location"], error["code"]) for error in body["errors"]] == [
+        (["body"], "invalid_json")
+    ]
 
 
 def test_an_unknown_route_and_a_wrong_method_are_problems_that_keep_their_headers(

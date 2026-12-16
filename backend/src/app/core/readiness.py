@@ -10,14 +10,17 @@ import logging
 from dataclasses import dataclass, field
 from typing import Literal
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import Request, Response, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.core.contract_route import api_router
+
 logger = logging.getLogger(__name__)
-router = APIRouter()
+
+router = api_router()
 
 
 @dataclass

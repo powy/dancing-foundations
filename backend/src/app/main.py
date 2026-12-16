@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app.core import health, public_config, readiness
 from app.core.config import Environment, Settings, load_settings
+from app.core.contract_route import ContractRoute
 from app.core.database import create_database_engine
 from app.core.flags import FLAGS, log_flag_state
 from app.core.frontend import create_frontend_router
@@ -66,6 +67,8 @@ def create_app(settings: Settings) -> FastAPI:
         redoc_url=None if is_production else "/redoc",
         openapi_url=None if is_production else "/openapi.json",
     )
+    # A route added straight to the application refuses what the contract refuses too.
+    application.router.route_class = ContractRoute
     application.state.settings = settings
     application.state.shutdown_flag = ShutdownFlag()
     install_problem_handlers(application)

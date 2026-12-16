@@ -24,7 +24,7 @@ def traced_client(spans: InMemorySpanExporter) -> TestClient:
     application: FastAPI = create_app(Settings(environment=Environment.TEST))
 
     @application.get("/items/{item_id}", operation_id="items_read")
-    def read_item(item_id: str) -> dict[str, str]:
+    def read_item(item_id: str, token: str = "") -> dict[str, str]:
         logging.getLogger("app.items").info("reading")
         return {"id": item_id}
 

@@ -19,10 +19,16 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
-from app.core.problems import (
+from app.core.problem_codes import (
+    FIELD_INVALID_JSON,
     INTERNAL_ERROR,
+    MALFORMED_JSON,
     VALIDATION_FAILED,
-    NoParams,
+)
+from app.core.problem_model import NoParams
+from app.core.problems import (
+    BODY_LOCATION,
+    FieldError,
     ProblemError,
     build_problem_response,
     code_for_status,
@@ -70,7 +76,24 @@ async def handle_http_exception(request: Request, exc: StarletteHTTPException) -
     )
 
 
+def is_malformed_json(exc: RequestValidationError) -> bool:
+    """Whether the body could not be read as JSON: FastAPI's `json_invalid`, located in the body."""
+    return any(
+        error.get("type") == "json_invalid" and tuple(error.get("loc", ()))[:1] == BODY_LOCATION
+        for error in exc.errors()
+    )
+
+
 async def handle_validation_error(request: Request, exc: RequestValidationError) -> Response:
+    if is_malformed_json(exc):
+        # The position FastAPI adds to the location is not public: the body as a whole is in error.
+        return build_problem_response(
+            MALFORMED_JSON,
+            NoParams(),
+            errors=(FieldError(location=BODY_LOCATION, code=FIELD_INVALID_JSON.code, params={}),),
+            request_id=identifier_of(request),
+            headers=_with_identifier(request, {}),
+        )
     return build_problem_response(
         VALIDATION_FAILED,
         NoParams(),
