@@ -771,6 +771,7 @@ def test_a_member_of_any_role_leaves_when_another_owner_remains(
 
     assert response.status_code == 204
     assert response.content == b""
+    assert response.headers["Cache-Control"] == "no-store"
     assert roles_of(cloned_database, organization_id) == {owner_id: "owner"}
 
 
@@ -843,7 +844,7 @@ def test_nobody_leaves_a_personal_organization(
 
 
 @pytest.mark.req("CASE-ORG-027")
-def test_a_removed_member_loses_access_at_the_next_request_and_what_they_made_stays(
+def test_a_removed_member_loses_access_at_the_next_request_and_keeps_their_account(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     owner_id, owner_address = create_account(cloned_database)
@@ -885,8 +886,9 @@ def test_an_account_with_no_place_and_a_stranger_get_the_same_404(
 
 
 @pytest.mark.req("CASE-ORG-028")
+@pytest.mark.parametrize("attempt", range(3))
 def test_two_owners_who_leave_at_once_leave_one_owner(
-    cloned_database: ClonedDatabase,
+    cloned_database: ClonedDatabase, attempt: int
 ) -> None:
     first_id, first_address = create_account(cloned_database)
     second_id, second_address = create_account(cloned_database)
@@ -955,7 +957,7 @@ def test_a_departure_waits_for_the_organization_lock_and_checks_the_state_it_lea
 
 
 @pytest.mark.req("CASE-ORG-029")
-def test_the_application_role_may_delete_a_membership_and_nothing_else_it_could_not_before(
+def test_the_application_role_may_delete_a_membership_but_not_an_organization(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     signed_in(api, cloned_database)

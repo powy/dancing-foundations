@@ -241,3 +241,16 @@ async def remove_member(
         )
     )
     return MemberRemoved()
+
+
+async def lock_organization_and_role(
+    session: AsyncSession, context: OrganizationContext
+) -> Role | None:
+    """Lock the organization's row, then the caller's membership: the role held now, or `None`.
+
+    The lock order of ADR-0069 for a route that must not meet a removal holding the row and waiting
+    for the caller's membership. `None` when the organization is gone or the caller left.
+    """
+    if not await lock_organization(session, context.organization_id):
+        return None
+    return await lock_role(session, context)

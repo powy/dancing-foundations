@@ -54,6 +54,7 @@ from app.platform.organizations.service import (
     create_organization,
     lock_member,
     lock_organization,
+    lock_organization_and_role,
     lock_role,
     read_organization,
     remove_member,
@@ -226,8 +227,11 @@ async def organization_update(
     if isinstance(tags, NoIfMatch):
         return problem(PRECONDITION_REQUIRED, headers=NO_STORE)
     async with unit_of_work(engine_of(request)) as session:
+        # The organization's lock first, as every route that can end a membership takes it
+        # (ADR-0069): a rename waiting for the row while holding a membership lock could meet a
+        # removal that holds the row and waits for that membership.
         # The membership may have changed since the dependency read it: ask again, under a lock.
-        role = await lock_role(session, context)
+        role = await lock_organization_and_role(session, context)
         if role is None:
             return problem(NOT_FOUND, headers=NO_STORE)
         if not can(role, Action.ORGANIZATION_RENAME):
