@@ -641,6 +641,31 @@ export type AuthSignOutResponses = {
 
 export type AuthSignOutResponse = AuthSignOutResponses[keyof AuthSignOutResponses];
 
+export type AuthSignOutEverywhereData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sign-out-everywhere';
+};
+
+export type AuthSignOutEverywhereErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+};
+
+export type AuthSignOutEverywhereError = AuthSignOutEverywhereErrors[keyof AuthSignOutEverywhereErrors];
+
+export type AuthSignOutEverywhereResponses = {
+    /**
+     * Every session of the account is ended and the cookie cleared.
+     */
+    204: void;
+};
+
+export type AuthSignOutEverywhereResponse = AuthSignOutEverywhereResponses[keyof AuthSignOutEverywhereResponses];
+
 export type AuthSignUpData = {
     body: SignUpRequest;
     path?: never;

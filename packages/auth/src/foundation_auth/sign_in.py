@@ -19,7 +19,12 @@ from typing import Final
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from foundation_auth.session_store import StartedSession, end_session, start_session
+from foundation_auth.session_store import (
+    StartedSession,
+    end_all_sessions,
+    end_session,
+    start_session,
+)
 from foundation_auth.sessions import SessionLifetimes
 from foundation_auth.sign_up import ACCOUNT_ACTOR, ACCOUNT_TARGET, ACTIVE, LOCAL_ISSUER
 from foundation_auth.tables import accounts, auth_events, credentials, sign_in_methods
@@ -28,6 +33,7 @@ from foundation_auth.tokens import hash_token
 SIGN_IN_SUCCEEDED: Final = "auth.sign_in_succeeded"
 SIGN_IN_FAILED: Final = "auth.sign_in_failed"
 SIGN_OUT: Final = "auth.sign_out"
+SIGN_OUT_EVERYWHERE: Final = "auth.sign_out_everywhere"
 LOCAL_METHOD_DETAILS: Final = {"method": "local"}
 
 
@@ -187,3 +193,17 @@ async def sign_out(
         return False
     await _write_event(session, occasion, SIGN_OUT, account_id, {})
     return True
+
+
+async def sign_out_everywhere(
+    session: AsyncSession, account_id: uuid.UUID, occasion: Occasion
+) -> int:
+    """End every session of the account on the server, the caller's included; how many ended.
+
+    The caller has found the account from a usable session of the request. The log line is
+    written only when a session was ended.
+    """
+    ended = await end_all_sessions(session, account_id)
+    if ended > 0:
+        await _write_event(session, occasion, SIGN_OUT_EVERYWHERE, account_id, {})
+    return ended

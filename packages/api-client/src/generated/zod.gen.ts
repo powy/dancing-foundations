@@ -253,6 +253,11 @@ export const zAuthSignInResponse = zSignedInAccount;
  */
 export const zAuthSignOutResponse = z.void();
 
+/**
+ * Every session of the account is ended and the cookie cleared.
+ */
+export const zAuthSignOutEverywhereResponse = z.void();
+
 export const zAuthSignUpBody = zSignUpRequest;
 
 export const zAuthSignUpCompleteBody = zSignUpCompleteRequest;
