@@ -84,10 +84,10 @@ async def read_item(
 
 
 class ItemSort(StrEnum):
-    """The orderings of the list: the only ones declared, each with its index (ADR-0061).
+    """The orderings of the list: newest first, oldest first, and by title then newest first."""
 
-    The identifier always follows, in the direction of the last criterion.
-    """
+    # Each has its index (ADR-0061); the identifier always follows, in the direction of the last
+    # criterion.
 
     NEWEST = "-created_at"
     OLDEST = "created_at"
@@ -117,12 +117,17 @@ def _after(sort: ItemSort, after: Position) -> ColumnElement[bool]:
         case ItemSort.OLDEST:
             return tuple_(Item.created_at, Item.id) > tuple_(after.at, after.id)
         case ItemSort.TITLE:
-            title = after.key or ""
-            return or_(
-                Item.title > title,
-                and_(
-                    Item.title == title,
-                    tuple_(Item.created_at, Item.id) < tuple_(after.at, after.id),
+            assert after.key is not None, "a cursor of the title order holds a title"  # noqa: S101
+            title = after.key
+            # The bound on the title alone is what the index can seek to; the rest is exact.
+            return and_(
+                Item.title >= title,
+                or_(
+                    Item.title > title,
+                    and_(
+                        Item.title == title,
+                        tuple_(Item.created_at, Item.id) < tuple_(after.at, after.id),
+                    ),
                 ),
             )
 

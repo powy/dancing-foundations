@@ -474,9 +474,7 @@ export type ItemResponse = {
 /**
  * ItemSort
  *
- * The orderings of the list: the only ones declared, each with its index (ADR-0061).
- *
- * The identifier always follows, in the direction of the last criterion.
+ * The orderings of the list: newest first, oldest first, and by title then newest first.
  */
 export type ItemSort = '-created_at' | 'created_at' | 'title,-created_at';
 

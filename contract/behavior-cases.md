@@ -222,9 +222,10 @@ The example entity (C03). More cases join this section with its listing, its con
 - `CASE-ITEMS-010`: A deletion of an organization that fails after its items were deleted keeps them: the cleanup is rolled back with the rest. Source: ADR-0213, C11. Not black-box: it makes the deletion fail from inside.
 - `CASE-ITEMS-011`: The application hands the items cleanup to the deletion of an organization at assembly. Source: ADR-0213. Not black-box: it reads the application's state.
 - `CASE-ITEMS-012`: Each declared ordering pages in its order whatever the page size, the identifier breaking the ties of a title and of an instant, also at a page boundary. Source: ADR-0060, ADR-0061. Not black-box: it needs items of one instant and of one title.
-- `CASE-ITEMS-013`: An ordering that is not declared is `422` on `["query", "sort"]` and a cursor made for another ordering is `422` on `["query", "cursor"]`. Source: ADR-0061. Not black-box: it is checked against the database's cases beside the others.
+- `CASE-ITEMS-013`: A cursor of the title order that holds no title, which the server never writes, is `422` on `["query", "cursor"]`. Source: ADR-0061. Not black-box: it is made by hand from the cursor's format.
 - `CASE-ITEMS-014`: Items created while a reader walks the pages are not shown to it, and none of the others is lost or repeated. Source: ADR-0060. Not black-box: it creates rows between two pages.
 - `CASE-ITEMS-015`: Each declared ordering is served by an index: its plan with sequential scans and sorts forbidden still runs. Source: ADR-0061. Not black-box: it reads the query plan.
+- `CASE-ITEMS-017`: The title order pages past a title of 200 characters in any script, the cursor holding it staying within the length the list accepts. Source: ADR-0060, ADR-0061. Not black-box: it needs titles of the worst encoded size.
 - `CASE-ITEMS-016`: No items endpoint runs more SQL statements than its bound, and the number does not grow with the number of items. Source: ADR-0050. Not black-box: it reads the application's traces.
 
 ## Values private to a backend

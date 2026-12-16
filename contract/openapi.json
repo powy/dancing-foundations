@@ -821,7 +821,7 @@
         "type": "object"
       },
       "ItemSort": {
-        "description": "The orderings of the list: the only ones declared, each with its index (ADR-0061).\n\nThe identifier always follows, in the direction of the last criterion.",
+        "description": "The orderings of the list: newest first, oldest first, and by title then newest first.",
         "enum": [
           "-created_at",
           "created_at",
@@ -3544,7 +3544,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 512,
+                  "maxLength": 1776,
                   "type": "string"
                 },
                 {

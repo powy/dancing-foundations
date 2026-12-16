@@ -160,9 +160,7 @@ export const zItemPage = z.object({
 /**
  * ItemSort
  *
- * The orderings of the list: the only ones declared, each with its index (ADR-0061).
- *
- * The identifier always follows, in the direction of the last criterion.
+ * The orderings of the list: newest first, oldest first, and by title then newest first.
  */
 export const zItemSort = z.enum([
     '-created_at',
@@ -755,7 +753,7 @@ export const zItemsListPath = z.object({
 });
 
 export const zItemsListQuery = z.object({
-    cursor: z.string().max(512).nullish(),
+    cursor: z.string().max(1776).nullish(),
     limit: z.int().nullish(),
     sort: zItemSort.optional().default('-created_at')
 });

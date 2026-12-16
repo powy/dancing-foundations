@@ -59,7 +59,10 @@ from app.platform.organizations.api import (
 # reads, like the activity page's, take the plain check.
 router = api_router()
 
-MAX_CURSOR_LENGTH = 512
+# A cursor of the title order holds a title of up to 200 characters, each at worst escaped to six
+# bytes in the JSON, beside about 130 bytes of other fields; base64 makes four characters of three
+# bytes.
+MAX_CURSOR_LENGTH = -(-(130 + 6 * TITLE_MAX_LENGTH) // 3) * 4
 LIST_ENDPOINT = "items_list"
 Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]
 

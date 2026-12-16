@@ -25,11 +25,15 @@ INDEX = "ix_items_organization_id_title_created_at_id"
 def upgrade() -> None:
     # `CONCURRENTLY` cannot run in a transaction.
     with op.get_context().autocommit_block():
+        # The build of a large table outlasts the connection's 60 s limit; `SET LOCAL` would do
+        # nothing outside a transaction, so the limit is set for the session and reset after.
+        op.execute("SET statement_timeout = '30min'")
         op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {INDEX}")
         op.execute(
             f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {INDEX}"
             " ON items (organization_id, title, created_at DESC, id DESC)"
         )
+        op.execute("RESET statement_timeout")
 
 
 def downgrade() -> None:
