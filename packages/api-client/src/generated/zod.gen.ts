@@ -306,9 +306,9 @@ export const zInvitationCreation = z.object({
  * An invitation as its senders see it: never its token.
  */
 export const zInvitationResponse = z.object({
-    created_at: z.string(),
+    created_at: z.iso.datetime(),
     email: z.string(),
-    expires_at: z.string(),
+    expires_at: z.iso.datetime(),
     id: z.uuid(),
     role: zRole
 });
@@ -320,7 +320,7 @@ export const zInvitationResponse = z.object({
  */
 export const zInvitationSeenResponse = z.object({
     email: z.string(),
-    expires_at: z.string(),
+    expires_at: z.iso.datetime(),
     organization_name: z.string(),
     role: zRole
 });

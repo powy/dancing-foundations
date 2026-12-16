@@ -175,6 +175,8 @@ CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (acco
 
 CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (account_id);
 
+CREATE INDEX ix_invitations_invited_by ON public.invitations USING btree (invited_by);
+
 CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (account_id);
 
 CREATE INDEX ix_oidc_exchanges_expires_at ON public.oidc_exchanges USING btree (expires_at);
@@ -429,8 +431,6 @@ GRANT UPDATE(accepted_at) ON TABLE public.invitations TO app_user;
 GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
-
-GRANT UPDATE(language) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
 

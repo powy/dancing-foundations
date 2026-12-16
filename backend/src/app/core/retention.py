@@ -99,7 +99,7 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     "invitations": Delay(
         days=30,
         starts_at="Expiry, acceptance or revocation, whichever comes first",
-        purge_condition="The invitation is expired, accepted or revoked; an open one is never purged",
+        purge_condition="The invitation is expired, accepted or revoked; an open one that has not expired is never purged",
         origin="ADR-0079, C11",
     ),
     "memberships": Permanent(

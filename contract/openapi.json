@@ -540,6 +540,7 @@
         "description": "An invitation as its senders see it: never its token.",
         "properties": {
           "created_at": {
+            "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
@@ -548,6 +549,7 @@
             "type": "string"
           },
           "expires_at": {
+            "format": "date-time",
             "title": "Expires At",
             "type": "string"
           },
@@ -578,6 +580,7 @@
             "type": "string"
           },
           "expires_at": {
+            "format": "date-time",
             "title": "Expires At",
             "type": "string"
           },

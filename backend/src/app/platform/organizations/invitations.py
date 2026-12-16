@@ -16,6 +16,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
+from foundation_auth.account_view import read_account_view
 from foundation_auth.emails import normalize_email
 from foundation_auth.tokens import IssuedToken, hash_token, issue_token
 from sqlalchemy import select, text, update
@@ -294,16 +295,11 @@ async def accept_invitation(
     if found is None:
         return InvitationNotUsable()
     invitation, _name = found
-    account = (
-        await session.execute(
-            text(
-                "SELECT email, email_verified_at IS NOT NULL AS verified FROM accounts WHERE id = :id"
-            ),
-            {"id": account_id},
-        )
-    ).one_or_none()
+    account = await read_account_view(session, account_id)
     # An account's address is always verified (C02): an unverified one is never a match.
-    address = None if account is None or not account.verified else normalize_email(account.email)
+    address = (
+        None if account is None or not account.email_verified else normalize_email(account.email)
+    )
     if address is None or address != invitation.email:
         return WrongAddress()
     already = await session.scalar(

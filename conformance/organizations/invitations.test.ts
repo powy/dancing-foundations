@@ -3,6 +3,7 @@ import {
   invitationLookup,
   organizationGet,
   organizationInvitationCreate,
+  organizationInvitationResend,
   organizationInvitationRevoke,
 } from "@app/api-client";
 import { describe, expect, it } from "vitest";
@@ -11,6 +12,7 @@ import {
   proofHeaders,
   signUpAccount,
   tokenInMail,
+  waitForMail,
   withSession,
 } from "../src/account.js";
 import { createdBy } from "./support.js";
@@ -126,6 +128,32 @@ describe("invitations", () => {
     expect(new Set(answers.map((answer) => (answer.error as { code: string }).code))).toEqual(
       new Set(["invalid_link"]),
     );
+  });
+
+  it("CONF-ORG-010: sending again mails a new link and kills the old one", async () => {
+    const owner = await signUpAccount();
+    const guest = await signUpAccount();
+    const created = await createdBy(owner.cookie, "Acme");
+    const invited = await organizationInvitationCreate({
+      path: { organization_id: created.id },
+      body: { email: guest.email, role: "member" },
+      headers: withSession(owner.cookie),
+    });
+    const oldToken = await tokenInMail(guest.email, "invitation");
+
+    const resent = await organizationInvitationResend({
+      path: { organization_id: created.id, invitation_id: invited.data?.id ?? "" },
+      headers: withSession(owner.cookie),
+    });
+    await waitForMail(guest.email, 2);
+
+    expect(resent.response?.status).toBe(200);
+    expect(resent.data?.id).toBe(invited.data?.id);
+    const old = await invitationLookup({ body: { token: oldToken }, headers: proofHeaders() });
+    expect([old.response?.status, (old.error as { code: string }).code]).toEqual([
+      400,
+      "invalid_link",
+    ]);
   });
 
   it("CONF-ORG-009: inviting needs a session, an address and a role the caller may give", async () => {

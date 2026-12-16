@@ -18,7 +18,8 @@ from alembic import op
 revision: str = "6a4d9e2b1c58"
 down_revision: str | Sequence[str] | None = "5f3a8c1d7e24"
 branch_labels: str | Sequence[str] | None = None
-depends_on: str | Sequence[str] | None = None
+# The package's revision that creates `accounts` (ADR-0072), which the foreign key refers to.
+depends_on: str | Sequence[str] | None = "a7d4e2c19b53"
 
 
 def upgrade() -> None:
@@ -71,12 +72,14 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("accepted_at IS NULL AND revoked_at IS NULL"),
     )
+    # An account's deletion looks its sent invitations up by sender, like its memberships.
+    op.create_index(op.f("ix_invitations_invited_by"), "invitations", ["invited_by"])
     # Rights are explicit (ADR-0081). Sending again replaces the token, the time and the sender;
     # accepting and revoking set their time. Nothing is deleted until the purge is built.
     role = _application_role()
     op.execute(f"GRANT SELECT, INSERT ON invitations TO {role}")
     op.execute(
-        "GRANT UPDATE (token_hash, invited_by, language, expires_at, accepted_at, revoked_at)"
+        "GRANT UPDATE (token_hash, invited_by, expires_at, accepted_at, revoked_at)"
         f" ON invitations TO {role}"
     )
 

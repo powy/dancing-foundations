@@ -199,6 +199,8 @@ class Settings(BaseSettings):
     # Invitations (C11): what one member may send, or send again, in one organization in a window.
     rate_limit_invitation_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
+    # The same, for one member across every organization they send from.
+    rate_limit_invitation_sender_max: Annotated[int, Field(ge=1, le=10000)] = 60
 
     # Sign-in through an external OpenID Connect provider (ADR-0017). Off unless the three are set,
     # together; the provider then returns to `APP_PUBLIC_URL`. The secret is never logged.

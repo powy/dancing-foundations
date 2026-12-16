@@ -346,6 +346,25 @@ def test_sending_is_limited_per_sender_and_organization(
     assert len(tokens_in_outbox(cloned_database)) == 3
 
 
+@pytest.mark.req("CASE-ORG-018")
+def test_a_sender_is_limited_across_all_their_organizations(
+    cloned_database: ClonedDatabase,
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    first = team_organization(cloned_database, [(owner_id, "owner")])
+    second = team_organization(cloned_database, [(owner_id, "owner")])
+    with build_api(cloned_database, rate_limit_invitation_sender_max=2) as client:
+        sign_in(client, address)
+        statuses = [
+            invite(client, organization, f"guest{n}@example.org").status_code
+            for n, organization in enumerate((first, second, first))
+        ]
+
+    # Each organization is far from its own limit: the third answer is the sender's.
+    assert statuses == [201, 201, 429]
+    assert len(tokens_in_outbox(cloned_database)) == 2
+
+
 @pytest.mark.req("CASE-ORG-019")
 def test_a_link_shows_what_it_offers_to_anyone_who_holds_it(
     api: TestClient, cloned_database: ClonedDatabase
@@ -461,7 +480,7 @@ def test_an_unknown_expired_revoked_or_used_link_says_nothing_more(
 def test_a_sender_who_lost_the_right_to_invite_leaves_no_way_in(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
-    owner_id, _ = create_account(cloned_database)
+    owner_id, owner_address = create_account(cloned_database)
     sender_id, sender_address = create_account(cloned_database)
     organization_id = team_organization(
         cloned_database, [(owner_id, "owner"), (sender_id, "admin")]
@@ -484,23 +503,21 @@ def test_a_sender_who_lost_the_right_to_invite_leaves_no_way_in(
 
     assert (shown.status_code, accepted.status_code) == (400, 400)
     assert guest_id not in roles_of(cloned_database, organization_id)
-    # Another sender sends it again: the new link works.
-    owner_query(
-        cloned_database,
-        f"UPDATE memberships SET role = 'admin' WHERE account_id = '{sender_id}'",  # noqa: S608
-    )
-    assert accept_after_resend(api, cloned_database, organization_id, address) == 200
-
-
-def accept_after_resend(
-    api: TestClient, database: ClonedDatabase, organization_id: str, address: str
-) -> int:
-    ((invitation_id,),) = owner_query(database, "SELECT id FROM invitations")
-    resent = api.post(f"{ORGANIZATIONS}/{organization_id}/invitations/{invitation_id}/resend")
-    assert resent.status_code == 200
-    with build_api(database) as guest:
+    # The owner sends it again, the sender staying demoted: the new link works, and the old one
+    # stays dead.
+    ((invitation_id,),) = owner_query(cloned_database, "SELECT id FROM invitations")
+    with build_api(cloned_database) as owner:
+        sign_in(owner, owner_address)
+        resent = owner.post(f"{ORGANIZATIONS}/{organization_id}/invitations/{invitation_id}/resend")
+    with build_api(cloned_database) as guest:
         sign_in(guest, address)
-        return accept(guest, tokens_in_outbox(database)[-1]).status_code
+        old_link = accept(guest, token)
+        new_link = accept(guest, tokens_in_outbox(cloned_database)[-1])
+
+    assert (resent.status_code, old_link.status_code, new_link.status_code) == (200, 400, 200)
+    assert owner_query(cloned_database, "SELECT invited_by FROM invitations") == [
+        (uuid.UUID(owner_id),)
+    ]
 
 
 @pytest.mark.req("CASE-ORG-022")

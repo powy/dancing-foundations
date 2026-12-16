@@ -109,6 +109,8 @@ class Invitation(Base):
         ),
         UniqueConstraint("organization_id", "id"),
         UniqueConstraint("token_hash"),
+        # An account's deletion looks the invitations it sent up by sender.
+        Index(None, "invited_by"),
         # One open invitation per address in an organization: a second one is a resend.
         Index(
             "uq_invitations_one_open_per_address",

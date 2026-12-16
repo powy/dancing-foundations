@@ -90,6 +90,10 @@ MAX_TOKEN_LENGTH = 128
 LANGUAGE_FORMAT = r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
 
 
+# An instant written by `format_instant`: RFC 3339, UTC, six fractional digits (ADR-0063).
+Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]
+
+
 class InvitationCreation(BaseModel):
     """Whom to invite and with which role."""
 
@@ -117,8 +121,8 @@ class InvitationResponse(BaseModel):
     id: uuid.UUID
     email: str
     role: Role
-    created_at: str
-    expires_at: str
+    created_at: Instant
+    expires_at: Instant
 
 
 class InvitationSeenResponse(BaseModel):
@@ -129,7 +133,7 @@ class InvitationSeenResponse(BaseModel):
     organization_name: str
     email: str
     role: Role
-    expires_at: str
+    expires_at: Instant
 
 
 class MembershipResponse(BaseModel):
@@ -186,15 +190,29 @@ async def _count_sending(request: Request, context: OrganizationContext) -> Resp
             "rate limiting needs APP_RATE_LIMIT_SECRET in production: refusing invitations"
         )
         return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
-    quota = Quota(
-        fingerprint_key(
-            secret, "invitation", str(context.organization_id), str(context.account_id)
+    window = settings.rate_limit_invitation_window_seconds
+    # Per organization, and per sender across all of them: creating organizations multiplies the
+    # first, never the second. Sorted by key, so two requests take the counters in one order.
+    quotas = sorted(
+        (
+            Quota(
+                fingerprint_key(
+                    secret, "invitation", str(context.organization_id), str(context.account_id)
+                ),
+                Scope.PAIR,
+                settings.rate_limit_invitation_max,
+                window,
+            ),
+            Quota(
+                fingerprint_key(secret, "invitation-sender", str(context.account_id)),
+                Scope.IDENTIFIER,
+                settings.rate_limit_invitation_sender_max,
+                window,
+            ),
         ),
-        Scope.PAIR,
-        settings.rate_limit_invitation_max,
-        settings.rate_limit_invitation_window_seconds,
+        key=lambda quota: quota.key,
     )
-    decision = await count_quotas(request, "invitation", (quota,))
+    decision = await count_quotas(request, "invitation", quotas)
     if isinstance(decision, Response):
         return decision
     match decision:

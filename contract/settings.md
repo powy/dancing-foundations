@@ -63,6 +63,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_RATE_LIMIT_RESET_EMAIL_MAX` | integer | `3` | Reset requests for one email, from any address, in a window; from 1 to 10000. Over it: the usual `202` and no email. |
 | `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | integer | `3600` | The fixed window of the invitation limit, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_INVITATION_MAX` | integer | `30` | Invitations one member may send or send again in one organization in a window; from 1 to 10000. Over it: `429`. |
+| `APP_RATE_LIMIT_INVITATION_SENDER_MAX` | integer | `60` | Invitations one member may send or send again, in all their organizations together, in a window; from 1 to 10000. Over it: `429`. |
 | `APP_OIDC_ISSUER` | text | `none` | The address of an external OpenID Connect provider, `http` or `https` with no query (`https://accounts.example.org`); the sign-in through a provider is on only when this, `APP_OIDC_CLIENT_ID` and `APP_OIDC_CLIENT_SECRET` are all set, and needs `APP_PUBLIC_URL`, where the provider returns (`/api/auth/oidc/callback`). Only some of the three set, or no public address, stops the process at start; in production the address must be `https`. Unset, the routes of the provider answer `404` (ADR-0017). |
 | `APP_OIDC_CLIENT_ID` | text | `none` | The identifier this application has at the provider; 1 to 255 characters. |
 | `APP_OIDC_CLIENT_SECRET` | text | `none` | The secret this application has at the provider. Never logged or copied to an error. |
