@@ -10,7 +10,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
@@ -211,3 +211,33 @@ async def change_member_role(
         .values(role=new_role.value)
     )
     return MemberRoleChanged(StoredMember(member.id, member.account_id, new_role))
+
+
+@dataclass(frozen=True)
+class MemberRemoved:
+    """The membership was deleted: the account has no place in the organization any more."""
+
+
+async def remove_member(
+    session: AsyncSession, organization_id: uuid.UUID, member: StoredMember
+) -> MemberRemoved | LastOwnerRequired:
+    """Delete a membership, unless it is the last owner's (C11): the same rule for leaving.
+
+    The caller holds the organization's lock (`lock_organization`) and has asked `can()`, so the
+    count of owners is the true one and no other change can run before this ends. Data the member
+    made stays: it belongs to the organization (C11).
+    """
+    if member.role is Role.OWNER:
+        owners = await session.scalar(
+            select(func.count())
+            .select_from(Membership)
+            .where(Membership.organization_id == organization_id, Membership.role == OWNER)
+        )
+        if owners is None or owners <= 1:
+            return LastOwnerRequired()
+    await session.execute(
+        delete(Membership).where(
+            Membership.organization_id == organization_id, Membership.id == member.id
+        )
+    )
+    return MemberRemoved()

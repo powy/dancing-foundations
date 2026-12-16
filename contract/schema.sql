@@ -398,13 +398,13 @@ GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.invitations TO app_user;
 
-GRANT SELECT,INSERT ON TABLE public.memberships TO app_user;
-
 GRANT SELECT,INSERT ON TABLE public.organizations TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.profiles TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.terms_acceptances TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.sign_in_methods TO app_user;
 

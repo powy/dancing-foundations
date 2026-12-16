@@ -11,6 +11,11 @@ name changed since. The personal organization has no name to change: its rename 
 allowed; the organization's row is locked first (ADR-0069), so two changes that would each leave
 the other owner alone cannot both pass: the second sees one owner and is a `409`.
 
+`DELETE /api/orgs/{organization_id}/members/{account_id}` removes a member and
+`POST /api/orgs/{organization_id}/leave` leaves; both take the same lock, apply the same last-owner
+rule (`409`) and refuse the personal organization (`409`). Access ends with the row, since the
+membership is read again on every request (ADR-0044).
+
 Each route decides before its first write; the refusals are returned (ADR-0091, rule 4).
 """
 
@@ -40,6 +45,7 @@ from app.platform.organizations.context import OrganizationContext, require_orga
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.service import (
     LastOwnerRequired,
+    MemberRemoved,
     MemberRoleChanged,
     OrganizationRenamed,
     OrganizationVersionChanged,
@@ -50,6 +56,7 @@ from app.platform.organizations.service import (
     lock_organization,
     lock_role,
     read_organization,
+    remove_member,
     rename_organization,
 )
 
@@ -303,3 +310,80 @@ async def organization_member_update(
             return problem(CONFLICT, headers=NO_STORE)
         case _:
             assert_never(changed)
+
+
+async def _end_membership(
+    request: Request, context: OrganizationContext, account_id: uuid.UUID
+) -> Response:
+    """Delete `account_id`'s membership for the caller: leaving when it is their own, else removal.
+
+    The organization's lock first, then the caller's membership, then the target's (ADR-0069).
+    """
+    leaving = account_id == context.account_id
+    async with unit_of_work(engine_of(request)) as session:
+        if not await lock_organization(session, context.organization_id):
+            return problem(NOT_FOUND, headers=NO_STORE)
+        role = await lock_role(session, context)
+        if role is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        member = await lock_member(session, context.organization_id, account_id)
+        if member is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        allowed = (
+            can(role, Action.MEMBER_LEAVE)
+            if leaving
+            else can(role, Action.MEMBER_REMOVE, target_role=member.role)
+        )
+        if not allowed:
+            return problem(FORBIDDEN, headers=NO_STORE)
+        stored = await read_organization(session, context.organization_id)
+        if stored is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if stored.is_personal:
+            # Nobody leaves or is removed from a personal organization: it goes with its account.
+            return problem(CONFLICT, headers=NO_STORE)
+        removed = await remove_member(session, context.organization_id, member)
+    match removed:
+        case MemberRemoved():
+            return Response(status_code=204, headers=NO_STORE)
+        case LastOwnerRequired():
+            return problem(CONFLICT, headers=NO_STORE)
+        case _:
+            assert_never(removed)
+
+
+@router.delete(
+    "/api/orgs/{organization_id}/members/{account_id}",
+    operation_id="organization_member_remove",
+    status_code=204,
+    response_class=Response,
+    responses={
+        204: {"description": "The member has no place in the organization any more."},
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, CONFLICT),
+    },
+)
+async def organization_member_remove(
+    account_id: uuid.UUID,
+    request: Request,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+) -> Response:
+    """Remove a member: an owner any, an admin a member or an admin; the last owner stays (C11)."""
+    return await _end_membership(request, context, account_id)
+
+
+@router.post(
+    "/api/orgs/{organization_id}/leave",
+    operation_id="organization_leave",
+    status_code=204,
+    response_class=Response,
+    responses={
+        204: {"description": "The caller has no place in the organization any more."},
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, CONFLICT),
+    },
+)
+async def organization_leave(
+    request: Request,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+) -> Response:
+    """Leave the organization: any member may, except the last owner and from a personal one."""
+    return await _end_membership(request, context, context.account_id)
