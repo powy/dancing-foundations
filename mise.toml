@@ -173,7 +173,8 @@ run = [
 # pull request adds, since its declaration is in the pull request's code; nor is the test of the template hash that writes a
 # second location in the ini with `:`, a separator the ini no longer uses (the authentication package's location holds one), nor the four that rewrite the one row of
 # `alembic_version` they believe there is: they test the code of `main` against a database of one
-# series, which this change makes two. The checkout is overwritten: make it for the purpose, never use a working
+# series, which this change makes two; nor the two that delete the authentication series' row by
+# its revision, the head of main's series, which a change adding a revision to it replaces. The checkout is overwritten: make it for the purpose, never use a working
 # copy. One worker per core, with the options of `test`.
 [tasks."test:main-on-new-schema"]
 description = "Run the tests of the code on main (MAIN_CHECKOUT) against this checkout's migrations"
@@ -181,7 +182,7 @@ depends = ["services:test"]
 run = [
   'uv run --locked --project scripts python -m repo_checks.schema_overlay . "${MAIN_CHECKOUT:?set MAIN_CHECKOUT to a throwaway checkout of main}"',
   'uv sync --locked --directory "${MAIN_CHECKOUT:?}/backend"',
-  "uv run --locked --directory \"${MAIN_CHECKOUT:?}/backend\" --with-editable \"${MAIN_CHECKOUT:?}/packages/auth\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --deselect=tests/test_database_clones.py::test_every_series_is_part_of_the_hash --deselect=tests/database/test_startup.py::test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision --deselect=tests/database/test_startup.py::test_another_projects_database_refuses_to_start_even_when_it_looks_ahead --deselect=tests/database/test_startup.py::test_the_application_role_can_read_the_version_table_and_the_identity_but_not_write --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_that_is_behind_the_code --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught",
+  "uv run --locked --directory \"${MAIN_CHECKOUT:?}/backend\" --with-editable \"${MAIN_CHECKOUT:?}/packages/auth\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --deselect=tests/test_database_clones.py::test_every_series_is_part_of_the_hash --deselect=tests/database/test_startup.py::test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision --deselect=tests/database/test_startup.py::test_another_projects_database_refuses_to_start_even_when_it_looks_ahead --deselect=tests/database/test_startup.py::test_the_application_role_can_read_the_version_table_and_the_identity_but_not_write --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_that_is_behind_the_code --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_where_only_the_package_series_is_behind --deselect=tests/database/test_startup.py::test_a_database_with_only_the_package_series_behind_refuses_to_start --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught",
 ]
 
 # Squawk reads the SQL of each revision the change adds or modifies, written with
