@@ -6,7 +6,16 @@ application is imported here.
 
 from app.core.database import Base
 from app.core.identity import ProjectIdentity
-from app.platform.accounts.models import TermsAcceptance
+from app.platform.accounts.models import Profile, TermsAcceptance
 from app.platform.email.models import EmailOutbox
+from app.platform.organizations.models import Membership, Organization
 
-__all__ = ["Base", "EmailOutbox", "ProjectIdentity", "TermsAcceptance"]
+__all__ = [
+    "Base",
+    "EmailOutbox",
+    "Membership",
+    "Organization",
+    "Profile",
+    "ProjectIdentity",
+    "TermsAcceptance",
+]

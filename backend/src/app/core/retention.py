@@ -73,6 +73,28 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         ),
         origin="C08, C09, ADR-0072",
     ),
+    "profiles": Permanent(
+        lifecycle=(
+            "Kept while the account lives; deleted by the application in the cleanup of an "
+            "account's deletion, with its settings and its terms acceptance (the work that "
+            "builds the deletion writes the step)"
+        ),
+        origin="ADR-0072, C08",
+    ),
+    "organizations": Permanent(
+        lifecycle=(
+            "Kept while it has a member; the personal one goes with its account's deletion, a "
+            "team one by the rule of C11 (the work that builds the deletion writes the steps)"
+        ),
+        origin="ADR-0044, ADR-0054, C08, C11",
+    ),
+    "memberships": Permanent(
+        lifecycle=(
+            "Kept while the member belongs to the organization; removed with the member's leaving "
+            "or the account's deletion (the work that builds them writes the steps)"
+        ),
+        origin="ADR-0044, C08, C11",
+    ),
     "sign_in_methods": Permanent(
         lifecycle="Kept while the account lives; removed by the account's owner or its deletion",
         origin="ADR-0017, ADR-0072",
