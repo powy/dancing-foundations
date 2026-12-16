@@ -7,29 +7,10 @@ takes its result as an argument when it needs the account. It answers `401` with
 `reauthentication_required` when the session's last proof of identity is older than
 `APP_REAUTHENTICATION_MAX_AGE_SECONDS`. The page then asks for the password and retries.
 
-A dependency cannot return a value to the route, so both refusals are raised (ADR-0091).
+The dependency lives in `core/current_session.py`, so the organizations' sensitive routes use it
+without importing the accounts (ADR-0003); this module exports it for the accounts' routes.
 """
 
-from datetime import timedelta
-
-from fastapi import Request
-from foundation_auth.reauthentication import CurrentSession
-from foundation_auth.sessions import is_recent
-
-from app.core.clock import utc_now
-from app.core.config import Settings
-from app.core.current_session import NO_STORE, require_session
-from app.core.problem_codes import REAUTHENTICATION_REQUIRED
-from app.core.problems import ProblemError
+from app.core.current_session import NO_STORE, require_recent_authentication, require_session
 
 __all__ = ["NO_STORE", "require_recent_authentication", "require_session"]
-
-
-async def require_recent_authentication(request: Request) -> CurrentSession:
-    """The session of the request, once its last proof of identity is recent enough."""
-    current = await require_session(request)
-    settings: Settings = request.app.state.settings
-    max_age = timedelta(seconds=settings.reauthentication_max_age_seconds)
-    if not is_recent(utc_now(), current.reauthenticated_at, max_age):
-        raise ProblemError(REAUTHENTICATION_REQUIRED, headers=NO_STORE)
-    return current

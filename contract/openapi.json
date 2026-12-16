@@ -779,6 +779,22 @@
         "title": "OrganizationCreation",
         "type": "object"
       },
+      "OrganizationDeletion": {
+        "additionalProperties": false,
+        "description": "The confirmation of a deletion: the organization's name, typed as it is written.",
+        "properties": {
+          "name": {
+            "maxLength": 400,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "OrganizationDeletion",
+        "type": "object"
+      },
       "OrganizationResponse": {
         "description": "An organization as the caller sees it: its name is `null` for a personal one.",
         "properties": {
@@ -2775,6 +2791,105 @@
           }
         },
         "summary": "Organization Update"
+      }
+    },
+    "/api/orgs/{organization_id}/delete": {
+      "post": {
+        "description": "Delete an organization with all its data: owners only, with a recent proof and its name.\n\nThe personal organization goes with its account, never alone: `409`. A name that is not the\norganization's is a `422` on the field `name`, and nothing is deleted (C11).",
+        "operationId": "organization_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationDeletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The organization and everything in it no longer exist."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "forbidden": "#/components/schemas/ForbiddenProblem",
+                      "reauthentication_required": "#/components/schemas/ReauthenticationRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Organization Delete"
+                }
+              }
+            },
+            "description": "Forbidden, Recent sign-in required"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Organization Delete"
       }
     },
     "/api/orgs/{organization_id}/invitations": {

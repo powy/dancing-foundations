@@ -1,4 +1,4 @@
-"""Creating an organization, reading it, and changing its name (C11, ADR-0044, ADR-0067).
+"""Creating an organization, reading it, changing its name and deleting it (C11, ADR-0044, ADR-0067).
 
 Every function takes the session of the caller's unit of work and decides before it writes.
 Creating makes the organization and its creator's membership as `owner` in one transaction, so an
@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
 from app.platform.organizations.context import OrganizationContext
-from app.platform.organizations.models import OWNER, Membership, Organization
+from app.platform.organizations.models import OWNER, Invitation, Membership, Organization
 from app.platform.organizations.permissions import Role
 
 
@@ -254,3 +254,28 @@ async def lock_organization_and_role(
     if not await lock_organization(session, context.organization_id):
         return None
     return await lock_role(session, context)
+
+
+@dataclass(frozen=True)
+class OrganizationDeleted:
+    """The organization, its memberships and its invitations are gone."""
+
+
+async def delete_organization(
+    session: AsyncSession, organization_id: uuid.UUID
+) -> OrganizationDeleted:
+    """Delete a team organization with everything that belongs to it (C11).
+
+    The caller holds the organization's lock (`lock_organization`), has asked `can()` and has
+    refused a personal organization, which goes with its account. Each table is deleted in turn,
+    the organization last, since the others refer to it (ADR-0044): the database cascades nothing.
+    Whatever other tables hold for an organization is deleted here when they exist.
+    """
+    await session.execute(delete(Invitation).where(Invitation.organization_id == organization_id))
+    await session.execute(delete(Membership).where(Membership.organization_id == organization_id))
+    await session.execute(
+        delete(Organization).where(
+            Organization.id == organization_id, Organization.is_personal.is_(False)
+        )
+    )
+    return OrganizationDeleted()

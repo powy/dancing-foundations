@@ -201,6 +201,15 @@ export const zOrganizationCreation = z.object({
 });
 
 /**
+ * OrganizationDeletion
+ *
+ * The confirmation of a deletion: the organization's name, typed as it is written.
+ */
+export const zOrganizationDeletion = z.object({
+    name: z.string().max(400)
+});
+
+/**
  * PasswordResetCompleteRequest
  */
 export const zPasswordResetCompleteRequest = z.object({
@@ -610,6 +619,17 @@ export const zOrganizationUpdatePath = z.object({
  * The organization after the change.
  */
 export const zOrganizationUpdateResponse = zOrganizationResponse;
+
+export const zOrganizationDeleteBody = zOrganizationDeletion;
+
+export const zOrganizationDeletePath = z.object({
+    organization_id: z.uuid()
+});
+
+/**
+ * The organization and everything in it no longer exist.
+ */
+export const zOrganizationDeleteResponse = z.void();
 
 export const zOrganizationInvitationCreateBody = zInvitationCreation;
 

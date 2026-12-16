@@ -429,7 +429,6 @@ def test_the_personal_organization_has_no_name_to_change(
         "UPDATE organizations SET created_at = now()",
         "UPDATE memberships SET account_id = gen_random_uuid()",
         "UPDATE memberships SET organization_id = gen_random_uuid()",
-        "DELETE FROM organizations",
     ],
 )
 def test_the_application_role_changes_only_what_a_rename_and_a_role_change_need(
@@ -957,7 +956,7 @@ def test_a_departure_waits_for_the_organization_lock_and_checks_the_state_it_lea
 
 
 @pytest.mark.req("CASE-ORG-029")
-def test_the_application_role_may_delete_a_membership_but_not_an_organization(
+def test_the_application_role_may_delete_what_an_organization_deletion_needs_and_no_more(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     signed_in(api, cloned_database)
@@ -969,6 +968,188 @@ def test_the_application_role_may_delete_a_membership_but_not_an_organization(
             await session.commit()
 
     asyncio.run(run("DELETE FROM memberships"))
-    with pytest.raises(DBAPIError, match="permission denied"):
-        asyncio.run(run("DELETE FROM organizations"))
+    asyncio.run(run("DELETE FROM invitations"))
+    asyncio.run(run("DELETE FROM organizations"))
     assert owner_query(cloned_database, "SELECT count(*) FROM memberships") == [(0,)]
+    assert owner_query(cloned_database, "SELECT count(*) FROM organizations") == [(0,)]
+    # Nothing else is deleted: the accounts are the package's, never the application's.
+    with pytest.raises(DBAPIError, match="permission denied"):
+        asyncio.run(run("DELETE FROM accounts"))
+
+
+def delete_organization(api: TestClient, organization_id: str, name: str) -> httpx.Response:
+    response: httpx.Response = api.post(
+        f"{ORGANIZATIONS}/{organization_id}/delete", json={"name": name}
+    )
+    return response
+
+
+def add_invitation(database: ClonedDatabase, organization_id: str, invited_by: str) -> None:
+    owner_query(
+        database,
+        "INSERT INTO invitations (id, organization_id, email, role, token_hash, invited_by,"  # noqa: S608
+        " language, expires_at) VALUES"
+        f" ('{new_id()}', '{organization_id}', 'invited@example.org', 'member',"
+        f" sha256(convert_to(gen_random_uuid()::text, 'UTF8')), '{invited_by}', 'en', now() + interval '7 days')",
+    )
+
+
+def counts_for(database: ClonedDatabase, organization_id: str) -> tuple[int, int, int]:
+    """The organization's rows, its memberships and its invitations."""
+    organizations = owner_query(
+        database,
+        f"SELECT count(*) FROM organizations WHERE id = '{organization_id}'",  # noqa: S608
+    )
+    memberships = owner_query(
+        database,
+        f"SELECT count(*) FROM memberships WHERE organization_id = '{organization_id}'",  # noqa: S608
+    )
+    invitations = owner_query(
+        database,
+        f"SELECT count(*) FROM invitations WHERE organization_id = '{organization_id}'",  # noqa: S608
+    )
+    return (
+        int(str(organizations[0][0])),
+        int(str(memberships[0][0])),
+        int(str(invitations[0][0])),
+    )
+
+
+@pytest.mark.req("CASE-ORG-030")
+def test_an_owner_deletes_the_organization_with_its_members_and_invitations_and_nothing_else(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    member_id, member_address = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (member_id, "member")]
+    )
+    other_id = team_organization(cloned_database, [(owner_id, "owner")])
+    personal_id = add_personal_organization(cloned_database, owner_id)
+    add_invitation(cloned_database, organization_id, owner_id)
+    add_invitation(cloned_database, other_id, owner_id)
+    sign_in(api, address)
+
+    deleted = delete_organization(api, organization_id, "Acme")
+
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert deleted.headers["cache-control"] == "no-store"
+    assert counts_for(cloned_database, organization_id) == (0, 0, 0)
+    assert counts_for(cloned_database, other_id) == (1, 1, 1)
+    assert counts_for(cloned_database, personal_id) == (1, 1, 0)
+    # The accounts are untouched, and the organization is a 404 for everyone now.
+    assert owner_query(cloned_database, "SELECT count(*) FROM accounts") == [(2,)]
+    assert api.get(f"{ORGANIZATIONS}/{organization_id}").status_code == 404
+    api.cookies.clear()
+    sign_in(api, member_address)
+    assert api.get(f"{ORGANIZATIONS}/{organization_id}").status_code == 404
+
+
+@pytest.mark.req("CASE-ORG-031")
+def test_the_name_is_typed_to_confirm_and_a_wrong_one_deletes_nothing(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    sign_in(api, address)
+
+    for wrong in ("", "acme", "Acme Inc", "Other"):
+        refused = delete_organization(api, organization_id, wrong)
+        assert refused.status_code == 422, wrong
+        assert refused.json()["code"] == "validation_failed"
+        assert refused.json()["errors"][0]["location"] == ["body", "name"]
+    assert api.post(f"{ORGANIZATIONS}/{organization_id}/delete", json={}).status_code == 422
+    assert counts_for(cloned_database, organization_id) == (1, 1, 0)
+
+    # The spaces around what was typed do not count.
+    assert delete_organization(api, organization_id, "  Acme ").status_code == 204
+
+
+@pytest.mark.req("CASE-ORG-032")
+@pytest.mark.parametrize("role", ["admin", "member"])
+def test_only_an_owner_deletes_an_organization(
+    api: TestClient, cloned_database: ClonedDatabase, role: str
+) -> None:
+    owner_id, _ = create_account(cloned_database)
+    caller_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner"), (caller_id, role)])
+    sign_in(api, address)
+
+    refused = delete_organization(api, organization_id, "Acme")
+
+    assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+    assert counts_for(cloned_database, organization_id) == (1, 2, 0)
+
+
+@pytest.mark.req("CASE-ORG-032")
+def test_the_personal_organization_is_never_deleted_alone(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    organization_id = add_personal_organization(cloned_database, account_id)
+    sign_in(api, address)
+
+    refused = delete_organization(api, organization_id, "")
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "conflict")
+    assert counts_for(cloned_database, organization_id) == (1, 1, 0)
+
+
+@pytest.mark.req("CASE-ORG-033")
+def test_a_deletion_needs_a_recent_proof_of_identity_and_a_session(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    stranger_id, stranger_address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+
+    assert delete_organization(api, organization_id, "Acme").status_code == 401
+
+    sign_in(api, stranger_address)
+    owner_query(
+        cloned_database,
+        "UPDATE sessions SET reauthenticated_at = now() - interval '1 hour'"  # noqa: S608
+        f" WHERE account_id = '{stranger_id}'",
+    )
+    # A non-member is a 404 whatever the age of the proof.
+    assert delete_organization(api, organization_id, "Acme").status_code == 404
+
+    api.cookies.clear()
+    sign_in(api, address)
+    owner_query(
+        cloned_database,
+        "UPDATE sessions SET reauthenticated_at = now() - interval '1 hour'"  # noqa: S608
+        f" WHERE account_id = '{owner_id}'",
+    )
+    stale = delete_organization(api, organization_id, "Acme")
+
+    assert (stale.status_code, stale.json()["code"]) == (403, "reauthentication_required")
+    assert counts_for(cloned_database, organization_id) == (1, 1, 0)
+
+
+@pytest.mark.req("CASE-ORG-034")
+def test_a_deletion_waits_for_the_organization_lock_and_then_deletes(
+    cloned_database: ClonedDatabase,
+) -> None:
+    owner_id, owner_address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+
+    async def scenario(client: TestClient) -> tuple[bool, int]:
+        async with business_session(cloned_database) as session, session.begin():
+            # Another change holds the organization: the deletion cannot decide before it ends.
+            await lock_organization(session, uuid.UUID(organization_id))
+            request = asyncio.create_task(
+                asyncio.to_thread(delete_organization, client, organization_id, "Acme")
+            )
+            await asyncio.sleep(1.0)
+            waited = not request.done()
+        return waited, (await request).status_code
+
+    with build_api(cloned_database) as client:
+        sign_in(client, owner_address)
+        waited, status = asyncio.run(scenario(client))
+
+    assert waited
+    assert status == 204
+    assert counts_for(cloned_database, organization_id) == (0, 0, 0)
