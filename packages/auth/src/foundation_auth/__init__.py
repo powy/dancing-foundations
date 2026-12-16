@@ -27,5 +27,6 @@ TABLE_NAMES: frozenset[str] = frozenset(
         "auth_tokens",
         "auth_factors",
         "auth_events",
+        "rate_limit_counters",
     }
 )
