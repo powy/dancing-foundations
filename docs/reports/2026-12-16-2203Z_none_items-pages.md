@@ -22,5 +22,7 @@ From a fresh checkout of the branch: `mise run setup`, then `mise run lint`, `mi
 
 ## Verification
 - `mise run lint` and `mise run typecheck`: pass.
-- `mise run test:web`: the 9 new tests pass. Seven tests of `tests/rules.test.ts` (dependency-cruiser cases) fail, and they fail the same way on the parent branch without this change.
-- The end-to-end test was written but not run in this session.
+- `mise run test:web`: the 9 new tests pass. Eight tests of `tests/rules.test.ts` (dependency-cruiser cases) fail, and they fail the same way on the parent branch without this change (105 pass, 8 fail of 113).
+- `mise run test:unit`: pass.
+- `mise run e2e`: 19 passed, including `items-pages.spec.ts`.
+- No red-test gate: the tests were written with the pages, not before.
