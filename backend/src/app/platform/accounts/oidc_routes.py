@@ -25,22 +25,24 @@ from typing import Annotated, assert_never
 from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from foundation_auth.oidc import (
-    Exchange,
     Expected,
     Identity,
-    OidcNotSignedIn,
-    OidcSignedIn,
     Purpose,
     Refusal,
     TokenRefused,
     authorization_url,
-    begin_exchange,
     check_recent_authentication,
+    validate_id_token,
+)
+from foundation_auth.oidc_store import (
+    Exchange,
+    OidcNotSignedIn,
+    OidcSignedIn,
+    begin_exchange,
     consume_exchange,
     record_oidc_reauthentication,
     record_oidc_refused,
     record_oidc_sign_in,
-    validate_id_token,
 )
 from foundation_auth.rate_limit import Limited, Operation
 from foundation_auth.reauthentication import ReauthenticationRefused, find_current_session
