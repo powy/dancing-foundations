@@ -1,5 +1,6 @@
 """Tool versions are exact and written in one place per tool (ADR-0012, ADR-0035)."""
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -77,3 +78,12 @@ def test_every_python_version_file_holds_the_same_exact_version(repository_root:
     }
     assert inexact_versions == {}
     assert len(set(versions_by_file.values())) == 1, versions_by_file
+
+
+def test_the_package_manager_field_of_the_workspace_is_the_pnpm_that_mise_pins(
+    repository_root: Path,
+) -> None:
+    # Build services read the root `package.json`; mise pins the tool (ADR-0102, rule 7).
+    tools = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tools"]
+    package = json.loads((repository_root / "package.json").read_text(encoding="utf-8"))
+    assert package["packageManager"] == f"pnpm@{tools['pnpm']}"

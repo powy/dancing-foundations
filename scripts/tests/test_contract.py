@@ -146,7 +146,7 @@ def test_the_client_is_generated_from_the_file_with_no_backend(
     api_client.generate(tmp_path, Path("contract/openapi.json"), tmp_path / "out")
 
     assert len(commands) == 1
-    assert commands[0][:5] == ["pnpm", "--dir", "frontend", "exec", "openapi-ts"]
+    assert commands[0][:5] == ["pnpm", "--dir", "packages/api-client", "exec", "openapi-ts"]
     assert commands[0][commands[0].index("--input") + 1] == str(
         (tmp_path / "contract" / "openapi.json").resolve()
     )
