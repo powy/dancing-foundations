@@ -15,6 +15,7 @@ Points that are decided, and easy to get wrong in code. Nothing here is a new re
 - [ ] **CSRF header in one place** (ADR-0018, ADR-0029): one interceptor of the generated client adds it to every unsafe request. A hand-written `fetch` would lack it.
 - [ ] **Cache keys** (ADR-0024): the organization is in every query key; requests in flight are canceled and private caches cleared at sign-out.
 - [ ] **Fallback to `index.html`** (ADR-0082): never under `/api/`, `/healthz` or `/readyz`.
+- [ ] **A route comes with its `CONF-` cases** (ADR-0124, CTR-R31): a route added or changed adds or changes its cases in `conformance/` and their lines in `contract/behavior-cases.md` in the same pull request; a behavior seen from outside is proved there, not again in `backend/tests/`. A case HTTP cannot see is a `CASE-` with its own test.
 - [ ] **OpenAPI without a server** (ADR-0029): generate the schema by importing the application, with a stable key order, without a database or production settings. The start-up checks of ADR-0080 do not run at import.
 - [ ] **Paraglide before `tsc`** (ADR-0076): type checks, tests, lint and the pre-push hook compile the messages first, since the output is not committed.
 

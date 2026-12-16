@@ -1,0 +1,21 @@
+{
+  "name": "conformance",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "lint": "biome check --error-on-warnings .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@app/api-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@types/node": "catalog:",
+    "ajv": "8.20.0",
+    "typescript": "catalog:",
+    "vitest": "5.1.2"
+  }
+}

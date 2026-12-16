@@ -290,6 +290,9 @@ def test_the_suite_runs_with_the_task_of_the_project_and_keeps_traces_of_a_failu
 
 
 class Stack:
+    # The Compose files, merged in this order; a variant of the stack adds its own after these.
+    files: tuple[str, ...] = (COMPOSE_FILE,)
+
     def __init__(self, repository_root: Path) -> None:
         self.root = repository_root
         self.environment = {
@@ -308,7 +311,7 @@ class Stack:
         self, *arguments: str, check: bool = True, timeout: int = 600, capture: bool = True
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(  # noqa: S603 - the arguments are built in this file
-            [DOCKER, "compose", "--file", COMPOSE_FILE, *arguments],
+            [DOCKER, "compose", *(a for f in self.files for a in ("--file", f)), *arguments],
             cwd=self.root, env=self.environment, capture_output=capture, text=True,
             check=check, timeout=timeout,
         )  # fmt: skip
