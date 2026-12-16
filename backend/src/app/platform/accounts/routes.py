@@ -4,6 +4,9 @@
 email is where the person learns which. `POST /api/auth/sign-up/complete` consumes the link, creates
 the account with its password, records the terms and signs the person in with the session cookie.
 
+Completing also gives the account its profile and its personal organization, in the same
+transaction (ADR-0044, ADR-0072).
+
 Each route reads, decides, then writes inside one unit of work (rule 4). The password is hashed
 between the two, with no transaction open, and only for a link that is still usable, so nobody can
 make the server hash for the price of a made-up token.
@@ -61,8 +64,10 @@ from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
+from app.platform.accounts.profiles import create_profile
 from app.platform.accounts.terms import is_current_version, record_acceptance
 from app.platform.email.api import is_sendable_address
+from app.platform.organizations.api import create_personal_organization
 
 logger = logging.getLogger(__name__)
 
@@ -198,10 +203,12 @@ async def complete(body: SignUpCompleteRequest, request: Request) -> Response:
     now = utc_now()
     outcome: SignUpOutcome = LinkNotUsable()
 
-    async def accept_terms(
-        on: AsyncSession, account_id: uuid.UUID, accepted_at: dt.datetime
+    async def on_account_created(
+        on: AsyncSession, account_id: uuid.UUID, created_at: dt.datetime
     ) -> None:
-        await record_acceptance(on, account_id, settings.terms_version, accepted_at)
+        await record_acceptance(on, account_id, settings.terms_version, created_at)
+        await create_profile(on, account_id, created_at)
+        await create_personal_organization(on, account_id, created_at)
 
     # Second block: every write together. Only a completed sign-up commits.
     async with unit_of_work(engine) as session:
@@ -214,7 +221,7 @@ async def complete(body: SignUpCompleteRequest, request: Request) -> Response:
             ),
             now,
             settings.session_lifetimes(),
-            accept_terms,
+            on_account_created,
         )
         if not isinstance(outcome, SignUpCompleted):
             raise RollBack
