@@ -4,8 +4,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options, organizationCreate, organizationGet, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
-import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
+import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, invitationAccept, invitationLookup, type Options, organizationCreate, organizationGet, organizationInvitationCreate, organizationInvitationResend, organizationInvitationRevoke, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
+import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, InvitationAcceptData, InvitationAcceptError, InvitationAcceptResponse, InvitationLookupData, InvitationLookupError, InvitationLookupResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationInvitationCreateData, OrganizationInvitationCreateError, OrganizationInvitationCreateResponse, OrganizationInvitationResendData, OrganizationInvitationResendError, OrganizationInvitationResendResponse, OrganizationInvitationRevokeData, OrganizationInvitationRevokeError, OrganizationInvitationRevokeResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -352,6 +352,44 @@ export const configGetOptions = (options?: Options<ConfigGetData>) => queryOptio
 });
 
 /**
+ * Invitation Accept
+ *
+ * Accept an invitation, once, with the account whose address it names.
+ */
+export const invitationAcceptMutation = (options?: Partial<Options<InvitationAcceptData>>): UseMutationOptions<InvitationAcceptResponse, InvitationAcceptError, Options<InvitationAcceptData>> => {
+    const mutationOptions: UseMutationOptions<InvitationAcceptResponse, InvitationAcceptError, Options<InvitationAcceptData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await invitationAccept({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Invitation Lookup
+ *
+ * Show what a link offers, to anyone who holds it; nothing changes.
+ */
+export const invitationLookupMutation = (options?: Partial<Options<InvitationLookupData>>): UseMutationOptions<InvitationLookupResponse, InvitationLookupError, Options<InvitationLookupData>> => {
+    const mutationOptions: UseMutationOptions<InvitationLookupResponse, InvitationLookupError, Options<InvitationLookupData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await invitationLookup({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
  * Organization Create
  */
 export const organizationCreateMutation = (options?: Partial<Options<OrganizationCreateData>>): UseMutationOptions<OrganizationCreateResponse, OrganizationCreateError, Options<OrganizationCreateData>> => {
@@ -393,6 +431,63 @@ export const organizationUpdateMutation = (options?: Partial<Options<Organizatio
     const mutationOptions: UseMutationOptions<OrganizationUpdateResponse, OrganizationUpdateError, Options<OrganizationUpdateData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await organizationUpdate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Organization Invitation Create
+ *
+ * Invite an address: `403` beyond the caller's rights, `409` for a personal organization.
+ */
+export const organizationInvitationCreateMutation = (options?: Partial<Options<OrganizationInvitationCreateData>>): UseMutationOptions<OrganizationInvitationCreateResponse, OrganizationInvitationCreateError, Options<OrganizationInvitationCreateData>> => {
+    const mutationOptions: UseMutationOptions<OrganizationInvitationCreateResponse, OrganizationInvitationCreateError, Options<OrganizationInvitationCreateData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await organizationInvitationCreate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Organization Invitation Revoke
+ *
+ * Revoke an open invitation; one already used, revoked or unknown is a `404`.
+ */
+export const organizationInvitationRevokeMutation = (options?: Partial<Options<OrganizationInvitationRevokeData>>): UseMutationOptions<OrganizationInvitationRevokeResponse, OrganizationInvitationRevokeError, Options<OrganizationInvitationRevokeData>> => {
+    const mutationOptions: UseMutationOptions<OrganizationInvitationRevokeResponse, OrganizationInvitationRevokeError, Options<OrganizationInvitationRevokeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await organizationInvitationRevoke({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Organization Invitation Resend
+ *
+ * Send an open invitation again, with a new link and a new time.
+ */
+export const organizationInvitationResendMutation = (options?: Partial<Options<OrganizationInvitationResendData>>): UseMutationOptions<OrganizationInvitationResendResponse, OrganizationInvitationResendError, Options<OrganizationInvitationResendData>> => {
+    const mutationOptions: UseMutationOptions<OrganizationInvitationResendResponse, OrganizationInvitationResendError, Options<OrganizationInvitationResendData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await organizationInvitationResend({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

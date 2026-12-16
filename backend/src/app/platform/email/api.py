@@ -9,6 +9,8 @@ included, can run it.
 
 import re
 import uuid
+from dataclasses import dataclass
+from html import escape
 from typing import Annotated, assert_never
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -19,7 +21,7 @@ from app.platform.email.models import QUEUED, EmailOutbox
 from app.platform.email.tasks import SEND_EMAIL, SendEmailArguments
 from app.platform.tasks.api import AlreadyQueued, Enqueued, enqueue
 
-__all__ = ["EmailToSend", "is_sendable_address", "queue_email"]
+__all__ = ["EmailToSend", "Layout", "is_sendable_address", "layout_message", "queue_email"]
 
 # One address, no space, no angle bracket, no line break: a header is never built from more.
 ADDRESS = r"\A[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\z"
@@ -46,6 +48,37 @@ class EmailToSend(BaseModel):
     ]
     text: Annotated[str, StringConstraints(min_length=1)]
     html: str | None = None
+
+
+@dataclass(frozen=True)
+class Layout:
+    """The parts of one email: a subject, a line, a link, closing lines and the footer.
+
+    The texts come from the shared catalogs of `contract/emails/` (ADR-0076); only the arrangement
+    is here, shared by the emails of this backend.
+    """
+
+    subject: str
+    before_link: str
+    link: str
+    after_link: tuple[str, ...]
+    footer: str
+
+
+def layout_message(recipient: str, layout: Layout) -> EmailToSend:
+    """The message for `recipient`, in plain text and in HTML, every value escaped in the HTML."""
+    text = "\n\n".join(
+        [layout.before_link, layout.link, *layout.after_link, f"-- \n{layout.footer}"]
+    )
+    html = "".join(
+        [
+            f"<p>{escape(layout.before_link)}</p>",
+            f'<p><a href="{escape(layout.link, quote=True)}">{escape(layout.link)}</a></p>',
+            *(f"<p>{escape(line)}</p>" for line in layout.after_link),
+            f"<p><small>{escape(layout.footer)}</small></p>",
+        ]
+    )
+    return EmailToSend(recipient=recipient, subject=layout.subject, text=text, html=html)
 
 
 async def queue_email(session: AsyncSession, email: EmailToSend) -> uuid.UUID:

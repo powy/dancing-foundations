@@ -16,11 +16,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     Table,
     Text,
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -89,3 +91,47 @@ class Membership(Base):
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Invitation(Base):
+    """An offer to join an organization, sent to an email address with a role (C11, ADR-0044).
+
+    The token itself is never stored, only its hash. A row is open until it is accepted or revoked;
+    an open row past `expires_at` is expired, which is decided when it is read (ADR-0079).
+    """
+
+    __tablename__ = "invitations"
+    __table_args__ = (
+        CheckConstraint("role IN ('owner', 'admin', 'member')", name="role_is_known"),
+        CheckConstraint("length(token_hash) = 32", name="token_hash_is_a_sha256"),
+        CheckConstraint(
+            "accepted_at IS NULL OR revoked_at IS NULL", name="accepted_or_revoked_not_both"
+        ),
+        UniqueConstraint("organization_id", "id"),
+        UniqueConstraint("token_hash"),
+        # One open invitation per address in an organization: a second one is a resend.
+        Index(
+            "uq_invitations_one_open_per_address",
+            "organization_id",
+            "email",
+            unique=True,
+            postgresql_where=text("accepted_at IS NULL AND revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    # The invited address, in its normalized form (`contract/stored-formats.md`).
+    email: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text)
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    # Who sent it last: the invitation is valid only while this account may still invite (C11).
+    invited_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"))
+    # The language of the email, kept to send it again.
+    language: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))

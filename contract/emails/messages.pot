@@ -114,3 +114,27 @@ msgstr ""
 #. Email changed notice, before the link.
 msgid "To sign in with the new address, open this link:"
 msgstr ""
+
+#. Subject of the invitation email.
+msgid "You are invited to join an organization at %(application)s"
+msgstr ""
+
+#. Invitation email, before the link.
+msgid "You were invited to join the organization %(organization)s. Open this link to see the invitation:"
+msgstr ""
+
+#. Invitation email, after the link.
+msgid "The link can be used once and expires in %(days)d days."
+msgstr ""
+
+#. Invitation email, second paragraph.
+msgid "To accept, sign in with this email address, or create an account with it first. Nobody joins an organization without accepting."
+msgstr ""
+
+#. Invitation email, last paragraph.
+msgid "If you do not know this organization, ignore this email."
+msgstr ""
+
+#. Last line of the invitation email.
+msgid "You received this email because someone invited this address to an organization at %(application)s."
+msgstr ""
