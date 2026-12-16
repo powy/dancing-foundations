@@ -273,9 +273,14 @@ async def delete_organization(
     """
     await session.execute(delete(Invitation).where(Invitation.organization_id == organization_id))
     await session.execute(delete(Membership).where(Membership.organization_id == organization_id))
-    await session.execute(
-        delete(Organization).where(
-            Organization.id == organization_id, Organization.is_personal.is_(False)
-        )
+    deleted = await session.scalar(
+        delete(Organization)
+        .where(Organization.id == organization_id, Organization.is_personal.is_(False))
+        .returning(Organization.id)
     )
+    if deleted is None:
+        # A bug of the caller, which must have refused a personal or missing organization: raise,
+        # so the unit of work rolls the two deletions above back.
+        message = "the organization to delete is personal or does not exist"
+        raise LookupError(message)
     return OrganizationDeleted()

@@ -1129,16 +1129,21 @@ def test_a_deletion_needs_a_recent_proof_of_identity_and_a_session(
 
 
 @pytest.mark.req("CASE-ORG-034")
-def test_a_deletion_waits_for_the_organization_lock_and_then_deletes(
+def test_a_deletion_waits_for_the_organization_lock_and_checks_the_state_it_leaves(
     cloned_database: ClonedDatabase,
 ) -> None:
     owner_id, owner_address = create_account(cloned_database)
-    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    other_id, _ = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner"), (other_id, "owner")])
 
     async def scenario(client: TestClient) -> tuple[bool, int]:
         async with business_session(cloned_database) as session, session.begin():
-            # Another change holds the organization: the deletion cannot decide before it ends.
+            # Another change holds the organization and takes the caller's ownership away.
             await lock_organization(session, uuid.UUID(organization_id))
+            await session.execute(
+                sa.text("UPDATE memberships SET role = 'member' WHERE account_id = :account"),
+                {"account": uuid.UUID(owner_id)},
+            )
             request = asyncio.create_task(
                 asyncio.to_thread(delete_organization, client, organization_id, "Acme")
             )
@@ -1151,5 +1156,5 @@ def test_a_deletion_waits_for_the_organization_lock_and_then_deletes(
         waited, status = asyncio.run(scenario(client))
 
     assert waited
-    assert status == 204
-    assert counts_for(cloned_database, organization_id) == (0, 0, 0)
+    assert status == 403
+    assert counts_for(cloned_database, organization_id) == (1, 2, 0)

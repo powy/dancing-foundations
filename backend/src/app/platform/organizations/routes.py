@@ -16,6 +16,10 @@ the other owner alone cannot both pass: the second sees one owner and is a `409`
 rule (`409`) and refuse the personal organization (`409`). Access ends with the row, since the
 membership is read again on every request (ADR-0044).
 
+`POST /api/orgs/{organization_id}/delete` deletes the organization with its memberships and
+invitations: an owner only, after a recent proof of identity (declared after the context, so a
+non-member still gets `404`) and with the organization's name typed. It takes the same lock first.
+
 Each route decides before its first write; the refusals are returned (ADR-0091, rule 4).
 """
 
