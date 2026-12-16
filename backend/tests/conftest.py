@@ -16,6 +16,19 @@ from app.core.telemetry import start_telemetry
 from app.main import create_app
 
 CLONE_SECONDS = "clone_seconds"
+# The property that carries a test's `req` identifiers into the JUnit report (CTR-R13).
+REQUIREMENT_PROPERTY = "req"
+
+
+@pytest.fixture(autouse=True)
+def record_requirements(request: pytest.FixtureRequest) -> None:
+    """Write each `req` marker of the test in the JUnit report, where the case check reads it.
+
+    The report only lists passing and failing tests; `scripts/` reads these properties to say
+    which `CASE-` of `contract/behavior-cases.md` has a passing test (CTR-R13).
+    """
+    for marker in request.node.iter_markers("req"):
+        request.node.user_properties.append((REQUIREMENT_PROPERTY, marker.args[0]))
 
 
 @pytest.fixture(scope="session")
