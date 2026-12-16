@@ -119,5 +119,7 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.sign_in_failed` | a sign-in was refused, whatever the reason | `method` (`local`) |
 | `auth.sign_out` | a session was ended by its owner | none |
 | `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
+| `auth.reauthenticated` | a session's owner gave the password again, and the session's `reauthenticated_at` was set | `method` (`local`) |
+| `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, or an account with none | `method` (`local`) |
 
 A code is added by the slice that writes it, with its allowed fields, here.

@@ -20,6 +20,8 @@ DEVELOPMENT_COOKIE_NAME: Final = "session"
 # 90 days absolute, 14 days idle (ADR-0018).
 DEFAULT_ABSOLUTE_LIFETIME_SECONDS: Final = 90 * 24 * 3600
 DEFAULT_IDLE_LIFETIME_SECONDS: Final = 14 * 24 * 3600
+# A sensitive change needs a sign-in or a re-authentication less than 10 minutes old (ADR-0070).
+DEFAULT_REAUTHENTICATION_MAX_AGE_SECONDS: Final = 10 * 60
 # `last_seen_at` is written at most this often, so a busy session is not an update per request.
 LAST_SEEN_INTERVAL: Final = timedelta(minutes=5)
 
@@ -113,6 +115,14 @@ def session_state(
     if now >= expires_at or now >= last_seen_at + lifetimes.idle:
         return SessionExpired()
     return SessionActive(touch=now - last_seen_at >= LAST_SEEN_INTERVAL)
+
+
+def is_recent(now: datetime, reauthenticated_at: datetime | None, max_age: timedelta) -> bool:
+    """Whether the session's last proof of identity is less than `max_age` old, and not in the
+    future (ADR-0070): a session that records none is not recent."""
+    if reauthenticated_at is None:
+        return False
+    return timedelta(0) <= now - reauthenticated_at < max_age
 
 
 @dataclass(frozen=True)

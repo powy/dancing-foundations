@@ -40,6 +40,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_SESSION_COOKIE_SECURE` | boolean | `true` | Whether the session cookie carries `Secure`. Production starts only with `true`; a `__Host-` name needs it. |
 | `APP_SESSION_ABSOLUTE_LIFETIME_SECONDS` | integer | `7776000` | How long a session lives from its creation, 90 days; at least 1. |
 | `APP_SESSION_IDLE_LIFETIME_SECONDS` | integer | `1209600` | How long a session lives without a request, 14 days; at least 1. |
+| `APP_REAUTHENTICATION_MAX_AGE_SECONDS` | integer | `600` | How recent the last sign-in or re-authentication of a session must be for a sensitive change, 10 minutes; at least 1 (ADR-0070). |
 | `APP_PUBLIC_URL` | text | `none` | The address people use, `http` or `https`, host and port only, no path: the base of the links in emails (`https://app.example.org`). Unset, no sign-up email can be made and a sign-up request is answered `503` with the code `service_unavailable`. |
 | `APP_APPLICATION_NAME` | text | `Application` | The name of the application in the text of the emails; 1 to 100 characters. |
 | `APP_SIGN_UP_LINK_LIFETIME_SECONDS` | integer | `86400` | How long the link of a sign-up email can be used, 24 hours; at least 1. |

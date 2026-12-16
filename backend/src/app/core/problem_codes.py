@@ -36,6 +36,7 @@ BAD_REQUEST = ProblemCode("bad_request", 400, "Bad request")
 CONFLICT = ProblemCode("conflict", 409, "Conflict")
 CSRF_FAILED = ProblemCode("csrf_failed", 403, "Request refused")
 FORBIDDEN = ProblemCode("forbidden", 403, "Forbidden")
+INCORRECT_PASSWORD = ProblemCode("incorrect_password", 403, "Incorrect password")
 INTERNAL_ERROR = ProblemCode("internal_error", 500, "Internal error")
 INVALID_LINK = ProblemCode("invalid_link", 400, "Invalid link")
 MALFORMED_JSON = ProblemCode("malformed_json", 400, "Malformed JSON")
@@ -44,6 +45,7 @@ NOT_FOUND = ProblemCode("not_found", 404, "Not found")
 PAYLOAD_TOO_LARGE = ProblemCode("payload_too_large", 413, "Payload too large")
 PRECONDITION_FAILED = ProblemCode("precondition_failed", 412, "Precondition failed")
 PRECONDITION_REQUIRED = ProblemCode("precondition_required", 428, "Precondition required")
+REAUTHENTICATION_REQUIRED = ProblemCode("reauthentication_required", 403, "Recent sign-in required")
 SERVICE_UNAVAILABLE = ProblemCode("service_unavailable", 503, "Service unavailable")
 TOO_MANY_REQUESTS = ProblemCode("too_many_requests", 429, "Too many requests")
 UNAUTHENTICATED = ProblemCode("unauthenticated", 401, "Authentication required")
@@ -55,6 +57,7 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     CONFLICT,
     CSRF_FAILED,
     FORBIDDEN,
+    INCORRECT_PASSWORD,
     INTERNAL_ERROR,
     INVALID_LINK,
     MALFORMED_JSON,
@@ -63,6 +66,7 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     PAYLOAD_TOO_LARGE,
     PRECONDITION_FAILED,
     PRECONDITION_REQUIRED,
+    REAUTHENTICATION_REQUIRED,
     SERVICE_UNAVAILABLE,
     TOO_MANY_REQUESTS,
     UNAUTHENTICATED,
