@@ -13,6 +13,7 @@
 - To confirm: the command refuses the `production` environment unless `--allow-production` is given, because the demo password is published in the repository; a public demo environment passes the flag. Logged in the agent-log.
 - To confirm: the seed writes the rows a sign-up leaves (account, sign-in method, credential, terms acceptance, profile, personal organization) directly, instead of calling the sign-up routes: those need an email link and sit behind the `sign_up` flag. The cost is that a change to what a sign-up writes must be repeated in `app/seed.py`. Logged in the agent-log.
 - To confirm: the demo address is `demo@example.org` and the password `demo-passphrase-2026`, both public, printed by the command.
+- To confirm: the demo password is an exception of the secret scan (`.betterleaksignore`, expiring 2027-03-31), since it is published on purpose; the fingerprint is the file, the rule and the line, so it must be moved if the line of `DEMO_PASSWORD` changes.
 - To confirm: the seed writes no `auth_events` row and no audit event, since nobody signed up or acted.
 - To confirm: the module is `app.seed`, run as `python -m app.seed` like the other commands of `contract/commands.md`, not `app seed` as the example of ADR-0035 shows, since the application has no `app` entry point.
 - To confirm: CTR-S11's status is set to `in review`; the spec's other parts of that slice were built in the items' own tasks.
