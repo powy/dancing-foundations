@@ -27,6 +27,12 @@ const ACCOUNT = {
 
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
+  // The detail page lists the item's attachments too; these tests are about the item.
+  server.use(
+    http.get(`*/api/orgs/${ORGANIZATION}/items/${ITEM}/attachments`, () =>
+      HttpResponse.json({ attachments: [] }),
+    ),
+  );
 });
 
 function renderAt(path: string) {

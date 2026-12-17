@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { type ItemResponse, itemsDelete, itemsUpdate } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
+import { AttachmentsSection } from "./attachments-section";
 import { type ItemFields, ItemForm } from "./item-form";
 import { itemOptions, itemsScope } from "./items-queries";
 
@@ -233,6 +234,7 @@ function Detail({ organizationId, itemId }: { organizationId: string; itemId: st
           setReloads((count) => count + 1);
         }}
       />
+      <AttachmentsSection organizationId={organizationId} itemId={itemId} />
     </>
   );
 }

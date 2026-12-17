@@ -154,5 +154,16 @@
   "items_delete_confirm": "Delete this item for good?",
   "items_delete_confirm_submit": "Yes, delete it",
   "items_delete_cancel": "Keep it",
+  "items_attachments_title": "Attachments",
+  "items_attachments_empty": "This item has no attachments.",
+  "items_attachment_add_label": "Attach a file",
+  "items_attachment_adding": "Attaching the file…",
+  "items_attachment_added": "The file was attached.",
+  "items_attachment_too_large": "This file is too large to attach.",
+  "items_attachment_type_refused": "This type of file cannot be attached. Use a PDF, an image or a text file.",
+  "items_attachment_download": "Download",
+  "items_attachment_download_label": "Download {name}",
+  "items_attachment_remove": "Remove",
+  "items_attachment_remove_label": "Remove {name}",
   "organization_items_link": "See the items of this organization"
 }
