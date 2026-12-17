@@ -21,6 +21,7 @@ from app.core.logs import configure_logging
 from app.core.startup import StartupRefusedError, run_startup_checks
 from app.core.telemetry import flush_telemetry, start_telemetry
 from app.platform.email import api as email_api  # noqa: F401 - registers the email sending task
+from app.platform.files import api as files_api  # noqa: F401 - registers the file consistency tasks
 from app.platform.tasks.api import run_worker
 
 logger = logging.getLogger(__name__)

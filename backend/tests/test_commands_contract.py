@@ -65,12 +65,12 @@ def test_the_process_commands_are_serve_and_worker_and_run_their_modules(
 
 
 @pytest.mark.req("CTR-R21")
-def test_the_required_commands_so_far_are_migrate_the_benchmark_and_seed_and_migrate_runs(
+def test_the_required_commands_so_far_are_migrate_the_benchmark_seed_and_storage_check_and_migrate_runs(
     commands_text: str,
 ) -> None:
     required = commands_in(commands_text, "Required commands")
 
-    assert set(required) == {"migrate", "argon2_benchmark", "seed"}
+    assert set(required) == {"migrate", "argon2_benchmark", "seed", "storage_check"}
     assert required["migrate"] == ["-m", "alembic", "upgrade", "heads"]
     completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
         [sys.executable, *required["migrate"][:2], "--help"],
@@ -91,7 +91,7 @@ def test_every_row_of_the_tables_says_what_exit_codes_it_has(commands_text: str)
         if line.startswith("| `")
     ]
 
-    assert len(rows) == 5
+    assert len(rows) == 6
     assert all("`0`" in row for row in rows)
 
 

@@ -14,6 +14,7 @@ from app.core.retention import (
     undeclared_tables,
     unknown_entries,
 )
+from app.platform.files import tasks as file_tasks
 from app.platform.tasks import operations
 from app.platform.tasks.queue import app
 
@@ -23,6 +24,11 @@ UPKEEP_TASKS = (
     operations.PURGE_RATE_LIMIT_COUNTERS,
     operations.PURGE_OIDC_EXCHANGES,
     operations.PURGE_IDEMPOTENCY_KEYS,
+)
+FILE_TASKS = (
+    file_tasks.CLEANUP_STALE_UPLOADS,
+    file_tasks.DELETE_MARKED_FILES,
+    file_tasks.RECONCILE_STORAGE,
 )
 
 
@@ -58,7 +64,7 @@ def test_the_task_interface_alone_registers_the_upkeep_tasks() -> None:
 
 
 def test_each_periodic_task_has_a_queueing_lock_and_a_valid_schedule() -> None:
-    assert set(periodic_tasks()) == set(UPKEEP_TASKS)
+    assert set(periodic_tasks()) == set(UPKEEP_TASKS) | set(FILE_TASKS)
     for name, (cron, queueing_lock) in periodic_tasks().items():
         assert next_run_after_epoch(cron) > 0, name
         # A slow run is never doubled: no second job is queued while one is pending.

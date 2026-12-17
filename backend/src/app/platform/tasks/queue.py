@@ -92,8 +92,13 @@ def register_handler(
     *,
     retries: int,
     backoff_base_seconds: int,
+    periodic_cron: str | None = None,
 ) -> None:
     """Register `handler` as the task `name`, retried `retries` times with an exponential wait.
+
+    With `periodic_cron` the worker also defers it on that schedule, with the tick's time as the
+    `timestamp` argument and a queueing lock named after the task, so no second job waits behind a pending one (a run still
+    in progress is not stopped from overlapping with the next: every task is idempotent).
 
     The handler gets the raw arguments, the attempt's number (from 1) and whether it is the last
     one: a failure of the last attempt is final. The wait before retry n is
@@ -105,8 +110,19 @@ def register_handler(
         else False
     )
 
-    @app.task(name=name, pass_context=True, retry=strategy)
+    declare = app.task(
+        name=name,
+        pass_context=True,
+        retry=strategy,
+        queueing_lock=name if periodic_cron is not None else None,
+    )
+
+    @declare
     async def run(context: JobContext, /, **arguments: Any) -> None:  # noqa: ANN401 - the model parses them
         # `attempts` counts the earlier attempts: 0 on the first run.
         done = context.job.attempts
         await handler(arguments, done + 1, done >= retries)
+
+    if periodic_cron is not None:
+        # The library types a periodic task's `timestamp` as an integer; ours arrives in `arguments`.
+        app.periodic(cron=periodic_cron)(cast(Any, run))

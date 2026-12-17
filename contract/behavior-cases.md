@@ -273,6 +273,10 @@ The upload of a file is two steps and a third that is always allowed, and a down
 - `CASE-FILES-005`: The signed address of the local storage refuses a wrong signature, and cuts a body over the use's size. Source: ADR-0058. Not black-box: it needs a use in direct mode.
 - `CASE-FILES-006`: Without a configured storage the file routes answer `503` `service_unavailable`. Source: ADR-0055. Not black-box: the conformance stack always configures one.
 - `CASE-FILES-007`: A ready file whose object is gone from storage is `404` on download, with an error logged. Source: ADR-0059. Not black-box: it removes the object under the API.
+- `CASE-FILES-008`: An upload left `pending` for the delay of the retention table (24 hours) is marked `deleting` by the cleanup task, and one that became `ready` is never touched by it. Source: ADR-0059, ADR-0079. Not black-box: it needs time to pass and a worker.
+- `CASE-FILES-009`: Of a slow upload and the cleanup of stale uploads, exactly one wins: when the cleanup marks the row first, the upload is refused as closed and removes the object it wrote, and when the upload publishes first, the cleanup leaves the file ready. Source: ADR-0059, ADR-0069. Not black-box: it races the cleanup against an upload in progress.
+- `CASE-FILES-010`: The deletion task removes the objects of every file marked `deleting`, then its row, and doing it again changes nothing; a file that is `ready` is never removed. Source: ADR-0059. Not black-box: it needs a worker and the storage under the API.
+- `CASE-FILES-011`: The reconciliation counts the stored objects no row names and older than the grace period, counts neither an object with a row nor a recent one, and deletes nothing. Source: ADR-0059, ADR-0079. Not black-box: it reads the storage under the API.
 
 ## Values private to a backend
 
