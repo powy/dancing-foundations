@@ -24,8 +24,8 @@ from app.features.items.service import delete_item
 from app.platform.files.api import (
     ATTACHMENT,
     READY,
-    FileNotInState,
-    mark_deleting,
+    File,
+    mark_many_deleting,
     read_file,
     read_ready_files,
 )
@@ -70,6 +70,35 @@ async def item_exists(
     return found is not None
 
 
+async def _lock_item(
+    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID, *, exclusive: bool
+) -> bool:
+    """Lock the item's row, shared to link a file to it and exclusive to delete it; `False` when absent.
+
+    So an attachment and the deletion of its item wait for each other instead of failing on the
+    reference (ADR-0069).
+    """
+    found = await session.scalar(
+        select(Item.id)
+        .where(Item.organization_id == organization_id, Item.id == item_id)
+        .with_for_update(read=not exclusive)
+    )
+    return found is not None
+
+
+def _stored(attachment_id: uuid.UUID, created_at: dt.datetime, file: File) -> StoredAttachment:
+    # A `ready` file has its size and type: the database says so (`ready_has_size_and_type`).
+    assert file.size_bytes is not None and file.detected_type is not None  # noqa: S101
+    return StoredAttachment(
+        id=attachment_id,
+        file_id=file.id,
+        name=file.display_name,
+        size_bytes=file.size_bytes,
+        type=file.detected_type,
+        created_at=created_at,
+    )
+
+
 async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
     session: AsyncSession,
     *,
@@ -80,7 +109,7 @@ async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
     now: dt.datetime,
 ) -> StoredAttachment | ItemNotFound | FileNotAttachable | AlreadyAttached:
     """Link a `ready` file to an item."""
-    if not await item_exists(session, organization_id, item_id):
+    if not await _lock_item(session, organization_id, item_id, exclusive=False):
         return ItemNotFound()
     stored = await read_file(session, file_id=file_id, organization_id=organization_id)
     if (
@@ -103,16 +132,30 @@ async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
         async with session.begin_nested():
             session.add(row)
             await session.flush()
-    except IntegrityError:
-        return AlreadyAttached()
-    return StoredAttachment(
-        row.id,
-        file_id,
-        stored.display_name,
-        stored.size_bytes or 0,
-        stored.detected_type or "",
-        now,
-    )
+            # The insert may have waited for the link of a file that was being deleted: read the
+            # state again, now that the other transaction is over (ADR-0059).
+            await session.refresh(stored)
+            if stored.state != READY:
+                raise _FileGone
+    except _FileGone:
+        return FileNotAttachable()
+    except IntegrityError as error:
+        if _violated(error) == ATTACHED_ONCE:
+            return AlreadyAttached()
+        raise
+    return _stored(row.id, now, stored)
+
+
+class _FileGone(Exception):  # noqa: N818 - private control flow of `attach`
+    """The file left `ready` while it was being attached."""
+
+
+ATTACHED_ONCE = "uq_item_attachments_organization_id_file_id"
+
+
+def _violated(error: IntegrityError) -> str | None:
+    diagnostics = getattr(error.orig, "diag", None)
+    return None if diagnostics is None else str(diagnostics.constraint_name)
 
 
 async def list_attachments(
@@ -135,16 +178,7 @@ async def list_attachments(
         session, file_ids=[row.file_id for row in rows], organization_id=organization_id
     )
     return [
-        StoredAttachment(
-            row.id,
-            row.file_id,
-            files[row.file_id].display_name,
-            files[row.file_id].size_bytes or 0,
-            files[row.file_id].detected_type or "",
-            row.created_at,
-        )
-        for row in rows
-        if row.file_id in files
+        _stored(row.id, row.created_at, files[row.file_id]) for row in rows if row.file_id in files
     ]
 
 
@@ -183,7 +217,7 @@ async def detach(
     )
     if file_id is None:
         return False
-    await _mark(session, organization_id, file_id, now)
+    await mark_many_deleting(session, file_ids=[file_id], organization_id=organization_id, now=now)
     return True
 
 
@@ -201,18 +235,10 @@ async def detach_all_of_item(
             .returning(ItemAttachment.file_id)
         )
     ).all()
-    for file_id in file_ids:
-        await _mark(session, organization_id, file_id, now)
-
-
-async def _mark(
-    session: AsyncSession, organization_id: uuid.UUID, file_id: uuid.UUID, now: dt.datetime
-) -> None:
-    # A file already gone from `ready` has been handled; nothing is left to undo.
-    outcome = await mark_deleting(
-        session, file_id=file_id, organization_id=organization_id, now=now
-    )
-    assert outcome is None or isinstance(outcome, FileNotInState)  # noqa: S101
+    if file_ids:
+        await mark_many_deleting(
+            session, file_ids=list(file_ids), organization_id=organization_id, now=now
+        )
 
 
 async def delete_attachments_of_organization(
@@ -236,6 +262,8 @@ async def delete_item_with_attachments(
     The links go first, since they refer to the item. They are removed in a savepoint, undone when
     the version no longer matches: a refused deletion leaves the attachments where they were.
     """
+    if not await _lock_item(session, organization_id, item_id, exclusive=True):
+        return False
     async with session.begin_nested() as savepoint:
         await detach_all_of_item(session, organization_id, item_id, now)
         deleted = await delete_item(session, organization_id, item_id, from_version)

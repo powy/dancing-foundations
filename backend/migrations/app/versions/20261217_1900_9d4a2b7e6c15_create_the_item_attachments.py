@@ -18,7 +18,8 @@ from alembic import op
 revision: str = "9d4a2b7e6c15"
 down_revision: str | Sequence[str] | None = "7b72710bfacd"
 branch_labels: str | Sequence[str] | None = None
-depends_on: str | Sequence[str] | None = None
+# The package's revision that creates `accounts` (ADR-0072), which the foreign key refers to.
+depends_on: str | Sequence[str] | None = "a7d4e2c19b53"
 
 
 def upgrade() -> None:

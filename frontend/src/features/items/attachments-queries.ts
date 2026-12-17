@@ -1,10 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
-import { type AttachmentResponse, itemsListAttachments } from "@/lib/api";
+import { type ItemAttachmentResponse, itemsListAttachments } from "@/lib/api";
 import { itemsScope } from "./items-queries";
 
 // What reading the attachments came to: an item that is not there is a value (ADR-0091).
 export type AttachmentsRead =
-  | { kind: "attachments"; attachments: AttachmentResponse[] }
+  | { kind: "attachments"; attachments: ItemAttachmentResponse[] }
   | { kind: "not_found" };
 
 async function readAttachments(organizationId: string, itemId: string): Promise<AttachmentsRead> {

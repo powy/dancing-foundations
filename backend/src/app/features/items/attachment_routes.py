@@ -61,7 +61,7 @@ _PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "
 _BASE = "/api/orgs/{organization_id}/items/{item_id}/attachments"
 
 
-class AttachmentRequest(BaseModel):
+class ItemAttachmentRequest(BaseModel):
     """What attaching gives: the file the upload made `ready`."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -69,7 +69,7 @@ class AttachmentRequest(BaseModel):
     file_id: Annotated[uuid.UUID, Field(description="The `ready` file to attach to the item.")]
 
 
-class AttachmentResponse(BaseModel):
+class ItemAttachmentResponse(BaseModel):
     """An attachment: its own identifier, and what its file says of itself."""
 
     model_config = ConfigDict(frozen=True)
@@ -82,16 +82,16 @@ class AttachmentResponse(BaseModel):
     created_at: Instant
 
 
-class AttachmentList(BaseModel):
+class ItemAttachmentList(BaseModel):
     """The attachments of an item, oldest first."""
 
     model_config = ConfigDict(frozen=True)
 
-    attachments: list[AttachmentResponse]
+    attachments: list[ItemAttachmentResponse]
 
 
-def _attachment(stored: StoredAttachment) -> AttachmentResponse:
-    return AttachmentResponse(
+def _attachment(stored: StoredAttachment) -> ItemAttachmentResponse:
+    return ItemAttachmentResponse(
         id=stored.id,
         file_id=stored.file_id,
         name=stored.name,
@@ -115,7 +115,7 @@ def _invalid_file() -> Response:
 @router.get(
     _BASE,
     operation_id="items_list_attachments",
-    response_model=AttachmentList,
+    response_model=ItemAttachmentList,
     responses={
         200: {"description": "The item's attachments.", "headers": _PRIVATE},
         **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
@@ -123,7 +123,7 @@ def _invalid_file() -> Response:
 )
 async def items_list_attachments(
     item_id: uuid.UUID, request: Request, response: Response, context: Context
-) -> AttachmentList | Response:
+) -> ItemAttachmentList | Response:
     async with unit_of_work(engine_of(request)) as session:
         current = await find_organization_context(
             session, context.organization_id, context.account_id
@@ -136,14 +136,14 @@ async def items_list_attachments(
     if isinstance(found, attachments.ItemNotFound):
         return problem(NOT_FOUND, headers=NO_STORE)
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
-    return AttachmentList(attachments=[_attachment(stored) for stored in found])
+    return ItemAttachmentList(attachments=[_attachment(stored) for stored in found])
 
 
 @router.post(
     _BASE,
     operation_id="items_attach_file",
     status_code=201,
-    response_model=AttachmentResponse,
+    response_model=ItemAttachmentResponse,
     responses={
         201: {"description": "The file is attached.", "headers": _PRIVATE},
         **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED, CONFLICT),
@@ -151,11 +151,11 @@ async def items_list_attachments(
 )
 async def items_attach_file(
     item_id: uuid.UUID,
-    body: AttachmentRequest,
+    body: ItemAttachmentRequest,
     request: Request,
     response: Response,
     context: Context,
-) -> AttachmentResponse | Response:
+) -> ItemAttachmentResponse | Response:
     async with unit_of_work(engine_of(request)) as session:
         role = await lock_role_for_write(session, context)
         if role is None:
@@ -179,9 +179,6 @@ async def items_attach_file(
             return problem(CONFLICT, headers=NO_STORE)
         case StoredAttachment():
             response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
-            response.headers["Location"] = (
-                f"/api/orgs/{context.organization_id}/items/{item_id}/attachments/{outcome.id}"
-            )
             return _attachment(outcome)
 
 

@@ -26,6 +26,14 @@ const attachment = {
   created_at: "2026-12-01T10:00:00.000000Z",
 };
 
+const uploadedFile = {
+  id: FILE,
+  name: "plan.pdf",
+  size_bytes: 5,
+  type: "application/pdf",
+  created_at: attachment.created_at,
+};
+
 function renderSection() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -41,7 +49,7 @@ const problem = (status: number, code: string) =>
   HttpResponse.json({ status, code, errors: [], params: {}, request_id: null }, { status });
 
 describe("the attachments of an item", () => {
-  it("lists the attachments by name and size, or says there are none", async () => {
+  it("lists the attachments by name, size and a button to download each", async () => {
     server.use(http.get(ITEM_PATH, () => HttpResponse.json({ attachments: [attachment] })));
     renderSection();
 
@@ -61,19 +69,22 @@ describe("the attachments of an item", () => {
         const body = (await request.json()) as { policy: string; name: string; size_bytes: number };
         calls.push(`start ${body.policy} ${body.name} ${body.size_bytes}`);
         return HttpResponse.json(
-          { file_id: FILE, upload_url: "unused", method: "PUT", headers: {} },
+          {
+            file_id: FILE,
+            upload_url: `http://localhost/api/orgs/${ORGANIZATION}/files/${FILE}/content`,
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+          },
           { status: 201 },
         );
       }),
       http.put(`*/api/orgs/${ORGANIZATION}/files/${FILE}/content`, async ({ request }) => {
         calls.push(`send ${(await request.arrayBuffer()).byteLength}`);
-        return HttpResponse.json({
-          id: FILE,
-          name: "plan.pdf",
-          size_bytes: 5,
-          type: "application/pdf",
-          created_at: attachment.created_at,
-        });
+        return HttpResponse.json(uploadedFile);
+      }),
+      http.post(`*/api/orgs/${ORGANIZATION}/files/${FILE}/complete`, () => {
+        calls.push("complete");
+        return HttpResponse.json(uploadedFile);
       }),
       http.post(ITEM_PATH, async ({ request }) => {
         calls.push(`attach ${((await request.json()) as { file_id: string }).file_id}`);
@@ -90,7 +101,12 @@ describe("the attachments of an item", () => {
     );
 
     expect(await screen.findByText("plan.pdf")).toBeInTheDocument();
-    expect(calls).toEqual(["start item_attachment plan.pdf 5", "send 5", `attach ${FILE}`]);
+    expect(calls).toEqual([
+      "start item_attachment plan.pdf 5",
+      "send 5",
+      "complete",
+      `attach ${FILE}`,
+    ]);
   });
 
   it("tells a file that is too large, and one of a type that is not allowed", async () => {

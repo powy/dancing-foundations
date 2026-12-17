@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  type AttachmentResponse,
   client,
+  filesCompleteUpload,
   filesStartUpload,
+  type ItemAttachmentResponse,
   itemsAttachFile,
   itemsDeleteAttachment,
+  sendBytes,
 } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
@@ -38,9 +40,11 @@ function refusalOf(status: number | undefined): Attached {
   }
 }
 
-// The two-step upload, then the link (ADR-0058): announce the file, send its bytes to the address
-// the API gave, attach the file that became ready. The bytes go through the client, which adds the
-// request identifier and the CSRF proof; the generated function for them checks a body as a string.
+// The upload protocol of ADR-0058, which is the same in both modes: announce the file, send its
+// bytes to the address the API gave with the method and headers it gave, say the upload is over,
+// then attach the ready file. The page never knows which mode a use has. The bytes go through the
+// client, which adds the request identifier and the CSRF proof; the generated function for them
+// checks a body as a string.
 async function attach(organizationId: string, itemId: string, file: File): Promise<Attached> {
   const started = await filesStartUpload({
     path: { organization_id: organizationId },
@@ -54,19 +58,21 @@ async function attach(organizationId: string, itemId: string, file: File): Promi
   if (started.data === undefined) {
     return refusalOf(started.response?.status);
   }
-  const sent = await client.put({
-    url: "/api/orgs/{organization_id}/files/{file_id}/content",
-    path: { organization_id: organizationId, file_id: started.data.file_id },
-    body: file,
-    bodySerializer: null,
-    headers: { "Content-Type": OCTET_STREAM },
+  const { file_id: fileId, upload_url: address, headers } = started.data;
+  const sentStatus = await sendBytes(address, headers, file);
+  // A direct upload answers `204`, the API's own `200`.
+  if (sentStatus !== 200 && sentStatus !== 204) {
+    return refusalOf(sentStatus);
+  }
+  const completed = await filesCompleteUpload({
+    path: { organization_id: organizationId, file_id: fileId },
   });
-  if (sent.response?.status !== 200) {
-    return refusalOf(sent.response?.status);
+  if (completed.data === undefined) {
+    return refusalOf(completed.response?.status);
   }
   const linked = await itemsAttachFile({
     path: { organization_id: organizationId, item_id: itemId },
-    body: { file_id: started.data.file_id },
+    body: { file_id: fileId },
   });
   return linked.data === undefined ? refusalOf(linked.response?.status) : { kind: "attached" };
 }
@@ -96,7 +102,7 @@ async function remove(
 async function download(
   organizationId: string,
   itemId: string,
-  attachment: AttachmentResponse,
+  attachment: ItemAttachmentResponse,
 ): Promise<void> {
   const { data } = await client.get({
     url: "/api/orgs/{organization_id}/items/{item_id}/attachments/{attachment_id}/content",
@@ -111,17 +117,21 @@ async function download(
   link.href = address;
   link.download = attachment.name;
   link.click();
-  URL.revokeObjectURL(address);
+  // Some browsers start the save after the click returns.
+  setTimeout(() => URL.revokeObjectURL(address), 10_000);
 }
 
 function formatSize(bytes: number): string {
-  const megabytes = bytes / (1024 * 1024);
-  const [unit, amount] = megabytes >= 1 ? ["megabyte", megabytes] : ["kilobyte", bytes / 1024];
+  // `Intl`'s units are decimal.
+  const [unit, amount] =
+    bytes >= 1_000_000
+      ? (["megabyte", bytes / 1_000_000] as const)
+      : (["kilobyte", bytes / 1000] as const);
   return new Intl.NumberFormat(getLocale(), {
     style: "unit",
     unit,
     maximumFractionDigits: 1,
-  }).format(amount as number);
+  }).format(amount);
 }
 
 export function AttachmentsSection({
@@ -152,9 +162,10 @@ export function AttachmentsSection({
     onSuccess: refresh,
   });
   const saving = useMutation({
-    mutationFn: (attachment: AttachmentResponse) => download(organizationId, itemId, attachment),
+    mutationFn: (attachment: ItemAttachmentResponse) =>
+      download(organizationId, itemId, attachment),
   });
-  const refused = adding.data?.kind;
+  const outcome = adding.data?.kind;
   return (
     <section className="mt-8" aria-labelledby="attachments-title">
       <h2 id="attachments-title" className="text-lg font-semibold">
@@ -221,27 +232,27 @@ export function AttachmentsSection({
           {m.items_attachment_adding()}
         </p>
       )}
-      {refused === "attached" && (
+      {outcome === "attached" && (
         <p role="status" className="mt-2">
           {m.items_attachment_added()}
         </p>
       )}
-      {refused === "too_large" && (
+      {outcome === "too_large" && (
         <p role="alert" className="mt-2">
           {m.items_attachment_too_large()}
         </p>
       )}
-      {refused === "type_refused" && (
+      {outcome === "type_refused" && (
         <p role="alert" className="mt-2">
           {m.items_attachment_type_refused()}
         </p>
       )}
-      {(refused === "not_allowed" || removing.data === "not_allowed") && (
+      {(outcome === "not_allowed" || removing.data === "not_allowed") && (
         <p role="alert" className="mt-2">
           {m.items_not_allowed()}
         </p>
       )}
-      {refused === "gone" && (
+      {outcome === "gone" && (
         <p role="alert" className="mt-2">
           {m.items_not_found()}
         </p>

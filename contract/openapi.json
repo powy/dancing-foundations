@@ -271,82 +271,6 @@
         "title": "ActivityPage",
         "type": "object"
       },
-      "AttachmentList": {
-        "description": "The attachments of an item, oldest first.",
-        "properties": {
-          "attachments": {
-            "items": {
-              "$ref": "#/components/schemas/AttachmentResponse"
-            },
-            "title": "Attachments",
-            "type": "array"
-          }
-        },
-        "required": [
-          "attachments"
-        ],
-        "title": "AttachmentList",
-        "type": "object"
-      },
-      "AttachmentRequest": {
-        "additionalProperties": false,
-        "description": "What attaching gives: the file the upload made `ready`.",
-        "properties": {
-          "file_id": {
-            "description": "The `ready` file to attach to the item.",
-            "format": "uuid",
-            "title": "File Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file_id"
-        ],
-        "title": "AttachmentRequest",
-        "type": "object"
-      },
-      "AttachmentResponse": {
-        "description": "An attachment: its own identifier, and what its file says of itself.",
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "file_id": {
-            "format": "uuid",
-            "title": "File Id",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "size_bytes": {
-            "title": "Size Bytes",
-            "type": "integer"
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "file_id",
-          "name",
-          "size_bytes",
-          "type",
-          "created_at"
-        ],
-        "title": "AttachmentResponse",
-        "type": "object"
-      },
       "ConflictProblem": {
         "properties": {
           "code": {
@@ -925,6 +849,82 @@
           "expires_at"
         ],
         "title": "InvitationSeenResponse",
+        "type": "object"
+      },
+      "ItemAttachmentList": {
+        "description": "The attachments of an item, oldest first.",
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/ItemAttachmentResponse"
+            },
+            "title": "Attachments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attachments"
+        ],
+        "title": "ItemAttachmentList",
+        "type": "object"
+      },
+      "ItemAttachmentRequest": {
+        "additionalProperties": false,
+        "description": "What attaching gives: the file the upload made `ready`.",
+        "properties": {
+          "file_id": {
+            "description": "The `ready` file to attach to the item.",
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id"
+        ],
+        "title": "ItemAttachmentRequest",
+        "type": "object"
+      },
+      "ItemAttachmentResponse": {
+        "description": "An attachment: its own identifier, and what its file says of itself.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file_id",
+          "name",
+          "size_bytes",
+          "type",
+          "created_at"
+        ],
+        "title": "ItemAttachmentResponse",
         "type": "object"
       },
       "ItemChange": {
@@ -5180,7 +5180,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentList"
+                  "$ref": "#/components/schemas/ItemAttachmentList"
                 }
               }
             },
@@ -5265,7 +5265,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AttachmentRequest"
+                "$ref": "#/components/schemas/ItemAttachmentRequest"
               }
             }
           },
@@ -5276,7 +5276,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttachmentResponse"
+                  "$ref": "#/components/schemas/ItemAttachmentResponse"
                 }
               }
             },

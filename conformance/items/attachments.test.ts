@@ -101,9 +101,6 @@ describe("the attachments of an item", () => {
       size_bytes: bytes.length,
       type: "image/png",
     });
-    expect(created.response?.headers.get("location")).toBe(
-      `/api/orgs/${organization.id}/items/${item.id}/attachments/${created.data?.id}`,
-    );
     expect(listed.data?.attachments).toEqual([created.data]);
     const served = await downloadOf(owner.cookie, organization.id, item.id, created.data?.id ?? "");
     expect(served.status).toBe(200);

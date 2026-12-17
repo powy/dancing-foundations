@@ -15,6 +15,7 @@ import datetime as dt
 import logging
 from dataclasses import dataclass
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.retention import ORPHAN_OBJECT_GRACE, PENDING_UPLOAD_DELAY
@@ -101,8 +102,15 @@ async def remove_marked_files(
                 async with session_factory() as session, session.begin():
                     await postpone_marked(session, file_id=marked.id, now=now)
                 continue
-            async with session_factory() as session, session.begin():
-                removed += int(await remove_marked_row(session, file_id=marked.id))
+            try:
+                async with session_factory() as session, session.begin():
+                    removed += int(await remove_marked_row(session, file_id=marked.id))
+            except IntegrityError as error:
+                # Something still refers to the row (a feature's link): it must not stop the others.
+                logger.warning("a deleted file is still referred to", exc_info=True)
+                failure = failure or error
+                async with session_factory() as session, session.begin():
+                    await postpone_marked(session, file_id=marked.id, now=now)
         if len(batch) < BATCH_SIZE:
             break
     if failure is not None:

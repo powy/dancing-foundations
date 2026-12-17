@@ -7,6 +7,7 @@ objects under the API.
 
 import asyncio
 import uuid
+from pathlib import Path
 
 import pytest
 import test_file_transfers
@@ -14,10 +15,18 @@ from database_access import business_session, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 from test_audit_events import create_account, new_id, sign_in, team_organization
 from test_file_consistency import add_file
 from test_file_transfers import PNG, stored_keys, upload_in_api_mode
 from test_items import add_item, items_of
+
+from app.core.clock import utc_now
+from app.core.database import create_session_factory
+from app.core.storage import LocalFileStorage
+from app.features.items.attachments import delete_item_with_attachments
+from app.platform.files.consistency import remove_marked_files
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -128,3 +137,46 @@ def test_an_organizations_cleanups_run_in_an_order_the_references_allow(
         assert owner_query(
             cloned_database, f"SELECT count(*) FROM {table} WHERE organization_id = '{owner}'"
         ) == [(0,)]
+
+
+@pytest.mark.req("CASE-FILES-012")
+def test_a_deletion_refused_for_its_version_leaves_the_links_and_the_files(
+    api: TestClient, cloned_database: ClonedDatabase, owner: str
+) -> None:
+    item = an_item(cloned_database, owner)
+    file_id, _ = upload_in_api_mode(api, owner, PNG)
+    attach(api, owner, item, file_id)
+
+    async def delete_at_stale_version() -> bool:
+        async with business_session(cloned_database) as session, session.begin():
+            return await delete_item_with_attachments(
+                session, uuid.UUID(owner), uuid.UUID(item), 99, utc_now()
+            )
+
+    assert asyncio.run(delete_at_stale_version()) is False
+    assert (state_of(cloned_database, file_id), links_of(cloned_database, item)) == ("ready", 1)
+
+
+@pytest.mark.req("CASE-FILES-012")
+def test_a_file_that_left_ready_cannot_be_attached_and_the_deletion_task_removes_the_object(
+    api: TestClient, cloned_database: ClonedDatabase, owner: str, storage_folder: Path
+) -> None:
+    item = an_item(cloned_database, owner)
+    other = an_item(cloned_database, owner)
+    file_id, _ = upload_in_api_mode(api, owner, PNG)
+    link = attach(api, owner, item, file_id)
+    api.delete(f"{items_of(owner)}/{item}/attachments/{link}")
+
+    again = api.post(f"{items_of(owner)}/{other}/attachments", json={"file_id": file_id})
+
+    assert again.status_code == 422
+    assert len(stored_keys(storage_folder)) == 1
+    factory = create_session_factory(
+        create_async_engine(cloned_database.application_url, poolclass=NullPool)
+    )
+    storage = LocalFileStorage(
+        storage_folder, b"a-secret-for-the-tests-only", "http://x/s/", utc_now
+    )
+    assert asyncio.run(remove_marked_files(factory, storage, now=utc_now())) == 1
+    assert stored_keys(storage_folder) == []
+    assert state_of(cloned_database, file_id) is None

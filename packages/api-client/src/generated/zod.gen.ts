@@ -84,38 +84,6 @@ export const zActivityPage = z.object({
 });
 
 /**
- * AttachmentRequest
- *
- * What attaching gives: the file the upload made `ready`.
- */
-export const zAttachmentRequest = z.object({
-    file_id: z.uuid()
-});
-
-/**
- * AttachmentResponse
- *
- * An attachment: its own identifier, and what its file says of itself.
- */
-export const zAttachmentResponse = z.object({
-    created_at: z.iso.datetime(),
-    file_id: z.uuid(),
-    id: z.uuid(),
-    name: z.string(),
-    size_bytes: z.int(),
-    type: z.string()
-});
-
-/**
- * AttachmentList
- *
- * The attachments of an item, oldest first.
- */
-export const zAttachmentList = z.object({
-    attachments: z.array(zAttachmentResponse)
-});
-
-/**
  * EmailChangeCompleteRequest
  */
 export const zEmailChangeCompleteRequest = z.object({
@@ -165,6 +133,38 @@ export const zFileResponse = z.object({
  */
 export const zInvitationLink = z.object({
     token: z.string().max(128)
+});
+
+/**
+ * ItemAttachmentRequest
+ *
+ * What attaching gives: the file the upload made `ready`.
+ */
+export const zItemAttachmentRequest = z.object({
+    file_id: z.uuid()
+});
+
+/**
+ * ItemAttachmentResponse
+ *
+ * An attachment: its own identifier, and what its file says of itself.
+ */
+export const zItemAttachmentResponse = z.object({
+    created_at: z.iso.datetime(),
+    file_id: z.uuid(),
+    id: z.uuid(),
+    name: z.string(),
+    size_bytes: z.int(),
+    type: z.string()
+});
+
+/**
+ * ItemAttachmentList
+ *
+ * The attachments of an item, oldest first.
+ */
+export const zItemAttachmentList = z.object({
+    attachments: z.array(zItemAttachmentResponse)
 });
 
 /**
@@ -1015,9 +1015,9 @@ export const zItemsListAttachmentsPath = z.object({
 /**
  * The item's attachments.
  */
-export const zItemsListAttachmentsResponse = zAttachmentList;
+export const zItemsListAttachmentsResponse = zItemAttachmentList;
 
-export const zItemsAttachFileBody = zAttachmentRequest;
+export const zItemsAttachFileBody = zItemAttachmentRequest;
 
 export const zItemsAttachFilePath = z.object({
     item_id: z.uuid(),
@@ -1027,7 +1027,7 @@ export const zItemsAttachFilePath = z.object({
 /**
  * The file is attached.
  */
-export const zItemsAttachFileResponse = zAttachmentResponse;
+export const zItemsAttachFileResponse = zItemAttachmentResponse;
 
 export const zItemsDeleteAttachmentPath = z.object({
     item_id: z.uuid(),

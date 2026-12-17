@@ -155,64 +155,6 @@ export type ActivityPage = {
 };
 
 /**
- * AttachmentList
- *
- * The attachments of an item, oldest first.
- */
-export type AttachmentList = {
-    /**
-     * Attachments
-     */
-    attachments: Array<AttachmentResponse>;
-};
-
-/**
- * AttachmentRequest
- *
- * What attaching gives: the file the upload made `ready`.
- */
-export type AttachmentRequest = {
-    /**
-     * File Id
-     *
-     * The `ready` file to attach to the item.
-     */
-    file_id: string;
-};
-
-/**
- * AttachmentResponse
- *
- * An attachment: its own identifier, and what its file says of itself.
- */
-export type AttachmentResponse = {
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * File Id
-     */
-    file_id: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Size Bytes
-     */
-    size_bytes: number;
-    /**
-     * Type
-     */
-    type: string;
-};
-
-/**
  * ConflictProblem
  */
 export type ConflictProblem = {
@@ -549,6 +491,64 @@ export type InvitationSeenResponse = {
      */
     organization_name: string;
     role: Role;
+};
+
+/**
+ * ItemAttachmentList
+ *
+ * The attachments of an item, oldest first.
+ */
+export type ItemAttachmentList = {
+    /**
+     * Attachments
+     */
+    attachments: Array<ItemAttachmentResponse>;
+};
+
+/**
+ * ItemAttachmentRequest
+ *
+ * What attaching gives: the file the upload made `ready`.
+ */
+export type ItemAttachmentRequest = {
+    /**
+     * File Id
+     *
+     * The `ready` file to attach to the item.
+     */
+    file_id: string;
+};
+
+/**
+ * ItemAttachmentResponse
+ *
+ * An attachment: its own identifier, and what its file says of itself.
+ */
+export type ItemAttachmentResponse = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * File Id
+     */
+    file_id: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Type
+     */
+    type: string;
 };
 
 /**
@@ -2907,13 +2907,13 @@ export type ItemsListAttachmentsResponses = {
     /**
      * The item's attachments.
      */
-    200: AttachmentList;
+    200: ItemAttachmentList;
 };
 
 export type ItemsListAttachmentsResponse = ItemsListAttachmentsResponses[keyof ItemsListAttachmentsResponses];
 
 export type ItemsAttachFileData = {
-    body: AttachmentRequest;
+    body: ItemAttachmentRequest;
     path: {
         /**
          * Item Id
@@ -2957,7 +2957,7 @@ export type ItemsAttachFileResponses = {
     /**
      * The file is attached.
      */
-    201: AttachmentResponse;
+    201: ItemAttachmentResponse;
 };
 
 export type ItemsAttachFileResponse = ItemsAttachFileResponses[keyof ItemsAttachFileResponses];
