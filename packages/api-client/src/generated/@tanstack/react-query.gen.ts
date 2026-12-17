@@ -4,8 +4,76 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
-import type { AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+import { accountSettingsGet, accountSettingsUpdate, authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+
+export type QueryKey<TOptions extends Options> = [
+    Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
+        _id: string;
+        _infinite?: boolean;
+        tags?: ReadonlyArray<string>;
+    }
+];
+
+const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions, infinite?: boolean, tags?: ReadonlyArray<string>): [
+    QueryKey<TOptions>[0]
+] => {
+    const params: QueryKey<TOptions>[0] = { _id: id, baseUrl: options?.baseUrl || (options?.client ?? client).getConfig().baseUrl } as QueryKey<TOptions>[0];
+    if (infinite) {
+        params._infinite = infinite;
+    }
+    if (tags) {
+        params.tags = tags;
+    }
+    if (options?.body) {
+        params.body = options.body;
+    }
+    if (options?.headers) {
+        params.headers = options.headers;
+    }
+    if (options?.path) {
+        params.path = options.path;
+    }
+    if (options?.query) {
+        params.query = options.query;
+    }
+    return [params];
+};
+
+export const accountSettingsGetQueryKey = (options?: Options<AccountSettingsGetData>) => createQueryKey('accountSettingsGet', options);
+
+/**
+ * Get Settings
+ */
+export const accountSettingsGetOptions = (options?: Options<AccountSettingsGetData>) => queryOptions<AccountSettingsGetResponse, AccountSettingsGetError, AccountSettingsGetResponse, ReturnType<typeof accountSettingsGetQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await accountSettingsGet({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: accountSettingsGetQueryKey(options)
+});
+
+/**
+ * Update Settings
+ */
+export const accountSettingsUpdateMutation = (options?: Partial<Options<AccountSettingsUpdateData>>): UseMutationOptions<AccountSettingsUpdateResponse, AccountSettingsUpdateError, Options<AccountSettingsUpdateData>> => {
+    const mutationOptions: UseMutationOptions<AccountSettingsUpdateResponse, AccountSettingsUpdateError, Options<AccountSettingsUpdateData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await accountSettingsUpdate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Email Change
@@ -175,39 +243,6 @@ export const authSignUpCompleteMutation = (options?: Partial<Options<AuthSignUpC
         }
     };
     return mutationOptions;
-};
-
-export type QueryKey<TOptions extends Options> = [
-    Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
-        _id: string;
-        _infinite?: boolean;
-        tags?: ReadonlyArray<string>;
-    }
-];
-
-const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions, infinite?: boolean, tags?: ReadonlyArray<string>): [
-    QueryKey<TOptions>[0]
-] => {
-    const params: QueryKey<TOptions>[0] = { _id: id, baseUrl: options?.baseUrl || (options?.client ?? client).getConfig().baseUrl } as QueryKey<TOptions>[0];
-    if (infinite) {
-        params._infinite = infinite;
-    }
-    if (tags) {
-        params.tags = tags;
-    }
-    if (options?.body) {
-        params.body = options.body;
-    }
-    if (options?.headers) {
-        params.headers = options.headers;
-    }
-    if (options?.path) {
-        params.path = options.path;
-    }
-    if (options?.query) {
-        params.query = options.query;
-    }
-    return [params];
 };
 
 export const configGetQueryKey = (options?: Options<ConfigGetData>) => createQueryKey('configGet', options);
