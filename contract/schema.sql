@@ -80,10 +80,10 @@ ALTER TABLE ONLY public.item_attachments
     ADD CONSTRAINT fk_item_attachments_created_by_accounts FOREIGN KEY (created_by) REFERENCES public.accounts(id);
 
 ALTER TABLE ONLY public.item_attachments
-    ADD CONSTRAINT fk_item_attachments_organization_id_files FOREIGN KEY (organization_id, file_id) REFERENCES public.files(organization_id, id);
+    ADD CONSTRAINT fk_item_attachments_organization_id_file_id_files FOREIGN KEY (organization_id, file_id) REFERENCES public.files(organization_id, id);
 
 ALTER TABLE ONLY public.item_attachments
-    ADD CONSTRAINT fk_item_attachments_organization_id_items FOREIGN KEY (organization_id, item_id) REFERENCES public.items(organization_id, id);
+    ADD CONSTRAINT fk_item_attachments_organization_id_item_id_items FOREIGN KEY (organization_id, item_id) REFERENCES public.items(organization_id, id);
 
 ALTER TABLE ONLY public.item_attachments
     ADD CONSTRAINT fk_item_attachments_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES public.organizations(id);

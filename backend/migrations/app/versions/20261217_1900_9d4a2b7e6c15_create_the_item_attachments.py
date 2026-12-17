@@ -43,12 +43,12 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["organization_id", "item_id"],
             ["items.organization_id", "items.id"],
-            name=op.f("fk_item_attachments_organization_id_items"),
+            name=op.f("fk_item_attachments_organization_id_item_id_items"),
         ),
         sa.ForeignKeyConstraint(
             ["organization_id", "file_id"],
             ["files.organization_id", "files.id"],
-            name=op.f("fk_item_attachments_organization_id_files"),
+            name=op.f("fk_item_attachments_organization_id_file_id_files"),
         ),
         sa.ForeignKeyConstraint(
             ["created_by"], ["accounts.id"], name=op.f("fk_item_attachments_created_by_accounts")
