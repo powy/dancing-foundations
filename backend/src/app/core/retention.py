@@ -78,32 +78,33 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     ),
     "terms_acceptances": Permanent(
         lifecycle=(
-            "Kept while the account lives, as the history the data export lists; the right to "
-            "delete a row comes with the account-deletion work, which decides what goes"
+            "Kept while the account lives, as the history the data export lists; deleted by the "
+            "application in the last step of the account's deletion, with its profile and its "
+            "settings (`platform.accounts.delete_account`)"
         ),
         origin="C08, C09, ADR-0072",
     ),
     "profiles": Permanent(
         lifecycle=(
-            "Kept while the account lives; deleted by the application in the cleanup of an "
-            "account's deletion, with its settings and its terms acceptance (the work that "
-            "builds the deletion writes the step)"
+            "Kept while the account lives; deleted by the application in the last step of the "
+            "account's deletion, with its settings and its terms acceptances "
+            '(`platform.accounts.delete_account`); the interface then shows "Deleted account"'
         ),
         origin="ADR-0072, C08",
     ),
     "account_settings": Permanent(
         lifecycle=(
-            "Kept while the account lives; deleted by the application in the cleanup of an "
-            "account's deletion, with its profile (the work that builds the deletion writes "
-            "the step)"
+            "Kept while the account lives; deleted by the application in the last step of the "
+            "account's deletion, with its profile (`platform.accounts.delete_account`)"
         ),
         origin="ADR-0016, C04, C08",
     ),
     "organizations": Permanent(
         lifecycle=(
             "Kept while it has a member; a team one is deleted by an owner, with its memberships "
-            "and invitations, in one transaction (C11); the personal one goes with its account's "
-            "deletion (the work that builds it writes the steps)"
+            "and invitations, in one transaction (C11); the personal one, and a team one the account "
+            "alone belongs to, go in the account's deletion, each in its own transaction "
+            "(`platform.accounts.delete_account`)"
         ),
         origin="ADR-0044, ADR-0054, C08, C11",
     ),
@@ -116,8 +117,9 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "reconciliation counts the objects with no row and older than `ORPHAN_OBJECT_GRACE` "
             "and deletes nothing. An organization's deletion removes its rows and queues "
             "`platform.files.delete_organization_objects`, which removes everything stored under "
-            "it; an account's deletion goes through the same mechanism (the work that builds it "
-            "writes the steps)"
+            "it; an account's deletion deletes its own files' rows and queues "
+            "`platform.files.delete_account_objects`, which removes everything stored under "
+            "`account/{id}/`, and its personal organization's deletion does the rest"
         ),
         origin="ADR-0055, ADR-0059, ADR-0079, C08, C11",
     ),
@@ -149,15 +151,16 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         starts_at="Expiry, acceptance or revocation, whichever comes first",
         purge_condition=(
             "The invitation is expired, accepted or revoked; an open one that has not expired is "
-            "never purged, but it goes with its organization's deletion (C11)"
+            "never purged, but it goes with its organization's deletion (C11) and is revoked when "
+            "the account that sent it is deleted (`platform.accounts.delete_account`)"
         ),
         origin="ADR-0079, C11",
     ),
     "memberships": Permanent(
         lifecycle=(
             "Kept while the member belongs to the organization; deleted when the member leaves or is "
-            "removed (C11), with its organization's deletion, or with the account's deletion (the "
-            "work that builds it writes the steps)"
+            "removed (C11), with its organization's deletion, or when the account is deleted, which "
+            "takes it out of each organization it belongs to (`platform.accounts.delete_account`)"
         ),
         origin="ADR-0044, C08, C11",
     ),

@@ -8,6 +8,7 @@ from app.platform.idempotency.service import (
     Replay,
     StoredResponse,
     claim,
+    delete_keys_of_account,
     fingerprint_of,
     store_response,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "Replay",
     "StoredResponse",
     "claim",
+    "delete_keys_of_account",
     "fingerprint_of",
     "store_response",
 ]

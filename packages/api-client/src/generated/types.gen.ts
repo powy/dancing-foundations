@@ -20,6 +20,16 @@ export type AccountCreated = {
 };
 
 /**
+ * AccountDeletionRequest
+ */
+export type AccountDeletionRequest = {
+    /**
+     * Language
+     */
+    language?: string | null;
+};
+
+/**
  * AccountResponse
  */
 export type AccountResponse = {
@@ -1325,6 +1335,45 @@ export type AccountGetResponses = {
 };
 
 export type AccountGetResponse = AccountGetResponses[keyof AccountGetResponses];
+
+export type AccountDeleteData = {
+    body: AccountDeletionRequest;
+    path?: never;
+    query?: never;
+    url: '/api/account/delete';
+};
+
+export type AccountDeleteErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Recent sign-in required
+     */
+    403: ReauthenticationRequiredProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AccountDeleteError = AccountDeleteErrors[keyof AccountDeleteErrors];
+
+export type AccountDeleteResponses = {
+    /**
+     * The account is blocked and its deletion is under way.
+     */
+    202: unknown;
+};
 
 export type AccountSettingsGetData = {
     body?: never;

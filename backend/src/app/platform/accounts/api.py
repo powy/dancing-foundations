@@ -1,6 +1,13 @@
 """What the rest of the application uses of accounts: the sign-up, sign-in, password reset and re-authentication routes (ADR-0003, ADR-0072)."""
 
 from app.platform.accounts.account_routes import router as account_router
+from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
+from app.platform.accounts.deletion import (
+    DELETE_ACCOUNT,
+    DeleteAccountArguments,
+    delete_account_data,
+)
+from app.platform.accounts.deletion_routes import router as deletion_router
 from app.platform.accounts.email_change_routes import router as email_change_router
 from app.platform.accounts.oidc.adapter import OidcAdapter
 from app.platform.accounts.oidc.adapter import create_adapter as create_oidc_adapter
@@ -19,7 +26,13 @@ from app.platform.accounts.sign_out_everywhere_routes import router as sign_out_
 from app.platform.accounts.terms import record_acceptance
 
 __all__ = [
+    "DELETE_ACCOUNT",
+    "DeleteAccountArguments",
+    "EmailContext",
+    "OutboxEmails",
     "account_router",
+    "delete_account_data",
+    "deletion_router",
     "OidcAdapter",
     "create_oidc_adapter",
     "create_profile",

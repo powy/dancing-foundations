@@ -1,5 +1,13 @@
 """What the rest of the application uses of organizations (ADR-0003)."""
 
+from app.platform.organizations.account_deletion import (
+    MembershipEnded,
+    OrganizationDeletedWithAccount,
+    end_membership_for_deletion,
+    organization_ids_of,
+    organizations_left_without_owner,
+    revoke_invitations_sent_by,
+)
 from app.platform.organizations.activity_routes import router as activity_router
 from app.platform.organizations.context import (
     OrganizationContext,
@@ -14,8 +22,10 @@ from app.platform.organizations.service import OrganizationCleanup, lock_role_fo
 
 __all__ = [
     "Action",
+    "MembershipEnded",
     "OrganizationCleanup",
     "OrganizationContext",
+    "OrganizationDeletedWithAccount",
     "activity_router",
     "Role",
     "can",
@@ -23,6 +33,10 @@ __all__ = [
     "invitation_router",
     "lock_role_for_write",
     "create_personal_organization",
+    "end_membership_for_deletion",
+    "organization_ids_of",
+    "organizations_left_without_owner",
+    "revoke_invitations_sent_by",
     "router",
     "require_organization_context",
 ]

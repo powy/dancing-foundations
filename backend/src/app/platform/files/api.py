@@ -13,6 +13,7 @@ from app.platform.files.routes import (
 from app.platform.files.service import (
     FileNotInState,
     create_pending,
+    delete_files_of_account,
     delete_files_of_organization,
     mark_deleting,
     mark_many_deleting,
@@ -43,6 +44,7 @@ __all__ = [
     "UploadPolicy",
     "create_storage",
     "create_pending",
+    "delete_files_of_account",
     "delete_files_of_organization",
     "mark_deleting",
     "mark_many_deleting",

@@ -625,10 +625,6 @@ GRANT SELECT,INSERT ON TABLE public.audit_events TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
 
-GRANT SELECT,INSERT ON TABLE public.profiles TO app_user;
-
-GRANT SELECT,INSERT ON TABLE public.terms_acceptances TO app_user;
-
 GRANT SELECT,INSERT,DELETE ON TABLE public.files TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.idempotency_keys TO app_user;
@@ -643,7 +639,13 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.organizations TO app_user;
 
+GRANT SELECT,INSERT,DELETE ON TABLE public.profiles TO app_user;
+
 GRANT SELECT,INSERT,DELETE ON TABLE public.sign_in_methods TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.terms_acceptances TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.account_settings TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_factors TO app_user;
 
@@ -654,8 +656,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credentials TO app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.oidc_exchanges TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sessions TO app_user;
-
-GRANT SELECT,INSERT,UPDATE ON TABLE public.account_settings TO app_user;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.accounts TO app_user;
 

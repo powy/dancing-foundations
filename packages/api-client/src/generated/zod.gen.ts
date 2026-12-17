@@ -12,6 +12,13 @@ export const zAccountCreated = z.object({
 });
 
 /**
+ * AccountDeletionRequest
+ */
+export const zAccountDeletionRequest = z.object({
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
+});
+
+/**
  * AccountResponse
  */
 export const zAccountResponse = z.object({
@@ -689,6 +696,8 @@ export const zValidationFailedProblem = z.object({
  * The account.
  */
 export const zAccountGetResponse = zAccountResponse;
+
+export const zAccountDeleteBody = zAccountDeletionRequest;
 
 /**
  * The settings and their version.

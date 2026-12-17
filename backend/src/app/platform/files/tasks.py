@@ -18,8 +18,11 @@ from app.platform.files.consistency import (
     remove_marked_files,
 )
 from app.platform.files.deletion import (
+    DELETE_ACCOUNT_OBJECTS,
     DELETE_ORGANIZATION_OBJECTS,
+    DeleteAccountObjectsArguments,
     DeleteOrganizationObjectsArguments,
+    remove_account_objects,
     remove_organization_objects,
 )
 from app.platform.files.policies import UPLOAD_POLICIES
@@ -116,10 +119,20 @@ async def delete_organization_objects(
     logger.info("removed %d objects of a deleted organization", removed)
 
 
+async def delete_account_objects(arguments: DeleteAccountObjectsArguments, _: TaskRun) -> None:
+    """Remove the objects of an account that is being deleted; idempotent."""
+    storage = create_storage(load_settings())
+    if storage is None:
+        raise RuntimeError("no file storage is configured: the objects of a deleted account stay")
+    removed = await remove_account_objects(storage, arguments.account_id, sorted(UPLOAD_POLICIES))
+    logger.info("removed %d objects of a deleted account", removed)
+
+
 # Retried for about 13 minutes, as the email task: a storage that is away comes back.
 register_task(
     DELETE_ORGANIZATION_OBJECTS, delete_organization_objects, retries=4, backoff_base_seconds=5
 )
+register_task(DELETE_ACCOUNT_OBJECTS, delete_account_objects, retries=4, backoff_base_seconds=5)
 register_task(
     TaskDefinition(name=CLEANUP_STALE_UPLOADS, arguments=TickArguments),
     cleanup,

@@ -137,3 +137,16 @@ async def store_response(
             state=COMPLETE, response_status=status_code, response_body=body, response_headers=kept
         )
     )
+
+
+async def delete_keys_of_account(session: AsyncSession, account_id: uuid.UUID) -> int:
+    """Delete every key of an account, whatever its age: the stored responses may hold its data.
+
+    Used by the account's deletion (C08); idempotent. Returns how many rows were deleted.
+    """
+    deleted = await session.execute(
+        delete(IdempotencyKey)
+        .where(IdempotencyKey.account_id == account_id)
+        .returning(IdempotencyKey.key)
+    )
+    return len(deleted.all())
