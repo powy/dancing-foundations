@@ -76,6 +76,24 @@ ALTER TABLE ONLY public.invitations
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT uq_invitations_token_hash UNIQUE (token_hash);
 
+ALTER TABLE ONLY public.item_attachments
+    ADD CONSTRAINT fk_item_attachments_created_by_accounts FOREIGN KEY (created_by) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.item_attachments
+    ADD CONSTRAINT fk_item_attachments_organization_id_files FOREIGN KEY (organization_id, file_id) REFERENCES public.files(organization_id, id);
+
+ALTER TABLE ONLY public.item_attachments
+    ADD CONSTRAINT fk_item_attachments_organization_id_items FOREIGN KEY (organization_id, item_id) REFERENCES public.items(organization_id, id);
+
+ALTER TABLE ONLY public.item_attachments
+    ADD CONSTRAINT fk_item_attachments_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+ALTER TABLE ONLY public.item_attachments
+    ADD CONSTRAINT pk_item_attachments PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.item_attachments
+    ADD CONSTRAINT uq_item_attachments_organization_id_file_id UNIQUE (organization_id, file_id);
+
 ALTER TABLE ONLY public.items
     ADD CONSTRAINT fk_items_created_by_accounts FOREIGN KEY (created_by) REFERENCES public.accounts(id);
 
@@ -290,6 +308,10 @@ CREATE INDEX ix_idempotency_keys_created_at ON public.idempotency_keys USING btr
 
 CREATE INDEX ix_invitations_invited_by ON public.invitations USING btree (invited_by);
 
+CREATE INDEX ix_item_attachments_created_by ON public.item_attachments USING btree (created_by);
+
+CREATE INDEX ix_item_attachments_organization_id_item_id_created_at_id ON public.item_attachments USING btree (organization_id, item_id, created_at, id);
+
 CREATE INDEX ix_items_created_by ON public.items USING btree (created_by);
 
 CREATE INDEX ix_items_organization_id_created_at_id ON public.items USING btree (organization_id, created_at, id);
@@ -472,6 +494,15 @@ CREATE TABLE public.invitations (
     CONSTRAINT ck_invitations_token_hash_is_a_sha256 CHECK ((length(token_hash) = 32))
 );
 
+CREATE TABLE public.item_attachments (
+    id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    item_id uuid NOT NULL,
+    file_id uuid NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE TABLE public.items (
     id uuid NOT NULL,
     organization_id uuid NOT NULL,
@@ -603,6 +634,8 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.files TO app_user;
 GRANT SELECT,INSERT,DELETE ON TABLE public.idempotency_keys TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.invitations TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.item_attachments TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.items TO app_user;
 

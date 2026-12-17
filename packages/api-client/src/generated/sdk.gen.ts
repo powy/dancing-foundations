@@ -5,8 +5,8 @@ import * as z from 'zod';
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountGetData, AccountGetErrors, AccountGetResponses, AccountSettingsGetData, AccountSettingsGetErrors, AccountSettingsGetResponses, AccountSettingsUpdateData, AccountSettingsUpdateErrors, AccountSettingsUpdateResponses, AccountSignInMethodsListData, AccountSignInMethodsListErrors, AccountSignInMethodsListResponses, AuthEmailChangeCompleteData, AuthEmailChangeCompleteErrors, AuthEmailChangeCompleteResponses, AuthEmailChangeData, AuthEmailChangeErrors, AuthEmailChangeResponses, AuthOidcCallbackData, AuthOidcCallbackErrors, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationErrors, AuthOidcStartReauthenticationResponses, AuthOidcStartSignInData, AuthOidcStartSignInErrors, AuthOidcStartSignInResponses, AuthPasswordResetCompleteData, AuthPasswordResetCompleteErrors, AuthPasswordResetCompleteResponses, AuthPasswordResetData, AuthPasswordResetErrors, AuthPasswordResetResponses, AuthReauthenticateData, AuthReauthenticateErrors, AuthReauthenticateResponses, AuthSignInData, AuthSignInErrors, AuthSignInResponses, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereErrors, AuthSignOutEverywhereResponses, AuthSignOutResponses, AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, FilesCompleteUploadData, FilesCompleteUploadErrors, FilesCompleteUploadResponses, FilesDownloadData, FilesDownloadErrors, FilesDownloadResponses, FilesGetData, FilesGetErrors, FilesGetResponses, FilesStartUploadData, FilesStartUploadErrors, FilesStartUploadResponses, FilesUploadContentData, FilesUploadContentErrors, FilesUploadContentResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses, InvitationAcceptData, InvitationAcceptErrors, InvitationAcceptResponses, InvitationLookupData, InvitationLookupErrors, InvitationLookupResponses, ItemsCreateData, ItemsCreateErrors, ItemsCreateResponses, ItemsDeleteData, ItemsDeleteErrors, ItemsDeleteResponses, ItemsGetData, ItemsGetErrors, ItemsGetResponses, ItemsListData, ItemsListErrors, ItemsListResponses, ItemsUpdateData, ItemsUpdateErrors, ItemsUpdateResponses, OrganizationActivityListData, OrganizationActivityListErrors, OrganizationActivityListResponses, OrganizationCreateData, OrganizationCreateErrors, OrganizationCreateResponses, OrganizationDeleteData, OrganizationDeleteErrors, OrganizationDeleteResponses, OrganizationGetData, OrganizationGetErrors, OrganizationGetResponses, OrganizationInvitationCreateData, OrganizationInvitationCreateErrors, OrganizationInvitationCreateResponses, OrganizationInvitationResendData, OrganizationInvitationResendErrors, OrganizationInvitationResendResponses, OrganizationInvitationRevokeData, OrganizationInvitationRevokeErrors, OrganizationInvitationRevokeResponses, OrganizationLeaveData, OrganizationLeaveErrors, OrganizationLeaveResponses, OrganizationMemberRemoveData, OrganizationMemberRemoveErrors, OrganizationMemberRemoveResponses, OrganizationMemberUpdateData, OrganizationMemberUpdateErrors, OrganizationMemberUpdateResponses, OrganizationUpdateData, OrganizationUpdateErrors, OrganizationUpdateResponses } from './types.gen';
-import { zAccountGetResponse, zAccountSettingsGetResponse, zAccountSettingsUpdateBody, zAccountSettingsUpdateHeaders, zAccountSettingsUpdateResponse, zAccountSignInMethodsListResponse, zAuthEmailChangeBody, zAuthEmailChangeCompleteBody, zAuthEmailChangeCompleteResponse, zAuthOidcCallbackQuery, zAuthOidcStartReauthenticationResponse, zAuthOidcStartSignInResponse, zAuthPasswordResetBody, zAuthPasswordResetCompleteBody, zAuthPasswordResetCompleteResponse, zAuthReauthenticateBody, zAuthReauthenticateResponse, zAuthSignInBody, zAuthSignInResponse, zAuthSignOutEverywhereResponse, zAuthSignOutResponse, zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zFilesCompleteUploadPath, zFilesCompleteUploadResponse, zFilesDownloadPath, zFilesDownloadResponse, zFilesGetPath, zFilesGetResponse, zFilesStartUploadBody, zFilesStartUploadPath, zFilesStartUploadResponse, zFilesUploadContentBody, zFilesUploadContentPath, zFilesUploadContentResponse, zHealthLivenessResponse, zHealthReadinessResponse, zInvitationAcceptBody, zInvitationAcceptResponse, zInvitationLookupBody, zInvitationLookupResponse, zItemsCreateBody, zItemsCreateHeaders, zItemsCreatePath, zItemsCreateResponse, zItemsDeleteHeaders, zItemsDeletePath, zItemsDeleteResponse, zItemsGetPath, zItemsGetResponse, zItemsListPath, zItemsListQuery, zItemsListResponse, zItemsUpdateBody, zItemsUpdateHeaders, zItemsUpdatePath, zItemsUpdateResponse, zOrganizationActivityListPath, zOrganizationActivityListQuery, zOrganizationActivityListResponse, zOrganizationCreateBody, zOrganizationCreateResponse, zOrganizationDeleteBody, zOrganizationDeletePath, zOrganizationDeleteResponse, zOrganizationGetPath, zOrganizationGetResponse, zOrganizationInvitationCreateBody, zOrganizationInvitationCreatePath, zOrganizationInvitationCreateResponse, zOrganizationInvitationResendPath, zOrganizationInvitationResendResponse, zOrganizationInvitationRevokePath, zOrganizationInvitationRevokeResponse, zOrganizationLeavePath, zOrganizationLeaveResponse, zOrganizationMemberRemovePath, zOrganizationMemberRemoveResponse, zOrganizationMemberUpdateBody, zOrganizationMemberUpdatePath, zOrganizationMemberUpdateResponse, zOrganizationUpdateBody, zOrganizationUpdateHeaders, zOrganizationUpdatePath, zOrganizationUpdateResponse } from './zod.gen';
+import type { AccountGetData, AccountGetErrors, AccountGetResponses, AccountSettingsGetData, AccountSettingsGetErrors, AccountSettingsGetResponses, AccountSettingsUpdateData, AccountSettingsUpdateErrors, AccountSettingsUpdateResponses, AccountSignInMethodsListData, AccountSignInMethodsListErrors, AccountSignInMethodsListResponses, AuthEmailChangeCompleteData, AuthEmailChangeCompleteErrors, AuthEmailChangeCompleteResponses, AuthEmailChangeData, AuthEmailChangeErrors, AuthEmailChangeResponses, AuthOidcCallbackData, AuthOidcCallbackErrors, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationErrors, AuthOidcStartReauthenticationResponses, AuthOidcStartSignInData, AuthOidcStartSignInErrors, AuthOidcStartSignInResponses, AuthPasswordResetCompleteData, AuthPasswordResetCompleteErrors, AuthPasswordResetCompleteResponses, AuthPasswordResetData, AuthPasswordResetErrors, AuthPasswordResetResponses, AuthReauthenticateData, AuthReauthenticateErrors, AuthReauthenticateResponses, AuthSignInData, AuthSignInErrors, AuthSignInResponses, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereErrors, AuthSignOutEverywhereResponses, AuthSignOutResponses, AuthSignUpCompleteData, AuthSignUpCompleteErrors, AuthSignUpCompleteResponses, AuthSignUpData, AuthSignUpErrors, AuthSignUpResponses, ConfigGetData, ConfigGetResponses, FilesCompleteUploadData, FilesCompleteUploadErrors, FilesCompleteUploadResponses, FilesDownloadData, FilesDownloadErrors, FilesDownloadResponses, FilesGetData, FilesGetErrors, FilesGetResponses, FilesStartUploadData, FilesStartUploadErrors, FilesStartUploadResponses, FilesUploadContentData, FilesUploadContentErrors, FilesUploadContentResponses, HealthLivenessData, HealthLivenessResponses, HealthReadinessData, HealthReadinessErrors, HealthReadinessResponses, InvitationAcceptData, InvitationAcceptErrors, InvitationAcceptResponses, InvitationLookupData, InvitationLookupErrors, InvitationLookupResponses, ItemsAttachFileData, ItemsAttachFileErrors, ItemsAttachFileResponses, ItemsCreateData, ItemsCreateErrors, ItemsCreateResponses, ItemsDeleteAttachmentData, ItemsDeleteAttachmentErrors, ItemsDeleteAttachmentResponses, ItemsDeleteData, ItemsDeleteErrors, ItemsDeleteResponses, ItemsDownloadAttachmentData, ItemsDownloadAttachmentErrors, ItemsDownloadAttachmentResponses, ItemsGetData, ItemsGetErrors, ItemsGetResponses, ItemsListAttachmentsData, ItemsListAttachmentsErrors, ItemsListAttachmentsResponses, ItemsListData, ItemsListErrors, ItemsListResponses, ItemsUpdateData, ItemsUpdateErrors, ItemsUpdateResponses, OrganizationActivityListData, OrganizationActivityListErrors, OrganizationActivityListResponses, OrganizationCreateData, OrganizationCreateErrors, OrganizationCreateResponses, OrganizationDeleteData, OrganizationDeleteErrors, OrganizationDeleteResponses, OrganizationGetData, OrganizationGetErrors, OrganizationGetResponses, OrganizationInvitationCreateData, OrganizationInvitationCreateErrors, OrganizationInvitationCreateResponses, OrganizationInvitationResendData, OrganizationInvitationResendErrors, OrganizationInvitationResendResponses, OrganizationInvitationRevokeData, OrganizationInvitationRevokeErrors, OrganizationInvitationRevokeResponses, OrganizationLeaveData, OrganizationLeaveErrors, OrganizationLeaveResponses, OrganizationMemberRemoveData, OrganizationMemberRemoveErrors, OrganizationMemberRemoveResponses, OrganizationMemberUpdateData, OrganizationMemberUpdateErrors, OrganizationMemberUpdateResponses, OrganizationUpdateData, OrganizationUpdateErrors, OrganizationUpdateResponses } from './types.gen';
+import { zAccountGetResponse, zAccountSettingsGetResponse, zAccountSettingsUpdateBody, zAccountSettingsUpdateHeaders, zAccountSettingsUpdateResponse, zAccountSignInMethodsListResponse, zAuthEmailChangeBody, zAuthEmailChangeCompleteBody, zAuthEmailChangeCompleteResponse, zAuthOidcCallbackQuery, zAuthOidcStartReauthenticationResponse, zAuthOidcStartSignInResponse, zAuthPasswordResetBody, zAuthPasswordResetCompleteBody, zAuthPasswordResetCompleteResponse, zAuthReauthenticateBody, zAuthReauthenticateResponse, zAuthSignInBody, zAuthSignInResponse, zAuthSignOutEverywhereResponse, zAuthSignOutResponse, zAuthSignUpBody, zAuthSignUpCompleteBody, zAuthSignUpCompleteResponse, zConfigGetResponse, zFilesCompleteUploadPath, zFilesCompleteUploadResponse, zFilesDownloadPath, zFilesDownloadResponse, zFilesGetPath, zFilesGetResponse, zFilesStartUploadBody, zFilesStartUploadPath, zFilesStartUploadResponse, zFilesUploadContentBody, zFilesUploadContentPath, zFilesUploadContentResponse, zHealthLivenessResponse, zHealthReadinessResponse, zInvitationAcceptBody, zInvitationAcceptResponse, zInvitationLookupBody, zInvitationLookupResponse, zItemsAttachFileBody, zItemsAttachFilePath, zItemsAttachFileResponse, zItemsCreateBody, zItemsCreateHeaders, zItemsCreatePath, zItemsCreateResponse, zItemsDeleteAttachmentPath, zItemsDeleteAttachmentResponse, zItemsDeleteHeaders, zItemsDeletePath, zItemsDeleteResponse, zItemsDownloadAttachmentPath, zItemsDownloadAttachmentResponse, zItemsGetPath, zItemsGetResponse, zItemsListAttachmentsPath, zItemsListAttachmentsResponse, zItemsListPath, zItemsListQuery, zItemsListResponse, zItemsUpdateBody, zItemsUpdateHeaders, zItemsUpdatePath, zItemsUpdateResponse, zOrganizationActivityListPath, zOrganizationActivityListQuery, zOrganizationActivityListResponse, zOrganizationCreateBody, zOrganizationCreateResponse, zOrganizationDeleteBody, zOrganizationDeletePath, zOrganizationDeleteResponse, zOrganizationGetPath, zOrganizationGetResponse, zOrganizationInvitationCreateBody, zOrganizationInvitationCreatePath, zOrganizationInvitationCreateResponse, zOrganizationInvitationResendPath, zOrganizationInvitationResendResponse, zOrganizationInvitationRevokePath, zOrganizationInvitationRevokeResponse, zOrganizationLeavePath, zOrganizationLeaveResponse, zOrganizationMemberRemovePath, zOrganizationMemberRemoveResponse, zOrganizationMemberUpdateBody, zOrganizationMemberUpdatePath, zOrganizationMemberUpdateResponse, zOrganizationUpdateBody, zOrganizationUpdateHeaders, zOrganizationUpdatePath, zOrganizationUpdateResponse } from './zod.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -645,6 +645,66 @@ export const itemsUpdate = <ThrowOnError extends boolean = false>(options: Optio
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Items List Attachments
+ */
+export const itemsListAttachments = <ThrowOnError extends boolean = false>(options: Options<ItemsListAttachmentsData, ThrowOnError>): RequestResult<ItemsListAttachmentsResponses, ItemsListAttachmentsErrors, ThrowOnError> => (options.client ?? client).get<ItemsListAttachmentsResponses, ItemsListAttachmentsErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zItemsListAttachmentsPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zItemsListAttachmentsResponse.parseAsync(data),
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments',
+    ...options
+});
+
+/**
+ * Items Attach File
+ */
+export const itemsAttachFile = <ThrowOnError extends boolean = false>(options: Options<ItemsAttachFileData, ThrowOnError>): RequestResult<ItemsAttachFileResponses, ItemsAttachFileErrors, ThrowOnError> => (options.client ?? client).post<ItemsAttachFileResponses, ItemsAttachFileErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: zItemsAttachFileBody,
+        path: zItemsAttachFilePath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zItemsAttachFileResponse.parseAsync(data),
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Items Delete Attachment
+ */
+export const itemsDeleteAttachment = <ThrowOnError extends boolean = false>(options: Options<ItemsDeleteAttachmentData, ThrowOnError>): RequestResult<ItemsDeleteAttachmentResponses, ItemsDeleteAttachmentErrors, ThrowOnError> => (options.client ?? client).delete<ItemsDeleteAttachmentResponses, ItemsDeleteAttachmentErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zItemsDeleteAttachmentPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zItemsDeleteAttachmentResponse.parseAsync(data),
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments/{attachment_id}',
+    ...options
+});
+
+/**
+ * Items Download Attachment
+ */
+export const itemsDownloadAttachment = <ThrowOnError extends boolean = false>(options: Options<ItemsDownloadAttachmentData, ThrowOnError>): RequestResult<ItemsDownloadAttachmentResponses, ItemsDownloadAttachmentErrors, ThrowOnError> => (options.client ?? client).get<ItemsDownloadAttachmentResponses, ItemsDownloadAttachmentErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zItemsDownloadAttachmentPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zItemsDownloadAttachmentResponse.parseAsync(data),
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments/{attachment_id}/content',
+    ...options
 });
 
 /**

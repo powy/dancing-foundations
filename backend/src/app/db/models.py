@@ -6,6 +6,7 @@ application is imported here.
 
 from app.core.database import Base
 from app.core.identity import ProjectIdentity
+from app.features.items.attachment_models import ItemAttachment
 from app.features.items.models import Item
 from app.platform.accounts.models import Profile, TermsAcceptance
 from app.platform.audit.models import AuditEvent
@@ -21,6 +22,7 @@ __all__ = [
     "File",
     "IdempotencyKey",
     "Item",
+    "ItemAttachment",
     "Membership",
     "Organization",
     "Profile",

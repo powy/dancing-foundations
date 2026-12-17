@@ -155,6 +155,64 @@ export type ActivityPage = {
 };
 
 /**
+ * AttachmentList
+ *
+ * The attachments of an item, oldest first.
+ */
+export type AttachmentList = {
+    /**
+     * Attachments
+     */
+    attachments: Array<AttachmentResponse>;
+};
+
+/**
+ * AttachmentRequest
+ *
+ * What attaching gives: the file the upload made `ready`.
+ */
+export type AttachmentRequest = {
+    /**
+     * File Id
+     *
+     * The `ready` file to attach to the item.
+     */
+    file_id: string;
+};
+
+/**
+ * AttachmentResponse
+ *
+ * An attachment: its own identifier, and what its file says of itself.
+ */
+export type AttachmentResponse = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * File Id
+     */
+    file_id: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Type
+     */
+    type: string;
+};
+
+/**
  * ConflictProblem
  */
 export type ConflictProblem = {
@@ -2807,6 +2865,206 @@ export type ItemsUpdateResponses = {
 };
 
 export type ItemsUpdateResponse = ItemsUpdateResponses[keyof ItemsUpdateResponses];
+
+export type ItemsListAttachmentsData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments';
+};
+
+export type ItemsListAttachmentsErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type ItemsListAttachmentsError = ItemsListAttachmentsErrors[keyof ItemsListAttachmentsErrors];
+
+export type ItemsListAttachmentsResponses = {
+    /**
+     * The item's attachments.
+     */
+    200: AttachmentList;
+};
+
+export type ItemsListAttachmentsResponse = ItemsListAttachmentsResponses[keyof ItemsListAttachmentsResponses];
+
+export type ItemsAttachFileData = {
+    body: AttachmentRequest;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments';
+};
+
+export type ItemsAttachFileErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type ItemsAttachFileError = ItemsAttachFileErrors[keyof ItemsAttachFileErrors];
+
+export type ItemsAttachFileResponses = {
+    /**
+     * The file is attached.
+     */
+    201: AttachmentResponse;
+};
+
+export type ItemsAttachFileResponse = ItemsAttachFileResponses[keyof ItemsAttachFileResponses];
+
+export type ItemsDeleteAttachmentData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+        /**
+         * Attachment Id
+         */
+        attachment_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments/{attachment_id}';
+};
+
+export type ItemsDeleteAttachmentErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type ItemsDeleteAttachmentError = ItemsDeleteAttachmentErrors[keyof ItemsDeleteAttachmentErrors];
+
+export type ItemsDeleteAttachmentResponses = {
+    /**
+     * The attachment is deleted.
+     */
+    204: void;
+};
+
+export type ItemsDeleteAttachmentResponse = ItemsDeleteAttachmentResponses[keyof ItemsDeleteAttachmentResponses];
+
+export type ItemsDownloadAttachmentData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+        /**
+         * Attachment Id
+         */
+        attachment_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items/{item_id}/attachments/{attachment_id}/content';
+};
+
+export type ItemsDownloadAttachmentErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type ItemsDownloadAttachmentError = ItemsDownloadAttachmentErrors[keyof ItemsDownloadAttachmentErrors];
+
+export type ItemsDownloadAttachmentResponses = {
+    /**
+     * The file's bytes, always as an attachment.
+     */
+    200: Blob | File;
+};
+
+export type ItemsDownloadAttachmentResponse = ItemsDownloadAttachmentResponses[keyof ItemsDownloadAttachmentResponses];
 
 export type OrganizationLeaveData = {
     body?: never;

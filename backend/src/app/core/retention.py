@@ -129,6 +129,15 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         ),
         origin="ADR-0044, C03, C08, C11",
     ),
+    "item_attachments": Permanent(
+        lifecycle=(
+            "Kept until a member detaches the file or deletes the item, which deletes the link "
+            "and marks the file `deleting` in the same transaction (the files' own lifecycle "
+            "then applies); an organization's deletion deletes the links first, then the items "
+            "and the files (C03, C11)"
+        ),
+        origin="ADR-0044, ADR-0055, C03, C11",
+    ),
     "idempotency_keys": Delay(
         days=1,
         starts_at="First request",

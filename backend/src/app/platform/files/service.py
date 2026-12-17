@@ -100,6 +100,18 @@ async def read_file(
     return found
 
 
+async def read_ready_files(
+    session: AsyncSession, *, file_ids: list[uuid.UUID], organization_id: uuid.UUID
+) -> dict[uuid.UUID, File]:
+    """The `ready` files of this organization among `file_ids`, by identifier."""
+    found = await session.scalars(
+        select(File).where(
+            File.id.in_(file_ids), File.organization_id == organization_id, File.state == READY
+        )
+    )
+    return {stored.id: stored for stored in found}
+
+
 async def mark_ready(  # noqa: PLR0913 - what storage reports of the object, each needed
     session: AsyncSession,
     *,
