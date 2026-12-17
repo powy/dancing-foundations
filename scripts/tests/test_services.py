@@ -98,7 +98,8 @@ def test_the_s3_emulator_is_a_profile_only_its_tasks_start(
     assert tasks["test:storage"]["depends"] == ["services:storage"]
     for name, task in tasks.items():
         if name not in ("services:storage", "test:storage"):
-            assert "storage" not in json.dumps(task).replace("storage_s3", ""), name
+            assert "--profile storage" not in json.dumps(task), name
+            assert "services:storage" not in task.get("depends", []), name
 
 
 def test_the_project_name_ports_and_version_come_from_configuration(

@@ -145,3 +145,8 @@ def test_the_contract_fails_on_a_faulty_s3_implementation(
     broken = faulty(make_storage()._store)  # noqa: SLF001 - the same store, another behavior
     with pytest.raises((AssertionError, FileNotFoundInStorage)):
         asyncio.run(CHECKS[failing_check](broken))
+
+
+def test_a_signed_url_over_seven_days_is_refused(storage: S3FileStorage) -> None:
+    with pytest.raises(ValueError, match="7 days"):
+        asyncio.run(storage.signed_url(KEY, "GET", dt.timedelta(days=8)))

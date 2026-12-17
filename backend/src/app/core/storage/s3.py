@@ -6,14 +6,13 @@ no AWS-specific feature, so a project changes the provider with settings alone (
 bucket, keys).
 
 An object store has no rename and no directory: a `put` is atomic (a reader sees the whole old
-object or the whole new one, and a stream that fails is aborted, so nothing shows at the key),
-and a prefix lists whole path segments. Both are what the contract asks, and the contract suite
+object or the whole new one, and a stream that fails never publishes anything at the key),
 checks them against a real server rather than trusting this paragraph.
 """
 
 import datetime as dt
 import hashlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from typing import TYPE_CHECKING, Literal
 
 import obstore
@@ -31,8 +30,11 @@ if TYPE_CHECKING:
 
 SIGNED_METHODS = ("GET", "PUT")
 CONNECT_TIMEOUT = dt.timedelta(seconds=5)
-# A request is cut after this long without finishing; a large transfer is many requests (chunks).
-REQUEST_TIMEOUT = dt.timedelta(seconds=60)
+# A request is cut after this long in all, its body included: a read is one request, so an object
+# a client takes longer than this to receive is cut mid-stream. Writes are many requests (parts).
+REQUEST_TIMEOUT = dt.timedelta(minutes=15)
+# SigV4 refuses a signed URL that lives longer.
+MAX_SIGNED_URL_LIFETIME = dt.timedelta(days=7)
 MAX_RETRIES = 3
 RETRY_TIMEOUT = dt.timedelta(seconds=30)
 
@@ -78,7 +80,7 @@ class S3FileStorage:
         digest = hashlib.sha256()
         size = 0
 
-        async def counted() -> AsyncIterator[bytes]:
+        async def counted() -> AsyncGenerator[bytes]:
             nonlocal size
             async for chunk in chunks:
                 if chunk:
@@ -88,11 +90,14 @@ class S3FileStorage:
 
         # An empty stream gives the library nothing to send: an empty object is put whole.
         source = counted()
-        head = await anext(source, None)
-        if head is None:
-            await obstore.put_async(self._store, key, b"")
-        else:
-            await obstore.put_async(self._store, key, _prepend(head, source))
+        try:
+            head = await anext(source, None)
+            if head is None:
+                await obstore.put_async(self._store, key, b"")
+            else:
+                await obstore.put_async(self._store, key, _prepend(head, source))
+        finally:
+            await source.aclose()
         stored = await self.stat(key)
         return StoredObject(key, size, stored.modified_at, digest.hexdigest())
 
@@ -168,6 +173,8 @@ class S3FileStorage:
             raise ValueError("a signed URL is for GET or PUT")
         if expires_in <= dt.timedelta(0):
             raise ValueError("a signed URL lives a positive time")
+        if expires_in > MAX_SIGNED_URL_LIFETIME:
+            raise ValueError("a signed URL lives at most 7 days")
         return await obstore.sign_async(self._store, _http_method(method), key, expires_in)
 
 
