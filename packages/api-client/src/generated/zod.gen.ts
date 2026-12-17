@@ -12,6 +12,16 @@ export const zAccountCreated = z.object({
 });
 
 /**
+ * AccountResponse
+ */
+export const zAccountResponse = z.object({
+    display_name: z.string().nullable(),
+    email: z.string(),
+    email_verified: z.boolean(),
+    id: z.uuid()
+});
+
+/**
  * AccountSettingsChange
  *
  * A request to change settings: only the ones named, and only declared ones (ADR-0062).
@@ -220,6 +230,22 @@ export const zServiceUnavailableProblem = z.object({
 });
 
 /**
+ * SignInMethodResponse
+ */
+export const zSignInMethodResponse = z.object({
+    id: z.uuid(),
+    issuer: z.string().nullable(),
+    kind: z.enum(['password', 'provider'])
+});
+
+/**
+ * SignInMethodsResponse
+ */
+export const zSignInMethodsResponse = z.object({
+    methods: z.array(zSignInMethodResponse)
+});
+
+/**
  * SignInRequest
  */
 export const zSignInRequest = z.object({
@@ -279,6 +305,11 @@ export const zValidationFailedProblem = z.object({
 });
 
 /**
+ * The account.
+ */
+export const zAccountGetResponse = zAccountResponse;
+
+/**
  * The settings and their version.
  */
 export const zAccountSettingsGetResponse = zAccountSettingsResponse;
@@ -293,6 +324,11 @@ export const zAccountSettingsUpdateHeaders = z.object({
  * The settings after the change.
  */
 export const zAccountSettingsUpdateResponse = zAccountSettingsResponse;
+
+/**
+ * The sign-in methods.
+ */
+export const zAccountSignInMethodsListResponse = zSignInMethodsResponse;
 
 export const zAuthEmailChangeBody = zEmailChangeRequest;
 
