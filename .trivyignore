@@ -1,0 +1,3 @@
+# Image findings let through for a time (ADR-0100): each identifier sits under a dated comment.
+# expires 2026-12-31: sqlite-libs 3.54.1-r0 in the pinned python:3.14.10-alpine base; the rebuilt base with r1 is not published yet, and the application loads the library without ever running the shell's .recover command
+CVE-2026-119586
