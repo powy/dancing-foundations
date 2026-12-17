@@ -327,10 +327,16 @@ run = [
 ]
 
 # The production image (ADR-0082): the API and the built frontend, from the repository root.
-# `IMAGE` names it; the default is `.env.example`'s.
+# `IMAGE` names it; the default is `.env.example`'s. A rebuild moves the name to the new image and
+# leaves the previous one on disk without a name, so the build is followed by the removal of the
+# project's unnamed images (the label of the Dockerfile): never `-a`, which would take every image
+# of the machine, and never a named image or one a container uses.
 [tasks."build:image"]
-description = "Build the production image"
-run = 'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --tag "${IMAGE:-snacky-app:local}" .'
+description = "Build the production image, then remove this project's unnamed images"
+run = [
+  'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --label snacky.build=true --tag "${IMAGE:-snacky-app:local}" .',
+  "docker image prune --force --filter label=snacky.build=true",
+]
 
 # Trivy scans the image meant for deployment (ADR-0078). Every finding blocks, whatever its
 # severity, and one that has no fix yet too: only a dated exception in `.trivyignore`
