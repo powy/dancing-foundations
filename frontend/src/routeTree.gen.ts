@@ -15,6 +15,8 @@ import { Route as HealthRouteImport } from './routes/health'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
+import { Route as AccountProfileRouteImport } from './routes/account/profile'
+import { Route as AccountSignInMethodsRouteImport } from './routes/account/sign-in-methods'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
 
@@ -48,6 +50,16 @@ const SignOutRoute = SignOutRouteImport.update({
   path: '/sign-out',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountProfileRoute = AccountProfileRouteImport.update({
+  id: '/account/profile',
+  path: '/account/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountSignInMethodsRoute = AccountSignInMethodsRouteImport.update({
+  id: '/account/sign-in-methods',
+  path: '/account/sign-in-methods',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupIndexRoute = SignupIndexRouteImport.update({
   id: '/signup/',
   path: '/signup/',
@@ -66,6 +78,8 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
+  '/account/profile': typeof AccountProfileRoute
+  '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/': typeof SignupIndexRoute
 }
@@ -76,6 +90,8 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
+  '/account/profile': typeof AccountProfileRoute
+  '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup': typeof SignupIndexRoute
 }
@@ -87,6 +103,8 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
+  '/account/profile': typeof AccountProfileRoute
+  '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/': typeof SignupIndexRoute
 }
@@ -99,6 +117,8 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
+    | '/account/profile'
+    | '/account/sign-in-methods'
     | '/signup/complete'
     | '/signup/'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +129,8 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
+    | '/account/profile'
+    | '/account/sign-in-methods'
     | '/signup/complete'
     | '/signup'
   id:
@@ -119,6 +141,8 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
+    | '/account/profile'
+    | '/account/sign-in-methods'
     | '/signup/complete'
     | '/signup/'
   fileRoutesById: FileRoutesById
@@ -130,6 +154,8 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignOutRoute: typeof SignOutRoute
+  AccountProfileRoute: typeof AccountProfileRoute
+  AccountSignInMethodsRoute: typeof AccountSignInMethodsRoute
   SignupCompleteRoute: typeof SignupCompleteRoute
   SignupIndexRoute: typeof SignupIndexRoute
 }
@@ -178,6 +204,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignOutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account/profile': {
+      id: '/account/profile'
+      path: '/account/profile'
+      fullPath: '/account/profile'
+      preLoaderRoute: typeof AccountProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account/sign-in-methods': {
+      id: '/account/sign-in-methods'
+      path: '/account/sign-in-methods'
+      fullPath: '/account/sign-in-methods'
+      preLoaderRoute: typeof AccountSignInMethodsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup/': {
       id: '/signup/'
       path: '/signup'
@@ -202,6 +242,8 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignOutRoute: SignOutRoute,
+  AccountProfileRoute: AccountProfileRoute,
+  AccountSignInMethodsRoute: AccountSignInMethodsRoute,
   SignupCompleteRoute: SignupCompleteRoute,
   SignupIndexRoute: SignupIndexRoute,
 }

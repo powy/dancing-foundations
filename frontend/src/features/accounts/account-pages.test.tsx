@@ -1,0 +1,228 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
+import { client } from "@/lib/api";
+import { server } from "../../../tests/server";
+import { ProfilePage } from "./profile-page";
+import { SignInMethodsPage } from "./sign-in-methods-page";
+
+// What the tests type in the field of the secret.
+const PHRASE = "a long enough phrase";
+
+const PAGES = {
+  "/account/profile": ProfilePage,
+  "/account/sign-in-methods": SignInMethodsPage,
+};
+
+beforeEach(() => {
+  client.setConfig({ baseUrl: "http://localhost" });
+});
+
+function renderPage(path: keyof typeof PAGES) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const rootRoute = createRootRoute();
+  const routeTree = rootRoute.addChildren([
+    createRoute({ getParentRoute: () => rootRoute, path: "/", component: () => null }),
+    createRoute({ getParentRoute: () => rootRoute, path: "/sign-in", component: () => null }),
+    ...Object.entries(PAGES).map(([pagePath, component]) =>
+      createRoute({ getParentRoute: () => rootRoute, path: pagePath, component }),
+    ),
+  ]);
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+const ACCOUNT = {
+  id: "0190d3a0-0000-7000-8000-000000000001",
+  email: "ada@example.com",
+  email_verified: true,
+  display_name: null,
+};
+
+const problem = (status: number, extra: Record<string, unknown> = {}) =>
+  HttpResponse.json({ status, errors: [], params: {}, request_id: null, ...extra }, { status });
+
+const signedIn = () => http.get("*/api/account", () => HttpResponse.json(ACCOUNT));
+const signedOut = () => http.get("*/api/account", () => problem(401, { code: "unauthenticated" }));
+
+describe("the profile page", () => {
+  it("shows the address and says there is no name yet", async () => {
+    server.use(signedIn());
+    renderPage("/account/profile");
+
+    expect(await screen.findByText("Email address: ada@example.com")).toBeInTheDocument();
+    expect(screen.getByText("You have not given a name yet.")).toBeInTheDocument();
+  });
+
+  it("invites a visitor with no session to sign in", async () => {
+    server.use(signedOut());
+    renderPage("/account/profile");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("You are not signed in.");
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("asks for a change of address and says a link is on its way", async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      signedIn(),
+      http.post("*/api/auth/email-change", async ({ request }) => {
+        bodies.push(await request.json());
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+    renderPage("/account/profile");
+
+    await userEvent.type(await screen.findByLabelText("New email address"), "ada@example.org");
+    await userEvent.click(screen.getByRole("button", { name: "Send me a confirmation link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("a link is on its way");
+    expect(bodies).toEqual([{ email: "ada@example.org", language: "en" }]);
+  });
+
+  it("asks for the password again when the proof of identity is old, then retries", async () => {
+    const calls: string[] = [];
+    server.use(
+      signedIn(),
+      http.post("*/api/auth/email-change", () => {
+        calls.push("email-change");
+        return calls.length === 1
+          ? problem(403, { code: "reauthentication_required" })
+          : new HttpResponse(null, { status: 202 });
+      }),
+      http.post("*/api/auth/reauthenticate", async ({ request }) => {
+        calls.push(`reauthenticate ${JSON.stringify(await request.json())}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage("/account/profile");
+
+    await userEvent.type(await screen.findByLabelText("New email address"), "ada@example.org");
+    await userEvent.click(screen.getByRole("button", { name: "Send me a confirmation link" }));
+    await userEvent.type(await screen.findByLabelText("Password"), PHRASE);
+    await userEvent.click(screen.getByRole("button", { name: "Send me a confirmation link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("a link is on its way");
+    expect(calls).toEqual([
+      "email-change",
+      `reauthenticate ${JSON.stringify({ password: PHRASE })}`,
+      "email-change",
+    ]);
+  });
+
+  it("says when the password is not right", async () => {
+    server.use(
+      signedIn(),
+      http.post("*/api/auth/email-change", () =>
+        problem(403, { code: "reauthentication_required" }),
+      ),
+      http.post("*/api/auth/reauthenticate", () => problem(403, { code: "incorrect_password" })),
+    );
+    renderPage("/account/profile");
+
+    await userEvent.type(await screen.findByLabelText("New email address"), "ada@example.org");
+    await userEvent.click(screen.getByRole("button", { name: "Send me a confirmation link" }));
+    await userEvent.type(await screen.findByLabelText("Password"), "wrong");
+    await userEvent.click(screen.getByRole("button", { name: "Send me a confirmation link" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The password is not right.");
+  });
+
+  it("signs out everywhere", async () => {
+    server.use(
+      signedIn(),
+      http.post("*/api/auth/sign-out-everywhere", () => new HttpResponse(null, { status: 204 })),
+    );
+    renderPage("/account/profile");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("signed out on every device");
+  });
+});
+
+describe("the sign-in methods page", () => {
+  const methods = (list: unknown[]) =>
+    http.get("*/api/account/sign-in-methods", () => HttpResponse.json({ methods: list }));
+
+  it("lists the password and the providers", async () => {
+    server.use(
+      signedIn(),
+      methods([
+        {
+          id: "0190d3a0-0000-7000-8000-000000000011",
+          kind: "provider",
+          issuer: "https://idp.example.org",
+        },
+        { id: "0190d3a0-0000-7000-8000-000000000012", kind: "password", issuer: null },
+      ]),
+    );
+    renderPage("/account/sign-in-methods");
+
+    expect(await screen.findByText("Identity provider: https://idp.example.org")).toBeVisible();
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Identity provider: https://idp.example.org",
+      "Password",
+    ]);
+  });
+
+  it("sends the link to change the password to the account's address", async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      signedIn(),
+      methods([{ id: "0190d3a0-0000-7000-8000-000000000012", kind: "password", issuer: null }]),
+      http.post("*/api/auth/password-reset", async ({ request }) => {
+        bodies.push(await request.json());
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+    renderPage("/account/sign-in-methods");
+
+    expect(await screen.findByText(/we send a link to ada@example.com/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Send me the link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("a link is on its way");
+    expect(bodies).toEqual([{ email: "ada@example.com", language: "en" }]);
+  });
+
+  it("offers to add a password to an account that has none", async () => {
+    server.use(
+      signedIn(),
+      methods([
+        {
+          id: "0190d3a0-0000-7000-8000-000000000011",
+          kind: "provider",
+          issuer: "https://idp.example.org",
+        },
+      ]),
+    );
+    renderPage("/account/sign-in-methods");
+
+    expect(await screen.findByText(/To add a password/)).toBeVisible();
+  });
+
+  it("invites a visitor with no session to sign in", async () => {
+    server.use(signedOut());
+    renderPage("/account/sign-in-methods");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("You are not signed in.");
+  });
+});
