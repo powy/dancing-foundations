@@ -4,7 +4,12 @@ import { type FormEvent, useState } from "react";
 import { AccountPageFrame } from "@/components/account-page-frame";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
-import { authEmailChange, authReauthenticate, authSignOutEverywhere } from "@/lib/api";
+import {
+  accountDelete,
+  authEmailChange,
+  authReauthenticate,
+  authSignOutEverywhere,
+} from "@/lib/api";
 import { emailLanguage } from "@/lib/i18n";
 import { m } from "@/lib/paraglide/messages";
 
@@ -44,6 +49,75 @@ async function signOutEverywhere(): Promise<void> {
   if (response?.status !== 204) {
     throw new Error("unexpected answer");
   }
+}
+
+// What asking to delete the account came to; a refusal is a value, a failure is thrown (ADR-0091).
+type DeletionAsked = "started" | "incorrect" | "last_owner";
+
+async function askToDelete(password: string): Promise<DeletionAsked> {
+  // The proof is asked for again whatever the session's age: deleting cannot be undone.
+  if ((await reauthenticate(password)) === "incorrect") {
+    return "incorrect";
+  }
+  const language = emailLanguage();
+  const { response } = await accountDelete({ body: language === undefined ? {} : { language } });
+  if (response?.status === 202) {
+    return "started";
+  }
+  if (response?.status === 409) {
+    return "last_owner";
+  }
+  throw new Error("unexpected answer");
+}
+
+function DeleteAccount() {
+  const [password, setPassword] = useState("");
+  const deletion = useMutation({ mutationFn: askToDelete });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    deletion.mutate(password);
+  }
+
+  if (deletion.data === "started") {
+    return (
+      <p role="status" className="mt-4">
+        {m.profile_delete_started()}
+      </p>
+    );
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <p className="mt-2">{m.profile_delete_warning()}</p>
+      <TextField
+        id="delete-password"
+        type="password"
+        autoComplete="current-password"
+        required
+        label={m.profile_delete_password_label()}
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+      {deletion.data === "incorrect" && (
+        <p role="alert" className="mt-2">
+          {m.profile_password_incorrect()}
+        </p>
+      )}
+      {deletion.data === "last_owner" && (
+        <p role="alert" className="mt-2">
+          {m.profile_delete_last_owner()}
+        </p>
+      )}
+      {deletion.isError && (
+        <p role="alert" className="mt-2">
+          {m.accounts_failed()}
+        </p>
+      )}
+      <Button type="submit" className="mt-4" disabled={deletion.isPending || password === ""}>
+        {m.profile_delete_submit()}
+      </Button>
+    </form>
+  );
 }
 
 function EmailChangeForm() {
@@ -162,6 +236,8 @@ export function ProfilePage() {
           <EmailChangeForm />
           <h2 className="mt-6 text-lg font-semibold">{m.profile_sessions_heading()}</h2>
           <SignOutEverywhere />
+          <h2 className="mt-6 text-lg font-semibold">{m.profile_delete_heading()}</h2>
+          <DeleteAccount />
           <p className="mt-6">
             <Link to="/account/sign-in-methods">{m.profile_to_sign_in_methods()}</Link>
           </p>
