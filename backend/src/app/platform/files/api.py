@@ -3,7 +3,13 @@
 from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
 from app.platform.files.policies import UPLOAD_POLICIES, UploadPolicy
 from app.platform.files.routes import STORAGE_PATH, router, storage_router
-from app.platform.files.service import FileNotInState, create_pending, mark_deleting, mark_ready
+from app.platform.files.service import (
+    FileNotInState,
+    create_pending,
+    delete_files_of_organization,
+    mark_deleting,
+    mark_ready,
+)
 
 __all__ = [
     "ATTACHMENT",
@@ -16,6 +22,7 @@ __all__ = [
     "FileNotInState",
     "UploadPolicy",
     "create_pending",
+    "delete_files_of_organization",
     "mark_deleting",
     "mark_ready",
     "router",

@@ -418,3 +418,37 @@ def test_a_direct_upload_over_the_limit_is_refused_at_completion(
     assert completed.status_code == 413
     assert row_of(cloned_database, started["file_id"])[0] == "deleting"
     assert stored_keys(storage_folder) == []
+
+
+def test_a_signed_address_asks_for_no_session_and_no_csrf_proof(
+    api: TestClient, member: str
+) -> None:
+    started = announce(api, member, policy="direct", size=len(PNG)).json()
+    address = local_address(started["upload_url"])
+    bare = TestClient(api.app)
+
+    sent = bare.put(address, content=PNG, headers=started["headers"])
+
+    assert sent.status_code == 204
+    # The same address is no proof for another method, and a wrong signature stays refused.
+    assert bare.put(address.replace("signature=", "signature=0"), content=PNG).status_code == 404
+
+
+def test_deleting_an_organization_deletes_the_rows_of_its_files(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(account_id, "owner")])
+    sign_in(api, address)
+    file_id, sent = upload_in_api_mode(api, organization_id, PNG)
+    assert sent.status_code == 200
+    pending = announce(api, organization_id, policy="item_attachment", size=len(PNG))
+    assert pending.status_code == 201
+
+    deleted = api.post(f"/api/orgs/{organization_id}/delete", json={"name": "Acme"})
+
+    assert deleted.status_code == 204
+    assert owner_query(
+        cloned_database, f"SELECT count(*) FROM files WHERE organization_id = '{organization_id}'"
+    ) == [(0,)]
+    assert file_id

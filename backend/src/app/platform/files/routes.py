@@ -14,7 +14,7 @@ being its proof.
 
 import uuid
 from collections.abc import AsyncIterator
-from typing import Annotated, Any, assert_never
+from typing import Annotated, Any, Literal, assert_never
 from urllib.parse import quote
 
 from fastapi import Depends, Query, Request, Response
@@ -384,7 +384,7 @@ async def storage_signed_upload(  # noqa: PLR0913 - the parts of a signed URL, e
     request: Request,
     expires: Annotated[int, Query()],
     signature: Annotated[str, Query(max_length=128)],
-    method: Annotated[str, Query()] = "PUT",
+    method: Annotated[Literal["PUT"], Query()] = "PUT",
 ) -> Response:
     """The address a direct upload on local disk points to: the signature is the only proof.
 
@@ -395,7 +395,7 @@ async def storage_signed_upload(  # noqa: PLR0913 - the parts of a signed URL, e
     storage: FileStorage | None = getattr(request.app.state, "storage", None)
     if storage is None or secret is None:
         return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
-    if not verify_signed_url(secret, key, method, expires, signature, utc_now()):
+    if not verify_signed_url(secret, key, "PUT", expires, signature, utc_now()):
         return problem(NOT_FOUND, headers=NO_STORE)
     policy_name = transfers.policy_of_staging_key(key)
     policy = policies_of(request).get(policy_name or "")

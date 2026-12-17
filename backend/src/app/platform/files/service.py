@@ -11,7 +11,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
@@ -152,3 +152,12 @@ async def _move(  # noqa: PLR0913 - one move of the table, each part needed
     if result.scalar_one_or_none() is None:
         return FileNotInState()
     return None
+
+
+async def delete_files_of_organization(session: AsyncSession, organization_id: uuid.UUID) -> None:
+    """Delete the rows of every file of an organization: its cleanup when it is deleted (C11).
+
+    The objects are not touched here (no storage call inside a transaction, ADR-0009): they are
+    left for the reconciliation, which finds an object with no row (ADR-0059).
+    """
+    await session.execute(delete(File).where(File.organization_id == organization_id))

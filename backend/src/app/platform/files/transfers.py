@@ -295,9 +295,6 @@ async def _complete_direct(  # noqa: PLR0913 - the parts of one completion
         staged = await storage.stat(staging_key)
     except FileNotFoundInStorage:
         return NotReceived()
-    if staged.size_bytes > policy.max_size:
-        await _abandon(engine, storage, context, file_id, [staging_key], now)
-        return TooLarge()
     async with unit_of_work(engine) as session:
         refusal = await _refused(session, context, Action.FILE_UPLOAD, write=True)
         if refusal is not None:
@@ -307,6 +304,10 @@ async def _complete_direct(  # noqa: PLR0913 - the parts of one completion
         )
         if isinstance(claimed, FileNotInState):
             return UploadClosed()
+    # Checked once the upload is claimed, so only the request that owns it can abandon it.
+    if staged.size_bytes > policy.max_size:
+        await _abandon(engine, storage, context, file_id, [staging_key], now)
+        return TooLarge()
     # The copy is the only thing ever served: no signed URL pointed to its key, so nothing can
     # write it again, and what is checked below is what stays.
     await storage.copy(staging_key, final_key)

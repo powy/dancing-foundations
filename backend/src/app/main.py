@@ -153,6 +153,7 @@ def create_app(settings: Settings) -> FastAPI:
     # platform module that deletes it cannot import a feature, so the application hands them over.
     cleanups: tuple[organizations.OrganizationCleanup, ...] = (
         items_service.delete_items_of_organization,
+        files.delete_files_of_organization,
     )
     application.state.organization_cleanups = cleanups
     # The frontend's router answers every address no other route took: it goes after all of them.
