@@ -36,7 +36,7 @@ APP_EMAIL_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
 APP_PUBLIC_URL = "http://localhost:{{ env.WEB_PORT | default(value='5173') }}"
 
 [tasks.setup]
-description = "Install the pinned tools, the dependencies and the git hooks, start the services and migrate"
+description = "Install the pinned tools, the dependencies and the git hooks, start the services, migrate and seed the demo data"
 run = [
   "mise install",
   "uv sync --locked --project scripts",
@@ -46,6 +46,7 @@ run = [
   "lefthook install",
   "mise run services:dev",
   "mise run migrate",
+  "mise run seed",
 ]
 # Native Windows is refused (ADR-0088): there, mise runs these lines instead of `run`.
 # They go through `cmd`, so the message holds none of the characters it interprets.
@@ -282,6 +283,14 @@ run = "uv run --locked --directory backend python -m app.serve"
 description = "Apply every migration of every series to the development database"
 depends = ["services:dev"]
 run = "uv run --locked --directory backend alembic upgrade heads"
+
+# The demo account, its personal organization and a few items (C10). Running it again changes
+# nothing. It refuses a production database: the demo password is public.
+[tasks.seed]
+description = "Create the demo account, its personal organization and a few items in the development database; running it again changes nothing"
+depends = ["migrate"]
+env = { APP_ENVIRONMENT = "development" }
+run = "uv run --locked --directory backend python -m app.seed"
 
 # With several heads Alembic refuses to guess where a new revision belongs: `--head app@head`
 # names the application's series, `--version-path` its folder (ADR-0011); the autogeneration

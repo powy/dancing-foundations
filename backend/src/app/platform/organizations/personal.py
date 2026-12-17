@@ -15,8 +15,8 @@ from app.platform.organizations.models import OWNER, Membership, Organization
 
 async def create_personal_organization(
     session: AsyncSession, account_id: uuid.UUID, created_at: dt.datetime
-) -> None:
-    """Write the account's personal organization and its owner's membership.
+) -> uuid.UUID:
+    """Write the account's personal organization and its owner's membership; return its identifier.
 
     The caller owns the transaction. A second call for one account fails on the database's
     unique constraint: an account has at most one personal organization.
@@ -43,3 +43,4 @@ async def create_personal_organization(
         )
     )
     await session.flush()
+    return organization_id
