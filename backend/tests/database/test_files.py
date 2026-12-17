@@ -27,6 +27,7 @@ from app.platform.files.api import (
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 HASH = "a" * 64
+TRIGGER = "keeps its identity|moves forward|does not change"
 NOW = dt.datetime(2026, 12, 17, 12, 0, tzinfo=dt.UTC)
 
 
@@ -278,11 +279,13 @@ def test_published_bytes_are_described_once_and_for_good(cloned_database: Cloned
         "purpose = 'export'",
         f"organization_id = '{add_organization(cloned_database)}'",
         "state = 'pending'",
+        "created_at = now() - interval '1 day'",
+        f"account_id = '{add_account(cloned_database)}'",
     ]:
-        with pytest.raises(sa.exc.DBAPIError):
+        with pytest.raises(sa.exc.DBAPIError, match=TRIGGER):
             owner_query(cloned_database, f"UPDATE files SET {change} WHERE id = '{published}'")
     owner_query(cloned_database, f"UPDATE files SET state = 'deleting' WHERE id = '{published}'")
-    with pytest.raises(sa.exc.DBAPIError):
+    with pytest.raises(sa.exc.DBAPIError, match=TRIGGER):
         owner_query(cloned_database, f"UPDATE files SET state = 'ready' WHERE id = '{published}'")
     assert owner_query(
         cloned_database, f"SELECT state, size_bytes FROM files WHERE id = '{published}'"
@@ -301,7 +304,7 @@ def test_a_hash_left_empty_is_written_once(cloned_database: ClonedDatabase) -> N
     owner_query(
         cloned_database, f"UPDATE files SET content_hash = '{HASH}' WHERE id = '{published}'"
     )
-    with pytest.raises(sa.exc.DBAPIError):
+    with pytest.raises(sa.exc.DBAPIError, match=TRIGGER):
         owner_query(
             cloned_database,
             f"UPDATE files SET content_hash = '{'c' * 64}' WHERE id = '{published}'",

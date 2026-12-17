@@ -16,6 +16,7 @@ import datetime as dt
 import hashlib
 import hmac
 import os
+import stat as stat_module
 import uuid
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -47,7 +48,7 @@ def verify_signed_url(  # noqa: PLR0913 - what the URL carries, each part checke
     """True when the signature is the one `signed_url` made for this key and method, and is current."""
     if method not in SIGNED_METHODS or now.timestamp() >= expires_at:
         return False
-    return hmac.compare_digest(sign(secret, key, method, expires_at), signature)
+    return hmac.compare_digest(sign(secret, key, method, expires_at).encode(), signature.encode())
 
 
 class LocalFileStorage:
@@ -83,11 +84,15 @@ class LocalFileStorage:
                 await asyncio.to_thread(_flush_to_disk, handle)
             finally:
                 await asyncio.to_thread(handle.close)
+            # The instant is the temporary file's, read before the rename: once the object is
+            # published, another write to the key may replace it before this one answers.
+            status = await asyncio.to_thread(temporary.stat)
             await asyncio.to_thread(_publish, temporary, destination)
         except BaseException:
             await asyncio.to_thread(temporary.unlink, missing_ok=True)
             raise
-        return await self._describe(key, destination, digest.hexdigest(), size)
+        modified_at = dt.datetime.fromtimestamp(status.st_mtime, dt.UTC)
+        return StoredObject(key, size, modified_at, digest.hexdigest())
 
     def _temporary_path(self) -> Path:
         folder = self._root / TEMPORARY_FOLDER
@@ -130,7 +135,7 @@ class LocalFileStorage:
             status = await asyncio.to_thread(path.stat)
         except FileNotFoundError, NotADirectoryError:
             raise FileNotFoundInStorage(key) from None
-        if path.is_dir():
+        if stat_module.S_ISDIR(status.st_mode):
             raise FileNotFoundInStorage(key)
         return _object(key, status)
 
@@ -145,7 +150,7 @@ class LocalFileStorage:
         if not folder.is_dir():
             return []
         found: list[StoredObject] = []
-        for directory, names, files in os.walk(folder):
+        for directory, names, files in os.walk(folder, onerror=_raise):
             names[:] = sorted(name for name in names if not name.startswith("."))
             for name in sorted(files):
                 path = Path(directory) / name
@@ -163,7 +168,7 @@ class LocalFileStorage:
         await self.write(destination_key, self.read(source_key))
 
     async def delete(self, key: str) -> None:
-        await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
+        await asyncio.to_thread(_remove_object, self._path(key))
 
     async def exists(self, key: str) -> bool:
         try:
@@ -185,12 +190,6 @@ class LocalFileStorage:
             f"&signature={signature}"
         )
 
-    async def _describe(self, key: str, path: Path, content_hash: str, size: int) -> StoredObject:
-        stored = _object(key, await asyncio.to_thread(path.stat))
-        if stored.size_bytes != size:
-            raise OSError("the stored size differs from the bytes written")
-        return StoredObject(key, size, stored.modified_at, content_hash)
-
 
 def _object(key: str, status: os.stat_result) -> StoredObject:
     modified_at = dt.datetime.fromtimestamp(status.st_mtime, dt.UTC)
@@ -208,3 +207,14 @@ def _publish(temporary: Path, destination: Path) -> None:
         os.replace(temporary, destination)
     except NotADirectoryError, IsADirectoryError, FileExistsError:
         raise InvalidStorageKey("the key conflicts with another object's folder") from None
+
+
+def _remove_object(path: Path) -> None:
+    # A key that is only the folder of other objects names no object: nothing to remove.
+    with contextlib.suppress(IsADirectoryError, NotADirectoryError):
+        path.unlink(missing_ok=True)
+
+
+def _raise(error: OSError) -> None:
+    # `os.walk` skips a folder it cannot read unless told otherwise: a count must not be low in silence.
+    raise error

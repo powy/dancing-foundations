@@ -13,7 +13,7 @@ are checked by one contract suite that each implementation runs (`backend/tests/
   A read in progress returns one version of the object, whole, even if the key is written again.
 - `copy` makes an independent object: writing the source afterward does not change the copy. The
   source stays. Copying a key onto itself is a bug and raises `ValueError`.
-- `delete` of an absent object is not an error (ADR-0059).
+- `delete` of an absent object is not an error (ADR-0059). `copy` of a missing source raises `FileNotFoundInStorage` and writes nothing.
 - `list_prefix` takes an empty prefix or one that ends with `/`, and yields every object under it,
   whole segments only: `org/a/` never matches `org/ab/x`. Half-written data never shows.
 - `signed_url` is for `GET` or `PUT` and a positive lifetime; anything else is a `ValueError`.
@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 MAX_KEY_LENGTH = 1024
+MAX_SEGMENT_LENGTH = 255
 
 
 class FileNotFoundInStorage(Exception):  # noqa: N818
@@ -73,9 +74,11 @@ def validate_prefix(prefix: str) -> str:
 
 
 def _check_segments(whole: str, segments: list[str]) -> None:
-    if not whole or len(whole) > MAX_KEY_LENGTH:
-        raise InvalidStorageKey("a key is 1 to 1024 characters long")
+    if not whole or len(whole.encode()) > MAX_KEY_LENGTH:
+        raise InvalidStorageKey("a key is 1 to 1024 bytes long")
     for segment in segments:
+        if len(segment.encode()) > MAX_SEGMENT_LENGTH:
+            raise InvalidStorageKey("a segment is at most 255 bytes long")
         if segment == "" or segment.startswith("."):
             raise InvalidStorageKey("a segment is not empty and does not start with a dot")
         if any(ord(character) < 32 or character in "\\\x7f" for character in segment):

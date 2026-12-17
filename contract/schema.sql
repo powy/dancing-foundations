@@ -179,12 +179,17 @@ CREATE FUNCTION public.files_keep_published_description() RETURNS trigger
     AS $$
 BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id
-        OR NEW.organization_id IS DISTINCT FROM OLD.organization_id
         OR NEW.purpose IS DISTINCT FROM OLD.purpose
         OR NEW.account_id IS DISTINCT FROM OLD.account_id
         OR NEW.storage_key IS DISTINCT FROM OLD.storage_key
         OR NEW.display_name IS DISTINCT FROM OLD.display_name
         OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'a file keeps its identity, owner, key and name'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    -- An attachment stays in its organization; an account file may move to the account's new
+    -- personal organization, its key not containing the organization (ADR-0055).
+    IF NEW.organization_id IS DISTINCT FROM OLD.organization_id AND OLD.account_id IS NULL THEN
         RAISE EXCEPTION 'a file keeps its identity, owner, key and name'
             USING ERRCODE = 'integrity_constraint_violation';
     END IF;

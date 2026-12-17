@@ -92,6 +92,19 @@ class ListMatchesRawStrings(Base):
                 yield stored
 
 
+class ListShowsTemporary(Base):
+    """Lists the half-written files of a write in progress."""
+
+    async def list_prefix(self, prefix: str) -> AsyncIterator[StoredObject]:
+        for path in sorted(self._root.rglob("*")):
+            if path.is_file():
+                yield StoredObject(
+                    path.relative_to(self._root).as_posix(),
+                    path.stat().st_size,
+                    NOW,
+                )
+
+
 class AcceptsAnyKey(Base):
     def _path(self, key: str) -> Path:
         return self._root / key.lstrip("/")
@@ -124,6 +137,7 @@ FAULTS: list[tuple[type[Base], set[str]]] = [
     (CopyMovesTheSource, {"copy_makes_a_second_object_and_keeps_the_first"}),
     (CopyAliasesTheSource, {"a_copy_is_a_snapshot_of_its_source"}),
     (ListMatchesRawStrings, {"list_prefix_matches_whole_segments_only"}),
+    (ListShowsTemporary, {"a_write_in_progress_shows_nowhere"}),
     (AcceptsAnyKey, {"every_operation_refuses_an_invalid_key"}),
     (SignedUrlIgnoresMethod, {"signed_urls_are_per_key_and_method"}),
     (StatReportsNoSize, {"stat_gives_the_real_size_and_instant"}),

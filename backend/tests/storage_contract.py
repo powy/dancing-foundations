@@ -260,13 +260,50 @@ async def check_list_prefix_matches_whole_segments_only(storage: FileStorage) ->
 
 
 @check
+async def check_a_write_in_progress_shows_nowhere(storage: FileStorage) -> None:
+    paused = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def slow() -> AsyncIterator[bytes]:
+        yield b"first half"
+        paused.set()
+        await resume.wait()
+        yield b" second half"
+
+    writing = asyncio.create_task(storage.write(KEY, slow()))
+    await paused.wait()
+    try:
+        assert not await storage.exists(KEY)
+        assert await listed(storage, "") == []
+    finally:
+        resume.set()
+        await writing
+    assert await listed(storage, "") == [KEY]
+
+
+@check
 async def check_list_prefix_is_empty_for_an_empty_storage(storage: FileStorage) -> None:
     assert await listed(storage, "") == []
 
 
 @check
 async def check_every_operation_refuses_an_invalid_key(storage: FileStorage) -> None:
-    for bad in ["", "/abs", "a//b", "a/", "../x", "a/../b", "a/./b", ".tmp/x", "a\\b", "a\x00b"]:
+    for bad in [
+        "",
+        "/abs",
+        "a//b",
+        "a/",
+        "../x",
+        "a/../b",
+        "a/./b",
+        ".tmp/x",
+        "a\\b",
+        "a\x00b",
+        "a\x7fb",
+        "a/.x",
+        "a/" + "x" * 300,
+        "k" * 1100,
+    ]:
         with pytest.raises(InvalidStorageKey):
             await storage.write(bad, stream(b"x"))
         with pytest.raises(InvalidStorageKey):
