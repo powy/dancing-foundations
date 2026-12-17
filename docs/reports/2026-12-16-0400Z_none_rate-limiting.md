@@ -3,7 +3,7 @@
 - **Task ID:** 2026-12-16-0400Z_none_rate-limiting
 - **Spec / slice:** none
 - **Ticket:** none
-- **PR:** none yet · Stack: 47 of 66 on build/services-and-roles, base feat/account-pages
+- **PR:** none yet · Stack: 47 of 66 on build/services-and-roles, base main
 - **Feature flag:** none
 
 ## Context
@@ -18,6 +18,7 @@ Sign-in, sign-up and password reset now refuse requests when the same source sen
 - To confirm: the purge is a periodic task in platform/tasks/operations.py that opens its own engine, as the email task does. Both reviewers found that without it the declared retention was never enforced. purge_auth_events still has no schedule.
 - To confirm: the setting for password reset is named RATE_LIMIT_RESET_* because a field name holding "password" fails the existing test that settings never show a password.
 - The conformance stack and the end-to-end stack raise the address limits to 10000, since all their cases share one client address.
+- Correction (2026-12-17): CI refused the counter column as 32-bit, and main's tests failed on the new table → the counter column is now `BigInteger` in the revision, the model and `contract/schema.sql` (regenerated), as the account settings' `version` is; the two tests of `test_auth_tables.py` that compare main's declarations with the package's tables are added to the `--deselect` list of `test:main-on-new-schema` in `mise.toml`, since main's tests cannot know a table the package adds, as for the two `test_queue_operations.py` tests already there. The CodeQL alert on `rate_limiting.py` is a false alarm (the log names the operation, not a password) and the owner dismisses it on GitHub (ADR-0095): nothing changed for it.
 - Recorded in the agent-log as one assumption and one decision.
 
 ## Findings
@@ -44,3 +45,4 @@ Sign-in, sign-up and password reset now refuse requests when the same source sen
 - mise run conformance: 81 tests pass (run before the review's fixes; the fixes change no behavior the suite sees, but the stack's settings were edited and not rerun). mise run e2e was not run.
 - Red-test gate: the tests were written with the code, not before; the arbiter was not consulted.
 - Review: one round with the correctness, risk and design reviewers. The one blocking finding, found by two of them, was that nothing ran the purge; it is fixed with a daily task and a test. The arbiter was not needed: no blocking finding was rejected. The minor findings fixed: a failed commit now answers 503, the timeout is bounded, the secret has a minimum length, the sign-in email limit is named for what it counts, the end-to-end stack raises its address limits, and the settings document the trusted-proxy dependency. A sign-in whose transaction fails being counted now has a test. The other minor findings are in the open points. No second round was run.
+- Correction run of 2026-12-17, `ci-check.sh`: every job passes (including migrations, database, schema, compatibility, conformance and e2e) except web-test, whose last line is `ci-check: FAILED: web-test`. The failure is 8 tests of `frontend/tests/rules.test.ts` where `depcruise` exits 0 on a deliberate fault in a temporary folder; it repeats on a second run, this branch changes no frontend file, and CI did not list the job as failing, so it is taken as local to the machine that ran the check and left as it is.
