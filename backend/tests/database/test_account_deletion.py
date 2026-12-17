@@ -32,7 +32,12 @@ from app.core.config import Environment, Settings
 from app.core.unit_of_work import unit_of_work
 from app.main import create_app
 from app.platform.accounts.api import DeleteAccountArguments, EmailContext, OutboxEmails
-from app.workflows.account_deletion import complete_account_deletion
+from app.platform.tasks.api import TaskRun
+from app.workflows.account_deletion import (
+    ResumeArguments,
+    complete_account_deletion,
+    resume_deletions,
+)
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -130,6 +135,16 @@ def team_organization(database: ClonedDatabase, members: list[tuple[str, str]]) 
     for account_id, role in members:
         add_membership(database, organization_id, account_id, role)
     return organization_id
+
+
+def add_account_file(database: ClonedDatabase, organization_id: str, account_id: str) -> None:
+    file_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO files (id, organization_id, purpose, account_id, storage_key, display_name)"  # noqa: S608
+        f" VALUES ('{file_id}', '{organization_id}', 'export', '{account_id}',"
+        f" 'account/{account_id}/{file_id}', 'export.zip')",
+    )
 
 
 def add_item(database: ClonedDatabase, organization_id: str, account_id: str) -> None:
@@ -391,6 +406,12 @@ def test_the_task_deletes_what_is_the_account_s_alone_and_leaves_the_rest(
         f" (gen_random_uuid(), '{shared}', 'guest@example.org', 'member', decode(repeat('ab', 32),"
         f" 'hex'), '{account_id}', 'en', now() + interval '1 day')",
     )
+    add_account_file(cloned_database, personal, account_id)
+    owner_query(
+        cloned_database,
+        "INSERT INTO idempotency_keys (account_id, key, fingerprint, state) VALUES"  # noqa: S608
+        f" ('{account_id}', gen_random_uuid(), repeat('a', 64), 'in_progress')",
+    )
     run_block(cloned_database, account_id)
     operation_id = new_id()
 
@@ -439,6 +460,15 @@ def test_the_task_deletes_what_is_the_account_s_alone_and_leaves_the_rest(
     assert str(mails[0][0]).startswith("Your account at ")
     # The two events of the operation, and the objects of its files are queued for removal.
     assert count(cloned_database, "audit_events", f"operation_id = '{operation_id}'") == 1
+    assert (
+        scalar(
+            cloned_database,
+            f"SELECT action FROM audit_events WHERE operation_id = '{operation_id}'",  # noqa: S608
+        )
+        == "account.deletion_completed"
+    )
+    assert count(cloned_database, "files", f"account_id = '{account_id}'") == 0
+    assert count(cloned_database, "idempotency_keys", f"account_id = '{account_id}'") == 0
     assert count(cloned_database, "audit_events", "action = 'organization.deleted'") == 2
     assert count(cloned_database, "audit_events", "action = 'membership.left'") == 2
     assert (
@@ -505,6 +535,11 @@ def test_a_member_who_joined_after_the_request_becomes_owner_when_the_last_owner
         " WHERE action = 'membership.role_changed'",
     )
     assert (actor_type, actor, target) == ("system", None, first_id)
+    # The record says what the role was, not what a member usually is.
+    assert '"previous_role": "admin"' in scalar(
+        cloned_database,
+        "SELECT details::text FROM audit_events WHERE action = 'membership.role_changed'",
+    )
 
 
 @pytest.mark.req("CASE-AUTH-026")
@@ -560,3 +595,80 @@ def test_finalizing_is_refused_for_an_account_that_is_not_being_deleted_and_done
         scalar(cloned_database, "SELECT count(*) FROM email_outbox WHERE subject LIKE 'Votre%'")  # noqa: S608
         == "1"
     )
+
+
+async def failing_record(*_arguments: object) -> None:
+    raise RuntimeError("the event cannot be written")
+
+
+@pytest.mark.req("CASE-AUTH-025")
+def test_an_event_that_cannot_be_written_leaves_the_account_active_and_nothing_queued(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, address = create_account(cloned_database)
+    monkeypatch.setattr("app.platform.accounts.deletion_routes.record_event", failing_record)
+    with TestClient(
+        create_app(settings_for(cloned_database)), headers=CSRF_PROOF, raise_server_exceptions=False
+    ) as client:
+        assert sign_in(client, address).status_code == 200
+
+        response = client.post(DELETE, json={})
+
+        assert response.status_code == 500
+    assert status_of(cloned_database, account_id) == "active"
+    assert count(cloned_database, "sessions", f"account_id = '{account_id}'") == 1
+    assert count(cloned_database, "procrastinate_jobs") == 0
+    assert count(cloned_database, "audit_events") == 0
+
+
+@pytest.mark.req("CASE-AUTH-026")
+def test_a_completion_whose_event_cannot_be_written_keeps_the_last_step_undone(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, address = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    monkeypatch.setattr("app.workflows.account_deletion.record_event", failing_record)
+
+    with pytest.raises(RuntimeError, match="cannot be written"):
+        run_task(cloned_database, arguments_for(account_id))
+
+    # The last step is one transaction: the profile, the address and the email are all kept.
+    assert rows_of_account(cloned_database, account_id)["profiles"] == 1
+    assert (
+        scalar(
+            cloned_database,
+            f"SELECT email FROM accounts WHERE id = '{account_id}'",  # noqa: S608
+        )
+        == address
+    )
+    assert count(cloned_database, "email_outbox") == 0
+    # And a run that can write goes on from there.
+    monkeypatch.undo()
+    run_task(cloned_database, arguments_for(account_id))
+    assert count(cloned_database, "email_outbox", f"recipient = '{address}'") == 1
+
+
+@pytest.mark.req("CASE-AUTH-026")
+def test_a_deletion_whose_task_gave_up_is_queued_again_once_and_only_while_unfinished(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stuck_id, _ = create_account(cloned_database)
+    done_id, _ = create_account(cloned_database)
+    active_id, _ = create_account(cloned_database)
+    run_block(cloned_database, stuck_id)
+    run_block(cloned_database, done_id)
+    run_task(cloned_database, arguments_for(done_id))
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+
+    for _ in range(2):
+        asyncio.run(resume_deletions(ResumeArguments(timestamp=0), TaskRun(1, False)))
+
+    queued = owner_query(
+        cloned_database,
+        "SELECT args::text FROM procrastinate_jobs WHERE task_name = 'platform.accounts.delete_account'",
+    )
+    assert len(queued) == 1
+    assert stuck_id in str(queued[0][0])
+    assert active_id not in str(queued[0][0])

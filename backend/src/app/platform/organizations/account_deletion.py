@@ -92,6 +92,8 @@ class MembershipEnded:
     organization_id: uuid.UUID
     role: Role
     promoted: uuid.UUID | None
+    # The role the promoted member held before, for the audit event.
+    promoted_role: Role | None
 
 
 @dataclass(frozen=True)
@@ -135,6 +137,7 @@ async def end_membership_for_deletion(
         await delete_organization(session, organization_id, cleanups, personal=kind == account_id)
         return OrganizationDeletedWithAccount(organization_id, role)
     promoted: uuid.UUID | None = None
+    promoted_role: Role | None = None
     others = [member for member in members if member.account_id != account_id]
     if role is Role.OWNER and not any(member.role == OWNER for member in others):
         successor = others[0]
@@ -142,8 +145,9 @@ async def end_membership_for_deletion(
             update(Membership).where(Membership.id == successor.id).values(role=OWNER)
         )
         promoted = successor.account_id
+        promoted_role = Role(successor.role)
     await session.execute(delete(Membership).where(Membership.id == mine.id))
-    return MembershipEnded(organization_id, role, promoted)
+    return MembershipEnded(organization_id, role, promoted, promoted_role)
 
 
 async def revoke_invitations_sent_by(

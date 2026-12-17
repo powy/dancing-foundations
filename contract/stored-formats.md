@@ -171,7 +171,7 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, or a provider's return that did not prove it | `method` (`local`, `oidc`) |
 | `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |
 | `auth.email_changed` | the link sent to the new address was used and the account's `email` was replaced | none |
-| `auth.account_deletion_started` | the account became `being_deleted`: its sessions and unconsumed tokens were deleted | none |
+| `auth.account_deletion_started` | the account became `being_deleted`: its sessions and tokens were deleted | none |
 | `auth.account_deleted` | the package's data of a `being_deleted` account was deleted and its address anonymized | none |
 
 A code is added by the slice that writes it, with its allowed fields, here.

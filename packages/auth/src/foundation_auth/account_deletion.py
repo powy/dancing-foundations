@@ -82,7 +82,7 @@ async def block_account_for_deletion(
 
     One conditional statement changes the status, so two requests for one account block it once;
     the loser finds it no longer `active`. Rows that only an active account could use go with
-    it: the sessions (a provider's exchanges follow them) and the unconsumed tokens.
+    it: the sessions (a provider's exchanges follow them) and the tokens.
     """
     blocked = await session.scalar(
         update(accounts)
@@ -189,3 +189,18 @@ async def _write_event(
             request_id=occasion.request_id,
         )
     )
+
+
+async def accounts_to_resume(session: AsyncSession, limit: int) -> list[uuid.UUID]:
+    """The accounts blocked for their deletion whose deletion has not finished, oldest first.
+
+    A task that gave up, or never ran, leaves an account in this state: the person cannot sign in
+    to ask again, so the application queues the completion again for each (it is idempotent).
+    """
+    rows = await session.scalars(
+        select(accounts.c.id)
+        .where(accounts.c.status == BEING_DELETED, accounts.c.deleted_at.is_(None))
+        .order_by(accounts.c.updated_at, accounts.c.id)
+        .limit(limit)
+    )
+    return list(rows)

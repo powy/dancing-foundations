@@ -51,7 +51,10 @@ from app.platform.audit.api import (
     account_actor,
     record_event,
 )
-from app.platform.organizations.api import organizations_left_without_owner
+from app.platform.organizations.api import (
+    organizations_left_without_owner,
+    revoke_invitations_sent_by,
+)
 from app.platform.tasks.api import enqueue
 
 logger = logging.getLogger(__name__)
@@ -116,6 +119,8 @@ async def account_delete(
             refused = problem(UNAUTHENTICATED, headers=NO_STORE)
             raise RollBack
         assert isinstance(blocked, AccountBlocked)  # noqa: S101 - narrows the union for mypy
+        # An invitation is valid only while its sender may invite: none is accepted from now on.
+        await revoke_invitations_sent_by(session, current.account_id, now)
         await record_event(
             session,
             ACCOUNT_DELETION_REQUESTED,

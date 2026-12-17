@@ -26,14 +26,17 @@ from foundation_auth.account_deletion import (
     AccountAlreadyDeleted,
     AccountDeleted,
     account_is_being_deleted,
+    accounts_to_resume,
     finalize_account_deletion,
 )
 from foundation_auth.sign_in import Occasion
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.clock import utc_now
 from app.core.config import Settings, load_settings
 from app.core.database import create_database_engine
+from app.core.identifiers import new_identifier
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import unit_of_work
 from app.platform.accounts.api import (
@@ -65,7 +68,7 @@ from app.platform.organizations.api import (
     organization_ids_of,
     revoke_invitations_sent_by,
 )
-from app.platform.tasks.api import TaskRun, register_task
+from app.platform.tasks.api import TaskDefinition, TaskRun, enqueue, register_task
 from app.workflows.organization_cleanups import ORGANIZATION_CLEANUPS
 
 logger = logging.getLogger(__name__)
@@ -113,6 +116,10 @@ async def complete_account_deletion(
             # A bug of the caller: the route blocks the account in the transaction that queues this.
             raise RuntimeError("the account to delete is not being deleted")
         organization_ids = await organization_ids_of(session, account_id)
+    # First, so the objects of the account's own files are queued before the organization that
+    # holds their rows is deleted: a task stopped later leaves none without a job.
+    async with unit_of_work(engine) as session:
+        await delete_files_of_account(session, account_id)
     deleted = ended = 0
     for organization_id in organization_ids:
         async with unit_of_work(engine) as session:
@@ -139,7 +146,6 @@ async def complete_account_deletion(
                     pass
     async with unit_of_work(engine) as session:
         await revoke_invitations_sent_by(session, account_id, utc_now())
-        await delete_files_of_account(session, account_id)
         await delete_keys_of_account(session, account_id)
     return DeletionCounts(deleted, ended, await _finalize(engine, settings, arguments))
 
@@ -156,7 +162,7 @@ async def _record_departure(
         RoleDetails(role=outcome.role.value),
         now,
     )
-    if outcome.promoted is not None:
+    if outcome.promoted is not None and outcome.promoted_role is not None:
         # Nobody asked for this change: the system names the earliest member as owner.
         await record_event(
             session,
@@ -164,7 +170,7 @@ async def _record_departure(
             Actor("system", None),
             outcome.organization_id,
             Target("account", outcome.promoted),
-            RoleChangeDetails(previous_role="member", role="owner"),
+            RoleChangeDetails(previous_role=outcome.promoted_role.value, role="owner"),
             now,
         )
 
@@ -207,6 +213,53 @@ async def _finalize(
     return True
 
 
+RESUME_DELETIONS = "platform.accounts.resume_deletions"
+# Hourly, off the hour: a deletion whose task gave up (a storage away for hours, a task the worker
+# did not know during a deployment) is queued again, since the person cannot ask a second time.
+RESUME_CRON = "37 * * * *"
+RESUME_BATCH = 100
+
+
+class ResumeArguments(BaseModel):
+    """A periodic call passes only the tick's time."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    timestamp: int
+
+
+async def resume_deletions(_: ResumeArguments, __: TaskRun) -> None:
+    """Queue the completion of every account that is blocked and not yet deleted; idempotent.
+
+    A job still pending or running for the account is not doubled: the queue's lock per account
+    refuses a second pending one. The language of the confirmation is the first one offered, and
+    the audit events of such a deletion are linked by a new operation identifier.
+    """
+    settings = load_settings()
+    engine = create_database_engine(settings)
+    try:
+        async with unit_of_work(engine) as session:
+            for account_id in await accounts_to_resume(session, RESUME_BATCH):
+                await enqueue(
+                    session,
+                    DELETE_ACCOUNT,
+                    DeleteAccountArguments(
+                        account_id=account_id,
+                        operation_id=new_identifier(),
+                        language=settings.enabled_locales[0],
+                    ),
+                    lock=str(account_id),
+                    queueing_lock=str(account_id),
+                )
+    finally:
+        await engine.dispose()
+
+
+register_task(
+    TaskDefinition(name=RESUME_DELETIONS, arguments=ResumeArguments),
+    resume_deletions,
+    periodic_cron=RESUME_CRON,
+)
 register_task(
     DELETE_ACCOUNT, delete_account, retries=RETRIES, backoff_base_seconds=BACKOFF_BASE_SECONDS
 )
