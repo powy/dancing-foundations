@@ -236,6 +236,34 @@ export type FieldError = {
 };
 
 /**
+ * FileResponse
+ *
+ * A published file.
+ */
+export type FileResponse = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Type
+     */
+    type: string;
+};
+
+/**
  * ForbiddenProblem
  */
 export type ForbiddenProblem = {
@@ -750,6 +778,37 @@ export type PasswordResetRequest = {
 };
 
 /**
+ * PayloadTooLargeProblem
+ */
+export type PayloadTooLargeProblem = {
+    /**
+     * Code
+     */
+    code: 'payload_too_large';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 413;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/payload-too-large';
+};
+
+/**
  * PreconditionFailedProblem
  */
 export type PreconditionFailedProblem = {
@@ -1064,6 +1123,93 @@ export type UnauthenticatedProblem = {
      * Type
      */
     type: '/problems/unauthenticated';
+};
+
+/**
+ * UnsupportedMediaTypeProblem
+ */
+export type UnsupportedMediaTypeProblem = {
+    /**
+     * Code
+     */
+    code: 'unsupported_media_type';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 415;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/unsupported-media-type';
+};
+
+/**
+ * UploadRequest
+ *
+ * What a person announces: the use, the file's name, its size and its type.
+ */
+export type UploadRequest = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Policy
+     *
+     * The use of the file, which fixes its limits and its transfer.
+     */
+    policy: string;
+    /**
+     * Size Bytes
+     *
+     * The announced size; checked again.
+     */
+    size_bytes: number;
+    /**
+     * Type
+     *
+     * The announced media type; the detected one is what is kept.
+     */
+    type: string;
+};
+
+/**
+ * UploadResponse
+ *
+ * Where and how to send the bytes of the file just announced.
+ */
+export type UploadResponse = {
+    /**
+     * File Id
+     */
+    file_id: string;
+    /**
+     * Headers
+     */
+    headers: {
+        [key: string]: string;
+    };
+    /**
+     * Method
+     */
+    method: string;
+    /**
+     * Upload Url
+     */
+    upload_url: string;
 };
 
 /**
@@ -1944,6 +2090,280 @@ export type OrganizationDeleteResponses = {
 };
 
 export type OrganizationDeleteResponse = OrganizationDeleteResponses[keyof OrganizationDeleteResponses];
+
+export type FilesStartUploadData = {
+    body: UploadRequest;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/files';
+};
+
+export type FilesStartUploadErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Payload too large
+     */
+    413: PayloadTooLargeProblem;
+    /**
+     * Unsupported media type
+     */
+    415: UnsupportedMediaTypeProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type FilesStartUploadError = FilesStartUploadErrors[keyof FilesStartUploadErrors];
+
+export type FilesStartUploadResponses = {
+    /**
+     * The file is announced; send its bytes to `upload_url`.
+     */
+    201: UploadResponse;
+};
+
+export type FilesStartUploadResponse = FilesStartUploadResponses[keyof FilesStartUploadResponses];
+
+export type FilesGetData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/files/{file_id}';
+};
+
+export type FilesGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type FilesGetError = FilesGetErrors[keyof FilesGetErrors];
+
+export type FilesGetResponses = {
+    /**
+     * The file.
+     */
+    200: FileResponse;
+};
+
+export type FilesGetResponse = FilesGetResponses[keyof FilesGetResponses];
+
+export type FilesCompleteUploadData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/files/{file_id}/complete';
+};
+
+export type FilesCompleteUploadErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Payload too large
+     */
+    413: PayloadTooLargeProblem;
+    /**
+     * Unsupported media type
+     */
+    415: UnsupportedMediaTypeProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type FilesCompleteUploadError = FilesCompleteUploadErrors[keyof FilesCompleteUploadErrors];
+
+export type FilesCompleteUploadResponses = {
+    /**
+     * The file is ready.
+     */
+    200: FileResponse;
+};
+
+export type FilesCompleteUploadResponse = FilesCompleteUploadResponses[keyof FilesCompleteUploadResponses];
+
+export type FilesDownloadData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/files/{file_id}/content';
+};
+
+export type FilesDownloadErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type FilesDownloadError = FilesDownloadErrors[keyof FilesDownloadErrors];
+
+export type FilesDownloadResponses = {
+    /**
+     * The file's bytes, always as an attachment.
+     */
+    200: Blob | File;
+};
+
+export type FilesDownloadResponse = FilesDownloadResponses[keyof FilesDownloadResponses];
+
+export type FilesUploadContentData = {
+    body: Blob | File;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/files/{file_id}/content';
+};
+
+export type FilesUploadContentErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Payload too large
+     */
+    413: PayloadTooLargeProblem;
+    /**
+     * Unsupported media type
+     */
+    415: UnsupportedMediaTypeProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type FilesUploadContentError = FilesUploadContentErrors[keyof FilesUploadContentErrors];
+
+export type FilesUploadContentResponses = {
+    /**
+     * The content is stored and the file is ready.
+     */
+    200: FileResponse;
+};
+
+export type FilesUploadContentResponse = FilesUploadContentResponses[keyof FilesUploadContentResponses];
 
 export type OrganizationInvitationCreateData = {
     body: InvitationCreation;

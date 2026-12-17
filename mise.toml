@@ -34,6 +34,8 @@ APP_EMAIL_SMTP_HOST = "127.0.0.1"
 APP_EMAIL_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
 # The address of the links in the emails: the frontend's development server, where the pages are.
 APP_PUBLIC_URL = "http://localhost:{{ env.WEB_PORT | default(value='5173') }}"
+# Where the development API keeps uploaded files (ADR-0057): a folder of the checkout, never committed.
+APP_STORAGE_DIRECTORY = "{{ config_root }}/.storage"
 
 [tasks.setup]
 description = "Install the pinned tools, the dependencies and the git hooks, start the services, migrate and seed the demo data"

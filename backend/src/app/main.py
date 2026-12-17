@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from foundation_auth.passwords import create_password_hashing
 
 from app.core import health, public_config, readiness
+from app.core.clock import utc_now
 from app.core.config import Environment, Settings, load_settings
 from app.core.contract_route import ContractRoute
 from app.core.database import create_database_engine
@@ -22,6 +23,7 @@ from app.core.request_context import RequestContextMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.session_guard import SessionGuardMiddleware
 from app.core.startup import run_startup_checks
+from app.core.storage import LocalFileStorage
 from app.core.telemetry import (
     flush_telemetry,
     instrument_application,
@@ -31,6 +33,7 @@ from app.core.telemetry import (
 from app.features.items import router as items_router
 from app.features.items import service as items_service
 from app.platform.accounts import api as accounts
+from app.platform.files import api as files
 from app.platform.organizations import api as organizations
 
 
@@ -48,6 +51,23 @@ def create_oidc(settings: Settings) -> accounts.OidcAdapter:
     )
 
 
+def create_storage(settings: Settings) -> LocalFileStorage | None:
+    """The file storage the settings name, or `None` when none is set: the file routes then answer 503.
+
+    Only the local disk is chosen by settings so far; the S3 implementation exists and waits for
+    its own settings (ADR-0057).
+    """
+    secret = settings.storage_signing_secret_bytes()
+    if settings.storage_directory is None or secret is None:
+        return None
+    return LocalFileStorage(
+        settings.storage_directory,
+        secret,
+        f"{settings.public_url or ''}{files.STORAGE_PATH}",
+        utc_now,
+    )
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Open the database engine, refuse to start on a wrong or late database, close it after.
@@ -61,6 +81,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     start_telemetry(settings)
     engine = create_database_engine(settings)
     application.state.engine = engine
+    application.state.storage = create_storage(settings)
     try:
         instrument_engine(engine)
         await run_startup_checks(engine)
@@ -125,6 +146,8 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(organizations.router)
     application.include_router(organizations.invitation_router)
     application.include_router(organizations.activity_router)
+    application.include_router(files.router)
+    application.include_router(files.storage_router)
     application.include_router(items_router.router)
     # What the features hold for an organization, deleted before the organization (C11): the
     # platform module that deletes it cannot import a feature, so the application hands them over.

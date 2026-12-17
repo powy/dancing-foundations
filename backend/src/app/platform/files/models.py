@@ -83,6 +83,9 @@ class File(Base):
             f"state <> '{READY}' OR (size_bytes IS NOT NULL AND detected_type IS NOT NULL)",
             name="ready_has_size_and_type",
         ),
+        CheckConstraint(
+            "upload_policy IS NULL OR upload_policy ~ '^[a-z][a-z_]*$'", name="upload_policy_format"
+        ),
         UniqueConstraint("storage_key"),
         # The convention of ADR-0044: a table that refers to files does so with the organization.
         UniqueConstraint("organization_id", "id"),
@@ -97,6 +100,9 @@ class File(Base):
     account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id"))
     storage_key: Mapped[str] = mapped_column(Text)
     display_name: Mapped[str] = mapped_column(Text)
+    # The use the upload was announced for: its limits and mode come from this server policy.
+    upload_policy: Mapped[str | None] = mapped_column(Text)
+    upload_started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     detected_type: Mapped[str | None] = mapped_column(Text)
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     content_hash: Mapped[str | None] = mapped_column(Text)

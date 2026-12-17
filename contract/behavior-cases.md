@@ -256,6 +256,24 @@ The example entity (C03). More cases join this section with its listing, its con
 - `CASE-ITEMS-036`: The application's database role reads, inserts and deletes keys, changes only the columns that hold a response, and cannot truncate the table. Source: ADR-0081. Not black-box: it connects with the role.
 - `CASE-ITEMS-037`: A key that is not a canonical UUID (text, empty, with braces) is `422` and nothing is created. Source: ADR-0068, ADR-0083. Not black-box: it sends values the generated client would not.
 
+## Files
+
+The upload of a file is two steps and a third that is always allowed, and a download goes through the API (ADR-0058). The `item_attachment` use allows at most 25 MiB, of a closed list of types read from the first bytes.
+
+- `CONF-FILES-001`: A member announces a file with `POST /api/orgs/{organization_id}/files` (`policy`, `name`, `size_bytes`, `type`): `201` with `file_id`, `upload_url`, `method` and `headers`, and `Cache-Control: no-store`. Sending the bytes to `upload_url` answers `200` with the file (`id`, `name`, `size_bytes`, the detected `type`, `created_at`), `POST .../complete` answers the same file, `GET .../files/{file_id}` describes it and `GET .../files/{file_id}/content` returns the same bytes with the detected `Content-Type`, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Source: ADR-0055, ADR-0058.
+- `CONF-FILES-002`: An announcement over the use's size is `413` `payload_too_large`, one of a type the use does not allow is `415` `unsupported_media_type`, and a use that does not exist is `422` `validation_failed` located at `["body", "policy"]`; nothing is created. Source: ADR-0058, ADR-0083.
+- `CONF-FILES-003`: A body longer than the use allows is cut as it streams, whatever size was announced: `413` `payload_too_large`, and the file is then not found. Source: ADR-0058.
+- `CONF-FILES-004`: A body whose first bytes are of a type the use does not allow, whatever type was announced, is `415` `unsupported_media_type`, and the file is then not found. Source: ADR-0055, ADR-0058.
+- `CONF-FILES-005`: Sending bytes again to the upload address of a file that is ready is `409` `conflict` and changes neither what `GET .../content` returns nor the file's description. Source: ADR-0058.
+- `CONF-FILES-006`: A file that is not ready, and a file of an organization the caller is not in, is `404` `not_found`, on the description and on the content. Source: ADR-0054, ADR-0059.
+- `CASE-FILES-001`: A direct upload goes to a signed address bound to a staging key, then `complete` copies it to the final key, checks the copy and publishes the file; the staging object is deleted and the content hash stays empty. Source: ADR-0058. Not black-box: it needs a use in direct mode, which the foundation declares none of.
+- `CASE-FILES-002`: Writing to the signed address of a direct upload again after completion changes neither the file served nor its description, and completing again answers the same file. Source: ADR-0058. Not black-box: it needs a use in direct mode.
+- `CASE-FILES-003`: Of two requests for the same upload, one receives or completes it and the other is refused. Source: ADR-0058, ADR-0069. Not black-box: it races two claims on the database.
+- `CASE-FILES-004`: A direct upload of a type or a size the use does not allow is refused at completion, and both the staging and the final objects are removed. Source: ADR-0058. Not black-box: it needs a use in direct mode.
+- `CASE-FILES-005`: The signed address of the local storage refuses a wrong signature, and cuts a body over the use's size. Source: ADR-0058. Not black-box: it needs a use in direct mode.
+- `CASE-FILES-006`: Without a configured storage the file routes answer `503` `service_unavailable`. Source: ADR-0055. Not black-box: the conformance stack always configures one.
+- `CASE-FILES-007`: A ready file whose object is gone from storage is `404` on download, with an error logged. Source: ADR-0059. Not black-box: it removes the object under the API.
+
 ## Values private to a backend
 
 These values exist, but their content is not part of the contract: a client never reads, builds or compares them for anything but equality, and two backends may write them differently. Only the behavior around them is contract, in the lines of the other sections.
