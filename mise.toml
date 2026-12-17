@@ -170,7 +170,7 @@ depends = ["services:test"]
 # of `contract/behavior-cases.md` has no passing test (CTR-R13), in the backend's or in the
 # authentication package's.
 run = [
-  "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database' --junitxml=junit-report.xml",
+  "uv run --locked --directory backend pytest --numprocesses auto -m '(database or not database) and not storage_s3' --junitxml=junit-report.xml",
   "uv run --locked --directory packages/auth pytest --junitxml=junit-report.xml",
   "uv run --locked --project scripts python -m repo_checks.behavior_cases coverage backend/junit-report.xml packages/auth/junit-report.xml",
 ]
@@ -361,6 +361,20 @@ run = "docker compose up -d --wait postgres mailpit"
 [tasks."services:observability"]
 description = "Start the optional observability stack (Grafana, traces, logs, metrics) and wait until healthy"
 run = "docker compose --profile observability up -d --wait observability"
+
+# The S3 emulator of the storage contract tests (ADR-0057), in its own profile: the everyday run
+# uses local disk and needs no object storage. Never a dependency of `services:dev` or
+# `services:test`.
+[tasks."services:storage"]
+description = "Start the S3 emulator of the storage contract tests and wait until healthy"
+run = "docker compose --profile storage up -d --wait storage"
+
+# The contract of file storage on the S3 implementation, against the emulator. One process: the
+# tests share one bucket and empty it between them.
+[tasks."test:storage"]
+description = "Run the S3 contract tests of file storage against the emulator (needs Docker)"
+depends = ["services:storage"]
+run = "uv run --locked --directory backend pytest -m storage_s3"
 
 # The test database is disposable and not durable (ADR-0032).
 [tasks."services:test"]

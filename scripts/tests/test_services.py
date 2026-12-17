@@ -60,6 +60,7 @@ def test_compose_provides_the_services(compose: dict[str, Any]) -> None:
         "mailpit",
         "oidc",
         "observability",
+        "storage",
     }
 
 
@@ -78,6 +79,26 @@ def test_the_observability_stack_is_a_profile_no_task_starts_by_default(
     for name, task in tasks.items():
         if name != "services:observability":
             assert "observability" not in json.dumps(task), name
+
+
+def test_the_s3_emulator_is_a_profile_only_its_tasks_start(
+    compose: dict[str, Any], repository_root: Path
+) -> None:
+    # The everyday run uses local disk (ADR-0057): the emulator starts with `services:storage`
+    # alone, and only that task and the one that tests against it name it.
+    emulator = compose["services"]["storage"]
+    assert emulator["profiles"] == ["storage"]
+    assert re.fullmatch(
+        r"chrislusf/seaweedfs:\$\{STORAGE_EMULATOR_VERSION:-\d+\.\d+\}", emulator["image"]
+    )
+    tasks = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+    assert (
+        tasks["services:storage"]["run"] == "docker compose --profile storage up -d --wait storage"
+    )
+    assert tasks["test:storage"]["depends"] == ["services:storage"]
+    for name, task in tasks.items():
+        if name not in ("services:storage", "test:storage"):
+            assert "storage" not in json.dumps(task).replace("storage_s3", ""), name
 
 
 def test_the_project_name_ports_and_version_come_from_configuration(

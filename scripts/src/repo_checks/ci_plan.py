@@ -18,6 +18,7 @@ ALL_JOBS = frozenset(
         "security",
         "renovate",
         "services",
+        "storage",
         "database",
         "migrations",
         "compatibility",
@@ -61,6 +62,11 @@ IMAGE_TEST_SUPPORT = frozenset(
     {"scripts/pyproject.toml", "scripts/uv.lock", "scripts/tests/conftest.py"}
 )
 IMAGE_SERVICE_PATHS = ("infra/docker-compose.yml", "infra/postgres/")
+# The storage tests run the contract of file storage against the S3 emulator (ADR-0057): the
+# backend's code and tests, the emulator's service and its configuration can break them.
+STORAGE_JOBS = frozenset({"storage"})
+STORAGE_SERVICE_PATHS = ("infra/seaweedfs/",)
+COMPOSE_FILE = "infra/docker-compose.yml"
 IMAGE_TESTS = frozenset({"scripts/tests/test_image.py"})
 # The backend's tests are not in the image (`.dockerignore`); what else is under `backend/` is.
 BACKEND_TESTS_FOLDER = "backend/tests/"
@@ -190,6 +196,10 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
 
 def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
     """The services, the stack of the end-to-end suite, and the tests that read their files."""
+    if changed_path.startswith(STORAGE_SERVICE_PATHS):
+        return SERVICES_JOBS | STORAGE_JOBS
+    if changed_path == COMPOSE_FILE:
+        return SERVICES_JOBS | IMAGE_JOBS | CLEAN_START_JOBS | STORAGE_JOBS
     if changed_path.startswith(IMAGE_SERVICE_PATHS):
         return SERVICES_JOBS | IMAGE_JOBS | CLEAN_START_JOBS
     if changed_path in IMAGE_TEST_SUPPORT:
@@ -209,9 +219,9 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
             return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
         return MIGRATION_JOBS
     if changed_path.startswith(BACKEND_TESTS_FOLDER):
-        return BACKEND_JOBS
+        return BACKEND_JOBS | STORAGE_JOBS
     if changed_path.startswith("backend/"):
-        return BACKEND_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
+        return BACKEND_JOBS | STORAGE_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
     if changed_path in CONFORMANCE_DRIVER_FILES:

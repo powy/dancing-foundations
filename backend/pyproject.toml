@@ -12,6 +12,7 @@ dependencies = [
   "fastapi==0.168.0",
   "foundation-auth",
   "httpx==0.29.0",
+  "obstore==0.12.1",
   "opentelemetry-exporter-otlp-proto-http==1.46.1",
   "opentelemetry-instrumentation-fastapi==0.67b1",
   "opentelemetry-instrumentation-sqlalchemy==0.67b1",
@@ -67,9 +68,10 @@ warn_required_dynamic_aliases = true
 testpaths = ["tests"]
 # A misspelled marker fails instead of being ignored (ADR-0030).
 # Tests marked `database` need the test server: `mise run test` selects them, the unit tests do not.
-addopts = ["--strict-markers", "--strict-config", "-m", "not database"]
+addopts = ["--strict-markers", "--strict-config", "-m", "not database and not storage_s3"]
 markers = [
   "database: needs the test database server (mise run test)",
+  "storage_s3: needs the S3 emulator (mise run test:storage); the everyday run leaves it out (ADR-0057)",
   "req(requirement_id): the spec requirement the test covers, in exact form, such as RFD-R1 (ADR-0030)",
   "real_commit: the test needs real commits, not a rolled-back transaction (ADR-0031)",
 ]

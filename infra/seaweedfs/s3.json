@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "tests",
+      "credentials": [
+        {
+          "accessKey": "storage-test-access-key",
+          "secretKey": "storage-test-secret-key-for-the-emulator-only"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -320,6 +320,33 @@ jobs:
       - name: Check the services and the database roles
         run: mise run test:services
 
+  # The contract of file storage, run against the S3 emulator of ADR-0057 (SeaweedFS, in the
+  # `storage` profile of the Compose file): the tests marked `storage_s3`, which the everyday
+  # `mise run test` leaves out.
+  storage:
+    name: storage
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'storage') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      - name: Install the backend dependencies
+        run: uv sync --locked --directory backend
+
+      - name: Run the storage contract tests against the emulator
+        run: mise run test:storage
+
   # The backend tests that need a database, run against the test server: the migrations
   # (upgrade, downgrade, upgrade again, drift) and everything that reads the schema
   # (ADR-0011, ADR-0075).
@@ -454,7 +481,7 @@ jobs:
   checks:
     name: checks
     needs:
-      [changes, lint, typecheck, unit, security, renovate, services, database, migrations, compatibility, web, image, conformance, clean-start]
+      [changes, lint, typecheck, unit, security, renovate, services, storage, database, migrations, compatibility, web, image, conformance, clean-start]
     # Without `always()`, GitHub skips this job when one it depends on fails or is
     # canceled, and a skipped required check counts as passed.
     if: ${{ always() }}
