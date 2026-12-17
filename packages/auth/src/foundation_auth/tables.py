@@ -10,7 +10,6 @@ from sqlalchemy import (
     BigInteger,
     Column,
     DateTime,
-    Integer,
     LargeBinary,
     MetaData,
     Table,
@@ -97,5 +96,5 @@ rate_limit_counters = Table(
     Column("key", Text, primary_key=True),
     Column("window_start", DateTime(timezone=True), primary_key=True),
     Column("window_end", DateTime(timezone=True)),
-    Column("count", Integer),
+    Column("count", BigInteger),
 )

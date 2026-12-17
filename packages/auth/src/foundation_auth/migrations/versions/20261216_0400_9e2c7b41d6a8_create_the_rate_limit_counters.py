@@ -59,7 +59,7 @@ def upgrade() -> None:
         # The window is cut from the database's clock, so every copy agrees (ADR-0085, rule 2).
         sa.Column("window_start", sa.DateTime(timezone=True), nullable=False),
         sa.Column("window_end", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("count", sa.Integer(), nullable=False),
+        sa.Column("count", sa.BigInteger(), nullable=False),
         sa.CheckConstraint("count > 0", name=op.f("ck_rate_limit_counters_count_positive")),
         sa.CheckConstraint(
             "window_end > window_start", name=op.f("ck_rate_limit_counters_window_ordered")
