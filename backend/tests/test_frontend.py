@@ -177,6 +177,7 @@ def test_the_frontend_is_not_in_the_api_schema(served: TestClient) -> None:
         "/api/account/settings",
         "/api/account",
         "/api/account/sign-in-methods",
+        "/api/account/delete",
         "/api/orgs",
         "/api/orgs/{organization_id}",
         "/api/orgs/{organization_id}/members/{account_id}",

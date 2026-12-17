@@ -563,10 +563,6 @@ def test_the_application_role_may_read_write_and_delete_organizations_but_not_ch
             )[0][0]
         }
         # A membership is also deleted (leaving and removal) and so is an organization (its
-        # deletion): C11.
-        expected = (
-            {"SELECT", "INSERT", "DELETE"}
-            if table in {"memberships", "organizations"}
-            else {"SELECT", "INSERT"}
-        )
+        # deletion): C11. A profile goes with its account (C08).
+        expected = {"SELECT", "INSERT", "DELETE"}
         assert granted == expected, table
