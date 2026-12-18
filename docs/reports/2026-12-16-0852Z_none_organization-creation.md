@@ -19,6 +19,7 @@ Any signed-in account can now create a team organization and become its owner, a
 - To confirm: after creating, the page opens the general page, since the main page `/o/{organization_id}/` is not built. The role is `owner` in the creation answer, not read back.
 - To confirm: not built, left to later items: an audit event for a creation or a rename (the audit log is its own item), a limit of organizations per account, `Idempotency-Key` on the creation (ADR-0068; its table is not built), rate limiting, and `Cache-Control: private, no-store` (the answers carry `no-store`).
 - Correction (2026-12-18): CI's `CONF-ORG-002` got no status for the invalid names, because the generated client refuses a request the contract refuses before sending it → the invalid bodies of that case are now sent with plain `fetch` (as `conformance/auth/sign-in.test.ts` does); the client stays for the valid requests.
+- Correction (2026-12-18): check it again, now against the branch below → no code changed; `ci-check.sh` passes in full.
 
 ## Findings
 - In this VM dependency-cruiser sees no module (it rejects the installed TypeScript 7.0 as unsupported), so the frontend boundary check cruises 0 files and 8 tests of `frontend/tests/rules.test.ts` fail. This comes from the environment, not from this change; I did not run them on the branch before it. The feature-boundary rule was applied by hand (see the move above).
@@ -38,5 +39,5 @@ Any signed-in account can now create a team organization and become its owner, a
 - `mise run lint`, `mise run typecheck`: green. Migration lint: ok. `mise run test`: 812 backend and 182 package tests passed, the behavior-case coverage check ran after them. `mise run test:unit`: passed after updating the end-to-end file list test.
 - `mise run test:web`: 92 passed, 8 failed, all in `tests/rules.test.ts` (see Findings).
 - Conformance and end-to-end tests: after the correction, `mise run conformance` and `mise run e2e` ran in `ci-check.sh` and passed (the `CONF-ORG-002` case included).
-- Last line of `ci-check.sh` (fresh checkout, 2026-12-18): `ci-check: FAILED: migrations compatibility`. `web-test`, `conformance` (the `CONF-ORG-002` case included) and `e2e` pass. Neither failure comes from this branch: `migrations` is Squawk refusing an `INTEGER` in the rate-limit counters migration of `packages/auth`, which an earlier branch of the stack adds; `compatibility` is two tests of `main` that list the auth tables and do not know `rate_limit_counters` and `oidc_exchanges`, added by that same earlier part of the stack.
+- Last line of `ci-check.sh` (fresh checkout merging the branch below, 2026-12-18): `ci-check: every job passed`. The earlier `migrations` and `compatibility` failures came from lower branches of the stack, compared with `main`; the check now compares with the branch below.
 - Red-test gate: the tests were written with the code; the arbiter was not asked. No separate review round was run.
