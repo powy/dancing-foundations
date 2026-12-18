@@ -1,12 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { AccountPageFrame } from "@/components/account-page-frame";
+import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { authEmailChange, authReauthenticate, authSignOutEverywhere } from "@/lib/api";
 import { emailLanguage } from "@/lib/i18n";
 import { m } from "@/lib/paraglide/messages";
-import { AccountPageFrame } from "./account-page-frame";
-import { TextField } from "./text-field";
 
 // What asking for an email change came to; a refusal is a value, a failure is thrown (ADR-0091).
 type Asked = "sent" | "invalid_email" | "reauthentication_required" | "unavailable";

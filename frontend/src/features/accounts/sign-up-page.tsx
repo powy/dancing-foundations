@@ -2,11 +2,11 @@ import { ParaglideMessage } from "@inlang/paraglide-js-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { authSignUp } from "@/lib/api";
 import { emailLanguage } from "@/lib/i18n";
 import { m } from "@/lib/paraglide/messages";
-import { TextField } from "./text-field";
 
 // What asking for a link came to; a refusal is a value, a failure is thrown (ADR-0091).
 type Asked = "sent" | "invalid_email" | "unavailable";

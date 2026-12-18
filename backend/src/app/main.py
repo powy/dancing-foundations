@@ -29,6 +29,7 @@ from app.core.telemetry import (
     start_telemetry,
 )
 from app.platform.accounts import api as accounts
+from app.platform.organizations import api as organizations
 
 
 def create_oidc(settings: Settings) -> accounts.OidcAdapter:
@@ -119,6 +120,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(accounts.sign_out_everywhere_router)
     application.include_router(accounts.settings_router)
     application.include_router(accounts.account_router)
+    application.include_router(organizations.router)
     # The frontend's router answers every address no other route took: it goes after all of them.
     if settings.frontend_directory is not None:
         application.include_router(

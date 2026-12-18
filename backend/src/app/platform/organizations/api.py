@@ -3,6 +3,7 @@
 from app.platform.organizations.context import OrganizationContext, require_organization_context
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.personal import create_personal_organization
+from app.platform.organizations.routes import router
 
 __all__ = [
     "Action",
@@ -10,5 +11,6 @@ __all__ = [
     "Role",
     "can",
     "create_personal_organization",
+    "router",
     "require_organization_context",
 ]
