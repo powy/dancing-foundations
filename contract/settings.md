@@ -69,6 +69,8 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_OIDC_CLIENT_SECRET` | text | `none` | The secret this application has at the provider. Never logged or copied to an error. |
 | `APP_OIDC_TIMEOUT_SECONDS` | number | `5.0` | How long each call to the provider (its discovery document, its keys, its token endpoint) may take; above 0, at most 60. |
 | `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |
+| `APP_STORAGE_DIRECTORY` | path | `none` | The folder uploaded files are stored in, on local disk. Unset, the file routes answer `503` with the code `service_unavailable`. |
+| `APP_STORAGE_SIGNING_SECRET` | text | `none` | The key that signs the URLs of direct uploads and downloads; at least 16 characters, the same in every copy of the application. Unset in production, the file routes answer `503`; development and tests use a fixed value of their own. Never logged. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | text | `none` | Where telemetry is exported. With no endpoint, no exporter exists and nothing leaves the process. |

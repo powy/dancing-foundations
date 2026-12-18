@@ -333,6 +333,8 @@ def test_the_application_role_writes_only_the_columns_of_a_move(
                     "detected_type",
                     "size_bytes",
                     "content_hash",
+                    "upload_policy",
+                    "upload_started_at",
                     "state",
                     "created_at",
                     "updated_at",
@@ -353,5 +355,12 @@ def test_the_application_role_writes_only_the_columns_of_a_move(
         )
 
     columns, rights = asyncio.run(held())
-    assert columns == {"state", "size_bytes", "detected_type", "content_hash", "updated_at"}
+    assert columns == {
+        "state",
+        "size_bytes",
+        "detected_type",
+        "content_hash",
+        "updated_at",
+        "upload_started_at",
+    }
     assert rights == {"SELECT", "INSERT", "DELETE"}

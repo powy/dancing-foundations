@@ -25,6 +25,10 @@ from app.core.request_id import current_request_id
 
 logger = logging.getLogger(__name__)
 
+# The signed addresses of the local storage (ADR-0058): a direct upload carries only what the
+# protocol tells it to, and its signature is its proof, so no session or CSRF proof is asked.
+SIGNED_STORAGE_PREFIX = "/api/storage/"
+
 API_PREFIX = "/api"
 
 
@@ -58,7 +62,11 @@ class SessionGuardMiddleware:
         self._cookie = cookie
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not is_api_path(scope["path"], scope.get("root_path", "")):
+        if (
+            scope["type"] != "http"
+            or not is_api_path(scope["path"], scope.get("root_path", ""))
+            or scope["path"].startswith(SIGNED_STORAGE_PREFIX)
+        ):
             await self._app(scope, receive, send)
             return
         refusal = refusal_of(scope["method"], scope["scheme"], Headers(scope=scope), self._cookie)

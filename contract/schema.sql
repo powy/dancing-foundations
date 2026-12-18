@@ -427,6 +427,8 @@ CREATE TABLE public.files (
     state text DEFAULT 'pending'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    upload_policy text,
+    upload_started_at timestamp with time zone,
     CONSTRAINT ck_files_content_hash_sha256_hex CHECK (((content_hash IS NULL) OR (content_hash ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT ck_files_display_name_length CHECK (((char_length(display_name) >= 1) AND (char_length(display_name) <= 255))),
     CONSTRAINT ck_files_pending_has_no_content CHECK (((state <> 'pending'::text) OR ((size_bytes IS NULL) AND (detected_type IS NULL) AND (content_hash IS NULL)))),
@@ -435,7 +437,8 @@ CREATE TABLE public.files (
     CONSTRAINT ck_files_ready_has_size_and_type CHECK (((state <> 'ready'::text) OR ((size_bytes IS NOT NULL) AND (detected_type IS NOT NULL)))),
     CONSTRAINT ck_files_size_not_negative CHECK (((size_bytes IS NULL) OR (size_bytes >= 0))),
     CONSTRAINT ck_files_state_known CHECK ((state = ANY (ARRAY['pending'::text, 'ready'::text, 'deleting'::text]))),
-    CONSTRAINT ck_files_storage_key_from_owner CHECK ((((account_id IS NULL) AND (storage_key = ((('org/'::text || (organization_id)::text) || '/'::text) || (id)::text))) OR ((account_id IS NOT NULL) AND (storage_key = ((('account/'::text || (account_id)::text) || '/'::text) || (id)::text)))))
+    CONSTRAINT ck_files_storage_key_from_owner CHECK ((((account_id IS NULL) AND (storage_key = ((('org/'::text || (organization_id)::text) || '/'::text) || (id)::text))) OR ((account_id IS NOT NULL) AND (storage_key = ((('account/'::text || (account_id)::text) || '/'::text) || (id)::text))))),
+    CONSTRAINT ck_files_upload_policy_format CHECK (((upload_policy IS NULL) OR (upload_policy ~ '^[a-z][a-z_]*$'::text)))
 );
 
 CREATE TABLE public.idempotency_keys (
@@ -666,6 +669,8 @@ GRANT UPDATE(updated_at) ON TABLE public.files TO app_user;
 GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(upload_started_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.items TO app_user;
 
