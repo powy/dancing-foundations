@@ -26,10 +26,13 @@ def upgrade() -> None:
     op.add_column(
         "files", sa.Column("upload_started_at", sa.DateTime(timezone=True), nullable=True)
     )
-    op.create_check_constraint(
-        op.f("ck_files_upload_policy_format"),
-        "files",
-        "upload_policy IS NULL OR upload_policy ~ '^[a-z][a-z_]*$'",
+    # Added and validated at once, an exception ADR-0075 allows: the table is new, created two
+    # revisions earlier, and holds no row wherever the scan could block writes, since the file
+    # routes answer 503 until a storage directory is set, which only development does by default.
+    op.execute(
+        "-- squawk-ignore constraint-missing-not-valid\n"
+        "ALTER TABLE files ADD CONSTRAINT ck_files_upload_policy_format"
+        " CHECK (upload_policy IS NULL OR upload_policy ~ '^[a-z][a-z_]*$')"
     )
 
     # The application claims an upload, so it may write that one column more (ADR-0081).

@@ -22,6 +22,7 @@ An item can now be edited. `PATCH /api/orgs/{organization_id}/items/{item_id}` m
 - To confirm: the query bounds of the trace test are 6 for the edit and 6 for the deletion (it now reads the item first to answer `404` before `428`).
 - To confirm: the end-to-end test goes through Caddy, which does not compress responses, so it shows the tag passes the proxy but not a weakened one; the weak form is covered by `CONF-ITEMS-011` and `CASE-ITEMS-021`. Alternative: add `encode` to the stack's Caddyfile.
 - The migration test constants naming the head revision (`test_migrations.py`, `test_startup.py`, `test_worker.py`) move to the new revision.
+- Correction (2026-12-18): CI's compatibility job ran the base's test that the application role cannot change the items, which this branch grants on purpose (`UPDATE` of the edited columns, ADR-0081): `test:main-on-new-schema` deselects it, like the tests already in its list.
 
 ## Findings
 - The generated client validates a request body before sending it, so the refusals of `PATCH` (`CONF-ITEMS-012`) use plain `fetch`, as `CONF-ITEMS-003` does.
