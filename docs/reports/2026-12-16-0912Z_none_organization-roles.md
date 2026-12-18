@@ -14,6 +14,7 @@ An organization can now have several owners, and it always keeps one (C11, ADR-0
 - To confirm: the refusal of the last owner's change is the generic `409 conflict`, with no code of its own. Alternative: a dedicated public code (`last_owner_required`) for the interface to tell it from other conflicts; it is additive and can be added with the members page.
 - To confirm: the route takes no `If-Match`: a role is a value set by an authority, not text edited from a version read, and the lock decides every race. Asking for the role already held is `200` with no write.
 - To confirm: the list of members, the frontend page and the audit event of a role change are left to later items (the list needs the cursor pagination helper, the members page comes with invitations, the audit log is its own item). Without the list, only a caller who knows the account identifier can use the route.
+- Correction (2026-12-18): CI's `CONF-ORG-005` case for a role that does not exist and an unknown field failed, because the generated client validates each request and never sent the invalid ones → the case now sends those three bodies with plain `fetch` (`plainFetch`, with the session and proof headers), as `conformance/auth/sign-in.test.ts` does; the valid cases keep the generated client.
 - To confirm: an unknown target account and a member of another organization are both `404 not_found` for a caller who is a member, and a role change of the personal organization's only owner is `409` like any last owner.
 
 ## Findings
@@ -34,5 +35,6 @@ An organization can now have several owners, and it always keeps one (C11, ADR-0
 - `mise run test`: 829 backend and 182 package tests passed, then the behavior-case coverage check ran. `mise run test:unit`: passed.
 - `mise run test:web` was not run: the frontend is unchanged but for the generated client, which `mise run typecheck` checks.
 - The new tests run alone: the role cases, the two simultaneous cases (three attempts each) and the lock-wait case pass; the lock-wait case fails with the lock call disabled.
-- Conformance test: written and typechecked, not run.
+- Conformance test: the four `CONF-ORG-005` cases pass in the conformance job run by `ci-check.sh` (after the correction).
+- Last line of `bash ci-check.sh` (2026-12-18): `ci-check: FAILED: migrations compatibility conformance`. None comes from this change: `migrations` is Squawk on the rate-limit counters migration of the auth package, `compatibility` is two auth-table tests of main's code against the stack's migrations, and `conformance` is one test, `CONF-ORG-002` in `organizations/creation.test.ts` (the branch below, same cause as the remark: the client never sends the invalid names), 117 of 118 passed. Left as they are, since the remark names only `roles.test.ts`.
 - Red-test gate: the tests were written with the code; the arbiter was not asked. No separate review round was run.
