@@ -705,6 +705,41 @@
         "title": "InvitationSeenResponse",
         "type": "object"
       },
+      "ItemChange": {
+        "additionalProperties": false,
+        "description": "A request to change an item: only the fields named, merged as RFC 7396 says (ADR-0062).\n\nEvery field is nullable and has no default, so the published schema promises no value for a\nfield that is left out: what is left out is not changed, which `model_fields_set` tells. A\n`null` clears the description; the title is required, so the validator refuses it (the `422`\ncomes from a validator, not from the type). `version` is not a field: it is the `If-Match`.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "ItemChange",
+        "type": "object"
+      },
       "ItemCreation": {
         "additionalProperties": false,
         "description": "What a person gives to create an item.",
@@ -3688,6 +3723,12 @@
                   "type": "string"
                 }
               },
+              "ETag": {
+                "description": "The version of the item, a quoted tag; sent back in `If-Match`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "Location": {
                 "description": "The address of the item.",
                 "schema": {
@@ -3763,6 +3804,24 @@
               "title": "Organization Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The version read with the item, as its `ETag` (a `W/` prefix is accepted); required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version read with the item, as its `ETag` (a `W/` prefix is accepted); required.",
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -3807,6 +3866,16 @@
             },
             "description": "Not found"
           },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition failed"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -3816,6 +3885,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionRequiredProblem"
+                }
+              }
+            },
+            "description": "Precondition required"
           }
         },
         "summary": "Items Delete"
@@ -3857,6 +3936,12 @@
             "headers": {
               "Cache-Control": {
                 "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The version of the item, a quoted tag; sent back in `If-Match`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3905,6 +3990,146 @@
           }
         },
         "summary": "Items Get"
+      },
+      "patch": {
+        "operationId": "items_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version read with the item, as its `ETag` (a `W/` prefix is accepted); required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version read with the item, as its `ETag` (a `W/` prefix is accepted); required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            },
+            "description": "The item after the change.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The version of the item, a quoted tag; sent back in `If-Match`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionRequiredProblem"
+                }
+              }
+            },
+            "description": "Precondition required"
+          }
+        },
+        "summary": "Items Update"
       }
     },
     "/api/orgs/{organization_id}/leave": {

@@ -521,6 +521,8 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.rate_limit_counters TO app_user;
 
 GRANT UPDATE(accepted_at) ON TABLE public.invitations TO app_user;
 
+GRANT UPDATE(description) ON TABLE public.items TO app_user;
+
 GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
@@ -531,9 +533,15 @@ GRANT UPDATE(revoked_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(role) ON TABLE public.memberships TO app_user;
 
+GRANT UPDATE(title) ON TABLE public.items TO app_user;
+
 GRANT UPDATE(token_hash) ON TABLE public.invitations TO app_user;
 
+GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
+
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(version) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.organizations TO app_user;
 
