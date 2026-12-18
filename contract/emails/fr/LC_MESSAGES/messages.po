@@ -139,3 +139,19 @@ msgstr "Si vous ne connaissez pas cette organisation, ignorez cet e-mail."
 #. Last line of the invitation email.
 msgid "You received this email because someone invited this address to an organization at %(application)s."
 msgstr "Vous recevez cet e-mail parce que quelqu'un a invité cette adresse dans une organisation sur %(application)s."
+
+#. Account deletion confirmation, subject.
+msgid "Your account at %(application)s was deleted"
+msgstr "Votre compte sur %(application)s a été supprimé"
+
+#. Account deletion confirmation, first paragraph.
+msgid "Your account was deleted, and the data tied to it with it. You can no longer sign in with it."
+msgstr "Votre compte a été supprimé, ainsi que les données qui y étaient liées. Vous ne pouvez plus vous y connecter."
+
+#. Account deletion confirmation, before the link.
+msgid "To create a new account, open this link:"
+msgstr "Pour créer un nouveau compte, ouvrez ce lien :"
+
+#. Account deletion confirmation, last paragraph.
+msgid "If you did not ask for this, contact us now."
+msgstr "Si vous n'êtes pas à l'origine de cette demande, contactez-nous dès maintenant."

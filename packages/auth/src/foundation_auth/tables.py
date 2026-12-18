@@ -28,6 +28,7 @@ accounts = Table(
     Column("email_verified_at", DateTime(timezone=True)),
     Column("created_at", DateTime(timezone=True)),
     Column("updated_at", DateTime(timezone=True)),
+    Column("deleted_at", DateTime(timezone=True)),
 )
 
 sign_in_methods = Table(
@@ -73,6 +74,13 @@ auth_tokens = Table(
     Column("created_at", DateTime(timezone=True)),
     Column("expires_at", DateTime(timezone=True)),
     Column("consumed_at", DateTime(timezone=True)),
+)
+
+auth_factors = Table(
+    "auth_factors",
+    auth_metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("account_id", UUID(as_uuid=True)),
 )
 
 auth_events = Table(

@@ -2,6 +2,8 @@
 
 from app.platform.audit.reading import StoredEvent, list_visible_events
 from app.platform.audit.registry import (
+    ACCOUNT_DELETION_COMPLETED,
+    ACCOUNT_DELETION_REQUESTED,
     AUDIT_ACTIONS,
     MEMBERSHIP_INVITATION_ACCEPTED,
     MEMBERSHIP_INVITED,
@@ -20,6 +22,8 @@ from app.platform.audit.registry import (
 from app.platform.audit.service import Actor, Target, account_actor, record_event
 
 __all__ = [
+    "ACCOUNT_DELETION_COMPLETED",
+    "ACCOUNT_DELETION_REQUESTED",
     "AUDIT_ACTIONS",
     "MEMBERSHIP_INVITATION_ACCEPTED",
     "MEMBERSHIP_INVITED",

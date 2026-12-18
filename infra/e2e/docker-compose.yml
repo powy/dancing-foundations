@@ -92,6 +92,8 @@ services:
     command: ["python", "-m", "app.worker"]
     environment:
       APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres:5432/${POSTGRES_DB:-app}
+      # The confirmation of an account's deletion is written by the worker, with a link.
+      APP_PUBLIC_URL: https://localhost
     depends_on:
       migrate:
         condition: service_completed_successfully

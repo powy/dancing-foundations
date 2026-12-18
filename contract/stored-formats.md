@@ -136,7 +136,7 @@ These are the application's tables (ADR-0072, ADR-0044), not the authentication 
 
 Columns: `id`; `occurred_at` (the application's clock) and `recorded_at` (the database's, overwritten on every insert); `actor_type` (`account`, `operator` or `system`: `ck_audit_events_actor_type_known`) and `actor_id`; `organization_id` (empty for an account-level action); `action`; `target_type` and `target_id`; `operation_id`; `details`, a JSON object (`ck_audit_events_details_is_object`) holding only the fields its action allows; `request_id` and `trace_id`. The index `ix_audit_events_organization_id_occurred_at_id` serves the cursor pagination of an organization's events.
 
-An event never carries an address, a name, a token or a hash: people and things are referenced by identifier. The codes written so far, all with the actor type `account` and the organization in `organization_id`:
+An event never carries an address, a name, a token or a hash: people and things are referenced by identifier. The codes written so far, with the actor type `account` (and `system` where said) and the organization in `organization_id`:
 
 | Action | When | Target | Allowed `details` fields |
 | --- | --- | --- | --- |
@@ -147,9 +147,11 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `membership.invitation_accepted` | An invitation is accepted | `invitation` | `role` |
 | `membership.role_changed` | A member's role changes (not when it is the role already held) | `account` | `previous_role`, `role` |
 | `membership.removed` | An owner or admin removes a member | `account`, the member removed | `role`, the one held |
-| `membership.left` | A member leaves | `account`, the member | `role`, the one held |
+| `membership.left` | A member leaves, or an account being deleted is taken out of an organization | `account`, the member | `role`, the one held |
+| `account.deletion_requested` | A person asked to delete the account and it was blocked; no organization; not visible to customers | `account` | none |
+| `account.deletion_completed` | The task that completes the deletion finished; no organization; not visible to customers; same `operation_id` as the request | `account` | none |
 
-`role` is `owner`, `admin` or `member`.
+`role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
 
 ## Authentication events
 
@@ -169,5 +171,7 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, or a provider's return that did not prove it | `method` (`local`, `oidc`) |
 | `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |
 | `auth.email_changed` | the link sent to the new address was used and the account's `email` was replaced | none |
+| `auth.account_deletion_started` | the account became `being_deleted`: its sessions and tokens were deleted | none |
+| `auth.account_deleted` | the package's data of a `being_deleted` account was deleted and its address anonymized | none |
 
 A code is added by the slice that writes it, with its allowed fields, here.

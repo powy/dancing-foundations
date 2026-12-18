@@ -76,9 +76,13 @@ def test_the_worker_is_the_image_of_the_api_run_after_the_migration_with_its_set
     api = compose["services"]["api"]
     assert worker["image"] == api["image"]
     assert worker["command"] == ["python", "-m", "app.worker"]
-    # The application's role, the same URL as the API's, and no setting that changes the
-    # environment: the worker runs as production does (ADR-0034).
-    assert worker["environment"] == {"APP_DATABASE_URL": api["environment"]["APP_DATABASE_URL"]}
+    # The application's role, the same URL as the API's, the public address (it writes the
+    # confirmation of an account's deletion) and no setting that changes the environment: the
+    # worker runs as production does (ADR-0034).
+    assert worker["environment"] == {
+        "APP_DATABASE_URL": api["environment"]["APP_DATABASE_URL"],
+        "APP_PUBLIC_URL": api["environment"]["APP_PUBLIC_URL"],
+    }
     assert worker["depends_on"] == {"migrate": {"condition": "service_completed_successfully"}}
     assert "ports" not in worker
 
@@ -244,6 +248,7 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
     assert sorted(
         path.name for path in (repository_root / "e2e/tests").iterdir() if path.is_file()
     ) == [
+        "account-deletion.spec.ts",
         "item-attachments.spec.ts",
         "items-concurrency.spec.ts",
         "items-pages.spec.ts",

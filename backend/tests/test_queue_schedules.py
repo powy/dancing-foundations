@@ -17,6 +17,7 @@ from app.core.retention import (
 from app.platform.files import tasks as file_tasks
 from app.platform.tasks import operations
 from app.platform.tasks.queue import app
+from app.workflows import account_deletion
 
 UPKEEP_TASKS = (
     operations.RETRY_STALLED_JOBS,
@@ -30,6 +31,7 @@ FILE_TASKS = (
     file_tasks.DELETE_MARKED_FILES,
     file_tasks.RECONCILE_STORAGE,
 )
+ACCOUNT_TASKS = (account_deletion.RESUME_DELETIONS,)
 
 
 def periodic_tasks() -> dict[str, tuple[str, str | None]]:
@@ -64,7 +66,7 @@ def test_the_task_interface_alone_registers_the_upkeep_tasks() -> None:
 
 
 def test_each_periodic_task_has_a_queueing_lock_and_a_valid_schedule() -> None:
-    assert set(periodic_tasks()) == set(UPKEEP_TASKS) | set(FILE_TASKS)
+    assert set(periodic_tasks()) == set(UPKEEP_TASKS) | set(FILE_TASKS) | set(ACCOUNT_TASKS)
     for name, (cron, queueing_lock) in periodic_tasks().items():
         assert next_run_after_epoch(cron) > 0, name
         # A slow run is never doubled: no second job is queued while one is pending.

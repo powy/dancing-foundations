@@ -15,7 +15,9 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.files.deletion import (
+    DELETE_ACCOUNT_OBJECTS,
     DELETE_ORGANIZATION_OBJECTS,
+    DeleteAccountObjectsArguments,
     DeleteOrganizationObjectsArguments,
 )
 from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
@@ -198,6 +200,23 @@ async def delete_files_of_organization(session: AsyncSession, organization_id: u
         session,
         DELETE_ORGANIZATION_OBJECTS,
         DeleteOrganizationObjectsArguments(organization_id=organization_id),
+    )
+
+
+async def delete_files_of_account(session: AsyncSession, account_id: uuid.UUID) -> None:
+    """Delete the rows of the account's own files, and queue the removal of their objects (C08).
+
+    Their rows are filed in the account's personal organization, so deleting that organization
+    already removes them; this removes any other, and queues the job that clears `account/{id}/`,
+    where the objects live. One job at a time per account: a second request finds one pending.
+    No storage call is made here (ADR-0009).
+    """
+    await session.execute(delete(File).where(File.account_id == account_id))
+    await enqueue(
+        session,
+        DELETE_ACCOUNT_OBJECTS,
+        DeleteAccountObjectsArguments(account_id=account_id),
+        queueing_lock=str(account_id),
     )
 
 
