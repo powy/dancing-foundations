@@ -89,6 +89,22 @@ The token is never stored, logged or returned after the response that issues it.
 
 The database enforces that `account_id` is empty exactly when the purpose is `sign_up`. A pending sign-up holds no password.
 
+## Exchanges with an identity provider
+
+A row of `oidc_exchanges` is the server-side record of one sign-in or re-authentication through an external provider (ADR-0017). It is never kept in the session cookie.
+
+| Column | Value |
+| --- | --- |
+| `state_hash` | The key: the SHA-256 of the 32 bytes of the `state` sent to the browser, which is a token as above (43 characters). Only the hash is stored. |
+| `purpose` | `sign_in` or `reauthenticate` (`ck_oidc_exchanges_purpose_known`). |
+| `nonce`, `code_verifier` | Two tokens as above (43 characters each); the verifier is the PKCE verifier of the S256 challenge sent to the provider. |
+| `browser_hash` | The SHA-256 of a token as above that the browser which started the exchange holds in a cookie of its own; a return that does not carry it finds nothing (`ck_oidc_exchanges_browser_hash_is_32_bytes`). |
+| `session_id` | The session a re-authentication starts from, and nothing for a sign-in (`ck_oidc_exchanges_session_matches_purpose`); the row is deleted with the session. |
+| `created_at`, `expires_at` | The instants of the start and of the expiry, 10 minutes later. |
+| `consumed_at` | Set by the one statement that consumes the row, where it is empty and `expires_at` is ahead; a row that has it is never used again. |
+
+The sign-in method of an external provider has the provider's issuer address as `issuer` and the `sub` of its identity token as `subject`.
+
 ## Terms acceptance
 
 `terms_acceptances` is the application's table (ADR-0072), not the authentication package's: one row per account and version of the terms of use the account accepted (C09). Its key is (`account_id`, `version`), so the history the data export lists (C08) is kept and an acceptance is never changed, only added.
@@ -123,13 +139,13 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | Action | When | Allowed `details` fields |
 | --- | --- | --- |
 | `auth.sign_up_completed` | a password was chosen with a valid link and the account was created | none |
-| `auth.sign_in_succeeded` | a sign-in created a session | `method` (`local`) |
-| `auth.sign_in_failed` | a sign-in was refused, whatever the reason | `method` (`local`) |
+| `auth.sign_in_succeeded` | a sign-in created a session | `method` (`local`, `oidc`) |
+| `auth.sign_in_failed` | a sign-in was refused, whatever the reason | `method` (`local`, `oidc`) |
 | `auth.sign_out` | a session was ended by its owner | none |
 | `auth.sign_out_everywhere` | a session's owner ended every session of the account, at least one being deleted | none |
 | `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
-| `auth.reauthenticated` | a session's owner gave the password again, and the session's `reauthenticated_at` was set | `method` (`local`) |
-| `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, or an account with none | `method` (`local`) |
+| `auth.reauthenticated` | a session's owner gave the password again, or signed in again at the provider, and the session's `reauthenticated_at` was set | `method` (`local`, `oidc`) |
+| `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, or a provider's return that did not prove it | `method` (`local`, `oidc`) |
 | `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |
 | `auth.email_changed` | the link sent to the new address was used and the account's `email` was replaced | none |
 

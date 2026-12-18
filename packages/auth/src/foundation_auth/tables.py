@@ -90,6 +90,20 @@ auth_events = Table(
     Column("trace_id", Text),
 )
 
+oidc_exchanges = Table(
+    "oidc_exchanges",
+    auth_metadata,
+    Column("state_hash", LargeBinary, primary_key=True),
+    Column("purpose", Text),
+    Column("nonce", Text),
+    Column("code_verifier", Text),
+    Column("browser_hash", LargeBinary),
+    Column("session_id", UUID(as_uuid=True)),
+    Column("created_at", DateTime(timezone=True)),
+    Column("expires_at", DateTime(timezone=True)),
+    Column("consumed_at", DateTime(timezone=True)),
+)
+
 rate_limit_counters = Table(
     "rate_limit_counters",
     auth_metadata,

@@ -60,6 +60,10 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | integer | `3600` | The fixed window of the password reset limits, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_RESET_ADDRESS_MAX` | integer | `10` | Reset requests one client address may make in a window; from 1 to 10000; at least the email limit. Over it: `429`. |
 | `APP_RATE_LIMIT_RESET_EMAIL_MAX` | integer | `3` | Reset requests for one email, from any address, in a window; from 1 to 10000. Over it: the usual `202` and no email. |
+| `APP_OIDC_ISSUER` | text | `none` | The address of an external OpenID Connect provider, `http` or `https` with no query (`https://accounts.example.org`); the sign-in through a provider is on only when this, `APP_OIDC_CLIENT_ID` and `APP_OIDC_CLIENT_SECRET` are all set, and needs `APP_PUBLIC_URL`, where the provider returns (`/api/auth/oidc/callback`). Only some of the three set, or no public address, stops the process at start; in production the address must be `https`. Unset, the routes of the provider answer `404` (ADR-0017). |
+| `APP_OIDC_CLIENT_ID` | text | `none` | The identifier this application has at the provider; 1 to 255 characters. |
+| `APP_OIDC_CLIENT_SECRET` | text | `none` | The secret this application has at the provider. Never logged or copied to an error. |
+| `APP_OIDC_TIMEOUT_SECONDS` | number | `5.0` | How long each call to the provider (its discovery document, its keys, its token endpoint) may take; above 0, at most 60. |
 | `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |

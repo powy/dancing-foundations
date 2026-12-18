@@ -81,6 +81,19 @@ services:
       retries: 15
       start_period: 2s
 
+  # The identity provider the OIDC adapter is tested against (ADR-0017): a light mock server, with
+  # no account, secret or network. Its issuers are in `oidc/config.json`; an issuer address is
+  # `http://localhost:<OIDC_PORT>/<issuer id>`. The image has no shell, so it has no health
+  # check: `--wait` returns once it runs, and the tests wait for its discovery document.
+  oidc:
+    image: ghcr.io/navikt/mock-oauth2-server:2.1.10
+    environment:
+      JSON_CONFIG_PATH: /config/config.json
+    ports:
+      - "127.0.0.1:${OIDC_PORT:-8180}:8080"
+    volumes:
+      - ./oidc:/config:ro
+
   # The optional observability profile (ADR-0050): one container with a collector,
   # Prometheus, Loki, Tempo and Grafana. It is never started by `services:dev` or
   # `services:test`, and nothing requires it; `mise run services:observability` starts it.

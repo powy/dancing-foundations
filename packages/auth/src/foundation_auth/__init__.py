@@ -28,5 +28,6 @@ TABLE_NAMES: frozenset[str] = frozenset(
         "auth_factors",
         "auth_events",
         "rate_limit_counters",
+        "oidc_exchanges",
     }
 )
