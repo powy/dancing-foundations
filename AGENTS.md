@@ -23,6 +23,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run test:unit` | Unit tests only, backend and `scripts/`: no database or service |
 | `mise run services:dev` / `mise run services:test` | Start the development or the disposable test database, with Mailpit (and, for the test one, the mock identity provider of the OIDC tests), and wait until they run (ADR-0032) |
 | `mise run services:observability` | Start the optional observability stack (Grafana, traces, logs, metrics) on the loopback; nothing else needs it (ADR-0050) |
+| `mise run test:consumer` | Build the authentication package, install it alone beside the minimal consumer application of `packages/auth/consumer-test/` and run its scenarios on a database of the test server (ADR-0073) |
 | `mise run test:services` | Check the Compose services and the database roles against real services, in their own throwaway copy (needs Docker) |
 | `mise run e2e` | End-to-end tests |
 | `mise run conformance` | The conformance suite against the production image on the end-to-end stack (needs Docker); `IMAGE` names the backend's image (CTR-R25) |
