@@ -4,8 +4,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, invitationAccept, invitationLookup, type Options, organizationCreate, organizationGet, organizationInvitationCreate, organizationInvitationResend, organizationInvitationRevoke, organizationLeave, organizationMemberRemove, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
-import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, InvitationAcceptData, InvitationAcceptError, InvitationAcceptResponse, InvitationLookupData, InvitationLookupError, InvitationLookupResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationInvitationCreateData, OrganizationInvitationCreateError, OrganizationInvitationCreateResponse, OrganizationInvitationResendData, OrganizationInvitationResendError, OrganizationInvitationResendResponse, OrganizationInvitationRevokeData, OrganizationInvitationRevokeError, OrganizationInvitationRevokeResponse, OrganizationLeaveData, OrganizationLeaveError, OrganizationLeaveResponse, OrganizationMemberRemoveData, OrganizationMemberRemoveError, OrganizationMemberRemoveResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
+import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, invitationAccept, invitationLookup, type Options, organizationCreate, organizationDelete, organizationGet, organizationInvitationCreate, organizationInvitationResend, organizationInvitationRevoke, organizationLeave, organizationMemberRemove, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
+import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, InvitationAcceptData, InvitationAcceptError, InvitationAcceptResponse, InvitationLookupData, InvitationLookupError, InvitationLookupResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationDeleteData, OrganizationDeleteError, OrganizationDeleteResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationInvitationCreateData, OrganizationInvitationCreateError, OrganizationInvitationCreateResponse, OrganizationInvitationResendData, OrganizationInvitationResendError, OrganizationInvitationResendResponse, OrganizationInvitationRevokeData, OrganizationInvitationRevokeError, OrganizationInvitationRevokeResponse, OrganizationLeaveData, OrganizationLeaveError, OrganizationLeaveResponse, OrganizationMemberRemoveData, OrganizationMemberRemoveError, OrganizationMemberRemoveResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -431,6 +431,28 @@ export const organizationUpdateMutation = (options?: Partial<Options<Organizatio
     const mutationOptions: UseMutationOptions<OrganizationUpdateResponse, OrganizationUpdateError, Options<OrganizationUpdateData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await organizationUpdate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Organization Delete
+ *
+ * Delete an organization with all its data: owners only, with a recent proof and its name.
+ *
+ * The personal organization goes with its account, never alone: `409`. A name that is not the
+ * organization's is a `422` on the field `name`, and nothing is deleted (C11).
+ */
+export const organizationDeleteMutation = (options?: Partial<Options<OrganizationDeleteData>>): UseMutationOptions<OrganizationDeleteResponse, OrganizationDeleteError, Options<OrganizationDeleteData>> => {
+    const mutationOptions: UseMutationOptions<OrganizationDeleteResponse, OrganizationDeleteError, Options<OrganizationDeleteData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await organizationDelete({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

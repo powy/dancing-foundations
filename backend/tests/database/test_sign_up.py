@@ -548,7 +548,7 @@ def test_the_database_keeps_the_kind_and_the_account_of_an_organization_together
             )
 
 
-def test_the_application_role_may_read_and_write_organizations_but_not_change_or_delete_them(
+def test_the_application_role_may_read_write_and_delete_organizations_but_not_change_them(
     cloned_database: ClonedDatabase,
 ) -> None:
     role = make_url(cloned_database.application_url).username
@@ -562,8 +562,11 @@ def test_the_application_role_may_read_and_write_organizations_but_not_change_or
                 f"SELECT has_table_privilege('{role}', '{table}', '{privilege}')",
             )[0][0]
         }
-        # A membership is also deleted: leaving and removal (C11).
+        # A membership is also deleted (leaving and removal) and so is an organization (its
+        # deletion): C11.
         expected = (
-            {"SELECT", "INSERT", "DELETE"} if table == "memberships" else {"SELECT", "INSERT"}
+            {"SELECT", "INSERT", "DELETE"}
+            if table in {"memberships", "organizations"}
+            else {"SELECT", "INSERT"}
         )
         assert granted == expected, table

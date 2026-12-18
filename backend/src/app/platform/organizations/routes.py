@@ -16,6 +16,10 @@ the other owner alone cannot both pass: the second sees one owner and is a `409`
 rule (`409`) and refuse the personal organization (`409`). Access ends with the row, since the
 membership is read again on every request (ADR-0044).
 
+`POST /api/orgs/{organization_id}/delete` deletes the organization with its memberships and
+invitations: an owner only, after a recent proof of identity (declared after the context, so a
+non-member still gets `404`) and with the organization's name typed. It takes the same lock first.
+
 Each route decides before its first write; the refusals are returned (ADR-0091, rule 4).
 """
 
@@ -29,17 +33,22 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 from app.core.clock import utc_now
 from app.core.conditional import NoIfMatch, etag_of, parse_if_match
 from app.core.contract_route import api_router
-from app.core.current_session import NO_STORE, require_session
+from app.core.current_session import NO_STORE, require_recent_authentication, require_session
 from app.core.problem_codes import (
     CONFLICT,
+    FIELD_INVALID_CHOICE,
     FORBIDDEN,
     NOT_FOUND,
     PRECONDITION_FAILED,
     PRECONDITION_REQUIRED,
+    REAUTHENTICATION_REQUIRED,
     UNAUTHENTICATED,
+    VALIDATION_FAILED,
 )
+from app.core.problem_model import NoParams
 from app.core.problem_openapi import problem_responses
-from app.core.problems import problem
+from app.core.problems import FieldError, build_problem_response, problem
+from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.organizations.context import OrganizationContext, require_organization_context
 from app.platform.organizations.permissions import Action, Role, can
@@ -47,11 +56,13 @@ from app.platform.organizations.service import (
     LastOwnerRequired,
     MemberRemoved,
     MemberRoleChanged,
+    OrganizationDeleted,
     OrganizationRenamed,
     OrganizationVersionChanged,
     StoredOrganization,
     change_member_role,
     create_organization,
+    delete_organization,
     lock_member,
     lock_organization,
     lock_organization_and_role,
@@ -391,3 +402,70 @@ async def organization_leave(
 ) -> Response:
     """Leave the organization: any member may, except the last owner and from a personal one."""
     return await _end_membership(request, context, context.account_id)
+
+
+class OrganizationDeletion(BaseModel):
+    """The confirmation of a deletion: the organization's name, typed as it is written."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: Annotated[str, StringConstraints(max_length=MAX_NAME_LENGTH * 4)]
+
+
+@router.post(
+    "/api/orgs/{organization_id}/delete",
+    operation_id="organization_delete",
+    status_code=204,
+    response_class=Response,
+    # 403: no right to delete, or the session's last proof of identity is too old (ADR-0070).
+    responses={
+        204: {"description": "The organization and everything in it no longer exist."},
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            CONFLICT,
+            REAUTHENTICATION_REQUIRED,
+            VALIDATION_FAILED,
+        ),
+    },
+)
+async def organization_delete(
+    body: OrganizationDeletion,
+    request: Request,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    _recent: Annotated[CurrentSession, Depends(require_recent_authentication)],
+) -> Response:
+    """Delete an organization with all its data: owners only, with a recent proof and its name.
+
+    The personal organization goes with its account, never alone: `409`. A name that is not the
+    organization's is a `422` on the field `name`, and nothing is deleted (C11).
+    """
+    async with unit_of_work(engine_of(request)) as session:
+        # The organization's lock first, as every route that ends memberships takes it (ADR-0069):
+        # an invitation accepted at the same moment waits, then finds no organization.
+        role = await lock_organization_and_role(session, context)
+        if role is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(role, Action.ORGANIZATION_DELETE):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        stored = await read_organization(session, context.organization_id)
+        if stored is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if stored.is_personal:
+            return problem(CONFLICT, headers=NO_STORE)
+        if body.name.strip() != stored.name:
+            error = FieldError(location=("body", "name"), code=FIELD_INVALID_CHOICE.code, params={})
+            return build_problem_response(
+                VALIDATION_FAILED,
+                NoParams(),
+                errors=(error,),
+                request_id=current_request_id.get(),
+                headers=NO_STORE,
+            )
+        deleted = await delete_organization(session, context.organization_id)
+    match deleted:
+        case OrganizationDeleted():
+            return Response(status_code=204, headers=NO_STORE)
+        case _:
+            assert_never(deleted)

@@ -685,7 +685,6 @@ def test_the_application_role_cannot_change_the_address_or_the_role_of_an_invita
         "UPDATE invitations SET email = 'someone@example.org'",
         "UPDATE invitations SET role = 'owner'",
         "UPDATE invitations SET organization_id = id",
-        "DELETE FROM invitations",
     ):
         with pytest.raises(sa.exc.DBAPIError, match="permission denied"):
             asyncio.run(run(statement))
