@@ -230,6 +230,8 @@ CREATE INDEX ix_items_created_by ON public.items USING btree (created_by);
 
 CREATE INDEX ix_items_organization_id_created_at_id ON public.items USING btree (organization_id, created_at, id);
 
+CREATE INDEX ix_items_organization_id_title_created_at_id ON public.items USING btree (organization_id, title, created_at DESC, id DESC);
+
 CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (account_id);
 
 CREATE INDEX ix_oidc_exchanges_expires_at ON public.oidc_exchanges USING btree (expires_at);

@@ -9,8 +9,10 @@ route answers `404` and nothing says it exists (ADR-0054). Permissions are the r
 import datetime as dt
 import uuid
 from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import delete, select, tuple_
+from sqlalchemy import ColumnElement, and_, delete, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
@@ -81,18 +83,71 @@ async def read_item(
     return None if row is None else _stored(row)
 
 
+class ItemSort(StrEnum):
+    """The orderings of the list: newest first, oldest first, and by title then newest first."""
+
+    # Each has its index (ADR-0061); the identifier always follows, in the direction of the last
+    # criterion.
+
+    NEWEST = "-created_at"
+    OLDEST = "created_at"
+    TITLE = "title,-created_at"
+
+
+def position_of(item: StoredItem, sort: ItemSort) -> Position:
+    """Where a page stops when `item` is its last: the sort values the order needs."""
+    return Position(item.created_at, item.id, item.title if sort is ItemSort.TITLE else None)
+
+
+def _order_by(sort: ItemSort) -> list[ColumnElement[Any]]:
+    match sort:
+        case ItemSort.NEWEST:
+            return [Item.created_at.desc(), Item.id.desc()]
+        case ItemSort.OLDEST:
+            return [Item.created_at.asc(), Item.id.asc()]
+        case ItemSort.TITLE:
+            return [Item.title.asc(), Item.created_at.desc(), Item.id.desc()]
+
+
+def _after(sort: ItemSort, after: Position) -> ColumnElement[bool]:
+    """The rows that come after `after` in the order, written so the index serves them."""
+    match sort:
+        case ItemSort.NEWEST:
+            return tuple_(Item.created_at, Item.id) < tuple_(after.at, after.id)
+        case ItemSort.OLDEST:
+            return tuple_(Item.created_at, Item.id) > tuple_(after.at, after.id)
+        case ItemSort.TITLE:
+            assert after.key is not None, "a cursor of the title order holds a title"  # noqa: S101
+            title = after.key
+            # The bound on the title alone is what the index can seek to; the rest is exact.
+            return and_(
+                Item.title >= title,
+                or_(
+                    Item.title > title,
+                    and_(
+                        Item.title == title,
+                        tuple_(Item.created_at, Item.id) < tuple_(after.at, after.id),
+                    ),
+                ),
+            )
+
+
 async def list_items(
-    session: AsyncSession, organization_id: uuid.UUID, after: Position | None, limit: int
+    session: AsyncSession,
+    organization_id: uuid.UUID,
+    sort: ItemSort,
+    after: Position | None,
+    limit: int,
 ) -> list[StoredItem]:
-    """Up to `limit` items after `after`, newest first, the identifier breaking ties (ADR-0060)."""
+    """Up to `limit` items after `after` in the order of `sort`, the identifier breaking ties."""
     statement = (
         select(Item)
         .where(Item.organization_id == organization_id)
-        .order_by(Item.created_at.desc(), Item.id.desc())
+        .order_by(*_order_by(sort))
         .limit(limit)
     )
     if after is not None:
-        statement = statement.where(tuple_(Item.created_at, Item.id) < tuple_(after.at, after.id))
+        statement = statement.where(_after(sort, after))
     return [_stored(row) for row in (await session.scalars(statement)).all()]
 
 

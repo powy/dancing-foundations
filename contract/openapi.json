@@ -737,7 +737,7 @@
         "type": "object"
       },
       "ItemPage": {
-        "description": "A page of items, newest first, and the cursor of the next page when there is one.",
+        "description": "A page of items in the order asked, and the cursor of the next page when there is one.",
         "properties": {
           "items": {
             "items": {
@@ -819,6 +819,16 @@
         ],
         "title": "ItemResponse",
         "type": "object"
+      },
+      "ItemSort": {
+        "description": "The orderings of the list: newest first, oldest first, and by title then newest first.",
+        "enum": [
+          "-created_at",
+          "created_at",
+          "title,-created_at"
+        ],
+        "title": "ItemSort",
+        "type": "string"
       },
       "Liveness": {
         "properties": {
@@ -3534,7 +3544,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 512,
+                  "maxLength": 1776,
                   "type": "string"
                 },
                 {
@@ -3562,6 +3572,17 @@
               "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
               "title": "Limit"
             }
+          },
+          {
+            "description": "The order: newest first by default; a cursor holds for one order.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemSort",
+              "default": "-created_at",
+              "description": "The order: newest first by default; a cursor holds for one order."
+            }
           }
         ],
         "responses": {
@@ -3573,7 +3594,7 @@
                 }
               }
             },
-            "description": "A page of the organization's items, newest first.",
+            "description": "A page of the organization's items, in the order asked.",
             "headers": {
               "Cache-Control": {
                 "description": "`no-store`.",
