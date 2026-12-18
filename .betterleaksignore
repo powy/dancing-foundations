@@ -29,3 +29,6 @@ contract/auth-vectors.json:generic-password:12
 # bytes 0 to 31 written as base64url with the hash they must give. A made-up value, no session has it.
 # expires 2027-03-31: made-up session token of a test vector (ADR-0018), not a secret
 contract/auth-vectors.json:generic-api-key:18
+# The demo password of the seed command is published on purpose: it opens a development database and a demo environment.
+# expires 2027-03-31: published demo password of the seed command (C10), not a secret
+backend/src/app/seed.py:generic-password:46
