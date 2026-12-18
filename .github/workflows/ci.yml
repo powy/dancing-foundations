@@ -349,6 +349,12 @@ jobs:
       - name: Run the backend tests, those that need the database included
         run: mise run test
 
+      # The authentication package's consumer project (ADR-0073): the built package, installed
+      # alone beside a minimal application, on a database of this server. A change to the
+      # package starts this job (`ci_plan.py`).
+      - name: Run the consumer project on the built authentication package
+        run: mise run test:consumer
+
       # `contract/schema.sql` is what the migrations build (CTR-R17, ADR-0121): migrate a throwaway
       # database of this server, dump it, normalize it, and compare, twice.
       - name: Check that the schema snapshot is fresh

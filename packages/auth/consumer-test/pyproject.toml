@@ -1,0 +1,36 @@
+[project]
+name = "consumer-app"
+version = "0.0.0"
+description = "A minimal application that installs the built authentication package and runs it alone (ADR-0073)"
+requires-python = ">=3.14"
+# Exact versions (ADR-0035). The package is named without a version source: it is installed from
+# the wheel that `run.py` builds, never from the repository's sources, a path or a workspace.
+dependencies = [
+  "alembic==1.20.1",
+  "fastapi==0.168.0",
+  "foundation-auth",
+  "psycopg[binary]==3.3.10",
+  "pydantic==2.14.4",
+  "sqlalchemy[asyncio]==2.1.10",
+]
+
+[project.optional-dependencies]
+test = [
+  "anyio==4.16.0",
+  "httpx==0.29.0",
+  "pytest==9.2.0",
+]
+
+[build-system]
+requires = ["uv_build==0.13.13"]
+build-backend = "uv_build"
+
+# The application is `consumer_app`, under `src/`; its migrations are inside it, like the
+# package's.
+[tool.uv.build-backend]
+module-name = "consumer_app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+filterwarnings = ["error"]
