@@ -2,12 +2,12 @@ import { ParaglideMessage } from "@inlang/paraglide-js-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { authPasswordResetComplete } from "@/lib/api";
 import { emailLanguage } from "@/lib/i18n";
 import { m } from "@/lib/paraglide/messages";
 import { type FieldProblem, problemText, tokenOfFragment } from "./complete-sign-up-page";
-import { TextField } from "./text-field";
 
 // What choosing a password came to: the reason it was refused, or that it is changed (ADR-0091).
 type Changed =

@@ -9,6 +9,7 @@ import datetime as dt
 import uuid
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -36,6 +37,7 @@ class Organization(Base):
 
     __tablename__ = "organizations"
     __table_args__ = (
+        CheckConstraint("version >= 1", name="version_positive"),
         # The flag and the account it belongs to say the same thing: the database holds both
         # to it, and one account cannot have two personal organizations (unique below).
         CheckConstraint(
@@ -56,7 +58,12 @@ class Organization(Base):
         ForeignKey("accounts.id"), unique=True
     )
     name: Mapped[str | None] = mapped_column(Text)
+    # Added by every change of the name, in the statement that checks it (ADR-0067).
+    version: Mapped[int] = mapped_column(BigInteger, server_default="1")
     created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
 

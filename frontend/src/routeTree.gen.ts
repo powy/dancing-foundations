@@ -17,8 +17,10 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
 import { Route as AccountProfileRouteImport } from './routes/account/profile'
 import { Route as AccountSignInMethodsRouteImport } from './routes/account/sign-in-methods'
+import { Route as ONewRouteImport } from './routes/o/new'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
+import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -60,6 +62,11 @@ const AccountSignInMethodsRoute = AccountSignInMethodsRouteImport.update({
   path: '/account/sign-in-methods',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ONewRoute = ONewRouteImport.update({
+  id: '/o/new',
+  path: '/o/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupIndexRoute = SignupIndexRouteImport.update({
   id: '/signup/',
   path: '/signup/',
@@ -68,6 +75,11 @@ const SignupIndexRoute = SignupIndexRouteImport.update({
 const SignupCompleteRoute = SignupCompleteRouteImport.update({
   id: '/signup/complete',
   path: '/signup/complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OOrganizationIdSettingsRoute = OOrganizationIdSettingsRouteImport.update({
+  id: '/o/$organizationId/settings',
+  path: '/o/$organizationId/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -80,8 +92,10 @@ export interface FileRoutesByFullPath {
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/': typeof SignupIndexRoute
+  '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -92,8 +106,10 @@ export interface FileRoutesByTo {
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup': typeof SignupIndexRoute
+  '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -105,8 +121,10 @@ export interface FileRoutesById {
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/': typeof SignupIndexRoute
+  '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -119,8 +137,10 @@ export interface FileRouteTypes {
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/o/new'
     | '/signup/complete'
     | '/signup/'
+    | '/o/$organizationId/settings'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -131,8 +151,10 @@ export interface FileRouteTypes {
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/o/new'
     | '/signup/complete'
     | '/signup'
+    | '/o/$organizationId/settings'
   id:
     | '__root__'
     | '/'
@@ -143,8 +165,10 @@ export interface FileRouteTypes {
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/o/new'
     | '/signup/complete'
     | '/signup/'
+    | '/o/$organizationId/settings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -156,8 +180,10 @@ export interface RootRouteChildren {
   SignOutRoute: typeof SignOutRoute
   AccountProfileRoute: typeof AccountProfileRoute
   AccountSignInMethodsRoute: typeof AccountSignInMethodsRoute
+  ONewRoute: typeof ONewRoute
   SignupCompleteRoute: typeof SignupCompleteRoute
   SignupIndexRoute: typeof SignupIndexRoute
+  OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -218,6 +244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountSignInMethodsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/o/new': {
+      id: '/o/new'
+      path: '/o/new'
+      fullPath: '/o/new'
+      preLoaderRoute: typeof ONewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup/': {
       id: '/signup/'
       path: '/signup'
@@ -232,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupCompleteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/o/$organizationId/settings': {
+      id: '/o/$organizationId/settings'
+      path: '/o/$organizationId/settings'
+      fullPath: '/o/$organizationId/settings'
+      preLoaderRoute: typeof OOrganizationIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -244,8 +284,10 @@ const rootRouteChildren: RootRouteChildren = {
   SignOutRoute: SignOutRoute,
   AccountProfileRoute: AccountProfileRoute,
   AccountSignInMethodsRoute: AccountSignInMethodsRoute,
+  ONewRoute: ONewRoute,
   SignupCompleteRoute: SignupCompleteRoute,
   SignupIndexRoute: SignupIndexRoute,
+  OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

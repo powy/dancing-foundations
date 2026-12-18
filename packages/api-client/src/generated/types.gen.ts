@@ -178,6 +178,37 @@ export type FieldError = {
 };
 
 /**
+ * ForbiddenProblem
+ */
+export type ForbiddenProblem = {
+    /**
+     * Code
+     */
+    code: 'forbidden';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 403;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/forbidden';
+};
+
+/**
  * IncorrectPasswordProblem
  */
 export type IncorrectPasswordProblem = {
@@ -257,6 +288,37 @@ export type NoParams = {
 };
 
 /**
+ * NotFoundProblem
+ */
+export type NotFoundProblem = {
+    /**
+     * Code
+     */
+    code: 'not_found';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 404;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/not-found';
+};
+
+/**
  * OidcAuthorization
  */
 export type OidcAuthorization = {
@@ -264,6 +326,57 @@ export type OidcAuthorization = {
      * Authorization Url
      */
     authorization_url: string;
+};
+
+/**
+ * OrganizationChange
+ *
+ * A request to change an organization: only the fields it names (ADR-0062).
+ *
+ * The name cannot be cleared: a team organization always has one.
+ */
+export type OrganizationChange = {
+    /**
+     * Name
+     */
+    name?: string | null;
+};
+
+/**
+ * OrganizationCreation
+ *
+ * What a person gives to create an organization: its name.
+ */
+export type OrganizationCreation = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * OrganizationResponse
+ *
+ * An organization as the caller sees it: its name is `null` for a personal one.
+ */
+export type OrganizationResponse = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Is Personal
+     */
+    is_personal: boolean;
+    /**
+     * Name
+     */
+    name: string | null;
+    role: Role;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -426,6 +539,13 @@ export type ReauthenticationRequiredProblem = {
      */
     type: '/problems/reauthentication-required';
 };
+
+/**
+ * Role
+ *
+ * A member's level in an organization (ADR-0044). Values are the stored ones.
+ */
+export type Role = 'owner' | 'admin' | 'member';
 
 /**
  * ServiceUnavailableProblem
@@ -1176,6 +1296,139 @@ export type ConfigGetResponses = {
 };
 
 export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
+
+export type OrganizationCreateData = {
+    body: OrganizationCreation;
+    path?: never;
+    query?: never;
+    url: '/api/orgs';
+};
+
+export type OrganizationCreateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationCreateError = OrganizationCreateErrors[keyof OrganizationCreateErrors];
+
+export type OrganizationCreateResponses = {
+    /**
+     * The organization, with the caller as its owner.
+     */
+    201: OrganizationResponse;
+};
+
+export type OrganizationCreateResponse = OrganizationCreateResponses[keyof OrganizationCreateResponses];
+
+export type OrganizationGetData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}';
+};
+
+export type OrganizationGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationGetError = OrganizationGetErrors[keyof OrganizationGetErrors];
+
+export type OrganizationGetResponses = {
+    /**
+     * The organization and its version.
+     */
+    200: OrganizationResponse;
+};
+
+export type OrganizationGetResponse = OrganizationGetResponses[keyof OrganizationGetResponses];
+
+export type OrganizationUpdateData = {
+    body: OrganizationChange;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The version read with the organization; required.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}';
+};
+
+export type OrganizationUpdateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Precondition failed
+     */
+    412: PreconditionFailedProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Precondition required
+     */
+    428: PreconditionRequiredProblem;
+};
+
+export type OrganizationUpdateError = OrganizationUpdateErrors[keyof OrganizationUpdateErrors];
+
+export type OrganizationUpdateResponses = {
+    /**
+     * The organization after the change.
+     */
+    200: OrganizationResponse;
+};
+
+export type OrganizationUpdateResponse = OrganizationUpdateResponses[keyof OrganizationUpdateResponses];
 
 export type HealthLivenessData = {
     body?: never;

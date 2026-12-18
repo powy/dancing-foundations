@@ -113,6 +113,19 @@ export const zConflictProblem = z.object({
 });
 
 /**
+ * ForbiddenProblem
+ */
+export const zForbiddenProblem = z.object({
+    code: z.literal('forbidden'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(403),
+    title: z.string(),
+    type: z.literal('/problems/forbidden')
+});
+
+/**
  * IncorrectPasswordProblem
  */
 export const zIncorrectPasswordProblem = z.object({
@@ -139,10 +152,43 @@ export const zInvalidLinkProblem = z.object({
 });
 
 /**
+ * NotFoundProblem
+ */
+export const zNotFoundProblem = z.object({
+    code: z.literal('not_found'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(404),
+    title: z.string(),
+    type: z.literal('/problems/not-found')
+});
+
+/**
  * OidcAuthorization
  */
 export const zOidcAuthorization = z.object({
     authorization_url: z.string()
+});
+
+/**
+ * OrganizationChange
+ *
+ * A request to change an organization: only the fields it names (ADR-0062).
+ *
+ * The name cannot be cleared: a team organization always has one.
+ */
+export const zOrganizationChange = z.object({
+    name: z.string().min(1).max(100).nullish()
+});
+
+/**
+ * OrganizationCreation
+ *
+ * What a person gives to create an organization: its name.
+ */
+export const zOrganizationCreation = z.object({
+    name: z.string().min(1).max(100)
 });
 
 /**
@@ -221,6 +267,30 @@ export const zReauthenticationRequiredProblem = z.object({
     status: z.literal(403),
     title: z.string(),
     type: z.literal('/problems/reauthentication-required')
+});
+
+/**
+ * Role
+ *
+ * A member's level in an organization (ADR-0044). Values are the stored ones.
+ */
+export const zRole = z.enum([
+    'owner',
+    'admin',
+    'member'
+]);
+
+/**
+ * OrganizationResponse
+ *
+ * An organization as the caller sees it: its name is `null` for a personal one.
+ */
+export const zOrganizationResponse = z.object({
+    id: z.uuid(),
+    is_personal: z.boolean(),
+    name: z.string().nullable(),
+    role: zRole,
+    version: z.int()
 });
 
 /**
@@ -421,6 +491,37 @@ export const zAuthSignUpCompleteResponse = zAccountCreated;
  * Successful Response
  */
 export const zConfigGetResponse = zPublicConfig;
+
+export const zOrganizationCreateBody = zOrganizationCreation;
+
+/**
+ * The organization, with the caller as its owner.
+ */
+export const zOrganizationCreateResponse = zOrganizationResponse;
+
+export const zOrganizationGetPath = z.object({
+    organization_id: z.uuid()
+});
+
+/**
+ * The organization and its version.
+ */
+export const zOrganizationGetResponse = zOrganizationResponse;
+
+export const zOrganizationUpdateBody = zOrganizationChange;
+
+export const zOrganizationUpdateHeaders = z.object({
+    'If-Match': z.string().nullish()
+});
+
+export const zOrganizationUpdatePath = z.object({
+    organization_id: z.uuid()
+});
+
+/**
+ * The organization after the change.
+ */
+export const zOrganizationUpdateResponse = zOrganizationResponse;
 
 /**
  * Successful Response

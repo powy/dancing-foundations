@@ -2,10 +2,10 @@ import { ParaglideMessage } from "@inlang/paraglide-js-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { authSignIn } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
-import { TextField } from "./text-field";
 
 type SignedIn = { kind: "signed_in"; email: string } | { kind: "refused" };
 

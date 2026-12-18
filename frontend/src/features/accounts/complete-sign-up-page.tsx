@@ -2,11 +2,11 @@ import { ParaglideMessage } from "@inlang/paraglide-js-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { HomeLink } from "@/components/home-link";
+import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { authSignUpComplete } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
-import { HomeLink } from "./home-link";
-import { TextField } from "./text-field";
 
 // The version of the terms shown here is the one the backend asks for by default
 // (`APP_TERMS_VERSION`); a backend that asks for another refuses it with a field error.
