@@ -10,6 +10,7 @@ Importing this module registers the tasks on the queue's app: `api.py` imports i
 process that knows the task interface, the worker included, has them.
 """
 
+import datetime as dt
 import logging
 from dataclasses import dataclass
 
@@ -22,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import load_settings
 from app.core.database import create_database_engine, create_session_factory
-from app.core.retention import FINISHED_JOBS_RETENTION_DAYS
+from app.core.retention import FINISHED_JOBS_RETENTION_DAYS, IDEMPOTENCY_WINDOW
 from app.platform.tasks.queue import app
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ STALLED_AFTER_SECONDS = 30
 # A job that began this many times and is stalled again ends as failed (ADR-0052).
 MAX_ATTEMPTS = 3
 HOURS_PER_DAY = 24
+SECONDS_PER_HOUR = 3600
 
 
 @dataclass(frozen=True)
@@ -201,3 +203,48 @@ async def purge_oidc_exchanges(timestamp: int) -> None:
     finally:
         await engine.dispose()
     logger.info("purged %d identity provider exchanges", removed)
+
+
+# An idempotency key protects a request for 24 hours (ADR-0068); its row is removed after that
+# window, once complete. A key still in progress is never removed (ADR-0079). The window is checked
+# when a key is read, so the purge only keeps the table small.
+PURGE_IDEMPOTENCY_KEYS = "platform.tasks.purge_idempotency_keys"
+PURGE_IDEMPOTENCY_KEYS_CRON = "57 3 * * *"
+IDEMPOTENCY_KEY_DOOMED = text(
+    "DELETE FROM idempotency_keys WHERE (account_id, key) IN ("
+    "SELECT account_id, key FROM idempotency_keys"
+    " WHERE state = 'complete' AND created_at < clock_timestamp() - make_interval(hours => :hours)"
+    " ORDER BY created_at LIMIT :size)"
+)
+
+
+async def purge_idempotency_keys_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    window: dt.timedelta = IDEMPOTENCY_WINDOW,
+) -> int:
+    """Remove the finished keys older than `window`, one short transaction per batch."""
+    total = 0
+    hours = int(window.total_seconds() // SECONDS_PER_HOUR)
+    for _ in range(MAX_PURGE_BATCHES):
+        async with session_factory() as session, session.begin():
+            result = await session.execute(
+                IDEMPOTENCY_KEY_DOOMED, {"size": PURGE_BATCH_SIZE, "hours": hours}
+            )
+            removed = int(result.rowcount)  # type: ignore[attr-defined]
+        total += removed
+        if removed < PURGE_BATCH_SIZE:
+            break
+    return total
+
+
+@app.periodic(cron=PURGE_IDEMPOTENCY_KEYS_CRON)
+@app.task(name=PURGE_IDEMPOTENCY_KEYS, queueing_lock=PURGE_IDEMPOTENCY_KEYS)
+async def purge_idempotency_keys(timestamp: int) -> None:
+    """Delete the idempotency keys past their window; idempotent by nature."""
+    engine = create_database_engine(load_settings())
+    try:
+        removed = await purge_idempotency_keys_in_batches(create_session_factory(engine))
+    finally:
+        await engine.dispose()
+    logger.info("purged %d idempotency keys", removed)

@@ -222,6 +222,32 @@ export const zForbiddenProblem = z.object({
 });
 
 /**
+ * IdempotencyKeyInProgressProblem
+ */
+export const zIdempotencyKeyInProgressProblem = z.object({
+    code: z.literal('idempotency_key_in_progress'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/idempotency-key-in-progress')
+});
+
+/**
+ * IdempotencyKeyReusedProblem
+ */
+export const zIdempotencyKeyReusedProblem = z.object({
+    code: z.literal('idempotency_key_reused'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(422),
+    title: z.string(),
+    type: z.literal('/problems/idempotency-key-reused')
+});
+
+/**
  * IncorrectPasswordProblem
  */
 export const zIncorrectPasswordProblem = z.object({
@@ -779,6 +805,10 @@ export const zItemsListQuery = z.object({
 export const zItemsListResponse = zItemPage;
 
 export const zItemsCreateBody = zItemCreation;
+
+export const zItemsCreateHeaders = z.object({
+    'Idempotency-Key': z.string().nullish()
+});
 
 export const zItemsCreatePath = z.object({
     organization_id: z.uuid()

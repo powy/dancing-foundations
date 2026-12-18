@@ -40,6 +40,12 @@ ALTER TABLE ONLY public.credentials
 ALTER TABLE ONLY public.email_outbox
     ADD CONSTRAINT pk_email_outbox PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.idempotency_keys
+    ADD CONSTRAINT fk_idempotency_keys_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.idempotency_keys
+    ADD CONSTRAINT pk_idempotency_keys PRIMARY KEY (account_id, key);
+
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT fk_invitations_invited_by_accounts FOREIGN KEY (invited_by) REFERENCES public.accounts(id);
 
@@ -224,6 +230,8 @@ CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (acco
 
 CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (account_id);
 
+CREATE INDEX ix_idempotency_keys_created_at ON public.idempotency_keys USING btree (created_at);
+
 CREATE INDEX ix_invitations_invited_by ON public.invitations USING btree (invited_by);
 
 CREATE INDEX ix_items_created_by ON public.items USING btree (created_by);
@@ -348,6 +356,20 @@ CREATE TABLE public.email_outbox (
     CONSTRAINT ck_email_outbox_finished_when_final CHECK (((status = 'queued'::text) = (finished_at IS NULL))),
     CONSTRAINT ck_email_outbox_queued_row_has_content CHECK (((status <> 'queued'::text) OR ((subject IS NOT NULL) AND (text_body IS NOT NULL)))),
     CONSTRAINT ck_email_outbox_status_known CHECK ((status = ANY (ARRAY['queued'::text, 'sent'::text, 'failed'::text])))
+);
+
+CREATE TABLE public.idempotency_keys (
+    account_id uuid NOT NULL,
+    key uuid NOT NULL,
+    fingerprint text NOT NULL,
+    state text NOT NULL,
+    response_status bigint,
+    response_body jsonb,
+    response_headers jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_idempotency_keys_fingerprint_is_sha256_hex CHECK ((char_length(fingerprint) = 64)),
+    CONSTRAINT ck_idempotency_keys_response_when_complete CHECK ((((state = 'complete'::text) AND (response_status IS NOT NULL) AND (response_body IS NOT NULL) AND (response_headers IS NOT NULL)) OR ((state = 'in_progress'::text) AND (response_status IS NULL) AND (response_body IS NULL) AND (response_headers IS NULL)))),
+    CONSTRAINT ck_idempotency_keys_state_known CHECK ((state = ANY (ARRAY['in_progress'::text, 'complete'::text])))
 );
 
 CREATE TABLE public.invitations (
@@ -491,6 +513,8 @@ GRANT SELECT,INSERT ON TABLE public.profiles TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.terms_acceptances TO app_user;
 
+GRANT SELECT,INSERT,DELETE ON TABLE public.idempotency_keys TO app_user;
+
 GRANT SELECT,INSERT,DELETE ON TABLE public.invitations TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.items TO app_user;
@@ -529,9 +553,17 @@ GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
 
+GRANT UPDATE(response_body) ON TABLE public.idempotency_keys TO app_user;
+
+GRANT UPDATE(response_headers) ON TABLE public.idempotency_keys TO app_user;
+
+GRANT UPDATE(response_status) ON TABLE public.idempotency_keys TO app_user;
+
 GRANT UPDATE(revoked_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(role) ON TABLE public.memberships TO app_user;
+
+GRANT UPDATE(state) ON TABLE public.idempotency_keys TO app_user;
 
 GRANT UPDATE(title) ON TABLE public.items TO app_user;
 
