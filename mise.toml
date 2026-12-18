@@ -170,7 +170,7 @@ depends = ["services:test"]
 # of `contract/behavior-cases.md` has no passing test (CTR-R13), in the backend's or in the
 # authentication package's.
 run = [
-  "uv run --locked --directory backend pytest --numprocesses auto -m 'database or not database' --junitxml=junit-report.xml",
+  "uv run --locked --directory backend pytest --numprocesses auto -m '(database or not database) and not storage_s3' --junitxml=junit-report.xml",
   "uv run --locked --directory packages/auth pytest --junitxml=junit-report.xml",
   "uv run --locked --project scripts python -m repo_checks.behavior_cases coverage backend/junit-report.xml packages/auth/junit-report.xml",
 ]
@@ -194,7 +194,7 @@ depends = ["services:test"]
 run = [
   'uv run --locked --project scripts python -m repo_checks.schema_overlay . "${MAIN_CHECKOUT:?set MAIN_CHECKOUT to a throwaway checkout of main}"',
   'uv sync --directory "${MAIN_CHECKOUT:?}/backend"',
-  "uv run --directory \"${MAIN_CHECKOUT:?}/backend\" --with-editable \"${MAIN_CHECKOUT:?}/packages/auth\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --deselect=tests/test_database_clones.py::test_every_series_is_part_of_the_hash --deselect=tests/database/test_startup.py::test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision --deselect=tests/database/test_startup.py::test_another_projects_database_refuses_to_start_even_when_it_looks_ahead --deselect=tests/database/test_startup.py::test_the_application_role_can_read_the_version_table_and_the_identity_but_not_write --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_that_is_behind_the_code --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_where_only_the_package_series_is_behind --deselect=tests/database/test_startup.py::test_a_database_with_only_the_package_series_behind_refuses_to_start --deselect=tests/database/test_startup.py::test_a_database_with_only_the_application_series_behind_refuses_to_start --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught --deselect=tests/database/test_auth_tables.py::test_the_package_declares_the_tables_its_revisions_create --deselect=tests/database/test_auth_tables.py::test_every_table_of_the_package_is_in_the_retention_registry '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM memberships]' --deselect=tests/database/test_sign_up.py::test_the_application_role_may_read_and_write_organizations_but_not_change_or_delete_them --deselect=tests/database/test_invitations.py::test_the_application_role_cannot_change_the_address_or_the_role_of_an_invitation '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM organizations]' --deselect=tests/database/test_organizations.py::test_the_application_role_may_delete_a_membership_but_not_an_organization --deselect=tests/database/test_items.py::test_the_application_role_may_read_insert_and_delete_items_but_not_change_them",
+  "uv run --directory \"${MAIN_CHECKOUT:?}/backend\" --with-editable \"${MAIN_CHECKOUT:?}/packages/auth\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --ignore=tests/test_storage_s3.py --deselect=tests/test_database_clones.py::test_every_series_is_part_of_the_hash --deselect=tests/database/test_startup.py::test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision --deselect=tests/database/test_startup.py::test_another_projects_database_refuses_to_start_even_when_it_looks_ahead --deselect=tests/database/test_startup.py::test_the_application_role_can_read_the_version_table_and_the_identity_but_not_write --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_that_is_behind_the_code --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_where_only_the_package_series_is_behind --deselect=tests/database/test_startup.py::test_a_database_with_only_the_package_series_behind_refuses_to_start --deselect=tests/database/test_startup.py::test_a_database_with_only_the_application_series_behind_refuses_to_start --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught --deselect=tests/database/test_auth_tables.py::test_the_package_declares_the_tables_its_revisions_create --deselect=tests/database/test_auth_tables.py::test_every_table_of_the_package_is_in_the_retention_registry '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM memberships]' --deselect=tests/database/test_sign_up.py::test_the_application_role_may_read_and_write_organizations_but_not_change_or_delete_them --deselect=tests/database/test_invitations.py::test_the_application_role_cannot_change_the_address_or_the_role_of_an_invitation '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM organizations]' --deselect=tests/database/test_organizations.py::test_the_application_role_may_delete_a_membership_but_not_an_organization --deselect=tests/database/test_items.py::test_the_application_role_may_read_insert_and_delete_items_but_not_change_them",
 ]
 
 # Squawk reads the SQL of each revision the change adds or modifies, written with
@@ -361,6 +361,20 @@ run = "docker compose up -d --wait postgres mailpit"
 [tasks."services:observability"]
 description = "Start the optional observability stack (Grafana, traces, logs, metrics) and wait until healthy"
 run = "docker compose --profile observability up -d --wait observability"
+
+# The S3 emulator of the storage contract tests (ADR-0057), in its own profile: the everyday run
+# uses local disk and needs no object storage. Never a dependency of `services:dev` or
+# `services:test`.
+[tasks."services:storage"]
+description = "Start the S3 emulator of the storage contract tests and wait until healthy"
+run = "docker compose --profile storage up -d --wait storage"
+
+# The contract of file storage on the S3 implementation, against the emulator. One process: the
+# tests share one bucket and empty it between them.
+[tasks."test:storage"]
+description = "Run the S3 contract tests of file storage against the emulator (needs Docker)"
+depends = ["services:storage"]
+run = "uv run --locked --directory backend pytest -m storage_s3"
 
 # The test database is disposable and not durable (ADR-0032).
 [tasks."services:test"]

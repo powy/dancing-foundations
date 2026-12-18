@@ -94,6 +94,34 @@ services:
     volumes:
       - ./oidc:/config:ro
 
+  # The S3 emulator of the storage contract tests (ADR-0057): SeaweedFS in one container, with the
+  # bucket created at start and the one identity of `seaweedfs/s3.json`, whose keys are those of
+  # a disposable machine. A profile, like the observability stack: the everyday run needs no
+  # object storage (local disk), and only `mise run services:storage` starts it. Its data is not
+  # kept.
+  storage:
+    profiles: ["storage"]
+    image: chrislusf/seaweedfs:${STORAGE_EMULATOR_VERSION:-4.58}
+    command:
+      - mini
+      - -dir=/data
+      - -bucket=${STORAGE_BUCKET:-storage-test}
+      - -s3.config=/config/s3.json
+      - -s3.port=8333
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:-8333}:8333"
+    tmpfs:
+      - /data
+    volumes:
+      - ./seaweedfs:/config:ro
+    healthcheck:
+      # Any HTTP answer, even the refusal of an anonymous request, means the S3 server listens.
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8333/"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+      start_period: 5s
+
   # The optional observability profile (ADR-0050): one container with a collector,
   # Prometheus, Loki, Tempo and Grafana. It is never started by `services:dev` or
   # `services:test`, and nothing requires it; `mise run services:observability` starts it.

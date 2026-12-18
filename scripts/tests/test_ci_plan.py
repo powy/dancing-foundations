@@ -67,6 +67,7 @@ def test_a_change_to_the_backend_also_needs_the_database_tests_and_the_image(
         "typecheck",
         "unit",
         "database",
+        "storage",
         "image",
         "conformance",
         "clean-start",
@@ -132,6 +133,7 @@ def test_a_change_to_the_backend_tests_does_not_build_the_image() -> None:
         "typecheck",
         "unit",
         "database",
+        "storage",
         "security",
     }
 
@@ -230,7 +232,7 @@ def test_a_change_to_the_local_services_needs_the_services_job(changed_path: str
     # tests start the database service too, so its files also plan the image job.
     jobs = jobs_for_changed_paths([changed_path])
     assert {"services", "unit", "security"} <= jobs
-    assert jobs - {"services", "unit", "security"} <= {"image", "clean-start"}
+    assert jobs - {"services", "unit", "security"} <= {"image", "clean-start", "storage"}
 
 
 @pytest.mark.parametrize(
@@ -415,3 +417,17 @@ def test_a_change_to_tests_or_documents_does_not_need_the_clean_start_job(
     changed_path: str,
 ) -> None:
     assert "clean-start" not in jobs_for_changed_paths([changed_path])
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    ["infra/docker-compose.yml", "infra/seaweedfs/s3.json", "backend/src/app/core/storage/s3.py"],
+)
+def test_a_change_to_the_storage_emulator_or_the_code_it_tests_needs_the_storage_job(
+    changed_path: str,
+) -> None:
+    assert "storage" in jobs_for_changed_paths([changed_path])
+
+
+def test_a_change_to_the_postgres_initialization_does_not_need_the_storage_job() -> None:
+    assert "storage" not in jobs_for_changed_paths(["infra/postgres/initdb/10-roles.sh"])
