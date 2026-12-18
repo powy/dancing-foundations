@@ -281,6 +281,28 @@ export type Liveness = {
 };
 
 /**
+ * MemberResponse
+ *
+ * A member: the account that holds the place and its role.
+ */
+export type MemberResponse = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    role: Role;
+};
+
+/**
+ * MemberRoleChange
+ *
+ * The role a member is to hold.
+ */
+export type MemberRoleChange = {
+    role: Role;
+};
+
+/**
  * NoParams
  */
 export type NoParams = {
@@ -1429,6 +1451,56 @@ export type OrganizationUpdateResponses = {
 };
 
 export type OrganizationUpdateResponse = OrganizationUpdateResponses[keyof OrganizationUpdateResponses];
+
+export type OrganizationMemberUpdateData = {
+    body: MemberRoleChange;
+    path: {
+        /**
+         * Account Id
+         */
+        account_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/members/{account_id}';
+};
+
+export type OrganizationMemberUpdateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationMemberUpdateError = OrganizationMemberUpdateErrors[keyof OrganizationMemberUpdateErrors];
+
+export type OrganizationMemberUpdateResponses = {
+    /**
+     * The member with the role it holds now.
+     */
+    200: MemberResponse;
+};
+
+export type OrganizationMemberUpdateResponse = OrganizationMemberUpdateResponses[keyof OrganizationMemberUpdateResponses];
 
 export type HealthLivenessData = {
     body?: never;

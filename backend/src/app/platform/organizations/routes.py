@@ -7,6 +7,10 @@ and an unknown organization both get the same `404`. A rename needs the right to
 (ADR-0047), and the version read, sent in `If-Match` (ADR-0067): `428` without it, `412` when the
 name changed since. The personal organization has no name to change: its rename is a `409`.
 
+`PATCH /api/orgs/{organization_id}/members/{account_id}` changes a member's role. Several owners are
+allowed; the organization's row is locked first (ADR-0069), so two changes that would each leave
+the other owner alone cannot both pass: the second sees one owner and is a `409`.
+
 Each route decides before its first write; the refusals are returned (ADR-0091, rule 4).
 """
 
@@ -35,10 +39,15 @@ from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.organizations.context import OrganizationContext, require_organization_context
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.service import (
+    LastOwnerRequired,
+    MemberRoleChanged,
     OrganizationRenamed,
     OrganizationVersionChanged,
     StoredOrganization,
+    change_member_role,
     create_organization,
+    lock_member,
+    lock_organization,
     lock_role,
     read_organization,
     rename_organization,
@@ -237,3 +246,60 @@ async def organization_update(
             return problem(PRECONDITION_FAILED, headers=NO_STORE)
         case _:
             assert_never(renamed)
+
+
+class MemberRoleChange(BaseModel):
+    """The role a member is to hold."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    role: Role
+
+
+class MemberResponse(BaseModel):
+    """A member: the account that holds the place and its role."""
+
+    model_config = ConfigDict(frozen=True)
+
+    account_id: uuid.UUID
+    role: Role
+
+
+@router.patch(
+    "/api/orgs/{organization_id}/members/{account_id}",
+    operation_id="organization_member_update",
+    response_model=MemberResponse,
+    responses={
+        200: {"description": "The member with the role it holds now."},
+        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, CONFLICT),
+    },
+)
+async def organization_member_update(
+    account_id: uuid.UUID,
+    body: MemberRoleChange,
+    request: Request,
+    response: Response,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+) -> MemberResponse | Response:
+    """Change a member's role: `403` beyond the caller's rights, `409` for the last owner (C11)."""
+    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
+    async with unit_of_work(engine_of(request)) as session:
+        # The organization's lock first, then the caller's membership (ADR-0069, lock order).
+        if not await lock_organization(session, context.organization_id):
+            return problem(NOT_FOUND, headers=NO_STORE)
+        role = await lock_role(session, context)
+        if role is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        member = await lock_member(session, context.organization_id, account_id)
+        if member is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(role, Action.MEMBER_CHANGE_ROLE, target_role=member.role, new_role=body.role):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        changed = await change_member_role(session, context.organization_id, member, body.role)
+    match changed:
+        case MemberRoleChanged(member=updated):
+            return MemberResponse(account_id=updated.account_id, role=updated.role)
+        case LastOwnerRequired():
+            return problem(CONFLICT, headers=NO_STORE)
+        case _:
+            assert_never(changed)

@@ -5,8 +5,10 @@ a test client that runs the application's start-up. What is read back is read as
 """
 
 import asyncio
+import threading
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -29,6 +31,7 @@ from app.platform.organizations.service import (
     OrganizationRenamed,
     OrganizationVersionChanged,
     create_organization,
+    lock_organization,
     lock_role,
     rename_organization,
 )
@@ -462,3 +465,249 @@ def test_the_application_role_may_change_the_name_the_version_and_a_role(
     asyncio.run(run())
 
     assert owner_query(cloned_database, "SELECT name, version FROM organizations") == [("N", 3)]
+
+
+def team_organization(database: ClonedDatabase, members: list[tuple[str, str]]) -> str:
+    """A team organization holding these (account, role) memberships; its identifier."""
+    organization_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO organizations (id, is_personal, name) VALUES"  # noqa: S608
+        f" ('{organization_id}', false, 'Acme')",
+    )
+    for account_id, role in members:
+        add_membership(database, organization_id, account_id, role)
+    return organization_id
+
+
+def change_role(
+    api: TestClient, organization_id: str, account_id: str, role: str
+) -> httpx.Response:
+    response: httpx.Response = api.patch(
+        f"{ORGANIZATIONS}/{organization_id}/members/{account_id}", json={"role": role}
+    )
+    return response
+
+
+def roles_of(database: ClonedDatabase, organization_id: str) -> dict[str, str]:
+    rows = owner_query(
+        database,
+        f"SELECT account_id, role FROM memberships WHERE organization_id = '{organization_id}'",  # noqa: S608
+    )
+    return {str(account): str(role) for account, role in rows}
+
+
+@pytest.mark.req("CASE-ORG-011")
+def test_an_owner_makes_a_second_owner_and_the_answer_names_the_role(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    other_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (other_id, "member")]
+    )
+    sign_in(api, address)
+
+    response = change_role(api, organization_id, other_id, "owner")
+
+    assert response.status_code == 200
+    assert response.json() == {"account_id": other_id, "role": "owner"}
+    assert response.headers["cache-control"] == "no-store"
+    assert roles_of(cloned_database, organization_id) == {owner_id: "owner", other_id: "owner"}
+
+
+@pytest.mark.req("CASE-ORG-011")
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("admin", "member", "admin", 200),
+        ("admin", "admin", "member", 200),
+        ("admin", "member", "owner", 403),
+        ("admin", "owner", "member", 403),
+        ("member", "member", "admin", 403),
+    ],
+)
+def test_the_right_to_change_a_role_follows_the_roles_involved(
+    api: TestClient, cloned_database: ClonedDatabase, case: tuple[str, str, str, int]
+) -> None:
+    caller, target, new_role, status = case
+    owner_id, _ = create_account(cloned_database)
+    caller_id, address = create_account(cloned_database)
+    target_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (caller_id, caller), (target_id, target)]
+    )
+    sign_in(api, address)
+
+    response = change_role(api, organization_id, target_id, new_role)
+
+    assert response.status_code == status
+    expected = new_role if status == 200 else target
+    # An owner that was not touched stays, whatever the answer.
+    assert roles_of(cloned_database, organization_id)[target_id] == expected
+    if status == 403:
+        assert response.json()["code"] == "forbidden"
+
+
+@pytest.mark.req("CASE-ORG-011")
+def test_a_member_of_no_place_and_an_unknown_role_or_account_are_refused(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    stranger_id, _ = create_account(cloned_database)
+    other_organization = team_organization(cloned_database, [(stranger_id, "member")])
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    sign_in(api, address)
+
+    unknown_account = change_role(api, organization_id, new_id(), "admin")
+    # A member of another organization is no member of this one.
+    foreign_account = change_role(api, organization_id, stranger_id, "admin")
+    not_a_member = change_role(api, other_organization, stranger_id, "owner")
+    bad_role = change_role(api, organization_id, owner_id, "boss")
+    extra = api.patch(
+        f"{ORGANIZATIONS}/{organization_id}/members/{owner_id}",
+        json={"role": "owner", "account_id": owner_id},
+    )
+
+    assert [r.status_code for r in (unknown_account, foreign_account, not_a_member)] == [404] * 3
+    assert (bad_role.status_code, extra.status_code) == (422, 422)
+    assert roles_of(cloned_database, other_organization) == {stranger_id: "member"}
+
+
+@pytest.mark.req("CASE-ORG-012")
+def test_the_last_owner_cannot_lose_the_role_even_by_their_own_hand(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    member_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (member_id, "member")]
+    )
+    sign_in(api, address)
+
+    refused = [change_role(api, organization_id, owner_id, role) for role in ("admin", "member")]
+    same = change_role(api, organization_id, owner_id, "owner")
+
+    assert [(r.status_code, r.json()["code"]) for r in refused] == [(409, "conflict")] * 2
+    assert same.status_code == 200
+    assert roles_of(cloned_database, organization_id)[owner_id] == "owner"
+
+
+@pytest.mark.req("CASE-ORG-012")
+def test_an_owner_who_is_not_the_last_may_hand_the_role_on_then_step_down(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, address = create_account(cloned_database)
+    other_id, _ = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner"), (other_id, "admin")])
+    sign_in(api, address)
+
+    promote = change_role(api, organization_id, other_id, "owner")
+    step_down = change_role(api, organization_id, owner_id, "member")
+    # Now the caller is a member: the right is asked again with the role held now.
+    again = change_role(api, organization_id, owner_id, "owner")
+
+    assert (promote.status_code, step_down.status_code) == (200, 200)
+    assert again.status_code == 403
+    assert roles_of(cloned_database, organization_id) == {other_id: "owner", owner_id: "member"}
+
+
+@pytest.mark.req("CASE-ORG-012")
+def test_an_owner_demotes_another_owner_while_a_third_remains(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    ids = [create_account(cloned_database) for _ in range(2)]
+    other_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(ids[0][0], "owner"), (ids[1][0], "owner"), (other_id, "member")]
+    )
+    sign_in(api, ids[0][1])
+
+    first = change_role(api, organization_id, ids[1][0], "admin")
+    last = change_role(api, organization_id, ids[0][0], "admin")
+
+    assert (first.status_code, last.status_code) == (200, 409)
+    assert roles_of(cloned_database, organization_id)[ids[0][0]] == "owner"
+
+
+@pytest.mark.req("CASE-ORG-013")
+@pytest.mark.parametrize("attempt", range(3))
+@pytest.mark.parametrize("each_other", [True, False], ids=["each-other", "each-themselves"])
+def test_two_owners_who_demote_at_once_leave_one_owner(
+    cloned_database: ClonedDatabase, attempt: int, each_other: bool
+) -> None:
+    first_id, first_address = create_account(cloned_database)
+    second_id, second_address = create_account(cloned_database)
+    third_id, _ = create_account(cloned_database)
+    # A third, ordinary member, so that the organization is not simply empty of reasons.
+    organization_id = team_organization(
+        cloned_database, [(first_id, "owner"), (second_id, "owner"), (third_id, "member")]
+    )
+    barrier = threading.Barrier(2)
+
+    def cookie_of(client: TestClient, address: str) -> str:
+        sign_in(client, address)
+        cookie = f"session={client.cookies['session']}"
+        client.cookies.clear()
+        return cookie
+
+    def demote(client: TestClient, cookie: str, target: str) -> httpx.Response:
+        barrier.wait(timeout=30)
+        response: httpx.Response = client.patch(
+            f"{ORGANIZATIONS}/{organization_id}/members/{target}",
+            json={"role": "member"},
+            headers={"Cookie": cookie},
+        )
+        return response
+
+    # One application, two sessions: the requests run at the same time on the same database.
+    with build_api(cloned_database) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        first_cookie = cookie_of(client, first_address)
+        second_cookie = cookie_of(client, second_address)
+        results = [
+            pool.submit(demote, client, first_cookie, second_id if each_other else first_id),
+            pool.submit(demote, client, second_cookie, first_id if each_other else second_id),
+        ]
+        statuses = sorted(result.result().status_code for result in results)
+
+    # One change wins. The other is refused once it sees the true state: `403` when it was
+    # demoted meanwhile and no longer has the right, `409` when it would remove the last owner.
+    # Never both pass, and never a failure of the database.
+    assert statuses == [200, 403 if each_other else 409]
+    assert list(roles_of(cloned_database, organization_id).values()).count("owner") == 1
+
+
+@pytest.mark.req("CASE-ORG-013")
+def test_a_role_change_waits_for_the_organization_lock_and_checks_the_state_it_leaves(
+    cloned_database: ClonedDatabase,
+) -> None:
+    first_id, first_address = create_account(cloned_database)
+    second_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(first_id, "owner"), (second_id, "owner")]
+    )
+
+    async def scenario(client: TestClient) -> tuple[bool, int]:
+        async with business_session(cloned_database) as session, session.begin():
+            # Another change holds the organization and takes the second owner's role away.
+            await lock_organization(session, uuid.UUID(organization_id))
+            await session.execute(
+                sa.text("UPDATE memberships SET role = 'member' WHERE account_id = :account"),
+                {"account": uuid.UUID(second_id)},
+            )
+            # The first owner steps down at the same time: with two owners in the table, as far
+            # as a request that did not wait could see, it would pass.
+            request = asyncio.create_task(
+                asyncio.to_thread(change_role, client, organization_id, first_id, "member")
+            )
+            await asyncio.sleep(1.0)
+            waited = not request.done()
+        return waited, (await request).status_code
+
+    with build_api(cloned_database) as client:
+        sign_in(client, first_address)
+        waited, status = asyncio.run(scenario(client))
+
+    assert waited
+    assert status == 409
+    assert roles_of(cloned_database, organization_id) == {first_id: "owner", second_id: "member"}

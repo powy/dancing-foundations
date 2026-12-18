@@ -281,6 +281,25 @@ export const zRole = z.enum([
 ]);
 
 /**
+ * MemberResponse
+ *
+ * A member: the account that holds the place and its role.
+ */
+export const zMemberResponse = z.object({
+    account_id: z.uuid(),
+    role: zRole
+});
+
+/**
+ * MemberRoleChange
+ *
+ * The role a member is to hold.
+ */
+export const zMemberRoleChange = z.object({
+    role: zRole
+});
+
+/**
  * OrganizationResponse
  *
  * An organization as the caller sees it: its name is `null` for a personal one.
@@ -522,6 +541,18 @@ export const zOrganizationUpdatePath = z.object({
  * The organization after the change.
  */
 export const zOrganizationUpdateResponse = zOrganizationResponse;
+
+export const zOrganizationMemberUpdateBody = zMemberRoleChange;
+
+export const zOrganizationMemberUpdatePath = z.object({
+    account_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The member with the role it holds now.
+ */
+export const zOrganizationMemberUpdateResponse = zMemberResponse;
 
 /**
  * Successful Response
