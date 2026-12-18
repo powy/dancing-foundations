@@ -101,6 +101,16 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         ),
         origin="ADR-0044, ADR-0054, C08, C11",
     ),
+    "files": Permanent(
+        lifecycle=(
+            "A `pending` row that never became `ready` is removed with its object after 24 hours "
+            "(the cleanup task of the storage-consistency work); a `ready` one is kept until it is "
+            "deleted, which marks it `deleting` and a task removes the object, then the row; an "
+            "organization's deletion and an account's deletion go through the same mechanism "
+            "(the work that builds them writes the steps)"
+        ),
+        origin="ADR-0055, ADR-0059, ADR-0079, C08, C11",
+    ),
     "items": Permanent(
         lifecycle=(
             "Kept until a member deletes it, or until its organization is deleted, which deletes "

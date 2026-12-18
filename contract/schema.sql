@@ -40,6 +40,21 @@ ALTER TABLE ONLY public.credentials
 ALTER TABLE ONLY public.email_outbox
     ADD CONSTRAINT pk_email_outbox PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.files
+    ADD CONSTRAINT fk_files_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.files
+    ADD CONSTRAINT fk_files_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+ALTER TABLE ONLY public.files
+    ADD CONSTRAINT pk_files PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.files
+    ADD CONSTRAINT uq_files_organization_id_id UNIQUE (organization_id, id);
+
+ALTER TABLE ONLY public.files
+    ADD CONSTRAINT uq_files_storage_key UNIQUE (storage_key);
+
 ALTER TABLE ONLY public.idempotency_keys
     ADD CONSTRAINT fk_idempotency_keys_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
 
@@ -159,6 +174,43 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION public.files_keep_published_description() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+        OR NEW.purpose IS DISTINCT FROM OLD.purpose
+        OR NEW.account_id IS DISTINCT FROM OLD.account_id
+        OR NEW.storage_key IS DISTINCT FROM OLD.storage_key
+        OR NEW.display_name IS DISTINCT FROM OLD.display_name
+        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'a file keeps its identity, owner, key and name'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    -- An attachment stays in its organization; an account file may move to the account's new
+    -- personal organization, its key not containing the organization (ADR-0055).
+    IF NEW.organization_id IS DISTINCT FROM OLD.organization_id AND OLD.account_id IS NULL THEN
+        RAISE EXCEPTION 'a file keeps its identity, owner, key and name'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NOT ((OLD.state = 'pending' AND NEW.state IN ('pending', 'ready', 'deleting'))
+        OR (OLD.state = 'ready' AND NEW.state IN ('ready', 'deleting'))
+        OR (OLD.state = 'deleting' AND NEW.state = 'deleting')) THEN
+        RAISE EXCEPTION 'a file moves forward: pending, ready, deleting'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF OLD.state <> 'pending' AND (
+        NEW.size_bytes IS DISTINCT FROM OLD.size_bytes
+        OR NEW.detected_type IS DISTINCT FROM OLD.detected_type
+        OR (OLD.content_hash IS NOT NULL AND NEW.content_hash IS DISTINCT FROM OLD.content_hash)
+    ) THEN
+        RAISE EXCEPTION 'what a published file says of its content does not change'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
 CREATE FUNCTION public.purge_audit_events(batch_size integer) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -229,6 +281,10 @@ CREATE INDEX ix_auth_events_recorded_at ON public.auth_events USING btree (recor
 CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (account_id);
 
 CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (account_id);
+
+CREATE INDEX ix_files_account_id ON public.files USING btree (account_id);
+
+CREATE INDEX ix_files_state_created_at ON public.files USING btree (state, created_at);
 
 CREATE INDEX ix_idempotency_keys_created_at ON public.idempotency_keys USING btree (created_at);
 
@@ -356,6 +412,30 @@ CREATE TABLE public.email_outbox (
     CONSTRAINT ck_email_outbox_finished_when_final CHECK (((status = 'queued'::text) = (finished_at IS NULL))),
     CONSTRAINT ck_email_outbox_queued_row_has_content CHECK (((status <> 'queued'::text) OR ((subject IS NOT NULL) AND (text_body IS NOT NULL)))),
     CONSTRAINT ck_email_outbox_status_known CHECK ((status = ANY (ARRAY['queued'::text, 'sent'::text, 'failed'::text])))
+);
+
+CREATE TABLE public.files (
+    id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    purpose text NOT NULL,
+    account_id uuid,
+    storage_key text NOT NULL,
+    display_name text NOT NULL,
+    detected_type text,
+    size_bytes bigint,
+    content_hash text,
+    state text DEFAULT 'pending'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_files_content_hash_sha256_hex CHECK (((content_hash IS NULL) OR (content_hash ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT ck_files_display_name_length CHECK (((char_length(display_name) >= 1) AND (char_length(display_name) <= 255))),
+    CONSTRAINT ck_files_pending_has_no_content CHECK (((state <> 'pending'::text) OR ((size_bytes IS NULL) AND (detected_type IS NULL) AND (content_hash IS NULL)))),
+    CONSTRAINT ck_files_purpose_account CHECK (((purpose = 'attachment'::text) = (account_id IS NULL))),
+    CONSTRAINT ck_files_purpose_format CHECK ((purpose ~ '^[a-z][a-z_]*$'::text)),
+    CONSTRAINT ck_files_ready_has_size_and_type CHECK (((state <> 'ready'::text) OR ((size_bytes IS NOT NULL) AND (detected_type IS NOT NULL)))),
+    CONSTRAINT ck_files_size_not_negative CHECK (((size_bytes IS NULL) OR (size_bytes >= 0))),
+    CONSTRAINT ck_files_state_known CHECK ((state = ANY (ARRAY['pending'::text, 'ready'::text, 'deleting'::text]))),
+    CONSTRAINT ck_files_storage_key_from_owner CHECK ((((account_id IS NULL) AND (storage_key = ((('org/'::text || (organization_id)::text) || '/'::text) || (id)::text))) OR ((account_id IS NOT NULL) AND (storage_key = ((('account/'::text || (account_id)::text) || '/'::text) || (id)::text)))))
 );
 
 CREATE TABLE public.idempotency_keys (
@@ -501,6 +581,8 @@ CREATE TRIGGER audit_events_recorded_at BEFORE INSERT ON public.audit_events FOR
 
 CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
 
+CREATE TRIGGER files_keep_published_description BEFORE UPDATE ON public.files FOR EACH ROW EXECUTE FUNCTION public.files_keep_published_description();
+
 CREATE UNIQUE INDEX uq_invitations_one_open_per_address ON public.invitations USING btree (organization_id, email) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
 
 GRANT SELECT ON TABLE public.project_identity TO app_user;
@@ -512,6 +594,8 @@ GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
 GRANT SELECT,INSERT ON TABLE public.profiles TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.terms_acceptances TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.files TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.idempotency_keys TO app_user;
 
@@ -545,7 +629,11 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.rate_limit_counters TO app_user;
 
 GRANT UPDATE(accepted_at) ON TABLE public.invitations TO app_user;
 
+GRANT UPDATE(content_hash) ON TABLE public.files TO app_user;
+
 GRANT UPDATE(description) ON TABLE public.items TO app_user;
+
+GRANT UPDATE(detected_type) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 
@@ -563,11 +651,17 @@ GRANT UPDATE(revoked_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(role) ON TABLE public.memberships TO app_user;
 
+GRANT UPDATE(size_bytes) ON TABLE public.files TO app_user;
+
+GRANT UPDATE(state) ON TABLE public.files TO app_user;
+
 GRANT UPDATE(state) ON TABLE public.idempotency_keys TO app_user;
 
 GRANT UPDATE(title) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(token_hash) ON TABLE public.invitations TO app_user;
+
+GRANT UPDATE(updated_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
 
