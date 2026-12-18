@@ -1,6 +1,7 @@
 import { organizationGet, organizationLeave, organizationMemberRemove } from "@app/api-client";
 import { describe, expect, it } from "vitest";
-import { signUpAccount, withSession } from "../src/account.js";
+import { proofHeaders, signUpAccount, withSession } from "../src/account.js";
+import { plainFetch } from "../src/http.js";
 import { createdBy } from "./support.js";
 
 const NOBODY = "00000000-0000-4000-8000-000000000000";
@@ -41,7 +42,12 @@ describe("leaving an organization and removing a member", () => {
     const stranger = await signUpAccount();
     const created = await createdBy(owner.cookie, "Acme");
 
-    const anonymous = await organizationLeave({ path: { organization_id: created.id } });
+    // With no session, the request still carries the proof a browser sends; without it the
+    // server refuses it as a cross-site request (403) before it looks for a session.
+    const anonymous = await organizationLeave({
+      path: { organization_id: created.id },
+      headers: proofHeaders(),
+    });
     const foreignLeave = await organizationLeave({
       path: { organization_id: created.id },
       headers: withSession(stranger.cookie),
@@ -67,12 +73,14 @@ describe("leaving an organization and removing a member", () => {
     const owner = await signUpAccount();
     const created = await createdBy(owner.cookie, "Acme");
 
-    const { response, error } = await organizationMemberRemove({
-      path: { organization_id: created.id, account_id: "not-an-id" },
+    // The generated client checks each request against the contract and never sends one it
+    // refuses: this one goes by plain `fetch`, so that the server's own answer is seen.
+    const response = await plainFetch(`/api/orgs/${created.id}/members/not-an-id`, {
+      method: "DELETE",
       headers: withSession(owner.cookie),
     });
 
-    expect(response?.status).toBe(422);
-    expect((error as { code: string }).code).toBe("validation_failed");
+    expect(response.status).toBe(422);
+    expect(((await response.json()) as { code: string }).code).toBe("validation_failed");
   });
 });
