@@ -532,7 +532,11 @@ async def organization_delete(
                 request_id=current_request_id.get(),
                 headers=NO_STORE,
             )
-        deleted = await delete_organization(session, context.organization_id)
+        # What the features hold for the organization goes first: the application hands the
+        # cleanups over at assembly, since this module cannot import a feature.
+        deleted = await delete_organization(
+            session, context.organization_id, request.app.state.organization_cleanups
+        )
         # The event outlives the organization: it holds no reference to it (ADR-0077, point 2).
         await record_event(
             session,

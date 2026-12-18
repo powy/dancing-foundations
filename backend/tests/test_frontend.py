@@ -74,7 +74,7 @@ def test_a_missing_built_file_is_a_404_never_cached(served: TestClient, path: st
     assert response.headers["cache-control"] == "no-store"
 
 
-@pytest.mark.parametrize("path", ["/api", "/api/", "/api/unknown", "/api/orgs/1/items"])
+@pytest.mark.parametrize("path", ["/api", "/api/", "/api/unknown", "/api/orgs/1/things"])
 def test_an_unknown_address_under_api_is_never_the_page(served: TestClient, path: str) -> None:
     response = served.get(path)
 
@@ -183,6 +183,8 @@ def test_the_frontend_is_not_in_the_api_schema(served: TestClient) -> None:
         "/api/orgs/{organization_id}/leave",
         "/api/orgs/{organization_id}/delete",
         "/api/orgs/{organization_id}/activity",
+        "/api/orgs/{organization_id}/items",
+        "/api/orgs/{organization_id}/items/{item_id}",
         "/api/orgs/{organization_id}/invitations",
         "/api/orgs/{organization_id}/invitations/{invitation_id}",
         "/api/orgs/{organization_id}/invitations/{invitation_id}/resend",

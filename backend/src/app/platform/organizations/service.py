@@ -8,6 +8,7 @@ the caller read, so two changes from one version never overwrite each other (ADR
 
 import datetime as dt
 import uuid
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import delete, func, select, update
@@ -17,6 +18,9 @@ from app.core.identifiers import new_identifier
 from app.platform.organizations.context import OrganizationContext
 from app.platform.organizations.models import OWNER, Invitation, Membership, Organization
 from app.platform.organizations.permissions import Role
+
+# What a feature does to delete the rows it holds for an organization, on the caller's session.
+OrganizationCleanup = Callable[[AsyncSession, uuid.UUID], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -256,21 +260,46 @@ async def lock_organization_and_role(
     return await lock_role(session, context)
 
 
+async def lock_role_for_write(session: AsyncSession, context: OrganizationContext) -> Role | None:
+    """The role the caller holds now, for a route that writes rows owned by the organization.
+
+    The organization's row is locked `FOR KEY SHARE` first, then the caller's membership `FOR
+    SHARE` (ADR-0054, ADR-0069): a deletion or a removal, which hold the organization `FOR UPDATE`,
+    finish before the write starts, so a write never meets a vanished organization (a foreign key
+    failure) or a member who was just removed. Writers of one organization do not wait for each
+    other. `None` when the organization is gone or the caller left.
+    """
+    found = await session.scalar(
+        select(Organization.id)
+        .where(Organization.id == context.organization_id)
+        .with_for_update(read=True, key_share=True)
+    )
+    if found is None:
+        return None
+    return await lock_role(session, context)
+
+
 @dataclass(frozen=True)
 class OrganizationDeleted:
     """The organization, its memberships and its invitations are gone."""
 
 
 async def delete_organization(
-    session: AsyncSession, organization_id: uuid.UUID
+    session: AsyncSession,
+    organization_id: uuid.UUID,
+    cleanups: Sequence[OrganizationCleanup],
 ) -> OrganizationDeleted:
     """Delete a team organization with everything that belongs to it (C11).
 
     The caller holds the organization's lock (`lock_organization`), has asked `can()` and has
     refused a personal organization, which goes with its account. Each table is deleted in turn,
     the organization last, since the others refer to it (ADR-0044): the database cascades nothing.
-    Whatever other tables hold for an organization is deleted here when they exist.
+    The features' tables are deleted first, by the `cleanups` the application hands over (a
+    platform module never imports a feature): each deletes what its feature holds for the
+    organization, on the same session.
     """
+    for cleanup in cleanups:
+        await cleanup(session, organization_id)
     await session.execute(delete(Invitation).where(Invitation.organization_id == organization_id))
     await session.execute(delete(Membership).where(Membership.organization_id == organization_id))
     deleted = await session.scalar(

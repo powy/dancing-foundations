@@ -1,0 +1,113 @@
+"""The items of an organization: create, read, list and delete (C03, ADR-0044).
+
+Every function takes the session of the caller's unit of work and the organization it works in,
+and every query is scoped by that organization: an item of another one is never found, so the
+route answers `404` and nothing says it exists (ADR-0054). Permissions are the route's, asked of
+`can()` before it calls here.
+"""
+
+import datetime as dt
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy import delete, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.identifiers import new_identifier
+from app.core.pagination import Position
+from app.features.items.models import Item
+
+
+@dataclass(frozen=True)
+class StoredItem:
+    """An item as stored."""
+
+    id: uuid.UUID
+    created_by: uuid.UUID
+    title: str
+    description: str | None
+    version: int
+    created_at: dt.datetime
+    updated_at: dt.datetime
+
+
+def _stored(row: Item) -> StoredItem:
+    return StoredItem(
+        id=row.id,
+        created_by=row.created_by,
+        title=row.title,
+        description=row.description,
+        version=row.version,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+@dataclass(frozen=True)
+class NewItem:
+    """What creating an item needs, parsed by the caller."""
+
+    organization_id: uuid.UUID
+    created_by: uuid.UUID
+    title: str
+    description: str | None
+    created_at: dt.datetime
+
+
+async def create_item(session: AsyncSession, new: NewItem) -> StoredItem:
+    """Write an item at version 1."""
+    item = Item(
+        id=new_identifier(),
+        organization_id=new.organization_id,
+        created_by=new.created_by,
+        title=new.title,
+        description=new.description,
+        version=1,
+        created_at=new.created_at,
+        updated_at=new.created_at,
+    )
+    session.add(item)
+    await session.flush()
+    return _stored(item)
+
+
+async def read_item(
+    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID
+) -> StoredItem | None:
+    """The item, or `None` when this organization has none with that identifier."""
+    row = await session.scalar(
+        select(Item).where(Item.organization_id == organization_id, Item.id == item_id)
+    )
+    return None if row is None else _stored(row)
+
+
+async def list_items(
+    session: AsyncSession, organization_id: uuid.UUID, after: Position | None, limit: int
+) -> list[StoredItem]:
+    """Up to `limit` items after `after`, newest first, the identifier breaking ties (ADR-0060)."""
+    statement = (
+        select(Item)
+        .where(Item.organization_id == organization_id)
+        .order_by(Item.created_at.desc(), Item.id.desc())
+        .limit(limit)
+    )
+    if after is not None:
+        statement = statement.where(tuple_(Item.created_at, Item.id) < tuple_(after.at, after.id))
+    return [_stored(row) for row in (await session.scalars(statement)).all()]
+
+
+async def delete_item(
+    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID
+) -> bool:
+    """Delete the item; `False` when this organization has none with that identifier."""
+    deleted = await session.scalar(
+        delete(Item)
+        .where(Item.organization_id == organization_id, Item.id == item_id)
+        .returning(Item.id)
+    )
+    return deleted is not None
+
+
+async def delete_items_of_organization(session: AsyncSession, organization_id: uuid.UUID) -> None:
+    """Delete every item of an organization: its cleanup when the organization is deleted (C11)."""
+    await session.execute(delete(Item).where(Item.organization_id == organization_id))

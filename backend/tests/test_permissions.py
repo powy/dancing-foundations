@@ -14,6 +14,9 @@ PLAIN_CASES = [
     (Action.MEMBER_LIST, {OWN, ADM, MEM}),
     (Action.MEMBER_LEAVE, {OWN, ADM, MEM}),
     (Action.AUDIT_READ, {OWN}),
+    (Action.ITEM_VIEW, {OWN, ADM, MEM}),
+    (Action.ITEM_CREATE, {OWN, ADM, MEM}),
+    (Action.ITEM_DELETE, {OWN, ADM}),
 ]
 
 

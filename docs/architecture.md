@@ -36,4 +36,4 @@ Inside a feature, substantial business rules are pure functions and simple CRUD 
 
 ## Reference module
 
-`features/items/`, once it is built: copy its patterns.
+`features/items/`, built in part (table, create, read, list, delete): copy its patterns.
