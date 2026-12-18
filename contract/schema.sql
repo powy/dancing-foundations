@@ -438,7 +438,7 @@ CREATE TABLE public.rate_limit_counters (
     key text NOT NULL,
     window_start timestamp with time zone NOT NULL,
     window_end timestamp with time zone NOT NULL,
-    count integer NOT NULL,
+    count bigint NOT NULL,
     CONSTRAINT ck_rate_limit_counters_count_positive CHECK ((count > 0)),
     CONSTRAINT ck_rate_limit_counters_window_ordered CHECK ((window_end > window_start))
 );
