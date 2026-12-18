@@ -37,6 +37,21 @@ ALTER TABLE ONLY public.credentials
 ALTER TABLE ONLY public.email_outbox
     ADD CONSTRAINT pk_email_outbox PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT fk_invitations_invited_by_accounts FOREIGN KEY (invited_by) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT fk_invitations_organization_id_organizations FOREIGN KEY (organization_id) REFERENCES public.organizations(id);
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT pk_invitations PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT uq_invitations_organization_id_id UNIQUE (organization_id, id);
+
+ALTER TABLE ONLY public.invitations
+    ADD CONSTRAINT uq_invitations_token_hash UNIQUE (token_hash);
+
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT fk_memberships_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
 
@@ -160,6 +175,8 @@ CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (acco
 
 CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (account_id);
 
+CREATE INDEX ix_invitations_invited_by ON public.invitations USING btree (invited_by);
+
 CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (account_id);
 
 CREATE INDEX ix_oidc_exchanges_expires_at ON public.oidc_exchanges USING btree (expires_at);
@@ -260,6 +277,23 @@ CREATE TABLE public.email_outbox (
     CONSTRAINT ck_email_outbox_status_known CHECK ((status = ANY (ARRAY['queued'::text, 'sent'::text, 'failed'::text])))
 );
 
+CREATE TABLE public.invitations (
+    id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    email text NOT NULL,
+    role text NOT NULL,
+    token_hash bytea NOT NULL,
+    invited_by uuid NOT NULL,
+    language text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    accepted_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    CONSTRAINT ck_invitations_accepted_or_revoked_not_both CHECK (((accepted_at IS NULL) OR (revoked_at IS NULL))),
+    CONSTRAINT ck_invitations_role_is_known CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'member'::text]))),
+    CONSTRAINT ck_invitations_token_hash_is_a_sha256 CHECK ((length(token_hash) = 32))
+);
+
 CREATE TABLE public.memberships (
     id uuid NOT NULL,
     organization_id uuid NOT NULL,
@@ -356,9 +390,13 @@ CREATE TABLE public.terms_acceptances (
 
 CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
 
+CREATE UNIQUE INDEX uq_invitations_one_open_per_address ON public.invitations USING btree (organization_id, email) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
+
 GRANT SELECT ON TABLE public.project_identity TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.invitations TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.memberships TO app_user;
 
@@ -388,9 +426,19 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.email_outbox TO app_user;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.rate_limit_counters TO app_user;
 
+GRANT UPDATE(accepted_at) ON TABLE public.invitations TO app_user;
+
+GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
+
+GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
+
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
 
+GRANT UPDATE(revoked_at) ON TABLE public.invitations TO app_user;
+
 GRANT UPDATE(role) ON TABLE public.memberships TO app_user;
+
+GRANT UPDATE(token_hash) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
 

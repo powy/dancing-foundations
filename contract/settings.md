@@ -46,6 +46,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_SIGN_UP_LINK_LIFETIME_SECONDS` | integer | `86400` | How long the link of a sign-up email can be used, 24 hours; at least 1. |
 | `APP_RESET_LINK_LIFETIME_SECONDS` | integer | `1800` | How long the link of a password reset email can be used, 30 minutes; at least 1. A reset request needs `APP_PUBLIC_URL` too. |
 | `APP_EMAIL_CHANGE_LINK_LIFETIME_SECONDS` | integer | `1800` | How long the link of an email change, sent to the new address, can be used, 30 minutes; at least 1. A change request needs `APP_PUBLIC_URL` too. |
+| `APP_INVITATION_LIFETIME_SECONDS` | integer | `604800` | How long the link of an invitation to an organization can be used, 7 days; at least 1. Inviting needs `APP_PUBLIC_URL` too. |
 | `APP_PASSWORD_MINIMUM_LENGTH` | integer | `12` | The fewest characters of a new password; from 8 to 128. A project with higher stakes sets 15 (C02). |
 | `APP_TERMS_VERSION` | text | `1` | The version of the terms of use a person accepts at sign-up: letters, digits, `.`, `_` and `-`, 1 to 64 characters (C09). |
 | `APP_RATE_LIMIT_SECRET` | text | `none` | The key of the fingerprints the rate-limit counters are kept under (ADR-0085); the same in every copy of the application, and derived from no password; at least 16 characters. Unset in production, the limited routes answer `503` with the code `service_unavailable` and nothing is hashed or sent; development and tests use a fixed value of their own. Never logged. |
@@ -60,6 +61,9 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | integer | `3600` | The fixed window of the password reset limits, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_RESET_ADDRESS_MAX` | integer | `10` | Reset requests one client address may make in a window; from 1 to 10000; at least the email limit. Over it: `429`. |
 | `APP_RATE_LIMIT_RESET_EMAIL_MAX` | integer | `3` | Reset requests for one email, from any address, in a window; from 1 to 10000. Over it: the usual `202` and no email. |
+| `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | integer | `3600` | The fixed window of the invitation limit, one hour; from 1 to 86400. |
+| `APP_RATE_LIMIT_INVITATION_MAX` | integer | `30` | Invitations one member may send or send again in one organization in a window; from 1 to 10000. Over it: `429`. |
+| `APP_RATE_LIMIT_INVITATION_SENDER_MAX` | integer | `60` | Invitations one member may send or send again, in all their organizations together, in a window; from 1 to 10000. Over it: `429`. |
 | `APP_OIDC_ISSUER` | text | `none` | The address of an external OpenID Connect provider, `http` or `https` with no query (`https://accounts.example.org`); the sign-in through a provider is on only when this, `APP_OIDC_CLIENT_ID` and `APP_OIDC_CLIENT_SECRET` are all set, and needs `APP_PUBLIC_URL`, where the provider returns (`/api/auth/oidc/callback`). Only some of the three set, or no public address, stops the process at start; in production the address must be `https`. Unset, the routes of the provider answer `404` (ADR-0017). |
 | `APP_OIDC_CLIENT_ID` | text | `none` | The identifier this application has at the provider; 1 to 255 characters. |
 | `APP_OIDC_CLIENT_SECRET` | text | `none` | The secret this application has at the provider. Never logged or copied to an error. |

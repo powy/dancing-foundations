@@ -271,6 +271,81 @@ export type InvalidLinkProblem = {
 };
 
 /**
+ * InvitationCreation
+ *
+ * Whom to invite and with which role.
+ */
+export type InvitationCreation = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Language
+     */
+    language?: string | null;
+    role: Role;
+};
+
+/**
+ * InvitationLink
+ *
+ * The `token` of an invitation link's fragment, which the page reads and sends here.
+ */
+export type InvitationLink = {
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * InvitationResponse
+ *
+ * An invitation as its senders see it: never its token.
+ */
+export type InvitationResponse = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    role: Role;
+};
+
+/**
+ * InvitationSeenResponse
+ *
+ * What a link shows before it is accepted: where, to whom and with which role.
+ */
+export type InvitationSeenResponse = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Organization Name
+     */
+    organization_name: string;
+    role: Role;
+};
+
+/**
  * Liveness
  */
 export type Liveness = {
@@ -299,6 +374,19 @@ export type MemberResponse = {
  * The role a member is to hold.
  */
 export type MemberRoleChange = {
+    role: Role;
+};
+
+/**
+ * MembershipResponse
+ *
+ * The place an accepted invitation gave: the organization and the role.
+ */
+export type MembershipResponse = {
+    /**
+     * Organization Id
+     */
+    organization_id: string;
     role: Role;
 };
 
@@ -1319,6 +1407,76 @@ export type ConfigGetResponses = {
 
 export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
 
+export type InvitationAcceptData = {
+    body: InvitationLink;
+    path?: never;
+    query?: never;
+    url: '/api/invitations/accept';
+};
+
+export type InvitationAcceptErrors = {
+    /**
+     * Invalid link
+     */
+    400: InvalidLinkProblem;
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type InvitationAcceptError = InvitationAcceptErrors[keyof InvitationAcceptErrors];
+
+export type InvitationAcceptResponses = {
+    /**
+     * The account is a member of the organization, with the role.
+     */
+    200: MembershipResponse;
+};
+
+export type InvitationAcceptResponse = InvitationAcceptResponses[keyof InvitationAcceptResponses];
+
+export type InvitationLookupData = {
+    body: InvitationLink;
+    path?: never;
+    query?: never;
+    url: '/api/invitations/lookup';
+};
+
+export type InvitationLookupErrors = {
+    /**
+     * Invalid link
+     */
+    400: InvalidLinkProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type InvitationLookupError = InvitationLookupErrors[keyof InvitationLookupErrors];
+
+export type InvitationLookupResponses = {
+    /**
+     * The organization, the address and the role the link offers.
+     */
+    200: InvitationSeenResponse;
+};
+
+export type InvitationLookupResponse = InvitationLookupResponses[keyof InvitationLookupResponses];
+
 export type OrganizationCreateData = {
     body: OrganizationCreation;
     path?: never;
@@ -1451,6 +1609,160 @@ export type OrganizationUpdateResponses = {
 };
 
 export type OrganizationUpdateResponse = OrganizationUpdateResponses[keyof OrganizationUpdateResponses];
+
+export type OrganizationInvitationCreateData = {
+    body: InvitationCreation;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/invitations';
+};
+
+export type OrganizationInvitationCreateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type OrganizationInvitationCreateError = OrganizationInvitationCreateErrors[keyof OrganizationInvitationCreateErrors];
+
+export type OrganizationInvitationCreateResponses = {
+    /**
+     * The invitation, sent by email to the address.
+     */
+    201: InvitationResponse;
+};
+
+export type OrganizationInvitationCreateResponse = OrganizationInvitationCreateResponses[keyof OrganizationInvitationCreateResponses];
+
+export type OrganizationInvitationRevokeData = {
+    body?: never;
+    path: {
+        /**
+         * Invitation Id
+         */
+        invitation_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/invitations/{invitation_id}';
+};
+
+export type OrganizationInvitationRevokeErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationInvitationRevokeError = OrganizationInvitationRevokeErrors[keyof OrganizationInvitationRevokeErrors];
+
+export type OrganizationInvitationRevokeResponses = {
+    /**
+     * The invitation is revoked: its link no longer works.
+     */
+    204: void;
+};
+
+export type OrganizationInvitationRevokeResponse = OrganizationInvitationRevokeResponses[keyof OrganizationInvitationRevokeResponses];
+
+export type OrganizationInvitationResendData = {
+    body?: never;
+    path: {
+        /**
+         * Invitation Id
+         */
+        invitation_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/invitations/{invitation_id}/resend';
+};
+
+export type OrganizationInvitationResendErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type OrganizationInvitationResendError = OrganizationInvitationResendErrors[keyof OrganizationInvitationResendErrors];
+
+export type OrganizationInvitationResendResponses = {
+    /**
+     * The invitation, with a new link sent by email; the old one is dead.
+     */
+    200: InvitationResponse;
+};
+
+export type OrganizationInvitationResendResponse = OrganizationInvitationResendResponses[keyof OrganizationInvitationResendResponses];
 
 export type OrganizationMemberUpdateData = {
     body: MemberRoleChange;
