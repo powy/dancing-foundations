@@ -16,6 +16,7 @@ An owner can delete a team organization with all it holds (C11, ADR-0044, ADR-00
 - To confirm: no grace period, and the name is compared exactly after trimming (case counts); a mismatch is `422` with the field code `invalid_choice`. Alternative: soft deletion with cancellation, a case-insensitive comparison. Logged as a decision.
 - To confirm: the proof is asked before the role, so an admin with a stale proof is asked for the password before being told `403 forbidden` (written in `CASE-ORG-033`). Alternative: check the role first, which needs the proof inside the unit of work.
 - To confirm: no audit record and no log line for the deletion, since the audit is built by the next item (`organization.deleted`, ADR-0077).
+- Correction (2026-12-18): CI's compatibility job ran main's tests of the application role's rights, which this branch changes on purpose (`DELETE` on `organizations` and `invitations`, ADR-0081): `test:main-on-new-schema` deselects the three that check it, like the tests already in its list (the fourth one that failed, in `test_sign_up.py`, is deselected below it, by leave-and-remove).
 
 ## Findings
 - `mise run conformance` has 5 failing cases in tests of earlier items (`CONF-ORG-002`, `CONF-ORG-005`, `CONF-ORG-009`, `CONF-ORG-011` twice). The anonymous calls of `leaving.test.ts` send no CSRF proof headers (`proofHeaders()`), which is the likely cause. They were not run on the base branch. This item's cases pass.

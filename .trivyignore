@@ -3,3 +3,9 @@
 CVE-2026-119586
 # expires 2026-12-31: busybox 1.38.0-r9 in the pinned python:3.14.10-alpine base; the rebuilt base with r10 is not published yet, and the application never runs busybox's awk
 CVE-2026-38753
+# expires 2026-12-31: busybox 1.38.0-r9 in the pinned python:3.14.10-alpine base; the rebuilt base with r12 is not published yet, and the application never runs busybox's wget, whose FTP resume has the flaw
+CVE-2026-124747
+# expires 2026-12-31: busybox 1.38.0-r9 in the pinned python:3.14.10-alpine base; the rebuilt base with r13 is not published yet, and no outside input reaches busybox's shell: the image starts the server without a shell and has no shell health check
+CVE-2026-38755
+# expires 2026-12-31: busybox 1.38.0-r9 in the pinned python:3.14.10-alpine base; the rebuilt base with r11 is not published yet, and the application never runs busybox's wget, whose HTTP request line has the flaw
+CVE-2025-60876
