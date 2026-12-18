@@ -112,16 +112,24 @@ def register_task[Arguments: BaseModel](
     *,
     retries: int = 0,
     backoff_base_seconds: int = 2,
+    periodic_cron: str | None = None,
 ) -> None:
     """Make the worker run `handler` for the jobs of `task`; an exception retries the job.
 
     The arguments are parsed into the task's model before the handler runs (ADR-0047). The
     handler must be idempotent: a job can run again after a crash or a retry (ADR-0052). A
     job is retried up to `retries` times, waiting `backoff_base_seconds ** n` seconds before
-    retry n. Call it at import, once per task: the worker knows the tasks its imports register.
+    retry n. With `periodic_cron` the worker runs it on that schedule: its arguments model then
+    has the one field `timestamp: int`, the tick's time. Call it at import, once per task: the worker knows the tasks its imports register.
     """
 
     async def run(raw: dict[str, Any], attempt: int, is_last_attempt: bool) -> None:  # noqa: FBT001
         await handler(task.arguments.model_validate(raw), TaskRun(attempt, is_last_attempt))
 
-    register_handler(task.name, run, retries=retries, backoff_base_seconds=backoff_base_seconds)
+    register_handler(
+        task.name,
+        run,
+        retries=retries,
+        backoff_base_seconds=backoff_base_seconds,
+        periodic_cron=periodic_cron,
+    )
