@@ -14,6 +14,7 @@ An organization can now have several owners, and it always keeps one (C11, ADR-0
 - To confirm: the refusal of the last owner's change is the generic `409 conflict`, with no code of its own. Alternative: a dedicated public code (`last_owner_required`) for the interface to tell it from other conflicts; it is additive and can be added with the members page.
 - To confirm: the route takes no `If-Match`: a role is a value set by an authority, not text edited from a version read, and the lock decides every race. Asking for the role already held is `200` with no write.
 - To confirm: the list of members, the frontend page and the audit event of a role change are left to later items (the list needs the cursor pagination helper, the members page comes with invitations, the audit log is its own item). Without the list, only a caller who knows the account identifier can use the route.
+- Correction (2026-12-18): CI's `CONF-ORG-005` case for a role that does not exist and an unknown field failed, because the generated client validates each request and never sent the invalid ones → the case now sends those three bodies with plain `fetch` (`plainFetch`, with the session and proof headers), as `conformance/auth/sign-in.test.ts` does; the valid cases keep the generated client.
 - To confirm: an unknown target account and a member of another organization are both `404 not_found` for a caller who is a member, and a role change of the personal organization's only owner is `409` like any last owner.
 
 ## Findings
