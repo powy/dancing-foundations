@@ -1,6 +1,7 @@
 import { organizationGet, organizationMemberUpdate } from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import { signUpAccount, withSession } from "../src/account.js";
+import { plainFetch } from "../src/http.js";
 import { createdBy } from "./support.js";
 
 // The roles of an organization (C11, ADR-0044, ADR-0069). What needs a second member, which needs
@@ -50,14 +51,16 @@ describe("PATCH /api/orgs/{organization_id}/members/{account_id}", () => {
     const owner = await signUpAccount();
     const created = await createdBy(owner.cookie, "Acme");
 
+    // The generated client checks each request against the contract and never sends one it
+    // refuses: these go by plain `fetch`, so that the server's own answer is seen.
     const answers = [];
     for (const body of [{ role: "boss" }, { role: "owner", x: 1 }, {}]) {
-      const { response, error } = await organizationMemberUpdate({
-        path: { organization_id: created.id, account_id: owner.accountId },
-        body: body as { role: "owner" },
-        headers: withSession(owner.cookie),
+      const response = await plainFetch(`/api/orgs/${created.id}/members/${owner.accountId}`, {
+        method: "PATCH",
+        headers: { ...withSession(owner.cookie), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       });
-      answers.push([response?.status, (error as { code: string }).code]);
+      answers.push([response.status, ((await response.json()) as { code: string }).code]);
     }
 
     expect(answers).toEqual(Array(3).fill([422, "validation_failed"]));
