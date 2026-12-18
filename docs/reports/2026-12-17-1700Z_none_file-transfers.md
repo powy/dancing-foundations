@@ -18,6 +18,7 @@ Files can now be uploaded and downloaded (ADR-0058). A member announces a file w
 - To confirm: deleting an organization deletes the rows of its files but not their objects (no storage call inside a transaction); the reconciliation of the next item is the one that finds an object with no row.
 - To confirm: a zero-byte file is refused with 415, since no type can be detected from no bytes.
 - To confirm: the tests that followed the new routes (route lists, the migration head, the code list of "awaiting the first route", now empty) were changed to match, since `payload_too_large` is now declared by a route.
+- Correction (2026-12-18): Squawk refused the check constraint on `files`, added and validated at once. It stays so, as an exception of ADR-0075 written in the revision: the table is new, created two revisions earlier, and holds no row wherever the scan could block writes, since the file routes answer `503` until a storage directory is set. The rest of ADR-0075's recipe (`NOT VALID`, then `VALIDATE` in a revision of its own) was judged not worth it for an empty table.
 
 ## Findings
 - The test client of the backend sends the CSRF proof on every request, which hid that a signed direct upload failed the CSRF guard for a client following the protocol; the test of the signed address now uses a client with neither a session nor a proof.
