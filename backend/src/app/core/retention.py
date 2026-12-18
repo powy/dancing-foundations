@@ -91,21 +91,26 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     ),
     "organizations": Permanent(
         lifecycle=(
-            "Kept while it has a member; the personal one goes with its account's deletion, a "
-            "team one by the rule of C11 (the work that builds the deletion writes the steps)"
+            "Kept while it has a member; a team one is deleted by an owner, with its memberships "
+            "and invitations, in one transaction (C11); the personal one goes with its account's "
+            "deletion (the work that builds it writes the steps)"
         ),
         origin="ADR-0044, ADR-0054, C08, C11",
     ),
     "invitations": Delay(
         days=30,
         starts_at="Expiry, acceptance or revocation, whichever comes first",
-        purge_condition="The invitation is expired, accepted or revoked; an open one that has not expired is never purged",
+        purge_condition=(
+            "The invitation is expired, accepted or revoked; an open one that has not expired is "
+            "never purged, but it goes with its organization's deletion (C11)"
+        ),
         origin="ADR-0079, C11",
     ),
     "memberships": Permanent(
         lifecycle=(
             "Kept while the member belongs to the organization; deleted when the member leaves or is "
-            "removed (C11), or with the account's deletion (the work that builds it writes the steps)"
+            "removed (C11), with its organization's deletion, or with the account's deletion (the "
+            "work that builds it writes the steps)"
         ),
         origin="ADR-0044, C08, C11",
     ),

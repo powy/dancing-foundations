@@ -465,6 +465,18 @@ export type OrganizationCreation = {
 };
 
 /**
+ * OrganizationDeletion
+ *
+ * The confirmation of a deletion: the organization's name, typed as it is written.
+ */
+export type OrganizationDeletion = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * OrganizationResponse
  *
  * An organization as the caller sees it: its name is `null` for a personal one.
@@ -1609,6 +1621,58 @@ export type OrganizationUpdateResponses = {
 };
 
 export type OrganizationUpdateResponse = OrganizationUpdateResponses[keyof OrganizationUpdateResponses];
+
+export type OrganizationDeleteData = {
+    body: OrganizationDeletion;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/delete';
+};
+
+export type OrganizationDeleteErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Response 403 Organization Delete
+     *
+     * Forbidden, Recent sign-in required
+     */
+    403: ({
+        code: 'forbidden';
+    } & ForbiddenProblem) | ({
+        code: 'reauthentication_required';
+    } & ReauthenticationRequiredProblem);
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationDeleteError = OrganizationDeleteErrors[keyof OrganizationDeleteErrors];
+
+export type OrganizationDeleteResponses = {
+    /**
+     * The organization and everything in it no longer exist.
+     */
+    204: void;
+};
+
+export type OrganizationDeleteResponse = OrganizationDeleteResponses[keyof OrganizationDeleteResponses];
 
 export type OrganizationInvitationCreateData = {
     body: InvitationCreation;

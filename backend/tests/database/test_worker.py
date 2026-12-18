@@ -58,7 +58,7 @@ def test_the_worker_refuses_a_database_that_is_behind_the_code(
     owner_query(
         cloned_database,
         "UPDATE alembic_version SET version_num = 'accad2b8bbbd' "
-        "WHERE version_num = '7b5e3d9f2a64'",
+        "WHERE version_num = '8c6f4a0e3b75'",
     )
 
     outcome, log = run_to_the_end(cloned_database, tmp_path)
