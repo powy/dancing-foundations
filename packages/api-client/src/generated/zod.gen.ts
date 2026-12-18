@@ -114,6 +114,19 @@ export const zFieldError = z.object({
 });
 
 /**
+ * FileResponse
+ *
+ * A published file.
+ */
+export const zFileResponse = z.object({
+    created_at: z.iso.datetime(),
+    id: z.uuid(),
+    name: z.string(),
+    size_bytes: z.int(),
+    type: z.string()
+});
+
+/**
  * InvitationLink
  *
  * The `token` of an invitation link's fragment, which the page reads and sends here.
@@ -337,6 +350,19 @@ export const zPasswordResetCompleteRequest = z.object({
 export const zPasswordResetRequest = z.object({
     email: z.string().max(320),
     language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
+});
+
+/**
+ * PayloadTooLargeProblem
+ */
+export const zPayloadTooLargeProblem = z.object({
+    code: z.literal('payload_too_large'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(413),
+    title: z.string(),
+    type: z.literal('/problems/payload-too-large')
 });
 
 /**
@@ -578,6 +604,43 @@ export const zUnauthenticatedProblem = z.object({
 });
 
 /**
+ * UnsupportedMediaTypeProblem
+ */
+export const zUnsupportedMediaTypeProblem = z.object({
+    code: z.literal('unsupported_media_type'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(415),
+    title: z.string(),
+    type: z.literal('/problems/unsupported-media-type')
+});
+
+/**
+ * UploadRequest
+ *
+ * What a person announces: the use, the file's name, its size and its type.
+ */
+export const zUploadRequest = z.object({
+    name: z.string().min(1).max(255).regex(/^[^\x00]*$/),
+    policy: z.string().max(64).regex(/^[a-z][a-z_]*$/),
+    size_bytes: z.int().gte(0),
+    type: z.string().max(255)
+});
+
+/**
+ * UploadResponse
+ *
+ * Where and how to send the bytes of the file just announced.
+ */
+export const zUploadResponse = z.object({
+    file_id: z.uuid(),
+    headers: z.record(z.string(), z.string()),
+    method: z.string(),
+    upload_url: z.string()
+});
+
+/**
  * ValidationFailedProblem
  */
 export const zValidationFailedProblem = z.object({
@@ -757,6 +820,59 @@ export const zOrganizationDeletePath = z.object({
  * The organization and everything in it no longer exist.
  */
 export const zOrganizationDeleteResponse = z.void();
+
+export const zFilesStartUploadBody = zUploadRequest;
+
+export const zFilesStartUploadPath = z.object({
+    organization_id: z.uuid()
+});
+
+/**
+ * The file is announced; send its bytes to `upload_url`.
+ */
+export const zFilesStartUploadResponse = zUploadResponse;
+
+export const zFilesGetPath = z.object({
+    file_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The file.
+ */
+export const zFilesGetResponse = zFileResponse;
+
+export const zFilesCompleteUploadPath = z.object({
+    file_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The file is ready.
+ */
+export const zFilesCompleteUploadResponse = zFileResponse;
+
+export const zFilesDownloadPath = z.object({
+    file_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The file's bytes, always as an attachment.
+ */
+export const zFilesDownloadResponse = z.string();
+
+export const zFilesUploadContentBody = z.string();
+
+export const zFilesUploadContentPath = z.object({
+    file_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The content is stored and the file is ready.
+ */
+export const zFilesUploadContentResponse = zFileResponse;
 
 export const zOrganizationInvitationCreateBody = zInvitationCreation;
 

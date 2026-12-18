@@ -214,6 +214,12 @@ class Settings(BaseSettings):
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
 
+    # File storage on local disk (ADR-0055, ADR-0057): the folder the objects live in, and the key
+    # that signs the URLs of direct uploads. Unset, the file routes answer 503; the signing key is
+    # derived from nothing, and development and tests use a fixed value of their own.
+    storage_directory: Path | None = None
+    storage_signing_secret: Annotated[SecretStr | None, Field(repr=False)] = None
+
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     # OpenTelemetry (ADR-0050). The SDK reads `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER` and
@@ -303,6 +309,25 @@ class Settings(BaseSettings):
             message = f"APP_RATE_LIMIT_SECRET must have at least {MIN_RATE_LIMIT_SECRET_LENGTH} characters"
             raise ValueError(message)
         return value
+
+    @field_validator("storage_signing_secret", mode="after")
+    @classmethod
+    def _storage_signing_secret_is_long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < MIN_RATE_LIMIT_SECRET_LENGTH:
+            message = (
+                f"APP_STORAGE_SIGNING_SECRET must have at least {MIN_RATE_LIMIT_SECRET_LENGTH} "
+                "characters"
+            )
+            raise ValueError(message)
+        return value
+
+    def storage_signing_secret_bytes(self) -> bytes | None:
+        """The key that signs direct upload URLs, or `None` when production has none set."""
+        if self.storage_signing_secret is not None:
+            return self.storage_signing_secret.get_secret_value().encode()
+        if self.environment is Environment.PRODUCTION:
+            return None
+        return b"development-storage-signing-secret"
 
     @model_validator(mode="after")
     def _rate_limits_are_consistent(self) -> Self:
