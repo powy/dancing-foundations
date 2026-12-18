@@ -97,6 +97,14 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         ),
         origin="ADR-0044, ADR-0054, C08, C11",
     ),
+    "items": Permanent(
+        lifecycle=(
+            "Kept until a member deletes it, or until its organization is deleted, which deletes "
+            "its items first (C03, C11); an account's deletion keeps the items it created, whose "
+            "author stays valid as an anonymized account"
+        ),
+        origin="ADR-0044, C03, C08, C11",
+    ),
     "invitations": Delay(
         days=30,
         starts_at="Expiry, acceptance or revocation, whichever comes first",

@@ -404,6 +404,74 @@ export type InvitationSeenResponse = {
 };
 
 /**
+ * ItemCreation
+ *
+ * What a person gives to create an item.
+ */
+export type ItemCreation = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * ItemPage
+ *
+ * A page of items, newest first, and the cursor of the next page when there is one.
+ */
+export type ItemPage = {
+    /**
+     * Items
+     */
+    items: Array<ItemResponse>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
+ * ItemResponse
+ *
+ * An item as the caller sees it.
+ */
+export type ItemResponse = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * Liveness
  */
 export type Liveness = {
@@ -1940,6 +2008,195 @@ export type OrganizationInvitationResendResponses = {
 };
 
 export type OrganizationInvitationResendResponse = OrganizationInvitationResendResponses[keyof OrganizationInvitationResendResponses];
+
+export type ItemsListData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * The page size: 50 by default, 100 at most; a larger one is capped.
+         */
+        limit?: number | null;
+    };
+    url: '/api/orgs/{organization_id}/items';
+};
+
+export type ItemsListErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type ItemsListError = ItemsListErrors[keyof ItemsListErrors];
+
+export type ItemsListResponses = {
+    /**
+     * A page of the organization's items, newest first.
+     */
+    200: ItemPage;
+};
+
+export type ItemsListResponse = ItemsListResponses[keyof ItemsListResponses];
+
+export type ItemsCreateData = {
+    body: ItemCreation;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items';
+};
+
+export type ItemsCreateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type ItemsCreateError = ItemsCreateErrors[keyof ItemsCreateErrors];
+
+export type ItemsCreateResponses = {
+    /**
+     * The item, created by the caller.
+     */
+    201: ItemResponse;
+};
+
+export type ItemsCreateResponse = ItemsCreateResponses[keyof ItemsCreateResponses];
+
+export type ItemsDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items/{item_id}';
+};
+
+export type ItemsDeleteErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type ItemsDeleteError = ItemsDeleteErrors[keyof ItemsDeleteErrors];
+
+export type ItemsDeleteResponses = {
+    /**
+     * The item is deleted.
+     */
+    204: void;
+};
+
+export type ItemsDeleteResponse = ItemsDeleteResponses[keyof ItemsDeleteResponses];
+
+export type ItemsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items/{item_id}';
+};
+
+export type ItemsGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type ItemsGetError = ItemsGetErrors[keyof ItemsGetErrors];
+
+export type ItemsGetResponses = {
+    /**
+     * The item.
+     */
+    200: ItemResponse;
+};
+
+export type ItemsGetResponse = ItemsGetResponses[keyof ItemsGetResponses];
 
 export type OrganizationLeaveData = {
     body?: never;
