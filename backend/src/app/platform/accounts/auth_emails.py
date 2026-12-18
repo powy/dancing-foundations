@@ -9,7 +9,6 @@ The texts and the links are described in `contract/emails/`.
 
 import math
 from dataclasses import dataclass
-from html import escape
 from typing import assert_never
 
 from foundation_auth.email_change import (
@@ -27,7 +26,7 @@ from foundation_auth.sign_up import AccountExistsEmail, AuthEmail, SignUpLinkEma
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.email_catalogs import load_catalog
-from app.platform.email.api import EmailToSend, queue_email
+from app.platform.email.api import EmailToSend, Layout, layout_message, queue_email
 
 FOOTER = "You received this email because of your account at %(application)s."
 SECONDS_PER_HOUR = 3600
@@ -62,30 +61,7 @@ def sign_in_link(public_url: str) -> str:
     return f"{public_url}/sign-in"
 
 
-@dataclass(frozen=True)
-class Layout:
-    """The parts of one email: a subject, a line, a link, closing lines and the footer."""
-
-    subject: str
-    before_link: str
-    link: str
-    after_link: tuple[str, ...]
-    footer: str
-
-
-def _message(recipient: str, layout: Layout) -> EmailToSend:
-    text = "\n\n".join(
-        [layout.before_link, layout.link, *layout.after_link, f"-- \n{layout.footer}"]
-    )
-    html = "".join(
-        [
-            f"<p>{escape(layout.before_link)}</p>",
-            f'<p><a href="{escape(layout.link, quote=True)}">{escape(layout.link)}</a></p>',
-            *(f"<p>{escape(line)}</p>" for line in layout.after_link),
-            f"<p><small>{escape(layout.footer)}</small></p>",
-        ]
-    )
-    return EmailToSend(recipient=recipient, subject=layout.subject, text=text, html=html)
+_message = layout_message
 
 
 def render(email: AuthEmail | ResetEmail | EmailChangeEmail, context: EmailContext) -> EmailToSend:

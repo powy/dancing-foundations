@@ -115,3 +115,27 @@ msgstr "L'adresse e-mail de votre compte a été modifiée. Vous vous connectez 
 #. Email changed notice, before the link.
 msgid "To sign in with the new address, open this link:"
 msgstr "Pour vous connecter avec la nouvelle adresse, ouvrez ce lien :"
+
+#. Subject of the invitation email.
+msgid "You are invited to join an organization at %(application)s"
+msgstr "Vous êtes invité à rejoindre une organisation sur %(application)s"
+
+#. Invitation email, before the link.
+msgid "You were invited to join the organization %(organization)s. Open this link to see the invitation:"
+msgstr "Vous avez été invité à rejoindre l'organisation %(organization)s. Ouvrez ce lien pour voir l'invitation :"
+
+#. Invitation email, after the link.
+msgid "The link can be used once and expires in %(days)d days."
+msgstr "Le lien ne peut être utilisé qu'une seule fois et expire dans %(days)d jours."
+
+#. Invitation email, second paragraph.
+msgid "To accept, sign in with this email address, or create an account with it first. Nobody joins an organization without accepting."
+msgstr "Pour accepter, connectez-vous avec cette adresse e-mail, ou créez d'abord un compte avec elle. Personne ne rejoint une organisation sans accepter."
+
+#. Invitation email, last paragraph.
+msgid "If you do not know this organization, ignore this email."
+msgstr "Si vous ne connaissez pas cette organisation, ignorez cet e-mail."
+
+#. Last line of the invitation email.
+msgid "You received this email because someone invited this address to an organization at %(application)s."
+msgstr "Vous recevez cet e-mail parce que quelqu'un a invité cette adresse dans une organisation sur %(application)s."

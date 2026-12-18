@@ -13,25 +13,16 @@ nothing here (rule 6).
 import logging
 
 from fastapi import Request, Response
-from foundation_auth.rate_limit import (
-    Decision,
-    Limited,
-    Operation,
-    PostgresRateLimitStore,
-    RateLimiterUnavailableError,
-    check_rate_limits,
-    quotas_for,
-)
-from sqlalchemy.exc import SQLAlchemyError
+from foundation_auth.rate_limit import Decision, Operation, quotas_for
 
 from app.core.config import Settings
-from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS
+from app.core.problem_codes import SERVICE_UNAVAILABLE
 from app.core.problems import problem
-from app.core.unit_of_work import engine_of, unit_of_work
+from app.core.rate_limiting import NO_STORE, count_quotas, too_many_requests
+
+__all__ = ["count_attempt", "too_many_requests"]
 
 logger = logging.getLogger(__name__)
-
-NO_STORE = {"Cache-Control": "no-store"}
 
 
 async def count_attempt(
@@ -57,19 +48,4 @@ async def count_attempt(
         None if request.client is None else request.client.host,
         identifier,
     )
-    store = PostgresRateLimitStore(int(settings.rate_limit_timeout_seconds * 1000))
-    try:
-        async with unit_of_work(engine_of(request)) as session:
-            return await check_rate_limits(session, store, quotas)
-    except RateLimiterUnavailableError, SQLAlchemyError, OSError, TimeoutError:
-        # Also a commit the database refuses, which raises when the block ends.
-        logger.exception("the rate limiter is unavailable: refusing %s", operation)
-        return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
-
-
-def too_many_requests(limited: Limited) -> Response:
-    """The `429` of a limit, with the delay to the next window."""
-    return problem(
-        TOO_MANY_REQUESTS,
-        headers={"Retry-After": str(limited.retry_after_seconds), **NO_STORE},
-    )
+    return await count_quotas(request, operation, quotas)

@@ -30,6 +30,7 @@ type Message = { Text: string };
 const LINKS = {
   signUp: /https:\/\/\S+\/signup\/complete#token=([A-Za-z0-9_-]{43})/,
   passwordReset: /https:\/\/\S+\/reset-password#token=([A-Za-z0-9_-]{43})/,
+  invitation: /https:\/\/\S+\/invite#token=([A-Za-z0-9_-]{43})/,
 };
 
 async function sleep(milliseconds: number): Promise<void> {

@@ -165,6 +165,8 @@ class Settings(BaseSettings):
     reset_link_lifetime_seconds: PositiveInt = 30 * 60
     # The link of an email change, sent to the new address, is as short-lived as a reset's.
     email_change_link_lifetime_seconds: PositiveInt = 30 * 60
+    # The link of an invitation to an organization (C11: for example 7 days). It needs `public_url`.
+    invitation_lifetime_seconds: PositiveInt = 7 * 24 * 3600
     # Kept out of the representation: a setting named for passwords never shows (ADR-0050).
     password_minimum_length: Annotated[int, Field(ge=8, le=128, repr=False)] = (
         DEFAULT_MINIMUM_LENGTH
@@ -194,6 +196,11 @@ class Settings(BaseSettings):
     rate_limit_reset_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_reset_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
     rate_limit_reset_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
+    # Invitations (C11): what one member may send, or send again, in one organization in a window.
+    rate_limit_invitation_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
+    # The same, for one member across every organization they send from.
+    rate_limit_invitation_sender_max: Annotated[int, Field(ge=1, le=10000)] = 60
 
     # Sign-in through an external OpenID Connect provider (ADR-0017). Off unless the three are set,
     # together; the provider then returns to `APP_PUBLIC_URL`. The secret is never logged.

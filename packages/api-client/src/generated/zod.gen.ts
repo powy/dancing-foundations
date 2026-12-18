@@ -88,6 +88,15 @@ export const zFieldError = z.object({
 });
 
 /**
+ * InvitationLink
+ *
+ * The `token` of an invitation link's fragment, which the page reads and sends here.
+ */
+export const zInvitationLink = z.object({
+    token: z.string().max(128)
+});
+
+/**
  * Liveness
  */
 export const zLiveness = z.object({
@@ -281,6 +290,42 @@ export const zRole = z.enum([
 ]);
 
 /**
+ * InvitationCreation
+ *
+ * Whom to invite and with which role.
+ */
+export const zInvitationCreation = z.object({
+    email: z.string().max(254),
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish(),
+    role: zRole
+});
+
+/**
+ * InvitationResponse
+ *
+ * An invitation as its senders see it: never its token.
+ */
+export const zInvitationResponse = z.object({
+    created_at: z.iso.datetime(),
+    email: z.string(),
+    expires_at: z.iso.datetime(),
+    id: z.uuid(),
+    role: zRole
+});
+
+/**
+ * InvitationSeenResponse
+ *
+ * What a link shows before it is accepted: where, to whom and with which role.
+ */
+export const zInvitationSeenResponse = z.object({
+    email: z.string(),
+    expires_at: z.iso.datetime(),
+    organization_name: z.string(),
+    role: zRole
+});
+
+/**
  * MemberResponse
  *
  * A member: the account that holds the place and its role.
@@ -296,6 +341,16 @@ export const zMemberResponse = z.object({
  * The role a member is to hold.
  */
 export const zMemberRoleChange = z.object({
+    role: zRole
+});
+
+/**
+ * MembershipResponse
+ *
+ * The place an accepted invitation gave: the organization and the role.
+ */
+export const zMembershipResponse = z.object({
+    organization_id: z.uuid(),
     role: zRole
 });
 
@@ -511,6 +566,20 @@ export const zAuthSignUpCompleteResponse = zAccountCreated;
  */
 export const zConfigGetResponse = zPublicConfig;
 
+export const zInvitationAcceptBody = zInvitationLink;
+
+/**
+ * The account is a member of the organization, with the role.
+ */
+export const zInvitationAcceptResponse = zMembershipResponse;
+
+export const zInvitationLookupBody = zInvitationLink;
+
+/**
+ * The organization, the address and the role the link offers.
+ */
+export const zInvitationLookupResponse = zInvitationSeenResponse;
+
 export const zOrganizationCreateBody = zOrganizationCreation;
 
 /**
@@ -541,6 +610,37 @@ export const zOrganizationUpdatePath = z.object({
  * The organization after the change.
  */
 export const zOrganizationUpdateResponse = zOrganizationResponse;
+
+export const zOrganizationInvitationCreateBody = zInvitationCreation;
+
+export const zOrganizationInvitationCreatePath = z.object({
+    organization_id: z.uuid()
+});
+
+/**
+ * The invitation, sent by email to the address.
+ */
+export const zOrganizationInvitationCreateResponse = zInvitationResponse;
+
+export const zOrganizationInvitationRevokePath = z.object({
+    invitation_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The invitation is revoked: its link no longer works.
+ */
+export const zOrganizationInvitationRevokeResponse = z.void();
+
+export const zOrganizationInvitationResendPath = z.object({
+    invitation_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The invitation, with a new link sent by email; the old one is dead.
+ */
+export const zOrganizationInvitationResendResponse = zInvitationResponse;
 
 export const zOrganizationMemberUpdateBody = zMemberRoleChange;
 
