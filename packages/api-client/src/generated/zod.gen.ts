@@ -279,6 +279,19 @@ export const zSignedInAccount = z.object({
 });
 
 /**
+ * TooManyRequestsProblem
+ */
+export const zTooManyRequestsProblem = z.object({
+    code: z.literal('too_many_requests'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(429),
+    title: z.string(),
+    type: z.literal('/problems/too-many-requests')
+});
+
+/**
  * UnauthenticatedProblem
  */
 export const zUnauthenticatedProblem = z.object({

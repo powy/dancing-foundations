@@ -25,6 +25,7 @@ from foundation_auth.password_reset import (
     request_password_reset,
     reset_link_is_usable,
 )
+from foundation_auth.rate_limit import Limited, Operation, Scope
 from foundation_auth.sign_up import LinkNotUsable
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -36,12 +37,14 @@ from app.core.problem_codes import (
     FIELD_INVALID_FORMAT,
     INVALID_LINK,
     SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
 )
 from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
+from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
 from app.platform.accounts.routes import (
     LANGUAGE_FORMAT,
     MAX_EMAIL_LENGTH,
@@ -95,7 +98,7 @@ def _email_context(settings: Settings, public_url: str) -> EmailContext:
     response_class=Response,
     responses={
         202: {"description": "A link is on its way if the address can use one."},
-        **problem_responses(SERVICE_UNAVAILABLE),
+        **problem_responses(TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
     },
 )
 async def password_reset(body: PasswordResetRequest, request: Request) -> Response:
@@ -109,6 +112,15 @@ async def password_reset(body: PasswordResetRequest, request: Request) -> Respon
     language = body.language or settings.enabled_locales[0]
     if language not in settings.enabled_locales:
         return refuse_fields(invalid_field("language", FIELD_INVALID_CHOICE.code))
+    # Counted and committed before anything is written or queued (ADR-0085). Over the address
+    # limit: `429`. Over the email's limit: the usual neutral answer, and no link is made.
+    decision = await count_attempt(request, Operation.PASSWORD_RESET, address)
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        if decision.scope is Scope.ADDRESS:
+            return too_many_requests(decision)
+        return Response(status_code=202, headers=NO_STORE)
     async with unit_of_work(engine_of(request)) as session:
         await request_password_reset(
             session,

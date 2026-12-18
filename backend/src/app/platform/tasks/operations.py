@@ -17,7 +17,11 @@ from procrastinate import JobContext
 from procrastinate.exceptions import ConnectorException, UniqueViolation
 from procrastinate.jobs import Status
 from procrastinate.manager import JobManager
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import load_settings
+from app.core.database import create_database_engine, create_session_factory
 from app.core.retention import FINISHED_JOBS_RETENTION_DAYS
 from app.platform.tasks.queue import app
 
@@ -118,3 +122,42 @@ async def remove_finished_jobs(
 ) -> None:
     """Delete the finished jobs older than their retention (ADR-0079)."""
     await remove_finished(context.app.job_manager, retention_hours=retention_hours)
+
+
+# The counters of the rate limiter hold an address fingerprint and an email fingerprint, which are
+# personal data: the rows of a window that ended a day ago are removed daily (ADR-0079, ADR-0085).
+PURGE_RATE_LIMIT_COUNTERS = "platform.tasks.purge_rate_limit_counters"
+PURGE_RATE_LIMIT_CRON = "37 3 * * *"
+# The function removes at most this many rows per call; a run stops after `MAX_PURGE_BATCHES`
+# calls, so it stays short and the next day's run goes on (ADR-0080 point 4).
+PURGE_BATCH_SIZE = 10000
+MAX_PURGE_BATCHES = 100
+
+
+async def purge_rate_limit_counters_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> int:
+    """Remove the counters whose window ended over a day ago, one short transaction per batch."""
+    total = 0
+    for _ in range(MAX_PURGE_BATCHES):
+        async with session_factory() as session, session.begin():
+            result = await session.execute(
+                text("SELECT purge_rate_limit_counters(:size)"), {"size": PURGE_BATCH_SIZE}
+            )
+            removed = int(result.scalar_one())
+        total += removed
+        if removed < PURGE_BATCH_SIZE:
+            break
+    return total
+
+
+@app.periodic(cron=PURGE_RATE_LIMIT_CRON)
+@app.task(name=PURGE_RATE_LIMIT_COUNTERS, queueing_lock=PURGE_RATE_LIMIT_COUNTERS)
+async def purge_rate_limit_counters(timestamp: int) -> None:
+    """Delete the rate-limit counters past their retention; idempotent by nature."""
+    engine = create_database_engine(load_settings())
+    try:
+        removed = await purge_rate_limit_counters_in_batches(create_session_factory(engine))
+    finally:
+        await engine.dispose()
+    logger.info("purged %d rate-limit counters", removed)

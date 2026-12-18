@@ -133,6 +133,15 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         purge_condition="Only through purge_auth_events, which fixes the 12 months itself",
         origin="ADR-0072, ADR-0079, ADR-0081",
     ),
+    "rate_limit_counters": Delay(
+        days=1,
+        starts_at="End of the counter's window",
+        purge_condition=(
+            "Only through purge_rate_limit_counters, which fixes the 24 hours itself; "
+            "never a window still running"
+        ),
+        origin="ADR-0079, ADR-0085",
+    ),
     "procrastinate_jobs": Delay(
         days=FINISHED_JOBS_RETENTION_DAYS,
         starts_at="End of execution",

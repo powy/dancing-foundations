@@ -18,6 +18,7 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from foundation_auth.emails import normalize_email
 from foundation_auth.passwords import PasswordAccepted
+from foundation_auth.rate_limit import Limited, Operation
 from foundation_auth.sessions import clear_cookie_header, cookie_token, set_cookie_header
 from foundation_auth.sign_in import (
     LocalCredential,
@@ -34,11 +35,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.problem_codes import UNAUTHENTICATED
+from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
 from app.platform.accounts.routes import password_hashing_of
 
 logger = logging.getLogger(__name__)
@@ -78,13 +80,20 @@ def session_token_of(request: Request, settings: Settings) -> str | None:
     "/api/auth/sign-in",
     operation_id="auth_sign_in",
     response_model=SignedInAccount,
-    responses=problem_responses(UNAUTHENTICATED),
+    responses=problem_responses(UNAUTHENTICATED, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
 )
 async def sign_in(body: SignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
     hashing = password_hashing_of(request)
     engine = engine_of(request)
     address = normalize_email(body.email)
+
+    # Before any work: every attempt is counted and committed, then the refusal is sent (ADR-0085).
+    decision = await count_attempt(request, Operation.SIGN_IN, address)
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        return too_many_requests(decision)
 
     # First block: only read. An address no account can have is an unknown account.
     credential: LocalCredential | None = None
