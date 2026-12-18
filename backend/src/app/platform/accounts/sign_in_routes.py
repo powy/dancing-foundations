@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from foundation_auth.emails import normalize_email
 from foundation_auth.passwords import PasswordAccepted
 from foundation_auth.rate_limit import Limited, Operation
-from foundation_auth.sessions import clear_cookie_header, cookie_token, set_cookie_header
+from foundation_auth.sessions import clear_cookie_header, set_cookie_header
 from foundation_auth.sign_in import (
     LocalCredential,
     Occasion,
@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.current_session import session_token_of
 from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
@@ -68,12 +69,6 @@ class SignedInAccount(BaseModel):
 
     account_id: str
     email: str
-
-
-def session_token_of(request: Request, settings: Settings) -> str | None:
-    """The token of the session cookie, with a cookie split in several headers made one."""
-    header = "; ".join(request.headers.getlist("cookie")) or None
-    return cookie_token(header, settings.session_cookie())
 
 
 @router.post(
