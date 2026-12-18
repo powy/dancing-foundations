@@ -162,6 +162,11 @@ function General({ organizationId }: { organizationId: string }) {
     <>
       <h2 className="mt-6 text-lg font-semibold">{m.organization_general_heading()}</h2>
       <p className="mt-2">{m.organization_role({ role: roleName(organization.role) })}</p>
+      <p className="mt-2">
+        <Link to="/o/$organizationId/items" params={{ organizationId }}>
+          {m.organization_items_link()}
+        </Link>
+      </p>
       {organization.role === "owner" && (
         <p className="mt-2">
           <Link to="/o/$organizationId/settings/activity" params={{ organizationId }}>

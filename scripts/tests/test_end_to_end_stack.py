@@ -245,6 +245,7 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
         path.name for path in (repository_root / "e2e/tests").iterdir() if path.is_file()
     ) == [
         "items-concurrency.spec.ts",
+        "items-pages.spec.ts",
         "organization.spec.ts",
         "password-reset.spec.ts",
         "session-cookie.spec.ts",
