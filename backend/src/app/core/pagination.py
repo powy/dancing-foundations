@@ -29,6 +29,8 @@ class Position:
 
     at: dt.datetime
     id: uuid.UUID
+    # The value of a text sort criterion (a title), for the orderings that have one.
+    key: str | None = None
 
 
 class _CursorBody(BaseModel):
@@ -37,6 +39,7 @@ class _CursorBody(BaseModel):
     context: str
     at: str
     id: str
+    key: str | None = None
 
 
 def context_hash(*parts: str) -> str:
@@ -53,7 +56,9 @@ def clamp_page_size(requested: int | None) -> int:
 
 
 def encode_cursor(position: Position, context: str) -> str:
-    body = _CursorBody(context=context, at=position.at.isoformat(), id=str(position.id))
+    body = _CursorBody(
+        context=context, at=position.at.isoformat(), id=str(position.id), key=position.key
+    )
     return base64.urlsafe_b64encode(body.model_dump_json().encode()).decode().rstrip("=")
 
 
@@ -63,7 +68,7 @@ def decode_cursor(token: str, context: str) -> Position | None:
         raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
         body = _CursorBody.model_validate_json(raw)
         at = dt.datetime.fromisoformat(body.at)
-        position = Position(at, uuid.UUID(body.id))
+        position = Position(at, uuid.UUID(body.id), body.key)
     except binascii.Error, ValueError, ValidationError:
         return None
     if body.context != context or at.tzinfo is None:

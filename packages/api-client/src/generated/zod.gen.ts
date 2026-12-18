@@ -150,12 +150,23 @@ export const zItemResponse = z.object({
 /**
  * ItemPage
  *
- * A page of items, newest first, and the cursor of the next page when there is one.
+ * A page of items in the order asked, and the cursor of the next page when there is one.
  */
 export const zItemPage = z.object({
     items: z.array(zItemResponse),
     next_cursor: z.string().nullable()
 });
+
+/**
+ * ItemSort
+ *
+ * The orderings of the list: newest first, oldest first, and by title then newest first.
+ */
+export const zItemSort = z.enum([
+    '-created_at',
+    'created_at',
+    'title,-created_at'
+]);
 
 /**
  * Liveness
@@ -742,12 +753,13 @@ export const zItemsListPath = z.object({
 });
 
 export const zItemsListQuery = z.object({
-    cursor: z.string().max(512).nullish(),
-    limit: z.int().nullish()
+    cursor: z.string().max(1776).nullish(),
+    limit: z.int().nullish(),
+    sort: zItemSort.optional().default('-created_at')
 });
 
 /**
- * A page of the organization's items, newest first.
+ * A page of the organization's items, in the order asked.
  */
 export const zItemsListResponse = zItemPage;
 

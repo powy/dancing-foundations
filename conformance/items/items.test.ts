@@ -231,6 +231,57 @@ describe("GET /api/orgs/{organization_id}/items", () => {
     expect(next.data?.next_cursor).toBeNull();
   });
 
+  it("CONF-ITEMS-008: sorts by each declared order, and refuses an unknown one and a cursor made for another", async () => {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const headers = withSession(owner.cookie);
+    const pear = await itemOf(owner.cookie, organization.id, "pear");
+    const apple = await itemOf(owner.cookie, organization.id, "apple");
+    const fig = await itemOf(owner.cookie, organization.id, "fig");
+    const walk = async (sort: "-created_at" | "created_at" | "title,-created_at") => {
+      const found: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const { data } = await itemsList({
+          path: { organization_id: organization.id },
+          query: { sort, limit: 1, ...(cursor === undefined ? {} : { cursor }) },
+          headers,
+        });
+        found.push(...(data?.items ?? []).map((item) => item.id));
+        cursor = data?.next_cursor ?? undefined;
+      } while (cursor !== undefined);
+      return found;
+    };
+
+    expect(await walk("-created_at")).toEqual([fig.id, apple.id, pear.id]);
+    expect(await walk("created_at")).toEqual([pear.id, apple.id, fig.id]);
+    expect(await walk("title,-created_at")).toEqual([apple.id, fig.id, pear.id]);
+
+    const page = await itemsList({
+      path: { organization_id: organization.id },
+      query: { limit: 1 },
+      headers,
+    });
+    const unknown = await plainFetch(`/api/orgs/${organization.id}/items?sort=description`, {
+      headers: { ...proofHeaders(), ...withSession(owner.cookie) },
+    });
+    const otherOrder = await itemsList({
+      path: { organization_id: organization.id },
+      query: { sort: "created_at", cursor: page.data?.next_cursor ?? "" },
+      headers,
+    });
+
+    expect(unknown.status).toBe(422);
+    expect(await unknown.json()).toMatchObject({
+      code: "validation_failed",
+      errors: [{ location: ["query", "sort"] }],
+    });
+    expect(otherOrder.response?.status).toBe(422);
+    expect(otherOrder.error).toMatchObject({
+      errors: [{ location: ["query", "cursor"], code: "invalid" }],
+    });
+  });
+
   it("CONF-ITEMS-007: refuses a cursor that is not one and one made for another organization", async () => {
     const owner = await signUpAccount();
     const organization = await createdBy(owner.cookie, "Acme");

@@ -209,6 +209,7 @@ The example entity (C03). More cases join this section with its listing, its con
 - `CONF-ITEMS-005`: An item is found only in the organization of the path: its identifier asked under another organization the caller belongs to is `404` `not_found`, never `403`, and so is an identifier that exists nowhere; a malformed identifier is `422`. Source: C03, ADR-0044.
 - `CONF-ITEMS-006`: An owner deletes an item with `DELETE /api/orgs/{organization_id}/items/{item_id}`: `204` with no body, and the item is `404` afterwards and absent from the list; deleting it again is `404`. Source: C03.
 - `CONF-ITEMS-007`: The list of an organization holds only its own items, newest first, in the shape `items` and `next_cursor` (`null` on the last page), with a cursor and a page size that behave as those of the activity (`CONF-ORG-013`): a cursor that is not one is `422` on `["query", "cursor"]`, and so is one made for another organization's items. Source: C03, ADR-0060.
+- `CONF-ITEMS-008`: The list takes one `sort` from the declared orderings, `-created_at` (the default), `created_at` and `title,-created_at`, and pages in that order, the identifier breaking ties; any other value is `422` `validation_failed` on `["query", "sort"]`, and a cursor made for another order is `422` on `["query", "cursor"]`. Source: C03, ADR-0060, ADR-0061.
 - `CASE-ITEMS-001`: Every role of an organization, owner, admin and member, creates, reads and lists items. Source: C03, ADR-0045. Not black-box: it needs members who are not owners.
 - `CASE-ITEMS-002`: Only an owner or an admin deletes an item: a member is `403` `forbidden` and the item stays. Source: C03, ADR-0045. Not black-box: it needs members who are not owners.
 - `CASE-ITEMS-003`: Whatever time zone the database session is in, the instants of an item come out in UTC with six fractional digits. Source: ADR-0063. Not black-box: it changes the time zone of the backend's connection.
@@ -220,6 +221,12 @@ The example entity (C03). More cases join this section with its listing, its con
 - `CASE-ITEMS-009`: Creating or deleting an item locks the organization (`FOR KEY SHARE`) and then the caller's membership, as ADR-0054 and ADR-0069 ask: a member removed, or an organization deleted, while the request waits gives `404` `not_found`, never a database failure, and no item is written. Source: ADR-0054, ADR-0069. Not black-box: it holds the organization's lock from the test.
 - `CASE-ITEMS-010`: A deletion of an organization that fails after its items were deleted keeps them: the cleanup is rolled back with the rest. Source: ADR-0213, C11. Not black-box: it makes the deletion fail from inside.
 - `CASE-ITEMS-011`: The application hands the items cleanup to the deletion of an organization at assembly. Source: ADR-0213. Not black-box: it reads the application's state.
+- `CASE-ITEMS-012`: Each declared ordering pages in its order whatever the page size, the identifier breaking the ties of a title and of an instant, also at a page boundary. Source: ADR-0060, ADR-0061. Not black-box: it needs items of one instant and of one title.
+- `CASE-ITEMS-013`: A cursor of the title order that holds no title, which the server never writes, is `422` on `["query", "cursor"]`. Source: ADR-0061. Not black-box: it is made by hand from the cursor's format.
+- `CASE-ITEMS-014`: Items created while a reader walks the pages are not shown to it, and none of the others is lost or repeated. Source: ADR-0060. Not black-box: it creates rows between two pages.
+- `CASE-ITEMS-015`: Each declared ordering is served by an index: its plan with sequential scans and sorts forbidden still runs. Source: ADR-0061. Not black-box: it reads the query plan.
+- `CASE-ITEMS-017`: The title order pages past a title of 200 characters in any script, the cursor holding it staying within the length the list accepts. Source: ADR-0060, ADR-0061. Not black-box: it needs titles of the worst encoded size.
+- `CASE-ITEMS-016`: No items endpoint runs more SQL statements than its bound, and the number does not grow with the number of items. Source: ADR-0050. Not black-box: it reads the application's traces.
 
 ## Values private to a backend
 

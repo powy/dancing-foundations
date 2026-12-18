@@ -17,7 +17,6 @@ from app.core.clock import format_instant, utc_now
 from app.core.contract_route import api_router
 from app.core.current_session import NO_STORE
 from app.core.pagination import (
-    Position,
     clamp_page_size,
     context_hash,
     decode_cursor,
@@ -37,11 +36,13 @@ from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.features.items.models import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from app.features.items.service import (
+    ItemSort,
     NewItem,
     StoredItem,
     create_item,
     delete_item,
     list_items,
+    position_of,
     read_item,
 )
 from app.platform.organizations.api import (
@@ -58,7 +59,10 @@ from app.platform.organizations.api import (
 # reads, like the activity page's, take the plain check.
 router = api_router()
 
-MAX_CURSOR_LENGTH = 512
+# A cursor of the title order holds a title of up to 200 characters, each at worst escaped to six
+# bytes in the JSON, beside about 130 bytes of other fields; base64 makes four characters of three
+# bytes.
+MAX_CURSOR_LENGTH = -(-(130 + 6 * TITLE_MAX_LENGTH) // 3) * 4
 LIST_ENDPOINT = "items_list"
 Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]
 
@@ -102,8 +106,28 @@ class ItemResponse(BaseModel):
     version: int
 
 
+class ItemListQuery(BaseModel):
+    """The query of the list: the page, its size and the order, each declared (ADR-0060, 0061)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    cursor: str | None = Field(
+        default=None,
+        max_length=MAX_CURSOR_LENGTH,
+        description="The `next_cursor` of the previous page.",
+    )
+    limit: int | None = Field(
+        default=None,
+        description="The page size: 50 by default, 100 at most; a larger one is capped.",
+    )
+    sort: ItemSort = Field(
+        default=ItemSort.NEWEST,
+        description="The order: newest first by default; a cursor holds for one order.",
+    )
+
+
 class ItemPage(BaseModel):
-    """A page of items, newest first, and the cursor of the next page when there is one."""
+    """A page of items in the order asked, and the cursor of the next page when there is one."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -123,12 +147,11 @@ def _item(stored: StoredItem) -> ItemResponse:
     )
 
 
-def _next_cursor(items: list[StoredItem], limit: int, binding: str) -> str | None:
+def _next_cursor(items: list[StoredItem], limit: int, sort: ItemSort, binding: str) -> str | None:
     """The cursor after the last item of the page, only when the query found more than a page."""
     if len(items) <= limit:
         return None
-    last = items[limit - 1]
-    return encode_cursor(Position(last.created_at, last.id), binding)
+    return encode_cursor(position_of(items[limit - 1], sort), binding)
 
 
 _PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
@@ -188,7 +211,7 @@ async def items_create(
     response_model=ItemPage,
     responses={
         200: {
-            "description": "A page of the organization's items, newest first.",
+            "description": "A page of the organization's items, in the order asked.",
             "headers": _PRIVATE,
         },
         **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
@@ -198,17 +221,12 @@ async def items_list(
     request: Request,
     response: Response,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
-    cursor: Annotated[
-        str | None,
-        Query(max_length=MAX_CURSOR_LENGTH, description="The `next_cursor` of the previous page."),
-    ] = None,
-    limit: Annotated[
-        int | None,
-        Query(description="The page size: 50 by default, 100 at most; a larger one is capped."),
-    ] = None,
+    query: Annotated[ItemListQuery, Query()],
 ) -> ItemPage | Response:
-    binding = context_hash(LIST_ENDPOINT, str(context.organization_id))
-    size = clamp_page_size(limit)
+    cursor, sort = query.cursor, query.sort
+    # The sort is part of what a cursor is bound to (ADR-0061).
+    binding = context_hash(LIST_ENDPOINT, str(context.organization_id), sort.value)
+    size = clamp_page_size(query.limit)
     async with unit_of_work(engine_of(request)) as session:
         current = await find_organization_context(
             session, context.organization_id, context.account_id
@@ -219,6 +237,9 @@ async def items_list(
             return problem(FORBIDDEN, headers=NO_STORE)
         # The cursor is read after the permission: a refused caller learns nothing, not even this.
         after = None if cursor is None else decode_cursor(cursor, binding)
+        # An order by title needs the title the page stopped at; a cursor without it is forged.
+        if after is not None and sort is ItemSort.TITLE and after.key is None:
+            after = None
         if cursor is not None and after is None:
             error = FieldError(location=("query", "cursor"), code=FIELD_INVALID.code, params={})
             return build_problem_response(
@@ -228,11 +249,11 @@ async def items_list(
                 request_id=current_request_id.get(),
                 headers=NO_STORE,
             )
-        found = await list_items(session, context.organization_id, after, size + 1)
+        found = await list_items(session, context.organization_id, sort, after, size + 1)
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return ItemPage(
         items=[_item(stored) for stored in found[:size]],
-        next_cursor=_next_cursor(found, size, binding),
+        next_cursor=_next_cursor(found, size, sort, binding),
     )
 
 
