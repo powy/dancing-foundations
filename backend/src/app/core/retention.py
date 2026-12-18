@@ -104,8 +104,8 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     ),
     "memberships": Permanent(
         lifecycle=(
-            "Kept while the member belongs to the organization; removed with the member's leaving "
-            "or the account's deletion (the work that builds them writes the steps)"
+            "Kept while the member belongs to the organization; deleted when the member leaves or is "
+            "removed (C11), or with the account's deletion (the work that builds it writes the steps)"
         ),
         origin="ADR-0044, C08, C11",
     ),

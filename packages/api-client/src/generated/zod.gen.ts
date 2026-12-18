@@ -642,6 +642,25 @@ export const zOrganizationInvitationResendPath = z.object({
  */
 export const zOrganizationInvitationResendResponse = zInvitationResponse;
 
+export const zOrganizationLeavePath = z.object({
+    organization_id: z.uuid()
+});
+
+/**
+ * The caller has no place in the organization any more.
+ */
+export const zOrganizationLeaveResponse = z.void();
+
+export const zOrganizationMemberRemovePath = z.object({
+    account_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The member has no place in the organization any more.
+ */
+export const zOrganizationMemberRemoveResponse = z.void();
+
 export const zOrganizationMemberUpdateBody = zMemberRoleChange;
 
 export const zOrganizationMemberUpdatePath = z.object({

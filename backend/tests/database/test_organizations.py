@@ -430,7 +430,6 @@ def test_the_personal_organization_has_no_name_to_change(
         "UPDATE memberships SET account_id = gen_random_uuid()",
         "UPDATE memberships SET organization_id = gen_random_uuid()",
         "DELETE FROM organizations",
-        "DELETE FROM memberships",
     ],
 )
 def test_the_application_role_changes_only_what_a_rename_and_a_role_change_need(
@@ -711,3 +710,265 @@ def test_a_role_change_waits_for_the_organization_lock_and_checks_the_state_it_l
     assert waited
     assert status == 409
     assert roles_of(cloned_database, organization_id) == {first_id: "owner", second_id: "member"}
+
+
+def remove(api: TestClient, organization_id: str, account_id: str) -> httpx.Response:
+    response: httpx.Response = api.delete(f"{ORGANIZATIONS}/{organization_id}/members/{account_id}")
+    return response
+
+
+def leave(api: TestClient, organization_id: str) -> httpx.Response:
+    response: httpx.Response = api.post(f"{ORGANIZATIONS}/{organization_id}/leave")
+    return response
+
+
+@pytest.mark.req("CASE-ORG-025")
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("owner", "owner", 204),
+        ("owner", "admin", 204),
+        ("owner", "member", 204),
+        ("admin", "admin", 204),
+        ("admin", "member", 204),
+        ("admin", "owner", 403),
+        ("member", "member", 403),
+        ("member", "admin", 403),
+        ("member", "owner", 403),
+    ],
+)
+def test_the_right_to_remove_a_member_follows_the_roles_involved(
+    api: TestClient, cloned_database: ClonedDatabase, case: tuple[str, str, int]
+) -> None:
+    caller, target, status = case
+    owner_id, _ = create_account(cloned_database)
+    caller_id, address = create_account(cloned_database)
+    target_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (caller_id, caller), (target_id, target)]
+    )
+    sign_in(api, address)
+
+    response = remove(api, organization_id, target_id)
+
+    assert response.status_code == status
+    assert (target_id in roles_of(cloned_database, organization_id)) == (status != 204)
+    if status == 403:
+        assert response.json()["code"] == "forbidden"
+
+
+@pytest.mark.req("CASE-ORG-025")
+@pytest.mark.parametrize("role", ["owner", "admin", "member"])
+def test_a_member_of_any_role_leaves_when_another_owner_remains(
+    api: TestClient, cloned_database: ClonedDatabase, role: str
+) -> None:
+    owner_id, _ = create_account(cloned_database)
+    leaver_id, address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner"), (leaver_id, role)])
+    sign_in(api, address)
+
+    response = leave(api, organization_id)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert response.headers["Cache-Control"] == "no-store"
+    assert roles_of(cloned_database, organization_id) == {owner_id: "owner"}
+
+
+@pytest.mark.req("CASE-ORG-025")
+def test_removing_oneself_is_leaving_and_follows_the_rule_of_leaving(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, _ = create_account(cloned_database)
+    member_id, address = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (member_id, "member")]
+    )
+    sign_in(api, address)
+
+    # A member may not remove another, yet may remove themselves: that is leaving.
+    assert remove(api, organization_id, owner_id).status_code == 403
+    assert remove(api, organization_id, member_id).status_code == 204
+    assert roles_of(cloned_database, organization_id) == {owner_id: "owner"}
+
+
+@pytest.mark.req("CASE-ORG-026")
+def test_the_last_owner_cannot_leave_or_be_removed_even_with_other_members(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, owner_address = create_account(cloned_database)
+    admin_id, admin_address = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner"), (admin_id, "admin")])
+    sign_in(api, owner_address)
+
+    left = leave(api, organization_id)
+    removed_by_self = remove(api, organization_id, owner_id)
+
+    assert (left.status_code, left.json()["code"]) == (409, "conflict")
+    assert removed_by_self.status_code == 409
+    # An admin never removes an owner, so the rule is not reached from their side: `403`.
+    api.cookies.clear()
+    sign_in(api, admin_address)
+    assert remove(api, organization_id, owner_id).status_code == 403
+    assert roles_of(cloned_database, organization_id) == {owner_id: "owner", admin_id: "admin"}
+
+
+@pytest.mark.req("CASE-ORG-026")
+def test_an_owner_removes_another_owner_while_a_third_remains_but_not_the_last(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    first_id, address = create_account(cloned_database)
+    second_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(first_id, "owner"), (second_id, "owner")]
+    )
+    sign_in(api, address)
+
+    assert remove(api, organization_id, second_id).status_code == 204
+    assert leave(api, organization_id).status_code == 409
+    assert roles_of(cloned_database, organization_id) == {first_id: "owner"}
+
+
+@pytest.mark.req("CASE-ORG-026")
+def test_nobody_leaves_a_personal_organization(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    organization_id = add_personal_organization(cloned_database, account_id)
+    sign_in(api, address)
+
+    left = leave(api, organization_id)
+
+    assert (left.status_code, left.json()["code"]) == (409, "conflict")
+    assert roles_of(cloned_database, organization_id) == {account_id: "owner"}
+
+
+@pytest.mark.req("CASE-ORG-027")
+def test_a_removed_member_loses_access_at_the_next_request_and_keeps_their_account(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, owner_address = create_account(cloned_database)
+    member_id, member_address = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (member_id, "member")]
+    )
+    sign_in(api, member_address)
+    assert api.get(f"{ORGANIZATIONS}/{organization_id}").status_code == 200
+    with build_api(cloned_database) as other:
+        sign_in(other, owner_address)
+        assert remove(other, organization_id, member_id).status_code == 204
+
+    # The same session, the next request: the membership is read again.
+    after = api.get(f"{ORGANIZATIONS}/{organization_id}")
+
+    assert (after.status_code, after.json()["code"]) == (404, "not_found")
+    assert leave(api, organization_id).status_code == 404
+    assert remove(api, organization_id, owner_id).status_code == 404
+    # The member's session and account are untouched.
+    assert api.post(ORGANIZATIONS, json={"name": "Mine"}).status_code == 201
+
+
+@pytest.mark.req("CASE-ORG-027")
+def test_an_account_with_no_place_and_a_stranger_get_the_same_404(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    owner_id, owner_address = create_account(cloned_database)
+    stranger_id, _ = create_account(cloned_database)
+    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    sign_in(api, owner_address)
+
+    assert remove(api, organization_id, stranger_id).status_code == 404
+    assert remove(api, organization_id, new_id()).status_code == 404
+    assert remove(api, new_id(), owner_id).status_code == 404
+    assert remove(api, organization_id, "not-an-id").status_code == 422
+    api.cookies.clear()
+    assert leave(api, organization_id).status_code == 401
+
+
+@pytest.mark.req("CASE-ORG-028")
+@pytest.mark.parametrize("attempt", range(3))
+def test_two_owners_who_leave_at_once_leave_one_owner(
+    cloned_database: ClonedDatabase, attempt: int
+) -> None:
+    first_id, first_address = create_account(cloned_database)
+    second_id, second_address = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(first_id, "owner"), (second_id, "owner")]
+    )
+
+    barrier = threading.Barrier(2)
+
+    def cookie_of(client: TestClient, address: str) -> str:
+        sign_in(client, address)
+        cookie = f"session={client.cookies['session']}"
+        client.cookies.clear()
+        return cookie
+
+    def leaving(client: TestClient, cookie: str) -> httpx.Response:
+        barrier.wait(timeout=30)
+        response: httpx.Response = client.post(
+            f"{ORGANIZATIONS}/{organization_id}/leave", headers={"Cookie": cookie}
+        )
+        return response
+
+    with build_api(cloned_database) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        first_cookie = cookie_of(client, first_address)
+        second_cookie = cookie_of(client, second_address)
+        results = [
+            pool.submit(leaving, client, first_cookie),
+            pool.submit(leaving, client, second_cookie),
+        ]
+        statuses = sorted(result.result().status_code for result in results)
+
+    assert statuses == [204, 409]
+    assert list(roles_of(cloned_database, organization_id).values()) == ["owner"]
+
+
+@pytest.mark.req("CASE-ORG-028")
+def test_a_departure_waits_for_the_organization_lock_and_checks_the_state_it_leaves(
+    cloned_database: ClonedDatabase,
+) -> None:
+    first_id, first_address = create_account(cloned_database)
+    second_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(first_id, "owner"), (second_id, "owner")]
+    )
+
+    async def scenario(client: TestClient) -> tuple[bool, int]:
+        async with business_session(cloned_database) as session, session.begin():
+            # Another change holds the organization and takes the second owner's place away.
+            await lock_organization(session, uuid.UUID(organization_id))
+            await session.execute(
+                sa.text("DELETE FROM memberships WHERE account_id = :account"),
+                {"account": uuid.UUID(second_id)},
+            )
+            request = asyncio.create_task(asyncio.to_thread(leave, client, organization_id))
+            await asyncio.sleep(1.0)
+            waited = not request.done()
+        return waited, (await request).status_code
+
+    with build_api(cloned_database) as client:
+        sign_in(client, first_address)
+        waited, status = asyncio.run(scenario(client))
+
+    assert waited
+    assert status == 409
+    assert roles_of(cloned_database, organization_id) == {first_id: "owner"}
+
+
+@pytest.mark.req("CASE-ORG-029")
+def test_the_application_role_may_delete_a_membership_but_not_an_organization(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    signed_in(api, cloned_database)
+    create(api)
+
+    async def run(sql: str) -> None:
+        async with business_session(cloned_database) as session:
+            await session.execute(sa.text(sql))
+            await session.commit()
+
+    asyncio.run(run("DELETE FROM memberships"))
+    with pytest.raises(DBAPIError, match="permission denied"):
+        asyncio.run(run("DELETE FROM organizations"))
+    assert owner_query(cloned_database, "SELECT count(*) FROM memberships") == [(0,)]

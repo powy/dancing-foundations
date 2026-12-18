@@ -562,4 +562,8 @@ def test_the_application_role_may_read_and_write_organizations_but_not_change_or
                 f"SELECT has_table_privilege('{role}', '{table}', '{privilege}')",
             )[0][0]
         }
-        assert granted == {"SELECT", "INSERT"}, table
+        # A membership is also deleted: leaving and removal (C11).
+        expected = (
+            {"SELECT", "INSERT", "DELETE"} if table == "memberships" else {"SELECT", "INSERT"}
+        )
+        assert granted == expected, table

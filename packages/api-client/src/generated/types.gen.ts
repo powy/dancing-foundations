@@ -1764,6 +1764,102 @@ export type OrganizationInvitationResendResponses = {
 
 export type OrganizationInvitationResendResponse = OrganizationInvitationResendResponses[keyof OrganizationInvitationResendResponses];
 
+export type OrganizationLeaveData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/leave';
+};
+
+export type OrganizationLeaveErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationLeaveError = OrganizationLeaveErrors[keyof OrganizationLeaveErrors];
+
+export type OrganizationLeaveResponses = {
+    /**
+     * The caller has no place in the organization any more.
+     */
+    204: void;
+};
+
+export type OrganizationLeaveResponse = OrganizationLeaveResponses[keyof OrganizationLeaveResponses];
+
+export type OrganizationMemberRemoveData = {
+    body?: never;
+    path: {
+        /**
+         * Account Id
+         */
+        account_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/members/{account_id}';
+};
+
+export type OrganizationMemberRemoveErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationMemberRemoveError = OrganizationMemberRemoveErrors[keyof OrganizationMemberRemoveErrors];
+
+export type OrganizationMemberRemoveResponses = {
+    /**
+     * The member has no place in the organization any more.
+     */
+    204: void;
+};
+
+export type OrganizationMemberRemoveResponse = OrganizationMemberRemoveResponses[keyof OrganizationMemberRemoveResponses];
+
 export type OrganizationMemberUpdateData = {
     body: MemberRoleChange;
     path: {
