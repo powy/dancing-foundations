@@ -1,5 +1,6 @@
 """What the rest of the application uses of the audit log (ADR-0003)."""
 
+from app.platform.audit.reading import StoredEvent, list_visible_events
 from app.platform.audit.registry import (
     AUDIT_ACTIONS,
     MEMBERSHIP_INVITATION_ACCEPTED,
@@ -34,7 +35,9 @@ __all__ = [
     "NoDetails",
     "RoleChangeDetails",
     "RoleDetails",
+    "StoredEvent",
     "Target",
     "account_actor",
+    "list_visible_events",
     "record_event",
 ]

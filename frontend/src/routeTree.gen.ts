@@ -21,6 +21,7 @@ import { Route as ONewRouteImport } from './routes/o/new'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
 import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
+import { Route as OOrganizationIdSettingsActivityRouteImport } from './routes/o/$organizationId/settings_.activity'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +83,12 @@ const OOrganizationIdSettingsRoute = OOrganizationIdSettingsRouteImport.update({
   path: '/o/$organizationId/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OOrganizationIdSettingsActivityRoute =
+  OOrganizationIdSettingsActivityRouteImport.update({
+    id: '/o/$organizationId/settings_/activity',
+    path: '/o/$organizationId/settings/activity',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -96,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -110,6 +118,7 @@ export interface FileRoutesByTo {
   '/signup/complete': typeof SignupCompleteRoute
   '/signup': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -125,6 +134,7 @@ export interface FileRoutesById {
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/settings_/activity': typeof OOrganizationIdSettingsActivityRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -141,6 +151,7 @@ export interface FileRouteTypes {
     | '/signup/complete'
     | '/signup/'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId/settings/activity'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/signup/complete'
     | '/signup'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId/settings/activity'
   id:
     | '__root__'
     | '/'
@@ -169,6 +181,7 @@ export interface FileRouteTypes {
     | '/signup/complete'
     | '/signup/'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId/settings_/activity'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -184,6 +197,7 @@ export interface RootRouteChildren {
   SignupCompleteRoute: typeof SignupCompleteRoute
   SignupIndexRoute: typeof SignupIndexRoute
   OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
+  OOrganizationIdSettingsActivityRoute: typeof OOrganizationIdSettingsActivityRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -272,6 +286,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OOrganizationIdSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/o/$organizationId/settings_/activity': {
+      id: '/o/$organizationId/settings_/activity'
+      path: '/o/$organizationId/settings/activity'
+      fullPath: '/o/$organizationId/settings/activity'
+      preLoaderRoute: typeof OOrganizationIdSettingsActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -288,6 +309,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupCompleteRoute: SignupCompleteRoute,
   SignupIndexRoute: SignupIndexRoute,
   OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
+  OOrganizationIdSettingsActivityRoute: OOrganizationIdSettingsActivityRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

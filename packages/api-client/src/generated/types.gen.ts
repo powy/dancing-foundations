@@ -97,6 +97,64 @@ export type AccountSettingsResponse = {
 };
 
 /**
+ * ActivityEvent
+ *
+ * One event of the organization's activity.
+ */
+export type ActivityEvent = {
+    /**
+     * Action
+     */
+    action: string;
+    /**
+     * Actor Id
+     */
+    actor_id: string | null;
+    /**
+     * Actor Type
+     */
+    actor_type: string;
+    /**
+     * Details
+     */
+    details: {
+        [key: string]: unknown;
+    };
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Occurred At
+     */
+    occurred_at: string;
+    /**
+     * Target Id
+     */
+    target_id: string | null;
+    /**
+     * Target Type
+     */
+    target_type: string | null;
+};
+
+/**
+ * ActivityPage
+ *
+ * A page of events, newest first, and the cursor of the next page when there is one.
+ */
+export type ActivityPage = {
+    /**
+     * Items
+     */
+    items: Array<ActivityEvent>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
  * ConflictProblem
  */
 export type ConflictProblem = {
@@ -1621,6 +1679,61 @@ export type OrganizationUpdateResponses = {
 };
 
 export type OrganizationUpdateResponse = OrganizationUpdateResponses[keyof OrganizationUpdateResponses];
+
+export type OrganizationActivityListData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * The page size: 50 by default, 100 at most; a larger one is capped.
+         */
+        limit?: number | null;
+    };
+    url: '/api/orgs/{organization_id}/activity';
+};
+
+export type OrganizationActivityListErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationActivityListError = OrganizationActivityListErrors[keyof OrganizationActivityListErrors];
+
+export type OrganizationActivityListResponses = {
+    /**
+     * A page of the organization's actions, newest first.
+     */
+    200: ActivityPage;
+};
+
+export type OrganizationActivityListResponse = OrganizationActivityListResponses[keyof OrganizationActivityListResponses];
 
 export type OrganizationDeleteData = {
     body: OrganizationDeletion;

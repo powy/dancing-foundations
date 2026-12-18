@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AccountPageFrame } from "@/components/account-page-frame";
 import { TextField } from "@/components/text-field";
@@ -162,6 +162,13 @@ function General({ organizationId }: { organizationId: string }) {
     <>
       <h2 className="mt-6 text-lg font-semibold">{m.organization_general_heading()}</h2>
       <p className="mt-2">{m.organization_role({ role: roleName(organization.role) })}</p>
+      {organization.role === "owner" && (
+        <p className="mt-2">
+          <Link to="/o/$organizationId/settings/activity" params={{ organizationId }}>
+            {m.organization_activity_link()}
+          </Link>
+        </p>
+      )}
       {organization.is_personal ? (
         <p className="mt-4">{m.organization_personal_notice()}</p>
       ) : (
