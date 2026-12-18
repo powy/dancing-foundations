@@ -21,6 +21,7 @@ A person can delete their account from the profile page (C08, ADR-0072, ADR-0070
 - To confirm: the terms acceptances are deleted with the account, although C09 makes them part of the data export; the export will read them before.
 - The red-test gate: the tests were written with the code, not before it, so the arbiter did not approve red tests.
 - Correction (2026-12-18): CI's compatibility job ran the base's test of the application role's rights on the account tables, which this branch changes on purpose (`DELETE`, ADR-0081): `test:main-on-new-schema` deselects it, like the tests already in its list.
+- Correction (2026-12-18): CI's git hook tests failed three times on this branch, with Git crashing inside the secrets scan of the pre-commit hook. The hook ran its jobs side by side, so the secrets scan read the staged change while a fixer re-staged files; the larger the configuration the tests copy, the likelier the overlap. The fixers now run as a parallel group, and the secrets scan after it (`lefthook.yml`).
 
 ## Findings
 - The worker of the end-to-end stack had no public address, so the first run of the new end-to-end test showed the task failing and retrying; found by that test.

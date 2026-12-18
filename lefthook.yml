@@ -7,33 +7,39 @@ min_version: 2.3.2
 assert_lefthook_installed: true
 
 pre-commit:
-  parallel: true
   jobs:
-    - name: python
-      glob: "*.py"
-      run: >-
-        uv run --locked --project scripts ruff check --fix -- {staged_files} &&
-        uv run --locked --project scripts ruff format -- {staged_files}
-      stage_fixed: true
-    - name: frontend
-      # Biome formats, sorts the imports and lints the staged files of the frontend, from
-      # inside it: the pinned tool reads the frontend's own configuration (ADR-0027).
-      root: "frontend/"
-      glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc,css}"
-      run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
-      stage_fixed: true
-    - name: api-client
-      # The same for the generated client's package, whose generated folder Biome skips.
-      root: "packages/api-client/"
-      glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc}"
-      run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
-      stage_fixed: true
-    - name: e2e
-      # The same for the end-to-end suite, which has its own configuration (ADR-0101).
-      root: "e2e/"
-      glob: "*.{ts,json}"
-      run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
-      stage_fixed: true
+    # The fixers run side by side and re-stage what they fix; the secrets scan runs after them,
+    # on the final staged change: run alongside, it read the index while a fixer rewrote it, and
+    # Git broke (a crash, or a scan that never ended).
+    - name: fixers
+      group:
+        parallel: true
+        jobs:
+          - name: python
+            glob: "*.py"
+            run: >-
+              uv run --locked --project scripts ruff check --fix -- {staged_files} &&
+              uv run --locked --project scripts ruff format -- {staged_files}
+            stage_fixed: true
+          - name: frontend
+            # Biome formats, sorts the imports and lints the staged files of the frontend, from
+            # inside it: the pinned tool reads the frontend's own configuration (ADR-0027).
+            root: "frontend/"
+            glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc,css}"
+            run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
+            stage_fixed: true
+          - name: api-client
+            # The same for the generated client's package, whose generated folder Biome skips.
+            root: "packages/api-client/"
+            glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc}"
+            run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
+            stage_fixed: true
+          - name: e2e
+            # The same for the end-to-end suite, which has its own configuration (ADR-0101).
+            root: "e2e/"
+            glob: "*.{ts,json}"
+            run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
+            stage_fixed: true
     - name: secrets
       # An inline allow comment is not an accepted exception (ADR-0092).
       run: >-
