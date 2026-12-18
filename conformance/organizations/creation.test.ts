@@ -1,6 +1,7 @@
 import { organizationCreate, organizationGet, organizationUpdate } from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import { proofHeaders, signUpAccount, withSession } from "../src/account.js";
+import { plainFetch } from "../src/http.js";
 import { createdBy } from "./support.js";
 
 // Creating an organization and its general page (C11, ADR-0054, ADR-0067). Each case signs up its
@@ -44,13 +45,15 @@ describe("POST /api/orgs", () => {
       {},
       { name: "A", x: 1 },
     ];
+    // The generated client never sends a request the contract refuses: plain `fetch` does.
     const answers = [];
     for (const body of bodies) {
-      const { response, error } = await organizationCreate({
-        body: body as { name: string },
-        headers: withSession(account.cookie),
+      const response = await plainFetch("/api/orgs", {
+        method: "POST",
+        headers: { ...withSession(account.cookie), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       });
-      answers.push([response?.status, (error as { code: string }).code]);
+      answers.push([response.status, ((await response.json()) as { code: string }).code]);
     }
 
     expect(answers).toEqual(Array(bodies.length).fill([422, "validation_failed"]));
