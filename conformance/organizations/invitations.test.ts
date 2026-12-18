@@ -15,6 +15,7 @@ import {
   waitForMail,
   withSession,
 } from "../src/account.js";
+import { plainFetch } from "../src/http.js";
 import { createdBy } from "./support.js";
 
 // Invitations to an organization (C11, ADR-0044, ADR-0085). The link is read in the email the
@@ -173,12 +174,13 @@ describe("invitations", () => {
       { email: newAddress() },
       { email: newAddress(), role: "member", x: 1 },
     ]) {
-      const { response, error } = await organizationInvitationCreate({
-        path,
-        body: body as { email: string; role: "member" },
-        headers: withSession(owner.cookie),
+      // The contract refuses these bodies: the generated client would not send them.
+      const response = await plainFetch(`/api/orgs/${created.id}/invitations`, {
+        method: "POST",
+        headers: { ...withSession(owner.cookie), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       });
-      answers.push([response?.status, (error as { code: string }).code]);
+      answers.push([response.status, ((await response.json()) as { code: string }).code]);
     }
     const accept = await invitationAccept({
       body: { token: "A".repeat(43) },
