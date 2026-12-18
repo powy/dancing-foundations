@@ -11,10 +11,15 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.files.deletion import (
+    DELETE_ORGANIZATION_OBJECTS,
+    DeleteOrganizationObjectsArguments,
+)
 from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
+from app.platform.tasks.api import enqueue
 
 
 @dataclass(frozen=True)
@@ -155,9 +160,92 @@ async def _move(  # noqa: PLR0913 - one move of the table, each part needed
 
 
 async def delete_files_of_organization(session: AsyncSession, organization_id: uuid.UUID) -> None:
-    """Delete the rows of every file of an organization: its cleanup when it is deleted (C11).
+    """Delete the rows of every file of an organization, and queue the removal of its objects (C11).
 
-    The objects are not touched here (no storage call inside a transaction, ADR-0009): they are
-    left for the reconciliation, which finds an object with no row (ADR-0059).
+    The rows go in this transaction, so none is left to mark `deleting`: a job written in the same
+    transaction holds the organization's identifier and removes everything stored under it
+    (ADR-0059). No storage call is made here (ADR-0009).
     """
     await session.execute(delete(File).where(File.organization_id == organization_id))
+    await enqueue(
+        session,
+        DELETE_ORGANIZATION_OBJECTS,
+        DeleteOrganizationObjectsArguments(organization_id=organization_id),
+    )
+
+
+@dataclass(frozen=True)
+class MarkedFile:
+    """What the deletion task needs of a `deleting` row: its keys, never the person's data."""
+
+    id: uuid.UUID
+    storage_key: str
+    upload_policy: str | None
+
+
+async def expire_stale_pending(
+    session: AsyncSession, *, created_before: dt.datetime, now: dt.datetime, limit: int
+) -> int:
+    """`pending` to `deleting` for the uploads whose last sign of life (the claim of its content, else its creation) is before
+    `created_before`; return how many.
+
+    One atomic statement (ADR-0069), and the same move an upload makes to become `ready`, so of a
+    slow upload and this cleanup exactly one wins: a row `ready` is not touched here, and a row
+    moved here makes the upload's own move fail, which then removes what it wrote. Rows locked by
+    another transaction are skipped; the next run takes them.
+    """
+    result = await session.execute(
+        update(File)
+        .where(
+            File.id.in_(
+                select(File.id)
+                .where(
+                    File.state == PENDING,
+                    func.coalesce(File.upload_started_at, File.created_at) < created_before,
+                )
+                .order_by(File.created_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            ),
+            File.state == PENDING,
+        )
+        .values(state=DELETING, updated_at=now)
+        .returning(File.id)
+    )
+    return len(result.all())
+
+
+async def read_marked(session: AsyncSession, *, limit: int) -> list[MarkedFile]:
+    """The oldest `deleting` rows, which wait for their objects to be removed."""
+    result = await session.execute(
+        select(File.id, File.storage_key, File.upload_policy)
+        .where(File.state == DELETING)
+        .order_by(File.updated_at)
+        .limit(limit)
+    )
+    return [MarkedFile(row.id, row.storage_key, row.upload_policy) for row in result]
+
+
+async def remove_marked_row(session: AsyncSession, *, file_id: uuid.UUID) -> bool:
+    """Delete the row of a `deleting` file once its object is gone; `False` when it is not one."""
+    result = await session.execute(
+        delete(File).where(File.id == file_id, File.state == DELETING).returning(File.id)
+    )
+    return result.scalar_one_or_none() is not None
+
+
+async def keys_with_rows(
+    session: AsyncSession, keys: list[str], *, states: tuple[str, ...]
+) -> set[str]:
+    """The keys among `keys` that a row of one of `states` names."""
+    result = await session.scalars(
+        select(File.storage_key).where(File.storage_key.in_(keys), File.state.in_(states))
+    )
+    return set(result)
+
+
+async def postpone_marked(session: AsyncSession, *, file_id: uuid.UUID, now: dt.datetime) -> None:
+    """Send a `deleting` row to the back of the queue, after a failure to remove its object."""
+    await session.execute(
+        update(File).where(File.id == file_id, File.state == DELETING).values(updated_at=now)
+    )

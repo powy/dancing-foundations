@@ -240,7 +240,7 @@ async def receive_content(  # noqa: PLR0913 - what one request needs, each part 
         await _abandon(engine, storage, context, file_id, [storage_key], now)
         return TooLarge() if refused.reason == TOO_LARGE else TypeNotAllowed()
     assert observation.detected_type is not None  # noqa: S101 - a stream with no type was refused
-    return await _publish(
+    published = await _publish(
         engine,
         context,
         file_id,
@@ -249,6 +249,7 @@ async def receive_content(  # noqa: PLR0913 - what one request needs, each part 
         content_hash=written.content_hash,
         now=now,
     )
+    return await _discard_if_closed(storage, published, [storage_key])
 
 
 async def complete_upload(  # noqa: PLR0913 - what one request needs, each part given
@@ -321,7 +322,7 @@ async def _complete_direct(  # noqa: PLR0913 - the parts of one completion
         return TypeNotAllowed()
     await storage.delete(staging_key)
     # The hash stays empty: a task fills it in from the final object (ADR-0058).
-    return await _publish(
+    published = await _publish(
         engine,
         context,
         file_id,
@@ -330,6 +331,23 @@ async def _complete_direct(  # noqa: PLR0913 - the parts of one completion
         content_hash=None,
         now=now,
     )
+    return await _discard_if_closed(storage, published, [final_key])
+
+
+async def _discard_if_closed[Outcome](
+    storage: FileStorage, outcome: Outcome, keys: list[str]
+) -> Outcome:
+    """When the row could not be published, remove what this request wrote.
+
+    The only way `_publish` answers `UploadClosed` for a file this request claimed is that the
+    cleanup of stale uploads (or an abandon) moved the row to `deleting` first: the cleanup won
+    the race, and its task may already have run, so nobody else will remove these objects.
+    Deleting an absent object is not an error.
+    """
+    if isinstance(outcome, UploadClosed):
+        for key in keys:
+            await storage.delete(key)
+    return outcome
 
 
 async def _head(storage: FileStorage, key: str) -> bytes:
@@ -378,8 +396,9 @@ async def _abandon(  # noqa: PLR0913 - the parts of one refusal
 ) -> None:
     """A refused upload: the row is marked `deleting` and what was stored under the keys is removed.
 
-    The deletion task of ADR-0059 is not built yet, so the objects are removed here, which is
-    safe to repeat: deleting an absent object is not an error.
+    The objects are removed here at once as well as by the deletion task of ADR-0059
+    (`consistency.remove_marked_files`), which finds the row `deleting`: both are safe to repeat,
+    since deleting an absent object is not an error.
     """
     for key in keys:
         await storage.delete(key)
