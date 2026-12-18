@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 import yaml
-from test_end_to_end_stack import COMPOSE_FILE, Stack
+from test_end_to_end_stack import COMPOSE_FILE, MAIL_FILE, Stack
 from workflows import read_workflow
 
 OVERRIDE_FILE = "infra/e2e/conformance.yml"
@@ -27,7 +27,7 @@ ALLOWED_PACKAGES = {"vitest", "vitest/config", "ajv/dist/2020.js", "@app/api-cli
 
 
 class ConformanceStack(Stack):
-    files = (COMPOSE_FILE, OVERRIDE_FILE)
+    files = (COMPOSE_FILE, MAIL_FILE, OVERRIDE_FILE)
 
 
 @pytest.fixture
@@ -77,6 +77,9 @@ def test_the_suite_runs_in_the_node_of_the_project_in_the_network_of_the_proxy(
     # Addresses only: the suite is told where the application is, and has no database address.
     assert suite["environment"]["CONFORMANCE_BASE_URL"] == "https://localhost"
     assert not [name for name in suite["environment"] if "DATABASE" in name]
+    # The mail catcher's address, for the cases that read the link of an email.
+    assert suite["environment"]["MAILPIT_URL"] == "http://mailpit:8025"
+    assert suite["depends_on"]["mailpit"] == {"condition": "service_healthy"}
 
 
 @pytest.mark.req("CTR-R24")
