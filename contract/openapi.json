@@ -481,6 +481,116 @@
         "title": "ForbiddenProblem",
         "type": "object"
       },
+      "IdempotencyKeyInProgressProblem": {
+        "properties": {
+          "code": {
+            "const": "idempotency_key_in_progress",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/idempotency-key-in-progress",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "IdempotencyKeyInProgressProblem",
+        "type": "object"
+      },
+      "IdempotencyKeyReusedProblem": {
+        "properties": {
+          "code": {
+            "const": "idempotency_key_reused",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 422,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/idempotency-key-reused",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "IdempotencyKeyReusedProblem",
+        "type": "object"
+      },
       "IncorrectPasswordProblem": {
         "properties": {
           "code": {
@@ -3694,6 +3804,24 @@
               "title": "Organization Id",
               "type": "string"
             }
+          },
+          {
+            "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+              "title": "Idempotency-Key"
+            }
           }
         ],
         "requestBody": {
@@ -3767,15 +3895,40 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                }
+              }
+            },
+            "description": "Request in progress"
+          },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_failed": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    }
+                  ],
+                  "title": "Response 422 Items Create"
                 }
               }
             },
-            "description": "Validation failed"
+            "description": "Validation failed, Idempotency key reused"
           }
         },
         "summary": "Items Create"

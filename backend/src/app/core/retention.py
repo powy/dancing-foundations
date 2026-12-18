@@ -9,12 +9,16 @@ This module only describes. The purge of each category is a batch task of its ow
 is checked when the data is read, whatever the purge does (ADR-0079, point 2).
 """
 
+import datetime as dt
 from dataclasses import dataclass
 
 # The default delay of finished jobs (ADR-0079): a project that keeps them longer changes it here.
 FINISHED_JOBS_RETENTION_DAYS = 30
 # What an email was, to whom, when and with what result (its content is cleared at sending): ADR-0041.
 EMAIL_OUTBOX_RETENTION_DAYS = 30
+# The window an idempotency key protects a request, and how long its row lives: the API promises
+# 24 hours, so a project may lengthen it but never shorten it (ADR-0068, ADR-0079).
+IDEMPOTENCY_WINDOW = dt.timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -104,6 +108,12 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "author stays valid as an anonymized account"
         ),
         origin="ADR-0044, C03, C08, C11",
+    ),
+    "idempotency_keys": Delay(
+        days=1,
+        starts_at="First request",
+        purge_condition="The key is complete; a key still in progress is never purged",
+        origin="ADR-0068, ADR-0079",
     ),
     "invitations": Delay(
         days=30,

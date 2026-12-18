@@ -461,3 +461,85 @@ describe("PATCH and DELETE /api/orgs/{organization_id}/items/{item_id}", () => {
     expect(result.response?.status).toBe(404);
   });
 });
+
+describe("POST /api/orgs/{organization_id}/items with an Idempotency-Key", () => {
+  const keyed = (cookie: string, key: string) => ({
+    ...withSession(cookie),
+    "Idempotency-Key": key,
+  });
+
+  it("CONF-ITEMS-015: returns the first response to a request sent again and creates the item once", async () => {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const key = crypto.randomUUID();
+    const send = () =>
+      itemsCreate({
+        path: { organization_id: organization.id },
+        body: { title: "Chair" },
+        headers: keyed(owner.cookie, key),
+      });
+
+    const first = await send();
+    const again = await send();
+    const unkeyed = await itemOf(owner.cookie, organization.id, "Chair");
+
+    expect(first.response?.status).toBe(201);
+    expect(again.response?.status).toBe(201);
+    expect(again.data).toEqual(first.data);
+    for (const name of ["location", "etag", "cache-control"]) {
+      expect(again.response?.headers.get(name)).toBe(first.response?.headers.get(name));
+    }
+    expect(unkeyed.id).not.toBe(first.data?.id);
+    const listed = await itemsList({
+      path: { organization_id: organization.id },
+      headers: withSession(owner.cookie),
+    });
+    expect(listed.data?.items.map((item) => item.id).sort()).toEqual(
+      [first.data?.id, unkeyed.id].sort(),
+    );
+  });
+
+  it("CONF-ITEMS-016: refuses a key used with another body or organization, and a value that is not a UUID", async () => {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const other = await createdBy(owner.cookie, "Beta");
+    const key = crypto.randomUUID();
+    const first = await itemsCreate({
+      path: { organization_id: organization.id },
+      body: { title: "Chair" },
+      headers: keyed(owner.cookie, key),
+    });
+
+    const otherBody = await itemsCreate({
+      path: { organization_id: organization.id },
+      body: { title: "Table" },
+      headers: keyed(owner.cookie, key),
+    });
+    const otherOrganization = await itemsCreate({
+      path: { organization_id: other.id },
+      body: { title: "Chair" },
+      headers: keyed(owner.cookie, key),
+    });
+    const malformed = await itemsCreate({
+      path: { organization_id: organization.id },
+      body: { title: "Chair" },
+      headers: keyed(owner.cookie, "not-a-key"),
+    });
+
+    for (const refused of [otherBody, otherOrganization]) {
+      expect(refused.response?.status).toBe(422);
+      expect(refused.error).toMatchObject({ code: "idempotency_key_reused" });
+      expect(JSON.stringify(refused.error)).not.toContain(first.data?.id ?? "?");
+    }
+    expect(malformed.response?.status).toBe(422);
+    expect(malformed.error).toMatchObject({
+      code: "validation_failed",
+      errors: [{ location: ["header", "Idempotency-Key"], code: "invalid_format" }],
+    });
+    const listed = await itemsList({
+      path: { organization_id: other.id },
+      headers: withSession(owner.cookie),
+    });
+    expect(listed.data?.items).toEqual([]);
+  });
+});

@@ -22,6 +22,7 @@ UPKEEP_TASKS = (
     operations.REMOVE_FINISHED_JOBS,
     operations.PURGE_RATE_LIMIT_COUNTERS,
     operations.PURGE_OIDC_EXCHANGES,
+    operations.PURGE_IDEMPOTENCY_KEYS,
 )
 
 
