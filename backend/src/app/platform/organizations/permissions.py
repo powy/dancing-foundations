@@ -30,9 +30,10 @@ class Action(StrEnum):
     MEMBER_LEAVE = "member.leave"
     # Read the organization's audit events, the Activity page (ADR-0077).
     AUDIT_READ = "audit.read"
-    # The example entity (C03): any member reads and adds, owners and admins delete.
+    # The example entity (C03): any member reads, adds and edits, owners and admins delete.
     ITEM_VIEW = "item.view"
     ITEM_CREATE = "item.create"
+    ITEM_UPDATE = "item.update"
     ITEM_DELETE = "item.delete"
     # Both of these act on another member: the target's current role is required.
     MEMBER_REMOVE = "member.remove"
@@ -54,6 +55,7 @@ _PLAIN_RIGHTS: dict[Action, frozenset[Role]] = {
     Action.AUDIT_READ: _OWNER_ONLY,
     Action.ITEM_VIEW: _EVERY_ROLE,
     Action.ITEM_CREATE: _EVERY_ROLE,
+    Action.ITEM_UPDATE: _EVERY_ROLE,
     Action.ITEM_DELETE: _OWNER_AND_ADMIN,
 }
 

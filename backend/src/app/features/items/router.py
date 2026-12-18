@@ -8,12 +8,14 @@ organization's item is a `404`, never a `403`. Instants are written by the share
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from fastapi import Depends, Header, Query, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.core.clock import format_instant, utc_now
+from app.core.conditional import NoIfMatch, etag_of, parse_if_match
 from app.core.contract_route import api_router
 from app.core.current_session import NO_STORE
 from app.core.pagination import (
@@ -26,6 +28,8 @@ from app.core.problem_codes import (
     FIELD_INVALID,
     FORBIDDEN,
     NOT_FOUND,
+    PRECONDITION_FAILED,
+    PRECONDITION_REQUIRED,
     UNAUTHENTICATED,
     VALIDATION_FAILED,
 )
@@ -36,6 +40,7 @@ from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.features.items.models import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from app.features.items.service import (
+    ItemEdit,
     ItemSort,
     NewItem,
     StoredItem,
@@ -44,6 +49,7 @@ from app.features.items.service import (
     list_items,
     position_of,
     read_item,
+    update_item,
 )
 from app.platform.organizations.api import (
     Action,
@@ -88,6 +94,39 @@ class ItemCreation(BaseModel):
 
     title: ItemTitle
     description: ItemDescription | None = None
+
+
+def _without_defaults(schema: dict[str, Any]) -> None:
+    """Drop the `default` Pydantic writes for an optional field: a left-out field is unchanged."""
+    for property_schema in schema.get("properties", {}).values():
+        property_schema.pop("default", None)
+
+
+class ItemChange(BaseModel):
+    """A request to change an item: only the fields named, merged as RFC 7396 says (ADR-0062).
+
+    Every field is nullable and has no default, so the published schema promises no value for a
+    field that is left out: what is left out is not changed, which `model_fields_set` tells. A
+    `null` clears the description; the title is required, so the validator refuses it (the `422`
+    comes from a validator, not from the type). `version` is not a field: it is the `If-Match`.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", json_schema_extra=_without_defaults)
+
+    title: ItemTitle | None = None
+    description: ItemDescription | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _title_is_not_cleared(cls, value: object) -> object:
+        if value is None:
+            message = "the title cannot be cleared"
+            raise ValueError(message)
+        return value
+
+    def named(self) -> dict[str, Any]:
+        """The fields the request names, a `None` being a clearing."""
+        return self.model_dump(exclude_unset=True)
 
 
 class ItemResponse(BaseModel):
@@ -155,6 +194,21 @@ def _next_cursor(items: list[StoredItem], limit: int, sort: ItemSort, binding: s
 
 
 _PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
+_VERSIONED = {
+    **_PRIVATE,
+    "ETag": {
+        "description": "The version of the item, a quoted tag; sent back in `If-Match`.",
+        "schema": {"type": "string"},
+    },
+}
+IfMatch = Annotated[
+    str | None,
+    Header(
+        description="The version read with the item, as its `ETag` (a `W/` prefix is accepted); "
+        "required.",
+        alias="If-Match",
+    ),
+]
 
 
 @router.post(
@@ -166,7 +220,7 @@ _PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "
         201: {
             "description": "The item, created by the caller.",
             "headers": {
-                **_PRIVATE,
+                **_VERSIONED,
                 "Location": {
                     "description": "The address of the item.",
                     "schema": {"type": "string"},
@@ -201,6 +255,7 @@ async def items_create(
             ),
         )
     response.headers["Location"] = f"/api/orgs/{context.organization_id}/items/{stored.id}"
+    response.headers["ETag"] = etag_of(stored.version)
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return _item(stored)
 
@@ -262,7 +317,7 @@ async def items_list(
     operation_id="items_get",
     response_model=ItemResponse,
     responses={
-        200: {"description": "The item.", "headers": _PRIVATE},
+        200: {"description": "The item.", "headers": _VERSIONED},
         **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
     },
 )
@@ -283,6 +338,7 @@ async def items_get(
         stored = await read_item(session, context.organization_id, item_id)
     if stored is None:
         return problem(NOT_FOUND, headers=NO_STORE)
+    response.headers["ETag"] = etag_of(stored.version)
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return _item(stored)
 
@@ -293,14 +349,23 @@ async def items_get(
     status_code=204,
     responses={
         204: {"description": "The item is deleted.", "headers": _PRIVATE},
-        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            VALIDATION_FAILED,
+            PRECONDITION_FAILED,
+            PRECONDITION_REQUIRED,
+        ),
     },
 )
 async def items_delete(
     item_id: uuid.UUID,
     request: Request,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    if_match: IfMatch = None,
 ) -> Response:
+    tags = parse_if_match(if_match)
     async with unit_of_work(engine_of(request)) as session:
         # The organization and the membership are locked, so a deletion or a removal cannot slip
         # in between this check and the write (ADR-0054, ADR-0069).
@@ -309,7 +374,74 @@ async def items_delete(
             return problem(NOT_FOUND, headers=NO_STORE)
         if not can(role, Action.ITEM_DELETE):
             return problem(FORBIDDEN, headers=NO_STORE)
-        deleted = await delete_item(session, context.organization_id, item_id)
+        stored = await read_item(session, context.organization_id, item_id)
+        # The version is asked only of a caller who may know the item exists.
+        if stored is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if isinstance(tags, NoIfMatch):
+            return problem(PRECONDITION_REQUIRED, headers=NO_STORE)
+        # An early exit: the statement is the guard that decides a race.
+        if stored.version not in tags.versions:
+            return problem(PRECONDITION_FAILED, headers=NO_STORE)
+        deleted = await delete_item(session, context.organization_id, item_id, stored.version)
     if not deleted:
-        return problem(NOT_FOUND, headers=NO_STORE)
+        return problem(PRECONDITION_FAILED, headers=NO_STORE)
     return Response(status_code=204, headers=NO_STORE)
+
+
+@router.patch(
+    "/api/orgs/{organization_id}/items/{item_id}",
+    operation_id="items_update",
+    response_model=ItemResponse,
+    responses={
+        200: {"description": "The item after the change.", "headers": _VERSIONED},
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            VALIDATION_FAILED,
+            PRECONDITION_FAILED,
+            PRECONDITION_REQUIRED,
+        ),
+    },
+)
+async def items_update(
+    item_id: uuid.UUID,
+    body: ItemChange,
+    request: Request,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    if_match: IfMatch = None,
+) -> ItemResponse | Response:
+    tags = parse_if_match(if_match)
+    change = body.named()
+    async with unit_of_work(engine_of(request)) as session:
+        role = await lock_role_for_write(session, context)
+        if role is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if not can(role, Action.ITEM_UPDATE):
+            return problem(FORBIDDEN, headers=NO_STORE)
+        stored = await read_item(session, context.organization_id, item_id)
+        if stored is None:
+            return problem(NOT_FOUND, headers=NO_STORE)
+        if isinstance(tags, NoIfMatch):
+            return problem(PRECONDITION_REQUIRED, headers=NO_STORE)
+        # An early exit: the statement of `update_item` is the guard that decides a race.
+        if stored.version not in tags.versions:
+            return problem(PRECONDITION_FAILED, headers=NO_STORE)
+        # A change that names nothing is accepted and changes nothing, version included.
+        saved = (
+            await update_item(
+                session,
+                context.organization_id,
+                item_id,
+                ItemEdit(stored.version, change, utc_now()),
+            )
+            if change
+            else stored
+        )
+    if saved is None:
+        return problem(PRECONDITION_FAILED, headers=NO_STORE)
+    return JSONResponse(
+        _item(saved).model_dump(mode="json"),
+        headers={**NO_STORE, "ETag": etag_of(saved.version)},
+    )

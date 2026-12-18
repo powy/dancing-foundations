@@ -404,6 +404,27 @@ export type InvitationSeenResponse = {
 };
 
 /**
+ * ItemChange
+ *
+ * A request to change an item: only the fields named, merged as RFC 7396 says (ADR-0062).
+ *
+ * Every field is nullable and has no default, so the published schema promises no value for a
+ * field that is left out: what is left out is not changed, which `model_fields_set` tells. A
+ * `null` clears the description; the title is required, so the validator refuses it (the `422`
+ * comes from a validator, not from the type). `version` is not a field: it is the `If-Match`.
+ */
+export type ItemChange = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+};
+
+/**
  * ItemCreation
  *
  * What a person gives to create an item.
@@ -2119,6 +2140,14 @@ export type ItemsCreateResponse = ItemsCreateResponses[keyof ItemsCreateResponse
 
 export type ItemsDeleteData = {
     body?: never;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The version read with the item, as its `ETag` (a `W/` prefix is accepted); required.
+         */
+        'If-Match'?: string | null;
+    };
     path: {
         /**
          * Item Id
@@ -2147,9 +2176,17 @@ export type ItemsDeleteErrors = {
      */
     404: NotFoundProblem;
     /**
+     * Precondition failed
+     */
+    412: PreconditionFailedProblem;
+    /**
      * Validation failed
      */
     422: ValidationFailedProblem;
+    /**
+     * Precondition required
+     */
+    428: PreconditionRequiredProblem;
 };
 
 export type ItemsDeleteError = ItemsDeleteErrors[keyof ItemsDeleteErrors];
@@ -2208,6 +2245,68 @@ export type ItemsGetResponses = {
 };
 
 export type ItemsGetResponse = ItemsGetResponses[keyof ItemsGetResponses];
+
+export type ItemsUpdateData = {
+    body: ItemChange;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The version read with the item, as its `ETag` (a `W/` prefix is accepted); required.
+         */
+        'If-Match'?: string | null;
+    };
+    path: {
+        /**
+         * Item Id
+         */
+        item_id: string;
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/api/orgs/{organization_id}/items/{item_id}';
+};
+
+export type ItemsUpdateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Precondition failed
+     */
+    412: PreconditionFailedProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Precondition required
+     */
+    428: PreconditionRequiredProblem;
+};
+
+export type ItemsUpdateError = ItemsUpdateErrors[keyof ItemsUpdateErrors];
+
+export type ItemsUpdateResponses = {
+    /**
+     * The item after the change.
+     */
+    200: ItemResponse;
+};
+
+export type ItemsUpdateResponse = ItemsUpdateResponses[keyof ItemsUpdateResponses];
 
 export type OrganizationLeaveData = {
     body?: never;
