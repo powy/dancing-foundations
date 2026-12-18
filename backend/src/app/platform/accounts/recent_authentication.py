@@ -13,29 +13,16 @@ A dependency cannot return a value to the route, so both refusals are raised (AD
 from datetime import timedelta
 
 from fastapi import Request
-from foundation_auth.reauthentication import CurrentSession, find_current_session
+from foundation_auth.reauthentication import CurrentSession
 from foundation_auth.sessions import is_recent
 
 from app.core.clock import utc_now
 from app.core.config import Settings
-from app.core.problem_codes import REAUTHENTICATION_REQUIRED, UNAUTHENTICATED
+from app.core.current_session import NO_STORE, require_session
+from app.core.problem_codes import REAUTHENTICATION_REQUIRED
 from app.core.problems import ProblemError
-from app.core.unit_of_work import engine_of, unit_of_work
-from app.platform.accounts.sign_in_routes import session_token_of
 
-NO_STORE = {"Cache-Control": "no-store"}
-
-
-async def require_session(request: Request) -> CurrentSession:
-    """The usable session of the request, or the `401` that says there is none."""
-    settings: Settings = request.app.state.settings
-    async with unit_of_work(engine_of(request)) as session:
-        current = await find_current_session(
-            session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
-        )
-    if current is None:
-        raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
-    return current
+__all__ = ["NO_STORE", "require_recent_authentication", "require_session"]
 
 
 async def require_recent_authentication(request: Request) -> CurrentSession:
