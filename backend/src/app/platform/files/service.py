@@ -100,6 +100,18 @@ async def read_file(
     return found
 
 
+async def read_ready_files(
+    session: AsyncSession, *, file_ids: list[uuid.UUID], organization_id: uuid.UUID
+) -> dict[uuid.UUID, File]:
+    """The `ready` files of this organization among `file_ids`, by identifier."""
+    found = await session.scalars(
+        select(File).where(
+            File.id.in_(file_ids), File.organization_id == organization_id, File.state == READY
+        )
+    )
+    return {stored.id: stored for stored in found}
+
+
 async def mark_ready(  # noqa: PLR0913 - what storage reports of the object, each needed
     session: AsyncSession,
     *,
@@ -133,6 +145,21 @@ async def mark_deleting(
 ) -> None | FileNotInState:
     """`ready` to `deleting`: the file disappears for the application; a task removes the object."""
     return await _move(session, file_id, organization_id, READY, DELETING, now)
+
+
+async def mark_many_deleting(
+    session: AsyncSession,
+    *,
+    file_ids: list[uuid.UUID],
+    organization_id: uuid.UUID,
+    now: dt.datetime,
+) -> None:
+    """`ready` to `deleting` for each of `file_ids` that is still `ready`, in one statement."""
+    await session.execute(
+        update(File)
+        .where(File.id.in_(file_ids), File.organization_id == organization_id, File.state == READY)
+        .values(state=DELETING, updated_at=now)
+    )
 
 
 async def _move(  # noqa: PLR0913 - one move of the table, each part needed

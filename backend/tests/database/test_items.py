@@ -540,8 +540,10 @@ def test_each_declared_order_is_served_by_an_index(
 
 
 # The bound of SQL statements one request may run, per endpoint (ADR-0050). It is the measured
-# number, and a request that grows past it (an N+1 for one) fails here.
-QUERY_BOUND = {"create": 5, "list": 4, "get": 4, "update": 6, "delete": 6}
+# number, and a request that grows past it (an N+1 for one) fails here. The deletion's four more
+# than the update's are the attachments': the item's lock, a savepoint, its release and the links'
+# deletion. The files are marked in one statement, however many there are.
+QUERY_BOUND = {"create": 5, "list": 4, "get": 4, "update": 6, "delete": 10}
 VERSION_2 = {"If-Match": '"2"'}
 
 

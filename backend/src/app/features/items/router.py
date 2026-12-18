@@ -41,6 +41,7 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.features.items.attachments import delete_item_with_attachments
 from app.features.items.models import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from app.features.items.service import (
     ItemEdit,
@@ -48,7 +49,6 @@ from app.features.items.service import (
     NewItem,
     StoredItem,
     create_item,
-    delete_item,
     list_items,
     position_of,
     read_item,
@@ -473,7 +473,9 @@ async def items_delete(
         # An early exit: the statement is the guard that decides a race.
         if stored.version not in tags.versions:
             return problem(PRECONDITION_FAILED, headers=NO_STORE)
-        deleted = await delete_item(session, context.organization_id, item_id, stored.version)
+        deleted = await delete_item_with_attachments(
+            session, context.organization_id, item_id, stored.version, utc_now()
+        )
     if not deleted:
         return problem(PRECONDITION_FAILED, headers=NO_STORE)
     return Response(status_code=204, headers=NO_STORE)

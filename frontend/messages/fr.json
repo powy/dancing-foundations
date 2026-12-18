@@ -154,5 +154,16 @@
   "items_delete_confirm": "Supprimer cet élément définitivement ?",
   "items_delete_confirm_submit": "Oui, le supprimer",
   "items_delete_cancel": "Le garder",
+  "items_attachments_title": "Pièces jointes",
+  "items_attachments_empty": "Cet élément n'a aucune pièce jointe.",
+  "items_attachment_add_label": "Joindre un fichier",
+  "items_attachment_adding": "Ajout du fichier en cours…",
+  "items_attachment_added": "Le fichier a été joint.",
+  "items_attachment_too_large": "Ce fichier est trop volumineux pour être joint.",
+  "items_attachment_type_refused": "Ce type de fichier ne peut pas être joint. Utilisez un PDF, une image ou un fichier texte.",
+  "items_attachment_download": "Télécharger",
+  "items_attachment_download_label": "Télécharger {name}",
+  "items_attachment_remove": "Retirer",
+  "items_attachment_remove_label": "Retirer {name}",
   "organization_items_link": "Voir les éléments de cette organisation"
 }
