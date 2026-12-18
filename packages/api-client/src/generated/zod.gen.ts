@@ -139,6 +139,13 @@ export const zInvalidLinkProblem = z.object({
 });
 
 /**
+ * OidcAuthorization
+ */
+export const zOidcAuthorization = z.object({
+    authorization_url: z.string()
+});
+
+/**
  * PasswordResetCompleteRequest
  */
 export const zPasswordResetCompleteRequest = z.object({
@@ -351,6 +358,22 @@ export const zAuthEmailChangeCompleteBody = zEmailChangeCompleteRequest;
  * The account has its new address.
  */
 export const zAuthEmailChangeCompleteResponse = z.void();
+
+export const zAuthOidcCallbackQuery = z.object({
+    code: z.string().nullish(),
+    state: z.string().nullish(),
+    error: z.string().nullish()
+});
+
+/**
+ * Successful Response
+ */
+export const zAuthOidcStartReauthenticationResponse = zOidcAuthorization;
+
+/**
+ * Successful Response
+ */
+export const zAuthOidcStartSignInResponse = zOidcAuthorization;
 
 export const zAuthPasswordResetBody = zPasswordResetRequest;
 

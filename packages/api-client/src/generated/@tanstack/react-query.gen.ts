@@ -4,8 +4,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
-import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
+import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, healthLiveness, healthReadiness, type Options } from '../sdk.gen';
+import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -135,6 +135,58 @@ export const authEmailChangeCompleteMutation = (options?: Partial<Options<AuthEm
     const mutationOptions: UseMutationOptions<AuthEmailChangeCompleteResponse, AuthEmailChangeCompleteError, Options<AuthEmailChangeCompleteData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await authEmailChangeComplete({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const authOidcCallbackQueryKey = (options?: Options<AuthOidcCallbackData>) => createQueryKey('authOidcCallback', options);
+
+/**
+ * Callback
+ */
+export const authOidcCallbackOptions = (options?: Options<AuthOidcCallbackData>) => queryOptions<unknown, AuthOidcCallbackError, unknown, ReturnType<typeof authOidcCallbackQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await authOidcCallback({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: authOidcCallbackQueryKey(options)
+});
+
+/**
+ * Start Reauthentication
+ */
+export const authOidcStartReauthenticationMutation = (options?: Partial<Options<AuthOidcStartReauthenticationData>>): UseMutationOptions<AuthOidcStartReauthenticationResponse, AuthOidcStartReauthenticationError, Options<AuthOidcStartReauthenticationData>> => {
+    const mutationOptions: UseMutationOptions<AuthOidcStartReauthenticationResponse, AuthOidcStartReauthenticationError, Options<AuthOidcStartReauthenticationData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authOidcStartReauthentication({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Start Sign In
+ */
+export const authOidcStartSignInMutation = (options?: Partial<Options<AuthOidcStartSignInData>>): UseMutationOptions<AuthOidcStartSignInResponse, AuthOidcStartSignInError, Options<AuthOidcStartSignInData>> => {
+    const mutationOptions: UseMutationOptions<AuthOidcStartSignInResponse, AuthOidcStartSignInError, Options<AuthOidcStartSignInData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await authOidcStartSignIn({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

@@ -54,7 +54,13 @@ def compose_defaults(compose_text: str) -> dict[str, set[str | None]]:
 
 
 def test_compose_provides_the_services(compose: dict[str, Any]) -> None:
-    assert set(compose["services"]) == {"postgres", "postgres-test", "mailpit", "observability"}
+    assert set(compose["services"]) == {
+        "postgres",
+        "postgres-test",
+        "mailpit",
+        "oidc",
+        "observability",
+    }
 
 
 def test_the_observability_stack_is_a_profile_no_task_starts_by_default(
@@ -63,7 +69,7 @@ def test_the_observability_stack_is_a_profile_no_task_starts_by_default(
     # Never required to run, test or develop (ADR-0050): only its own task starts it, and
     # `docker compose up` without the profile skips it.
     assert compose["services"]["observability"]["profiles"] == ["observability"]
-    for name in ("postgres", "postgres-test", "mailpit"):
+    for name in ("postgres", "postgres-test", "mailpit", "oidc"):
         assert "profiles" not in compose["services"][name]
     tasks = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tasks"]
     assert tasks["services:observability"]["run"] == (
@@ -95,6 +101,8 @@ def test_every_port_is_open_on_the_loopback_only(compose: dict[str, Any]) -> Non
 def test_the_images_name_a_version(compose: dict[str, Any]) -> None:
     mailpit = compose["services"]["mailpit"]["image"]
     assert re.fullmatch(r"axllent/mailpit:v\d+\.\d+\.\d+", mailpit)
+    oidc = compose["services"]["oidc"]["image"]
+    assert re.fullmatch(r"ghcr\.io/navikt/mock-oauth2-server:\d+\.\d+\.\d+", oidc)
 
 
 def test_the_test_server_is_disposable_and_not_durable(compose: dict[str, Any]) -> None:
@@ -148,7 +156,7 @@ def test_the_passwords_of_the_example_environment_are_not_secrets(
 def test_the_mise_tasks_start_the_services_and_wait_for_them(repository_root: Path) -> None:
     mise = (repository_root / "mise.toml").read_text(encoding="utf-8")
     assert 'run = "docker compose up -d --wait postgres mailpit"' in mise
-    assert 'run = "docker compose up -d --wait postgres-test mailpit"' in mise
+    assert 'run = "docker compose up -d --wait postgres-test mailpit oidc"' in mise
     assert 'COMPOSE_FILE = "infra/docker-compose.yml"' in mise
 
 
@@ -172,6 +180,7 @@ class Stack:
             "POSTGRES_TEST_PORT": str(free_port()),
             "MAILPIT_SMTP_PORT": str(free_port()),
             "MAILPIT_HTTP_PORT": str(free_port()),
+            "OIDC_PORT": str(free_port()),
         }
 
     def compose(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -218,7 +227,13 @@ TEST_ADMIN = ("app_test_admin", "app-test-admin-password")
 def test_every_service_is_healthy(stack: Stack) -> None:
     listing = stack.compose("ps", "--format", "json").stdout.strip().splitlines()
     states = {json.loads(line)["Service"]: json.loads(line)["Health"] for line in listing}
-    assert states == {"postgres": "healthy", "postgres-test": "healthy", "mailpit": "healthy"}
+    # The mock identity provider's image has no shell, so no health check: it only runs.
+    assert states == {
+        "postgres": "healthy",
+        "postgres-test": "healthy",
+        "mailpit": "healthy",
+        "oidc": "",
+    }
 
 
 @pytest.mark.services

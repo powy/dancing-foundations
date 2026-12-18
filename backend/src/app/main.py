@@ -31,6 +31,20 @@ from app.core.telemetry import (
 from app.platform.accounts import api as accounts
 
 
+def create_oidc(settings: Settings) -> accounts.OidcAdapter:
+    """The adapter of the configured provider; it returns to the public address (ADR-0017)."""
+    assert settings.oidc_issuer is not None  # noqa: S101 - `oidc_is_configured` was checked
+    assert settings.oidc_client_id is not None  # noqa: S101
+    assert settings.oidc_client_secret is not None  # noqa: S101
+    return accounts.create_oidc_adapter(
+        issuer=settings.oidc_issuer,
+        client_id=settings.oidc_client_id,
+        client_secret=settings.oidc_client_secret.get_secret_value(),
+        redirect_uri=f"{settings.public_url}/api/auth/oidc/callback",
+        timeout_seconds=settings.oidc_timeout_seconds,
+    )
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Open the database engine, refuse to start on a wrong or late database, close it after.
@@ -54,6 +68,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             settings.argon2_memory_budget_mib,
             settings.argon2_processes,
         )
+        # The provider's adapter, with its one HTTP client, exists only when one is configured.
+        if settings.oidc_is_configured():
+            application.state.oidc = create_oidc(settings)
         yield
     finally:
         try:
@@ -62,6 +79,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 # Waits for the hashes under way, off the event loop.
                 await asyncio.to_thread(hashing.shutdown)
             await engine.dispose()
+            oidc = getattr(application.state, "oidc", None)
+            if oidc is not None:
+                await oidc.close()
         finally:
             # Network I/O: off the event loop, and bounded (ADR-0009, ADR-0080).
             await asyncio.to_thread(flush_telemetry)
@@ -92,6 +112,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(public_config.router)
     application.include_router(accounts.router)
     application.include_router(accounts.sign_in_router)
+    application.include_router(accounts.oidc_router)
     application.include_router(accounts.reset_router)
     application.include_router(accounts.reauthentication_router)
     application.include_router(accounts.email_change_router)

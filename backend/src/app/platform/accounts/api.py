@@ -2,6 +2,9 @@
 
 from app.platform.accounts.account_routes import router as account_router
 from app.platform.accounts.email_change_routes import router as email_change_router
+from app.platform.accounts.oidc.adapter import OidcAdapter
+from app.platform.accounts.oidc.adapter import create_adapter as create_oidc_adapter
+from app.platform.accounts.oidc_routes import router as oidc_router
 from app.platform.accounts.reauthentication_routes import router as reauthentication_router
 from app.platform.accounts.recent_authentication import (
     require_recent_authentication,
@@ -15,7 +18,10 @@ from app.platform.accounts.sign_out_everywhere_routes import router as sign_out_
 
 __all__ = [
     "account_router",
+    "OidcAdapter",
+    "create_oidc_adapter",
     "email_change_router",
+    "oidc_router",
     "reauthentication_router",
     "require_recent_authentication",
     "require_session",
