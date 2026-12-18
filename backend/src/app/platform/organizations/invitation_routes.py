@@ -48,6 +48,14 @@ from app.core.problems import FieldError, build_problem_response, problem
 from app.core.rate_limiting import count_quotas, fingerprint_key, too_many_requests
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.audit.api import (
+    MEMBERSHIP_INVITATION_ACCEPTED,
+    MEMBERSHIP_INVITED,
+    RoleDetails,
+    Target,
+    account_actor,
+    record_event,
+)
 from app.platform.email.api import is_sendable_address
 from app.platform.organizations.context import OrganizationContext, require_organization_context
 from app.platform.organizations.invitation_emails import (
@@ -287,6 +295,17 @@ async def organization_invitation_create(
         )
         if isinstance(sent, AlreadyInvited):
             return problem(CONFLICT, headers=NO_STORE)
+        # The invitation is the target, never the address: personal data is referenced by
+        # identifier (ADR-0077).
+        await record_event(
+            session,
+            MEMBERSHIP_INVITED,
+            account_actor(context.account_id),
+            context.organization_id,
+            Target("invitation", sent.invitation.id),
+            RoleDetails(role=body.role.value),
+            now,
+        )
         await queue_invitation(
             session,
             InvitationEmail(address, language, organization.name, sent.token.value),
@@ -445,7 +464,18 @@ async def invitation_accept(
         # been seen, so an invitation never outlives its sender's right to invite.
         if not await lock_organization(session, organization_id):
             return problem(INVALID_LINK, headers=NO_STORE)
-        accepted = await accept_invitation(session, body.token, current.account_id, utc_now())
+        now = utc_now()
+        accepted = await accept_invitation(session, body.token, current.account_id, now)
+        if isinstance(accepted, InvitationAccepted):
+            await record_event(
+                session,
+                MEMBERSHIP_INVITATION_ACCEPTED,
+                account_actor(current.account_id),
+                accepted.organization_id,
+                Target("invitation", accepted.invitation_id),
+                RoleDetails(role=accepted.role.value),
+                now,
+            )
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     match accepted:
         case InvitationAccepted():
