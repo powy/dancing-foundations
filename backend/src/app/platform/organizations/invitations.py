@@ -77,6 +77,7 @@ class AlreadyMember:
 class InvitationAccepted:
     """The account is now a member, with the invitation's role."""
 
+    invitation_id: uuid.UUID
     organization_id: uuid.UUID
     role: Role
 
@@ -328,4 +329,4 @@ async def accept_invitation(
         )
     )
     await session.flush()
-    return InvitationAccepted(invitation.organization_id, Role(invitation.role))
+    return InvitationAccepted(invitation.id, invitation.organization_id, Role(invitation.role))

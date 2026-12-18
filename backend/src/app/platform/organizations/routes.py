@@ -23,12 +23,14 @@ non-member still gets `404`) and with the organization's name typed. It takes th
 Each route decides before its first write; the refusals are returned (ADR-0091, rule 4).
 """
 
+import datetime as dt
 import uuid
 from typing import Annotated, Any, assert_never
 
 from fastapi import Depends, Header, Request, Response
 from foundation_auth.reauthentication import CurrentSession
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
 from app.core.conditional import NoIfMatch, etag_of, parse_if_match
@@ -50,6 +52,20 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.audit.api import (
+    MEMBERSHIP_LEFT,
+    MEMBERSHIP_REMOVED,
+    MEMBERSHIP_ROLE_CHANGED,
+    ORGANIZATION_CREATED,
+    ORGANIZATION_DELETED,
+    ORGANIZATION_RENAMED,
+    NoDetails,
+    RoleChangeDetails,
+    RoleDetails,
+    Target,
+    account_actor,
+    record_event,
+)
 from app.platform.organizations.context import OrganizationContext, require_organization_context
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.service import (
@@ -177,7 +193,17 @@ async def organization_create(
     current: Annotated[CurrentSession, Depends(require_session)],
 ) -> OrganizationResponse:
     async with unit_of_work(engine_of(request)) as session:
-        stored = await create_organization(session, current.account_id, body.name, utc_now())
+        now = utc_now()
+        stored = await create_organization(session, current.account_id, body.name, now)
+        await record_event(
+            session,
+            ORGANIZATION_CREATED,
+            account_actor(current.account_id),
+            stored.id,
+            Target("organization", stored.id),
+            NoDetails(),
+            now,
+        )
     response.headers["Location"] = f"/api/orgs/{stored.id}"
     return _answer(response, stored, Role.OWNER)
 
@@ -203,6 +229,28 @@ async def organization_get(
     if stored is None:
         return problem(NOT_FOUND, headers=NO_STORE)
     return _answer(response, stored, context.role)
+
+
+async def _rename_and_record(
+    session: AsyncSession,
+    stored: StoredOrganization,
+    name: str,
+    account_id: uuid.UUID,
+    now: dt.datetime,
+) -> OrganizationRenamed | OrganizationVersionChanged:
+    """Rename in the caller's transaction and record it when the name was written."""
+    renamed = await rename_organization(session, stored.id, name, stored.version, now)
+    if isinstance(renamed, OrganizationRenamed):
+        await record_event(
+            session,
+            ORGANIZATION_RENAMED,
+            account_actor(account_id),
+            stored.id,
+            Target("organization", stored.id),
+            NoDetails(),
+            now,
+        )
+    return renamed
 
 
 @router.patch(
@@ -258,8 +306,8 @@ async def organization_update(
         if body.name is None:
             # Nothing is named, so nothing changes: no write, no new version.
             return _answer(response, stored, role)
-        renamed = await rename_organization(
-            session, stored.id, body.name, stored.version, utc_now()
+        renamed = await _rename_and_record(
+            session, stored, body.name, context.account_id, utc_now()
         )
     match renamed:
         case OrganizationRenamed(organization=organization):
@@ -318,6 +366,17 @@ async def organization_member_update(
         if not can(role, Action.MEMBER_CHANGE_ROLE, target_role=member.role, new_role=body.role):
             return problem(FORBIDDEN, headers=NO_STORE)
         changed = await change_member_role(session, context.organization_id, member, body.role)
+        # Asking for the role already held writes nothing, so it records nothing.
+        if isinstance(changed, MemberRoleChanged) and member.role is not body.role:
+            await record_event(
+                session,
+                MEMBERSHIP_ROLE_CHANGED,
+                account_actor(context.account_id),
+                context.organization_id,
+                Target("account", member.account_id),
+                RoleChangeDetails(previous_role=member.role.value, role=body.role.value),
+                utc_now(),
+            )
     match changed:
         case MemberRoleChanged(member=updated):
             return MemberResponse(account_id=updated.account_id, role=updated.role)
@@ -358,6 +417,16 @@ async def _end_membership(
             # Nobody leaves or is removed from a personal organization: it goes with its account.
             return problem(CONFLICT, headers=NO_STORE)
         removed = await remove_member(session, context.organization_id, member)
+        if isinstance(removed, MemberRemoved):
+            await record_event(
+                session,
+                MEMBERSHIP_LEFT if leaving else MEMBERSHIP_REMOVED,
+                account_actor(context.account_id),
+                context.organization_id,
+                Target("account", member.account_id),
+                RoleDetails(role=member.role.value),
+                utc_now(),
+            )
     match removed:
         case MemberRemoved():
             return Response(status_code=204, headers=NO_STORE)
@@ -464,6 +533,16 @@ async def organization_delete(
                 headers=NO_STORE,
             )
         deleted = await delete_organization(session, context.organization_id)
+        # The event outlives the organization: it holds no reference to it (ADR-0077, point 2).
+        await record_event(
+            session,
+            ORGANIZATION_DELETED,
+            account_actor(context.account_id),
+            context.organization_id,
+            Target("organization", context.organization_id),
+            NoDetails(),
+            utc_now(),
+        )
     match deleted:
         case OrganizationDeleted():
             return Response(status_code=204, headers=NO_STORE)

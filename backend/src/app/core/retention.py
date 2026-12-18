@@ -144,6 +144,12 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         purge_condition="Only through purge_auth_events, which fixes the 12 months itself",
         origin="ADR-0072, ADR-0079, ADR-0081",
     ),
+    "audit_events": Delay(
+        days=365,  # the function counts 12 calendar months
+        starts_at="Recording date",
+        purge_condition="Only through purge_audit_events, which fixes the 12 months itself",
+        origin="ADR-0077, ADR-0079, ADR-0081",
+    ),
     "rate_limit_counters": Delay(
         days=1,
         starts_at="End of the counter's window",

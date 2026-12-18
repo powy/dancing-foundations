@@ -130,6 +130,27 @@ These are the application's tables (ADR-0072, ADR-0044), not the authentication 
 - `document` is a JSON object (`ck_account_settings_document_is_an_object`) that holds only the settings the person set, never the defaults: `theme` (`light`, `dark` or `system`), `language` (a language code the application offers), `time_zone` (an IANA name), `product_emails` (a boolean). Clearing `language` or `time_zone` removes the key, so the setting reads its default again. A key the code does not know is kept, and written back, when another setting is saved; it is never shown.
 - The application role may read, insert and update the table.
 
+## Audit events
+
+`audit_events` (ADR-0077) is the business log of what happened in an organization. It is append-only like `auth_events`: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_audit_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it, so deleting an organization or an account never erases its events.
+
+Columns: `id`; `occurred_at` (the application's clock) and `recorded_at` (the database's, overwritten on every insert); `actor_type` (`account`, `operator` or `system`: `ck_audit_events_actor_type_known`) and `actor_id`; `organization_id` (empty for an account-level action); `action`; `target_type` and `target_id`; `operation_id`; `details`, a JSON object (`ck_audit_events_details_is_object`) holding only the fields its action allows; `request_id` and `trace_id`. The index `ix_audit_events_organization_id_occurred_at_id` serves the cursor pagination of an organization's events.
+
+An event never carries an address, a name, a token or a hash: people and things are referenced by identifier. The codes written so far, all with the actor type `account` and the organization in `organization_id`:
+
+| Action | When | Target | Allowed `details` fields |
+| --- | --- | --- | --- |
+| `organization.created` | A team organization is created | `organization` | none |
+| `organization.renamed` | A name is changed (not when nothing changed) | `organization` | none |
+| `organization.deleted` | A team organization is deleted; not visible to customers | `organization` | none |
+| `membership.invited` | An invitation is sent | `invitation` | `role` |
+| `membership.invitation_accepted` | An invitation is accepted | `invitation` | `role` |
+| `membership.role_changed` | A member's role changes (not when it is the role already held) | `account` | `previous_role`, `role` |
+| `membership.removed` | An owner or admin removes a member | `account`, the member removed | `role`, the one held |
+| `membership.left` | A member leaves | `account`, the member | `role`, the one held |
+
+`role` is `owner`, `admin` or `member`.
+
 ## Authentication events
 
 `auth_events` is append-only: the application role may read and insert, never change or delete a line; a line is removed only by the function `purge_auth_events`, which takes the lines recorded more than 12 months ago and at most 10 000 per call (ADR-0079, ADR-0081). No foreign key points to or from it. Columns follow `audit_events` (ADR-0077), without `organization_id`, with `recorded_at` added and the actor types `account` and `system` only: `occurred_at` is the application's clock, `recorded_at` the database's; `actor_id` is empty when the actor is unknown (a failed sign-in for an address with no account); `details` is a JSON object (`ck_auth_events_details_is_object`) holding only the fields its action allows.
