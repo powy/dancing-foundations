@@ -2,8 +2,8 @@ import { authSignUp, authSignUpComplete } from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import { applicationAddress } from "../src/wrapper.js";
 
-// The two routes of sign-up (C02, C09). A valid link is in an email, and this stack has no mail
-// server yet: what is proved here is what a client sees without one.
+// The two routes of sign-up (C02, C09), as a client sees them without a valid link. What a link
+// does, and the signed-in cases, are in `session-security.test.ts`, which reads the mail.
 const origin = new URL(applicationAddress()).origin;
 const proof = { Origin: origin, "X-CSRF-Protection": "1" };
 

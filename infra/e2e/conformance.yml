@@ -1,8 +1,11 @@
 # The conformance suite on the end-to-end stack (ADR-0124, CTR-R25). It is added to
 # `docker-compose.yml` (`docker compose -f docker-compose.yml -f conformance.yml`) and changes two
-# things: the backend starts from `contract/conformance.env`, and the suite, a Node project
+# things (and `mail.yml` a third): the backend starts from `contract/conformance.env`, and the suite, a Node project
 # that is not a browser, runs in its own container instead of Playwright's. `IMAGE` names the
 # backend's image, the one parameter of the stack: another backend is another image.
+#
+# The stack adds `mail.yml` (Mailpit, the worker's SMTP host): a signed-in case reads the link of an
+# email, as a person does. The suite is told its address, `MAILPIT_URL`.
 #
 # The suite is given addresses only. It shares the proxy's network namespace, so the
 # application is `https://localhost`, as for the end-to-end suite; the certificate comes from the
@@ -24,6 +27,7 @@ services:
       HOME: /tmp
       CI: ${CI:-}
       CONFORMANCE_BASE_URL: https://localhost
+      MAILPIT_URL: http://mailpit:8025
       NODE_TLS_REJECT_UNAUTHORIZED: "0"
       # The one warning that setting prints, on every worker, hides the suite's own output.
       NODE_NO_WARNINGS: "1"
@@ -31,5 +35,7 @@ services:
       - ../..:/work
     depends_on:
       proxy:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
     command: ["node_modules/.bin/vitest", "run"]
