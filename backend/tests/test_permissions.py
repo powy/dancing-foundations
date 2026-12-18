@@ -13,6 +13,7 @@ PLAIN_CASES = [
     (Action.ORGANIZATION_DELETE, {OWN}),
     (Action.MEMBER_LIST, {OWN, ADM, MEM}),
     (Action.MEMBER_LEAVE, {OWN, ADM, MEM}),
+    (Action.AUDIT_READ, {OWN}),
 ]
 
 

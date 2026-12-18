@@ -58,6 +58,32 @@ export const zAccountSettingsResponse = z.object({
 });
 
 /**
+ * ActivityEvent
+ *
+ * One event of the organization's activity.
+ */
+export const zActivityEvent = z.object({
+    action: z.string(),
+    actor_id: z.uuid().nullable(),
+    actor_type: z.string(),
+    details: z.record(z.string(), z.unknown()),
+    id: z.uuid(),
+    occurred_at: z.iso.datetime(),
+    target_id: z.uuid().nullable(),
+    target_type: z.string().nullable()
+});
+
+/**
+ * ActivityPage
+ *
+ * A page of events, newest first, and the cursor of the next page when there is one.
+ */
+export const zActivityPage = z.object({
+    items: z.array(zActivityEvent),
+    next_cursor: z.string().nullable()
+});
+
+/**
  * EmailChangeCompleteRequest
  */
 export const zEmailChangeCompleteRequest = z.object({
@@ -619,6 +645,20 @@ export const zOrganizationUpdatePath = z.object({
  * The organization after the change.
  */
 export const zOrganizationUpdateResponse = zOrganizationResponse;
+
+export const zOrganizationActivityListPath = z.object({
+    organization_id: z.uuid()
+});
+
+export const zOrganizationActivityListQuery = z.object({
+    cursor: z.string().max(512).nullish(),
+    limit: z.int().nullish()
+});
+
+/**
+ * A page of the organization's actions, newest first.
+ */
+export const zOrganizationActivityListResponse = zActivityPage;
 
 export const zOrganizationDeleteBody = zOrganizationDeletion;
 
