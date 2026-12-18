@@ -1,0 +1,17 @@
+"""What the rest of the application uses of the files (ADR-0003)."""
+
+from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
+from app.platform.files.service import FileNotInState, create_pending, mark_deleting, mark_ready
+
+__all__ = [
+    "ATTACHMENT",
+    "DELETING",
+    "PENDING",
+    "READY",
+    "File",
+    "FileNotInState",
+    "create_pending",
+    "mark_deleting",
+    "mark_ready",
+    "storage_key_of",
+]
