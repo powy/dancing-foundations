@@ -136,6 +136,38 @@ export const zInvitationLink = z.object({
 });
 
 /**
+ * ItemAttachmentRequest
+ *
+ * What attaching gives: the file the upload made `ready`.
+ */
+export const zItemAttachmentRequest = z.object({
+    file_id: z.uuid()
+});
+
+/**
+ * ItemAttachmentResponse
+ *
+ * An attachment: its own identifier, and what its file says of itself.
+ */
+export const zItemAttachmentResponse = z.object({
+    created_at: z.iso.datetime(),
+    file_id: z.uuid(),
+    id: z.uuid(),
+    name: z.string(),
+    size_bytes: z.int(),
+    type: z.string()
+});
+
+/**
+ * ItemAttachmentList
+ *
+ * The attachments of an item, oldest first.
+ */
+export const zItemAttachmentList = z.object({
+    attachments: z.array(zItemAttachmentResponse)
+});
+
+/**
  * ItemChange
  *
  * A request to change an item: only the fields named, merged as RFC 7396 says (ADR-0062).
@@ -974,6 +1006,50 @@ export const zItemsUpdatePath = z.object({
  * The item after the change.
  */
 export const zItemsUpdateResponse = zItemResponse;
+
+export const zItemsListAttachmentsPath = z.object({
+    item_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The item's attachments.
+ */
+export const zItemsListAttachmentsResponse = zItemAttachmentList;
+
+export const zItemsAttachFileBody = zItemAttachmentRequest;
+
+export const zItemsAttachFilePath = z.object({
+    item_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The file is attached.
+ */
+export const zItemsAttachFileResponse = zItemAttachmentResponse;
+
+export const zItemsDeleteAttachmentPath = z.object({
+    item_id: z.uuid(),
+    attachment_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The attachment is deleted.
+ */
+export const zItemsDeleteAttachmentResponse = z.void();
+
+export const zItemsDownloadAttachmentPath = z.object({
+    item_id: z.uuid(),
+    attachment_id: z.uuid(),
+    organization_id: z.uuid()
+});
+
+/**
+ * The file's bytes, always as an attachment.
+ */
+export const zItemsDownloadAttachmentResponse = z.string();
 
 export const zOrganizationLeavePath = z.object({
     organization_id: z.uuid()

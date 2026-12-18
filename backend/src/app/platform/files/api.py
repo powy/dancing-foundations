@@ -3,15 +3,27 @@
 from app.platform.files import tasks  # noqa: F401 - registers the file consistency tasks
 from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
 from app.platform.files.policies import UPLOAD_POLICIES, UploadPolicy
-from app.platform.files.routes import STORAGE_PATH, router, storage_router
+from app.platform.files.routes import (
+    STORAGE_PATH,
+    content_disposition,
+    router,
+    storage_of,
+    storage_router,
+)
 from app.platform.files.service import (
     FileNotInState,
     create_pending,
     delete_files_of_organization,
     mark_deleting,
+    mark_many_deleting,
     mark_ready,
+    read_file,
+    read_ready_files,
 )
 from app.platform.files.setup import create_storage
+from app.platform.files.transfers import Download, open_download
+from app.platform.files.transfers import Forbidden as DownloadForbidden
+from app.platform.files.transfers import NotFound as DownloadNotFound
 
 __all__ = [
     "ATTACHMENT",
@@ -20,6 +32,12 @@ __all__ = [
     "STORAGE_PATH",
     "READY",
     "UPLOAD_POLICIES",
+    "Download",
+    "DownloadForbidden",
+    "DownloadNotFound",
+    "content_disposition",
+    "open_download",
+    "storage_of",
     "File",
     "FileNotInState",
     "UploadPolicy",
@@ -27,7 +45,10 @@ __all__ = [
     "create_pending",
     "delete_files_of_organization",
     "mark_deleting",
+    "mark_many_deleting",
     "mark_ready",
+    "read_file",
+    "read_ready_files",
     "router",
     "storage_key_of",
     "storage_router",

@@ -244,6 +244,7 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
     assert sorted(
         path.name for path in (repository_root / "e2e/tests").iterdir() if path.is_file()
     ) == [
+        "item-attachments.spec.ts",
         "items-concurrency.spec.ts",
         "items-pages.spec.ts",
         "organization.spec.ts",

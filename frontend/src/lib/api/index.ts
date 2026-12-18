@@ -27,3 +27,4 @@ function newRequestId(): string {
 
 export * from "@app/api-client";
 export { REQUEST_ID_HEADER } from "./request-id";
+export { sendBytes } from "./upload";

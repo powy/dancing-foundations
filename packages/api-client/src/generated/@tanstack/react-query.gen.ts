@@ -4,8 +4,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, filesCompleteUpload, filesDownload, filesGet, filesStartUpload, filesUploadContent, healthLiveness, healthReadiness, invitationAccept, invitationLookup, itemsCreate, itemsDelete, itemsGet, itemsList, itemsUpdate, type Options, organizationActivityList, organizationCreate, organizationDelete, organizationGet, organizationInvitationCreate, organizationInvitationResend, organizationInvitationRevoke, organizationLeave, organizationMemberRemove, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
-import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, FilesCompleteUploadData, FilesCompleteUploadError, FilesCompleteUploadResponse, FilesDownloadData, FilesDownloadError, FilesDownloadResponse, FilesGetData, FilesGetError, FilesGetResponse, FilesStartUploadData, FilesStartUploadError, FilesStartUploadResponse, FilesUploadContentData, FilesUploadContentError, FilesUploadContentResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, InvitationAcceptData, InvitationAcceptError, InvitationAcceptResponse, InvitationLookupData, InvitationLookupError, InvitationLookupResponse, ItemsCreateData, ItemsCreateError, ItemsCreateResponse, ItemsDeleteData, ItemsDeleteError, ItemsDeleteResponse, ItemsGetData, ItemsGetError, ItemsGetResponse, ItemsListData, ItemsListError, ItemsListResponse, ItemsUpdateData, ItemsUpdateError, ItemsUpdateResponse, OrganizationActivityListData, OrganizationActivityListError, OrganizationActivityListResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationDeleteData, OrganizationDeleteError, OrganizationDeleteResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationInvitationCreateData, OrganizationInvitationCreateError, OrganizationInvitationCreateResponse, OrganizationInvitationResendData, OrganizationInvitationResendError, OrganizationInvitationResendResponse, OrganizationInvitationRevokeData, OrganizationInvitationRevokeError, OrganizationInvitationRevokeResponse, OrganizationLeaveData, OrganizationLeaveError, OrganizationLeaveResponse, OrganizationMemberRemoveData, OrganizationMemberRemoveError, OrganizationMemberRemoveResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
+import { accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, filesCompleteUpload, filesDownload, filesGet, filesStartUpload, filesUploadContent, healthLiveness, healthReadiness, invitationAccept, invitationLookup, itemsAttachFile, itemsCreate, itemsDelete, itemsDeleteAttachment, itemsDownloadAttachment, itemsGet, itemsList, itemsListAttachments, itemsUpdate, type Options, organizationActivityList, organizationCreate, organizationDelete, organizationGet, organizationInvitationCreate, organizationInvitationResend, organizationInvitationRevoke, organizationLeave, organizationMemberRemove, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
+import type { AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, FilesCompleteUploadData, FilesCompleteUploadError, FilesCompleteUploadResponse, FilesDownloadData, FilesDownloadError, FilesDownloadResponse, FilesGetData, FilesGetError, FilesGetResponse, FilesStartUploadData, FilesStartUploadError, FilesStartUploadResponse, FilesUploadContentData, FilesUploadContentError, FilesUploadContentResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, InvitationAcceptData, InvitationAcceptError, InvitationAcceptResponse, InvitationLookupData, InvitationLookupError, InvitationLookupResponse, ItemsAttachFileData, ItemsAttachFileError, ItemsAttachFileResponse, ItemsCreateData, ItemsCreateError, ItemsCreateResponse, ItemsDeleteAttachmentData, ItemsDeleteAttachmentError, ItemsDeleteAttachmentResponse, ItemsDeleteData, ItemsDeleteError, ItemsDeleteResponse, ItemsDownloadAttachmentData, ItemsDownloadAttachmentError, ItemsDownloadAttachmentResponse, ItemsGetData, ItemsGetError, ItemsGetResponse, ItemsListAttachmentsData, ItemsListAttachmentsError, ItemsListAttachmentsResponse, ItemsListData, ItemsListError, ItemsListResponse, ItemsUpdateData, ItemsUpdateError, ItemsUpdateResponse, OrganizationActivityListData, OrganizationActivityListError, OrganizationActivityListResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationDeleteData, OrganizationDeleteError, OrganizationDeleteResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationInvitationCreateData, OrganizationInvitationCreateError, OrganizationInvitationCreateResponse, OrganizationInvitationResendData, OrganizationInvitationResendError, OrganizationInvitationResendResponse, OrganizationInvitationRevokeData, OrganizationInvitationRevokeError, OrganizationInvitationRevokeResponse, OrganizationLeaveData, OrganizationLeaveError, OrganizationLeaveResponse, OrganizationMemberRemoveData, OrganizationMemberRemoveError, OrganizationMemberRemoveResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -800,6 +800,76 @@ export const itemsUpdateMutation = (options?: Partial<Options<ItemsUpdateData>>)
     };
     return mutationOptions;
 };
+
+export const itemsListAttachmentsQueryKey = (options: Options<ItemsListAttachmentsData>) => createQueryKey('itemsListAttachments', options);
+
+/**
+ * Items List Attachments
+ */
+export const itemsListAttachmentsOptions = (options: Options<ItemsListAttachmentsData>) => queryOptions<ItemsListAttachmentsResponse, ItemsListAttachmentsError, ItemsListAttachmentsResponse, ReturnType<typeof itemsListAttachmentsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await itemsListAttachments({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: itemsListAttachmentsQueryKey(options)
+});
+
+/**
+ * Items Attach File
+ */
+export const itemsAttachFileMutation = (options?: Partial<Options<ItemsAttachFileData>>): UseMutationOptions<ItemsAttachFileResponse, ItemsAttachFileError, Options<ItemsAttachFileData>> => {
+    const mutationOptions: UseMutationOptions<ItemsAttachFileResponse, ItemsAttachFileError, Options<ItemsAttachFileData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await itemsAttachFile({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Items Delete Attachment
+ */
+export const itemsDeleteAttachmentMutation = (options?: Partial<Options<ItemsDeleteAttachmentData>>): UseMutationOptions<ItemsDeleteAttachmentResponse, ItemsDeleteAttachmentError, Options<ItemsDeleteAttachmentData>> => {
+    const mutationOptions: UseMutationOptions<ItemsDeleteAttachmentResponse, ItemsDeleteAttachmentError, Options<ItemsDeleteAttachmentData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await itemsDeleteAttachment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const itemsDownloadAttachmentQueryKey = (options: Options<ItemsDownloadAttachmentData>) => createQueryKey('itemsDownloadAttachment', options);
+
+/**
+ * Items Download Attachment
+ */
+export const itemsDownloadAttachmentOptions = (options: Options<ItemsDownloadAttachmentData>) => queryOptions<ItemsDownloadAttachmentResponse, ItemsDownloadAttachmentError, ItemsDownloadAttachmentResponse, ReturnType<typeof itemsDownloadAttachmentQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await itemsDownloadAttachment({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: itemsDownloadAttachmentQueryKey(options)
+});
 
 /**
  * Organization Leave

@@ -28,6 +28,8 @@ from app.core.telemetry import (
     instrument_engine,
     start_telemetry,
 )
+from app.features.items import attachment_routes as items_attachment_routes
+from app.features.items import attachments as items_attachments
 from app.features.items import router as items_router
 from app.features.items import service as items_service
 from app.platform.accounts import api as accounts
@@ -130,9 +132,11 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(files.router)
     application.include_router(files.storage_router)
     application.include_router(items_router.router)
+    application.include_router(items_attachment_routes.router)
     # What the features hold for an organization, deleted before the organization (C11): the
     # platform module that deletes it cannot import a feature, so the application hands them over.
     cleanups: tuple[organizations.OrganizationCleanup, ...] = (
+        items_attachments.delete_attachments_of_organization,
         items_service.delete_items_of_organization,
         files.delete_files_of_organization,
     )

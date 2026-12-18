@@ -69,6 +69,10 @@ services:
       APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX: "10000"
       APP_RATE_LIMIT_SIGN_UP_ADDRESS_MAX: "10000"
       APP_RATE_LIMIT_RESET_ADDRESS_MAX: "10000"
+      # Where uploaded files are kept: the container's own disk, thrown away with it. Unset, the
+      # file routes answer 503 (the attachments' path needs them).
+      APP_STORAGE_DIRECTORY: /tmp/e2e-storage
+      APP_STORAGE_SIGNING_SECRET: e2e-stack-storage-signing-secret
     depends_on:
       migrate:
         condition: service_completed_successfully
