@@ -159,6 +159,66 @@ describe("the profile page", () => {
   });
 });
 
+describe("deleting the account", () => {
+  const ask = async () => {
+    renderPage("/account/profile");
+    await userEvent.type(
+      await screen.findByLabelText("Your password, to confirm the deletion"),
+      PHRASE,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+  };
+
+  it("asks for the password, then for the deletion, and says it started", async () => {
+    const calls: string[] = [];
+    server.use(
+      signedIn(),
+      http.post("*/api/auth/reauthenticate", () => {
+        calls.push("reauthenticate");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("*/api/account/delete", () => {
+        calls.push("delete");
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+
+    await ask();
+
+    expect(await screen.findByRole("status")).toHaveTextContent("being deleted");
+    expect(calls).toEqual(["reauthenticate", "delete"]);
+  });
+
+  it("asks for nothing when the password is not right", async () => {
+    const calls: string[] = [];
+    server.use(
+      signedIn(),
+      http.post("*/api/auth/reauthenticate", () => problem(403, { code: "incorrect_password" })),
+      http.post("*/api/account/delete", () => {
+        calls.push("delete");
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+
+    await ask();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The password is not right.");
+    expect(calls).toEqual([]);
+  });
+
+  it("says when the person is the only owner of an organization with other members", async () => {
+    server.use(
+      signedIn(),
+      http.post("*/api/auth/reauthenticate", () => new HttpResponse(null, { status: 204 })),
+      http.post("*/api/account/delete", () => problem(409, { code: "conflict" })),
+    );
+
+    await ask();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("only owner of an organization");
+  });
+});
+
 describe("the sign-in methods page", () => {
   const methods = (list: unknown[]) =>
     http.get("*/api/account/sign-in-methods", () => HttpResponse.json({ methods: list }));

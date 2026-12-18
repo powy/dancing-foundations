@@ -23,6 +23,7 @@ from app.core.telemetry import flush_telemetry, start_telemetry
 from app.platform.email import api as email_api  # noqa: F401 - registers the email sending task
 from app.platform.files import api as files_api  # noqa: F401 - registers the file consistency tasks
 from app.platform.tasks.api import run_worker
+from app.workflows import account_deletion  # noqa: F401 - registers the account deletion task
 
 logger = logging.getLogger(__name__)
 

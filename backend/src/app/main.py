@@ -29,12 +29,11 @@ from app.core.telemetry import (
     start_telemetry,
 )
 from app.features.items import attachment_routes as items_attachment_routes
-from app.features.items import attachments as items_attachments
 from app.features.items import router as items_router
-from app.features.items import service as items_service
 from app.platform.accounts import api as accounts
 from app.platform.files import api as files
 from app.platform.organizations import api as organizations
+from app.workflows.organization_cleanups import ORGANIZATION_CLEANUPS
 
 
 def create_oidc(settings: Settings) -> accounts.OidcAdapter:
@@ -126,6 +125,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(accounts.sign_out_everywhere_router)
     application.include_router(accounts.settings_router)
     application.include_router(accounts.account_router)
+    application.include_router(accounts.deletion_router)
     application.include_router(organizations.router)
     application.include_router(organizations.invitation_router)
     application.include_router(organizations.activity_router)
@@ -135,12 +135,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(items_attachment_routes.router)
     # What the features hold for an organization, deleted before the organization (C11): the
     # platform module that deletes it cannot import a feature, so the application hands them over.
-    cleanups: tuple[organizations.OrganizationCleanup, ...] = (
-        items_attachments.delete_attachments_of_organization,
-        items_service.delete_items_of_organization,
-        files.delete_files_of_organization,
-    )
-    application.state.organization_cleanups = cleanups
+    application.state.organization_cleanups = ORGANIZATION_CLEANUPS
     # The frontend's router answers every address no other route took: it goes after all of them.
     if settings.frontend_directory is not None:
         application.include_router(

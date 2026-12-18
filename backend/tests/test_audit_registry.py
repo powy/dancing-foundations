@@ -41,7 +41,7 @@ def test_every_action_has_a_code_of_the_form_area_dot_name_and_a_label_key() -> 
         assert action.label_key == f"audit.action.{code}"
 
 
-def test_the_default_codes_of_the_organizations_and_memberships_are_declared() -> None:
+def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_declared() -> None:
     assert set(AUDIT_ACTIONS) == {
         "organization.created",
         "organization.renamed",
@@ -51,13 +51,19 @@ def test_the_default_codes_of_the_organizations_and_memberships_are_declared() -
         "membership.role_changed",
         "membership.removed",
         "membership.left",
+        "account.deletion_requested",
+        "account.deletion_completed",
     }
 
 
-def test_only_the_deletion_of_an_organization_is_hidden_from_customers() -> None:
+def test_only_what_no_one_organization_owns_is_hidden_from_customers() -> None:
     hidden = {code for code, action in AUDIT_ACTIONS.items() if not action.customer_visible}
 
-    assert hidden == {"organization.deleted"}
+    assert hidden == {
+        "organization.deleted",
+        "account.deletion_requested",
+        "account.deletion_completed",
+    }
 
 
 def test_details_refuse_a_field_the_action_does_not_allow() -> None:

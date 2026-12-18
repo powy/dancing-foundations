@@ -288,11 +288,14 @@ async def delete_organization(
     session: AsyncSession,
     organization_id: uuid.UUID,
     cleanups: Sequence[OrganizationCleanup],
+    *,
+    personal: bool = False,
 ) -> OrganizationDeleted:
     """Delete a team organization with everything that belongs to it (C11).
 
     The caller holds the organization's lock (`lock_organization`), has asked `can()` and has
-    refused a personal organization, which goes with its account. Each table is deleted in turn,
+    refused a personal organization, which goes with its account: only the deletion of the
+    account passes `personal=True`, and then only a personal organization is deleted. Each table is deleted in turn,
     the organization last, since the others refer to it (ADR-0044): the database cascades nothing.
     The features' tables are deleted first, by the `cleanups` the application hands over (a
     platform module never imports a feature): each deletes what its feature holds for the
@@ -304,7 +307,7 @@ async def delete_organization(
     await session.execute(delete(Membership).where(Membership.organization_id == organization_id))
     deleted = await session.scalar(
         delete(Organization)
-        .where(Organization.id == organization_id, Organization.is_personal.is_(False))
+        .where(Organization.id == organization_id, Organization.is_personal.is_(personal))
         .returning(Organization.id)
     )
     if deleted is None:

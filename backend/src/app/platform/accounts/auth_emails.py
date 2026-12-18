@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass
 from typing import assert_never
 
+from foundation_auth.account_deletion import AccountDeletedEmail
 from foundation_auth.email_change import (
     EmailChangedEmail,
     EmailChangeEmail,
@@ -61,10 +62,16 @@ def sign_in_link(public_url: str) -> str:
     return f"{public_url}/sign-in"
 
 
+def sign_up_page_link(public_url: str) -> str:
+    return f"{public_url}/signup"
+
+
 _message = layout_message
 
 
-def render(email: AuthEmail | ResetEmail | EmailChangeEmail, context: EmailContext) -> EmailToSend:
+def render(
+    email: AuthEmail | ResetEmail | EmailChangeEmail | AccountDeletedEmail, context: EmailContext
+) -> EmailToSend:
     """The message for `email`, in its language; an untranslated text is the English source."""
     catalog = load_catalog(email.language)
     footer = catalog.text(FOOTER, application=context.application)
@@ -244,6 +251,25 @@ def render(email: AuthEmail | ResetEmail | EmailChangeEmail, context: EmailConte
                     footer,
                 ),
             )
+        case AccountDeletedEmail():
+            return _message(
+                email.recipient,
+                Layout(
+                    catalog.text(
+                        "Your account at %(application)s was deleted",
+                        application=context.application,
+                    ),
+                    catalog.text(
+                        "Your account was deleted, and the data tied to it with it. "
+                        "You can no longer sign in with it."
+                    )
+                    + "\n\n"
+                    + catalog.text("To create a new account, open this link:"),
+                    sign_up_page_link(context.public_url),
+                    (catalog.text("If you did not ask for this, contact us now."),),
+                    footer,
+                ),
+            )
         case _:
             assert_never(email)
 
@@ -255,6 +281,8 @@ class OutboxEmails:
         self._context = context
 
     async def queue(
-        self, session: AsyncSession, email: AuthEmail | ResetEmail | EmailChangeEmail
+        self,
+        session: AsyncSession,
+        email: AuthEmail | ResetEmail | EmailChangeEmail | AccountDeletedEmail,
     ) -> None:
         await queue_email(session, render(email, self._context))
