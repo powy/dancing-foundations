@@ -89,3 +89,12 @@ auth_events = Table(
     Column("request_id", Text),
     Column("trace_id", Text),
 )
+
+rate_limit_counters = Table(
+    "rate_limit_counters",
+    auth_metadata,
+    Column("key", Text, primary_key=True),
+    Column("window_start", DateTime(timezone=True), primary_key=True),
+    Column("window_end", DateTime(timezone=True)),
+    Column("count", BigInteger),
+)

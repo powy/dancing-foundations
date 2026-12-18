@@ -70,6 +70,9 @@ ALTER TABLE ONLY public.profiles
 ALTER TABLE ONLY public.project_identity
     ADD CONSTRAINT pk_project_identity PRIMARY KEY (singleton);
 
+ALTER TABLE ONLY public.rate_limit_counters
+    ADD CONSTRAINT pk_rate_limit_counters PRIMARY KEY (key, window_start);
+
 ALTER TABLE ONLY public.sessions
     ADD CONSTRAINT fk_sessions_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
 
@@ -124,6 +127,27 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION public.purge_rate_limit_counters(batch_size integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    SET "TimeZone" TO 'UTC'
+    AS $$
+DECLARE
+    removed integer;
+BEGIN
+    WITH doomed AS (
+        SELECT key, window_start FROM public.rate_limit_counters
+        WHERE window_end < clock_timestamp() - interval '24 hours'
+        ORDER BY window_end
+        LIMIT least(greatest(batch_size, 1), 10000)
+    )
+    DELETE FROM public.rate_limit_counters AS c USING doomed AS d
+    WHERE c.key = d.key AND c.window_start = d.window_start;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RETURN removed;
+END
+$$;
+
 CREATE INDEX ix_auth_events_recorded_at ON public.auth_events USING btree (recorded_at);
 
 CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (account_id);
@@ -131,6 +155,8 @@ CREATE INDEX ix_auth_factors_account_id ON public.auth_factors USING btree (acco
 CREATE INDEX ix_auth_tokens_account_id ON public.auth_tokens USING btree (account_id);
 
 CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (account_id);
+
+CREATE INDEX ix_rate_limit_counters_window_end ON public.rate_limit_counters USING btree (window_end);
 
 CREATE INDEX ix_sessions_account_id ON public.sessions USING btree (account_id);
 
@@ -257,6 +283,15 @@ CREATE TABLE public.project_identity (
     CONSTRAINT ck_project_identity_single_row CHECK (singleton)
 );
 
+CREATE TABLE public.rate_limit_counters (
+    key text NOT NULL,
+    window_start timestamp with time zone NOT NULL,
+    window_end timestamp with time zone NOT NULL,
+    count bigint NOT NULL,
+    CONSTRAINT ck_rate_limit_counters_count_positive CHECK ((count > 0)),
+    CONSTRAINT ck_rate_limit_counters_window_ordered CHECK ((window_end > window_start))
+);
+
 CREATE TABLE public.sessions (
     id uuid NOT NULL,
     account_id uuid NOT NULL,
@@ -319,8 +354,13 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.accounts TO app_user;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.email_outbox TO app_user;
 
+GRANT SELECT,INSERT,UPDATE ON TABLE public.rate_limit_counters TO app_user;
+
 REVOKE ALL ON FUNCTION public.purge_auth_events(batch_size integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.purge_auth_events(batch_size integer) TO app_user;
+
+REVOKE ALL ON FUNCTION public.purge_rate_limit_counters(batch_size integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.purge_rate_limit_counters(batch_size integer) TO app_user;
 
 REVOKE USAGE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO app_user;

@@ -28,6 +28,7 @@ from foundation_auth.password_policy import (
     password_faults,
 )
 from foundation_auth.passwords import PasswordHashing
+from foundation_auth.rate_limit import Limited, Operation, Scope
 from foundation_auth.sessions import set_cookie_header
 from foundation_auth.sign_up import (
     AddressTaken,
@@ -56,6 +57,7 @@ from app.core.problem_codes import (
     FIELD_STRING_TOO_SHORT,
     INVALID_LINK,
     SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
     VALIDATION_FAILED,
 )
 from app.core.problem_model import NoParams
@@ -65,6 +67,7 @@ from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
 from app.platform.accounts.profiles import create_profile
+from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
 from app.platform.accounts.terms import is_current_version, record_acceptance
 from app.platform.email.api import is_sendable_address
 from app.platform.organizations.api import create_personal_organization
@@ -146,7 +149,7 @@ def password_hashing_of(request: Request) -> PasswordHashing:
     response_class=Response,
     responses={
         202: {"description": "A link is on its way if the address can use one."},
-        **problem_responses(SERVICE_UNAVAILABLE),
+        **problem_responses(TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
     },
 )
 async def sign_up(body: SignUpRequest, request: Request) -> Response:
@@ -160,6 +163,16 @@ async def sign_up(body: SignUpRequest, request: Request) -> Response:
     language = body.language or settings.enabled_locales[0]
     if language not in settings.enabled_locales:
         return refuse_fields(invalid_field("language", FIELD_INVALID_CHOICE.code))
+    # Every request that would send an email is counted and committed first (ADR-0085). Over the
+    # address limit it is refused; over the email's limit it gets the usual neutral answer and
+    # nothing is sent, so the answer never tells whether the address has an account.
+    decision = await count_attempt(request, Operation.SIGN_UP, address)
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        if decision.scope is Scope.ADDRESS:
+            return too_many_requests(decision)
+        return Response(status_code=202, headers={"Cache-Control": "no-store"})
     async with unit_of_work(engine_of(request)) as session:
         await request_sign_up(
             session,

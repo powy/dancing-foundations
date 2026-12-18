@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, assert_never
 from urllib.parse import urlsplit
 
 from foundation_auth.password_policy import DEFAULT_MINIMUM_LENGTH
@@ -18,6 +18,7 @@ from foundation_auth.passwords import (
     DEFAULT_TIME_COST,
     PasswordHashParameters,
 )
+from foundation_auth.rate_limit import Operation, Policy
 from foundation_auth.sessions import (
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
     DEFAULT_IDLE_LIFETIME_SECONDS,
@@ -42,6 +43,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.flags import FLAGS, resolve_enabled_flags
 
+MIN_RATE_LIMIT_SECRET_LENGTH = 16
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 
 
@@ -172,6 +174,27 @@ class Settings(BaseSettings):
         str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
     ] = "1"
 
+    # Rate limiting (ADR-0085). The secret keys the fingerprints of the addresses and emails the
+    # counters are kept under; every copy of the application shares it, and it derives from no
+    # password. Unset in production, the limiter is unavailable and the limited routes answer 503;
+    # development and tests use a fixed value of their own (`rate_limit_secret_bytes`).
+    rate_limit_secret: Annotated[SecretStr | None, Field(repr=False)] = None
+    # Bounded below: a timeout under a millisecond would read as 0, which PostgreSQL takes for none.
+    rate_limit_timeout_seconds: Annotated[float, Field(ge=0.05, le=30.0)] = 2.0
+    # Sign-in: the pair of address and email is the strict limit, the email alone is looser, the
+    # address looser still (ADR-0085, rule 10). A window is fixed and cut from the database's clock.
+    rate_limit_sign_in_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
+    rate_limit_sign_in_address_max: Annotated[int, Field(ge=1, le=10000)] = 30
+    rate_limit_sign_in_email_max: Annotated[int, Field(ge=1, le=10000)] = 10
+    rate_limit_sign_in_pair_max: Annotated[int, Field(ge=3, le=10000)] = 5
+    # Sign-up and password reset each send an email, so each has its own quota (C02).
+    rate_limit_sign_up_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_sign_up_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
+    rate_limit_sign_up_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
+    rate_limit_reset_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_reset_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
+    rate_limit_reset_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
+
     # The folder of the built frontend (`frontend/dist`), which the API then serves (ADR-0082).
     # Without it nothing is served: development uses Vite's server for the pages.
     frontend_directory: Path | None = None
@@ -256,6 +279,74 @@ class Settings(BaseSettings):
             absolute=timedelta(seconds=self.session_absolute_lifetime_seconds),
             idle=timedelta(seconds=self.session_idle_lifetime_seconds),
         )
+
+    @field_validator("rate_limit_secret", mode="after")
+    @classmethod
+    def _rate_limit_secret_is_long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        # An empty or short key would make the fingerprints a hash anyone can try candidates on.
+        if value is not None and len(value.get_secret_value()) < MIN_RATE_LIMIT_SECRET_LENGTH:
+            message = f"APP_RATE_LIMIT_SECRET must have at least {MIN_RATE_LIMIT_SECRET_LENGTH} characters"
+            raise ValueError(message)
+        return value
+
+    @model_validator(mode="after")
+    def _rate_limits_are_consistent(self) -> Self:
+        # Both directions are checked (ADR-0085, rule 10): a floor on each value in its field, and
+        # here the order that keeps the pair the strict limit and the address the loosest.
+        ordered = (
+            self.rate_limit_sign_in_pair_max
+            <= self.rate_limit_sign_in_email_max
+            <= self.rate_limit_sign_in_address_max
+        )
+        if not ordered:
+            message = (
+                "APP_RATE_LIMIT_SIGN_IN_PAIR_MAX must not exceed APP_RATE_LIMIT_SIGN_IN_EMAIL_MAX, "
+                "which must not exceed APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX"
+            )
+            raise ValueError(message)
+        for operation in ("sign_up", "reset"):
+            email_max = getattr(self, f"rate_limit_{operation}_email_max")
+            address_max = getattr(self, f"rate_limit_{operation}_address_max")
+            if email_max > address_max:
+                name = f"APP_RATE_LIMIT_{operation.upper()}"
+                message = f"{name}_EMAIL_MAX must not exceed {name}_ADDRESS_MAX"
+                raise ValueError(message)
+        return self
+
+    def rate_limit_secret_bytes(self) -> bytes | None:
+        """The key of the counters' fingerprints, or `None` when production has none set."""
+        if self.rate_limit_secret is not None:
+            return self.rate_limit_secret.get_secret_value().encode()
+        if self.environment is Environment.PRODUCTION:
+            return None
+        # Not secret: a development or test process has no attacker to keep out, and every copy
+        # must still agree on the keys.
+        return b"development-rate-limit-secret"
+
+    def rate_limit_policy(self, operation: Operation) -> Policy:
+        """The limits of one operation, as the settings give them."""
+        match operation:
+            case Operation.SIGN_IN:
+                return Policy(
+                    window_seconds=self.rate_limit_sign_in_window_seconds,
+                    address_max=self.rate_limit_sign_in_address_max,
+                    identifier_max=self.rate_limit_sign_in_email_max,
+                    pair_max=self.rate_limit_sign_in_pair_max,
+                )
+            case Operation.SIGN_UP:
+                return Policy(
+                    window_seconds=self.rate_limit_sign_up_window_seconds,
+                    address_max=self.rate_limit_sign_up_address_max,
+                    identifier_max=self.rate_limit_sign_up_email_max,
+                )
+            case Operation.PASSWORD_RESET:
+                return Policy(
+                    window_seconds=self.rate_limit_reset_window_seconds,
+                    address_max=self.rate_limit_reset_address_max,
+                    identifier_max=self.rate_limit_reset_email_max,
+                )
+            case unreachable:
+                assert_never(unreachable)
 
     @field_validator("public_url", mode="after")
     @classmethod

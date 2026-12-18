@@ -26,6 +26,7 @@ DECLARED_RIGHTS = {
     "auth_tokens": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "auth_factors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "auth_events": {"SELECT", "INSERT"},
+    "rate_limit_counters": {"SELECT", "INSERT", "UPDATE"},
 }
 COLUMN_RIGHTS = ("SELECT", "INSERT", "UPDATE", "REFERENCES")
 ALL_RIGHTS = (

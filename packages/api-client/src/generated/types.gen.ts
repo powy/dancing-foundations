@@ -537,6 +537,37 @@ export type SignedInAccount = {
 };
 
 /**
+ * TooManyRequestsProblem
+ */
+export type TooManyRequestsProblem = {
+    /**
+     * Code
+     */
+    code: 'too_many_requests';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 429;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/too-many-requests';
+};
+
+/**
  * UnauthenticatedProblem
  */
 export type UnauthenticatedProblem = {
@@ -803,6 +834,10 @@ export type AuthPasswordResetErrors = {
      */
     422: ValidationFailedProblem;
     /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
      * Service unavailable
      */
     503: ServiceUnavailableProblem;
@@ -899,6 +934,14 @@ export type AuthSignInErrors = {
      * Validation failed
      */
     422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
 };
 
 export type AuthSignInError = AuthSignInErrors[keyof AuthSignInErrors];
@@ -965,6 +1008,10 @@ export type AuthSignUpErrors = {
      * Validation failed
      */
     422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
     /**
      * Service unavailable
      */
