@@ -18,6 +18,7 @@ File storage gets its second implementation (ADR-0056, ADR-0057). `S3FileStorage
 - To confirm: the class is named `S3FileStorage` and takes an obstore `S3Store`, not `ObjectFileStorage` as ADR-0055 says, so that its settings (path style, SigV4) are explicit; GCS or Azure would add a sibling class over the same contract.
 - To confirm: the CI job runs on pull requests only; ADR-0057 also names the merge queue, which today runs the end-to-end workflow alone.
 - To confirm: `read_range` makes a `HEAD` before the `GET` to cut the range to the object; the alternative is to catch the server's refusal of a range past the end, which differs between providers.
+- Correction (2026-12-18): `test:main-on-new-schema` leaves out the tests marked `storage_s3`, as `mise run test` does: once they are on the base, the compatibility job, which starts no S3 emulator, failed on all of them.
 
 ## Findings
 - obstore raises the built-in `FileNotFoundError` for a missing object, not only its own `NotFoundError`, so the implementation catches that.
