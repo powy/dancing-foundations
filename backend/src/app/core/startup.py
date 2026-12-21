@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # The name this project writes in the identity table (the first migration holds the same
 # one). A project derived from this foundation changes both before its first deployment.
-PROJECT_NAME = "snacky"
+PROJECT_NAME = "dancing"
 
 # `alembic.ini` sits at the root of `backend/`, two folders above `src/app/core`'s package.
 DEFAULT_ALEMBIC_CONFIG = Path(__file__).resolve().parents[3] / "alembic.ini"
