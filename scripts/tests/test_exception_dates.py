@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from repo_checks.exception_dates import (
+    LASTING_LICENSE_EXCEPTIONS,
     main,
     problems_in_dependency_exceptions,
     problems_in_leak_exceptions,
@@ -179,6 +180,51 @@ reason = "Used by the build only."
         problems = problems_in_dependency_exceptions(configuration, TODAY)
         assert len(problems) == 1
         assert "leftpad" in problems[0]
+
+
+def _psycopg_override(extra: str = "") -> str:
+    return f"""
+[[PackageOverrides]]
+name = "psycopg"
+ecosystem = "PyPI"
+license.ignore = true
+{extra}reason = "LGPL-3.0-only, accepted by ADR-0097."
+"""
+
+
+def test_the_license_of_a_package_an_accepted_record_names_needs_no_date() -> None:
+    assert problems_in_dependency_exceptions(_psycopg_override(), TODAY) == []
+
+
+@pytest.mark.parametrize("extra", ["vulnerability.ignore = true\n", "ignore = true\n"])
+def test_the_lasting_license_exception_does_not_cover_other_ignores(extra: str) -> None:
+    problems = problems_in_dependency_exceptions(_psycopg_override(extra), TODAY)
+
+    assert len(problems) == 1
+    assert "effectiveUntil" in problems[0]
+
+
+def test_the_lasting_license_exception_is_for_the_listed_ecosystem_only() -> None:
+    npm = _psycopg_override().replace("PyPI", "npm")
+
+    assert len(problems_in_dependency_exceptions(npm, TODAY)) == 1
+
+
+def test_a_lasting_license_exception_that_is_dated_still_expires() -> None:
+    problems = problems_in_dependency_exceptions(
+        _psycopg_override("effectiveUntil = 2026-12-09\n"), TODAY
+    )
+
+    assert len(problems) == 1
+
+
+def test_each_lasting_license_exception_rests_on_an_accepted_record(
+    repository_root: Path,
+) -> None:
+    for package, record in LASTING_LICENSE_EXCEPTIONS.items():
+        number = record.removeprefix("ADR-")
+        text = next((repository_root / "docs" / "adr").glob(f"{number}-*.md"))
+        assert "- **Status:** Accepted" in text.read_text(encoding="utf-8"), package
 
 
 def test_every_faulty_exception_is_reported() -> None:

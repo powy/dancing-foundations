@@ -40,6 +40,14 @@ ENTRY_KEYS = (
     "ignoreUntil",
 )
 SUB_TABLE_KEYS = ("ignore", "override")
+# The packages whose license an accepted decision record keeps out of the scan for good (ADR-0097):
+# for these, and only for the license, an exception needs a reason and no date. Adding a package
+# here takes the record that accepts it; a test reads each record's status.
+LASTING_LICENSE_EXCEPTIONS = {
+    "psycopg": "ADR-0097",
+    "psycopg-binary": "ADR-0097",
+    "psycopg-pool": "ADR-0097",
+}
 
 
 def problems_in_leak_exceptions(ignore_file_text: str, today: date) -> list[str]:
@@ -122,9 +130,27 @@ def _problems_in_entry(table_name: str, entry: dict[str, Any], today: date) -> l
     # Anything but an absent or false value counts: a doubt must not drop the date.
     ignores_something = any(_value_at(entry, keys) not in (None, False) for keys in IGNORING_KEYS)
     problems.extend(
-        _problems_in_reason_and_date(name, entry, today, needs_a_date=ignores_something)
+        _problems_in_reason_and_date(
+            name,
+            entry,
+            today,
+            needs_a_date=ignores_something and not _is_a_lasting_license_exception(entry),
+        )
     )
     return problems
+
+
+def _is_a_lasting_license_exception(entry: dict[str, Any]) -> bool:
+    """Tell whether an accepted record keeps this package's license out of the scan.
+
+    It holds only when the entry ignores nothing but the license, of a listed PyPI package.
+    """
+    return (
+        entry.get("name") in LASTING_LICENSE_EXCEPTIONS
+        and entry.get("ecosystem") == "PyPI"
+        and _value_at(entry, ("license", "ignore")) is True
+        and all(_value_at(entry, keys) in (None, False) for keys in IGNORING_KEYS[:2])
+    )
 
 
 def _misspelled_keys(name: str, table: dict[str, Any], known_keys: tuple[str, ...]) -> list[str]:

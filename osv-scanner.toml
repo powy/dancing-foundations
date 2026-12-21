@@ -3,7 +3,8 @@
 # An exception ignores a finding: `[[IgnoredVulns]]`, or a `[[PackageOverrides]]` entry
 # with `ignore`, `vulnerability.ignore` or `license.ignore`. It needs a `reason` and an
 # `effectiveUntil` date, the first day it no longer holds; CI fails when the date is
-# missing or reached.
+# missing or reached. The one standing exception is the license of the packages an accepted
+# record names in `repo_checks.exception_dates` (ADR-0097): a reason, no date.
 # A correction states a package's real license with `license.override`, when the scanner's
 # data is missing or wrong. It needs a `name` and a `reason`; the stated license must
 # still be accepted (ADR-0094).
@@ -32,29 +33,27 @@ ecosystem = "PyPI"
 license.override = ["BSD-3-Clause"]
 reason = "Reported as non-standard; its LICENSE.txt is the text of the BSD 3-Clause license."
 
-# ADR-0097 (proposed): the database driver chosen by ADR-0010 is under the LGPL, which
-# ADR-0094 leaves out of the accepted list. A dated exception, per package, until the
-# decision is taken: accepting the license for these packages (psycopg-pool, the pool Procrastinate needs, follows), or changing the driver.
+# ADR-0097 (accepted): the database driver chosen by ADR-0010 is under the LGPL, which
+# ADR-0094 leaves out of the accepted list. The owner accepted the license for these three
+# packages and no other, so each has an entry with no date. `repo_checks.exception_dates`
+# allows that for the packages it lists with ADR-0097 only; any other entry needs a date.
 [[PackageOverrides]]
 name = "psycopg"
 ecosystem = "PyPI"
 license.ignore = true
-effectiveUntil = 2027-03-12
-reason = "LGPL-3.0-only, used unmodified as a library through the dependency lockfile; ADR-0010 chose this driver and ADR-0097 asks to accept the license for it."
+reason = "LGPL-3.0-only, used unmodified as a library through the dependency lockfile; ADR-0010 chose this driver and ADR-0097 accepts the license for it."
 
 [[PackageOverrides]]
 name = "psycopg-binary"
 ecosystem = "PyPI"
 license.ignore = true
-effectiveUntil = 2027-03-12
 reason = "LGPL-3.0-only, the compiled part of psycopg, used unmodified; same reason as psycopg (ADR-0010, ADR-0097)."
 
 [[PackageOverrides]]
 name = "psycopg-pool"
 ecosystem = "PyPI"
 license.ignore = true
-effectiveUntil = 2027-03-12
-reason = "LGPL-3.0-only, the connection pool of the psycopg family, used unmodified; Procrastinate (ADR-0053) requires it. Same reason and date as psycopg (ADR-0010, ADR-0097)."
+reason = "LGPL-3.0-only, the connection pool of the psycopg family, used unmodified; Procrastinate (ADR-0053) requires it. Same reason as psycopg (ADR-0010, ADR-0097)."
 
 # WebAssembly tools of the Bytecode Alliance, asked for only by the translation compiler
 # (@inlang/paraglide-js, through @inlang/sdk and @lix-js/sdk). Their license is the Apache

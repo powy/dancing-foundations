@@ -1,7 +1,7 @@
 # ADR-0097: The database driver psycopg is accepted under the LGPL
 
-- **Status:** Proposed
-- **Date:** 2026-12-12
+- **Status:** Accepted
+- **Date:** 2026-12-12 (accepted by the owner on 2026-12-14)
 - **Topic:** Tooling, CI/CD and license
 - **Related:** completes ADR-0094 (accepted licenses) and ADR-0010 (the driver)
 
@@ -11,7 +11,7 @@ ADR-0010 chooses psycopg 3 as the database driver, and the backend now depends o
 
 ## Decision
 
-Accept LGPL-3.0-only for `psycopg` and `psycopg-binary`, and for no other package. Until the owner confirms, the scan carries a dated exception for each of the two packages in `osv-scanner.toml` (ADR-0078); once confirmed, the exceptions become corrections without a date and this record completes ADR-0094.
+Accept LGPL-3.0-only for `psycopg`, `psycopg-binary` and `psycopg-pool` (the connection pool of the same family, which Procrastinate, ADR-0053, requires; added to the two packages first named once the pool entered the lockfile), and for no other package. The license is not added to the accepted list: `osv-scanner.toml` keeps one entry per package that ignores its license, with a reason and no date, since the decision is taken (ADR-0078). `repo_checks.exception_dates` allows an undated entry only for the packages it lists with this record, for the license alone and in the PyPI ecosystem; a package added to that list needs an accepted record. This record completes ADR-0094.
 
 The LGPL asks that the library's own source stay available and that a recipient may replace the library. Used unmodified, as a separate package installed from the lockfile and imported by the application, it puts no condition on the application's code. A production image that ships the package ships it as a package, replaceable, with its license text.
 
@@ -26,7 +26,7 @@ The LGPL asks that the library's own source stay available and that a recipient 
 
 ## Consequences
 
-- The exceptions end on 2027-03-12; the record is accepted, or the driver changes, before then.
-- The production image carries the license text of both packages.
+- The three entries have no end date. A later LGPL package is not covered and fails the scan until its own record exists.
+- The production image carries the license text of the three packages.
 
 **Depends on:** ADR-0010, ADR-0078, ADR-0094.
