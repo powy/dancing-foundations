@@ -126,7 +126,7 @@ def test_the_series_upgrades_downgrades_and_upgrades_again(
 
     upgrade_downgrade_upgrade(alembic_config, url)
 
-    assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
+    assert run_query(url, "SELECT name FROM project_identity") == [("dancing",)]
     assert sorted(run_query(url, "SELECT version_num FROM alembic_version")) == sorted(
         [(HEAD_REVISION,), (PACKAGE_SERIES_HEAD,)]
     )
@@ -179,7 +179,7 @@ def test_the_application_role_reads_the_identity_and_nothing_more(
         == [(True,)]
     }
     assert granted == {"SELECT"}
-    assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
+    assert run_query(url, "SELECT name FROM project_identity") == [("dancing",)]
     with pytest.raises(ProgrammingError, match="permission denied"):
         run_query(url, "CREATE TABLE intruder (id integer)")
 
@@ -568,7 +568,7 @@ def test_the_queue_schema_upgrades_a_database_that_already_has_data(
     command.upgrade(alembic_config, "heads")
 
     url = migrations_environment.owner_url
-    assert run_query(url, "SELECT name FROM project_identity") == [("snacky",)]
+    assert run_query(url, "SELECT name FROM project_identity") == [("dancing",)]
     assert run_query(url, "SELECT count(*) FROM procrastinate_jobs") == [(0,)]
 
 

@@ -159,7 +159,7 @@ def test_a_wrong_image_parameter_fails_clearly_before_any_case_runs(
     repository_root: Path,
 ) -> None:
     wrong = ConformanceStack(repository_root)
-    wrong.environment["IMAGE"] = "snacky-no-such-image:none"
+    wrong.environment["IMAGE"] = "dancing-no-such-image:none"
     # A stack a killed run left behind holds the subnet this one needs.
     ConformanceStack(repository_root).compose("down", "--volumes", "--remove-orphans", check=False)
     try:
@@ -169,7 +169,7 @@ def test_a_wrong_image_parameter_fails_clearly_before_any_case_runs(
         wrong.compose("down", "--volumes", "--remove-orphans", check=False)
 
     assert result.returncode != 0
-    assert "snacky-no-such-image:none" in result.stderr
+    assert "dancing-no-such-image:none" in result.stderr
 
 
 @pytest.fixture(scope="module")

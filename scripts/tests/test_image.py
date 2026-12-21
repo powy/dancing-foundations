@@ -26,7 +26,7 @@ DOCKER = shutil.which("docker") or "docker"
 MISE = shutil.which("mise") or "mise"
 DOCKERFILE = "infra/Dockerfile"
 FIXTURE_FOLDER = "scripts/tests/fixtures/vulnerable-image"
-DEFAULT_IMAGE = "snacky-app:local"
+DEFAULT_IMAGE = "dancing-app:local"
 IMAGE_NAME = os.environ.get("IMAGE", DEFAULT_IMAGE)
 # The throwaway server is created with these values, whatever a developer's `.env` holds; they
 # are the defaults of `.env.example`.
@@ -154,7 +154,7 @@ def test_the_build_context_leaves_out_secrets_and_dependency_folders(
 
 
 def test_the_image_carries_the_label_the_cleanup_selects_on(repository_root: Path) -> None:
-    assert 'LABEL snacky.build="true"' in dockerfile_text(repository_root)
+    assert 'LABEL dancing.build="true"' in dockerfile_text(repository_root)
 
 
 def test_the_build_labels_the_image_then_removes_only_the_unnamed_ones_of_the_project(
@@ -163,8 +163,8 @@ def test_the_build_labels_the_image_then_removes_only_the_unnamed_ones_of_the_pr
     mise = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))
     commands = mise["tasks"]["build:image"]["run"]
 
-    assert "--label snacky.build=true" in commands[0]
-    assert commands[1] == "docker image prune --force --filter label=snacky.build=true"
+    assert "--label dancing.build=true" in commands[0]
+    assert commands[1] == "docker image prune --force --filter label=dancing.build=true"
 
 
 def test_no_task_or_workflow_deletes_images_without_the_label_or_volumes(

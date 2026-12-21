@@ -69,16 +69,16 @@ def test_nothing_is_strict_when_every_series_is_current() -> None:
     assert strictest(compare_series(BOTH, frozenset({"a2", "u3"}))) is None
 
 
-def state(revisions: set[str], identity: str | None = "snacky") -> DatabaseState:
+def state(revisions: set[str], identity: str | None = "dancing") -> DatabaseState:
     return DatabaseState(revisions=frozenset(revisions), identity=identity)
 
 
 def test_a_database_at_the_code_revision_starts() -> None:
-    assert decide_start(BOTH, state({"a2", "u3"}), "snacky") == Start()
+    assert decide_start(BOTH, state({"a2", "u3"}), "dancing") == Start()
 
 
 def test_a_database_behind_refuses_and_says_to_migrate() -> None:
-    decision = decide_start(BOTH, state({"a2", "u1"}), "snacky")
+    decision = decide_start(BOTH, state({"a2", "u1"}), "dancing")
 
     assert isinstance(decision, Refuse)
     assert "behind" in decision.reason
@@ -87,21 +87,21 @@ def test_a_database_behind_refuses_and_says_to_migrate() -> None:
 
 
 def test_a_database_ahead_starts_with_a_warning_that_names_the_unknown_revision() -> None:
-    decision = decide_start(BOTH, state({"a2", "u9"}), "snacky")
+    decision = decide_start(BOTH, state({"a2", "u9"}), "dancing")
 
     assert isinstance(decision, StartWithWarning)
     assert "u9" in decision.reason
 
 
 def test_another_projects_database_refuses_even_when_it_looks_ahead() -> None:
-    decision = decide_start(BOTH, state({"a2", "u9"}, identity="other"), "snacky")
+    decision = decide_start(BOTH, state({"a2", "u9"}, identity="other"), "dancing")
 
     assert isinstance(decision, Refuse)
     assert "'other'" in decision.reason
 
 
 def test_a_database_with_no_identity_refuses() -> None:
-    decision = decide_start(BOTH, state({"a2", "u3"}, identity=None), "snacky")
+    decision = decide_start(BOTH, state({"a2", "u3"}, identity=None), "dancing")
 
     assert isinstance(decision, Refuse)
     assert "no project identity" in decision.reason
@@ -109,4 +109,4 @@ def test_a_database_with_no_identity_refuses() -> None:
 
 @pytest.mark.parametrize("revisions", [set(), {"a2"}, {"a9"}])
 def test_a_series_never_applied_refuses(revisions: set[str]) -> None:
-    assert isinstance(decide_start(BOTH, state(revisions), "snacky"), Refuse)
+    assert isinstance(decide_start(BOTH, state(revisions), "dancing"), Refuse)

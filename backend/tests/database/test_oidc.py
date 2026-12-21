@@ -33,7 +33,7 @@ from app.platform.accounts.oidc.adapter import OidcAdapter, ProviderAnswer
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 PROVIDER = f"http://localhost:{TestServer().oidc_port}"
-CLIENT = "snacky-client"
+CLIENT = "dancing-client"
 START_SIGN_IN = "/api/auth/oidc/sign-in"
 START_REAUTHENTICATION = "/api/auth/oidc/reauthenticate"
 CALLBACK = "/api/auth/oidc/callback"

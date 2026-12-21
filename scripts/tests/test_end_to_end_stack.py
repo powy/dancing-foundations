@@ -28,7 +28,7 @@ COMPOSE_FILE = "infra/e2e/docker-compose.yml"
 MAIL_FILE = "infra/e2e/mail.yml"
 DOCKER = shutil.which("docker") or "docker"
 VARIABLE = re.compile(r"\$\{(?P<name>[A-Z0-9_]+)(?::-(?P<default>[^}]*))?\}")
-DEFAULT_IMAGE = "snacky-app:local"
+DEFAULT_IMAGE = "dancing-app:local"
 IMAGE_NAME = os.environ.get("IMAGE", DEFAULT_IMAGE)
 
 
@@ -152,7 +152,7 @@ def test_the_application_runs_with_its_production_settings(compose: dict[str, An
     assert not any(name.startswith("FLAG_") for name in environment)
     # The image under test is the one `build:image` made, and the one that migrates.
     assert compose["services"]["api"]["image"] == compose["services"]["migrate"]["image"]
-    assert "snacky-app:local" in compose["services"]["api"]["image"]
+    assert "dancing-app:local" in compose["services"]["api"]["image"]
     # The application connects as its own role; the owner's URL belongs to the release step.
     assert "APP_DATABASE_URL" in environment
     assert "APP_MIGRATION_DATABASE_URL" not in environment
@@ -447,7 +447,7 @@ def test_no_other_job_is_named_as_the_queue_asks_for_the_suite(repository_root: 
 def test_the_stack_never_takes_the_name_of_the_development_services(
     repository_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "snacky")
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "dancing")
     monkeypatch.delenv("E2E_PROJECT_NAME", raising=False)
 
-    assert Stack(repository_root).environment["COMPOSE_PROJECT_NAME"] == "snacky-e2e"
+    assert Stack(repository_root).environment["COMPOSE_PROJECT_NAME"] == "dancing-e2e"

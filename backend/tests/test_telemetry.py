@@ -52,12 +52,12 @@ def test_a_signal_endpoint_exports_only_that_signal() -> None:
 def test_the_endpoint_is_read_from_the_standard_variable(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector:4318")
-    monkeypatch.setenv("OTEL_SERVICE_NAME", "snacky-api")
+    monkeypatch.setenv("OTEL_SERVICE_NAME", "dancing-api")
 
     settings = Settings()
 
     assert settings.otel_exporter_otlp_endpoint == "http://collector:4318"
-    assert settings.otel_service_name == "snacky-api"
+    assert settings.otel_service_name == "dancing-api"
 
 
 def test_the_sdk_starts_once_per_process(span_exporter: object) -> None:

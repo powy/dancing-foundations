@@ -35,10 +35,10 @@ EMAIL = Email(
 
 
 def test_the_message_has_both_versions_and_a_stable_message_id() -> None:
-    message = build_message(EMAIL, from_address="noreply@snacky.test")
+    message = build_message(EMAIL, from_address="noreply@dancing.test")
 
     assert message["To"] == "person@example.org"
-    assert message["Message-ID"] == f"<{EMAIL.identifier}@snacky.test>"
+    assert message["Message-ID"] == f"<{EMAIL.identifier}@dancing.test>"
     assert message.get_body(("plain",)).get_content().strip() == "Hello"  # type: ignore[union-attr]
     assert message.get_body(("html",)).get_content().strip() == "<p>Hello</p>"  # type: ignore[union-attr]
 
@@ -47,7 +47,7 @@ def test_a_line_break_cannot_add_a_header() -> None:
     forged = Email(**{**EMAIL.__dict__, "subject": "Hi\r\nBcc: someone@example.org"})
 
     with pytest.raises(ValueError, match="linefeed|newline|line break"):
-        build_message(forged, from_address="noreply@snacky.test")
+        build_message(forged, from_address="noreply@dancing.test")
 
 
 @pytest.mark.parametrize(
@@ -109,7 +109,7 @@ class FakeSmtp:
 def send_with(monkeypatch: pytest.MonkeyPatch, failure: Exception | None) -> Delivered | Refused:
     FakeSmtp.failure = failure
     monkeypatch.setattr(smtplib, "SMTP", FakeSmtp)
-    sender = SmtpEmailSender("mail.test", 25, "noreply@snacky.test", 3.0)
+    sender = SmtpEmailSender("mail.test", 25, "noreply@dancing.test", 3.0)
     return asyncio.run(sender.send(EMAIL))
 
 
