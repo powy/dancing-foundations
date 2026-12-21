@@ -12,6 +12,7 @@ The paragraph "What is built, and what is not" of the root `AGENTS.md` is now on
 ## Decisions made during the work
 - To confirm: CTR-S8 and CTR-S9 are "in progress", not merged and not todo.
   Their files exist on `main` (stored formats, vectors, the sign-up cases, the Argon2 benchmark, the HTTP security cases, the consumer project) but came inside other pull requests; the missing parts are listed in the cell. Alternatives: todo (hides what exists), merged (false). Logged in the agent-log.
+- To confirm: "in progress" is not in the spec template's status vocabulary (todo, tests approved, in review, merged); I used it for the two partly merged slices rather than a false value.
 - To confirm: CTR-S10 and CTR-S11 name the pull request of their linked report (#144, #153), since their cases landed with those organization and item pull requests.
 
 ## Findings
