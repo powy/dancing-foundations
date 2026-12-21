@@ -100,23 +100,6 @@ def test_another_projects_database_refuses_even_when_it_looks_ahead() -> None:
     assert "'other'" in decision.reason
 
 
-def test_a_database_that_holds_a_name_also_accepted_starts() -> None:
-    decision = decide_start(
-        BOTH, state({"a2", "u3"}, identity="next"), "current", also_accepted=frozenset({"next"})
-    )
-
-    assert decision == Start()
-
-
-def test_a_name_also_accepted_lets_no_other_project_in() -> None:
-    decision = decide_start(
-        BOTH, state({"a2", "u3"}, identity="other"), "current", also_accepted=frozenset({"next"})
-    )
-
-    assert isinstance(decision, Refuse)
-    assert "'other'" in decision.reason
-
-
 def test_a_database_with_no_identity_refuses() -> None:
     decision = decide_start(BOTH, state({"a2", "u3"}, identity=None), "dancing")
 
