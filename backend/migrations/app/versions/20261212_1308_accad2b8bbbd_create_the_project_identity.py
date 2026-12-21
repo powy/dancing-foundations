@@ -19,7 +19,7 @@ down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = ("app",)
 depends_on: str | Sequence[str] | None = None
 
-PROJECT_NAME = "snacky"
+PROJECT_NAME = "dancing"
 
 
 def upgrade() -> None:
