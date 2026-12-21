@@ -28,7 +28,12 @@ logger = logging.getLogger(__name__)
 
 # The name this project writes in the identity table (the first migration holds the same
 # one). A project derived from this foundation changes both before its first deployment.
-PROJECT_NAME = "dancing"
+PROJECT_NAME = "snacky"
+
+# The project is being renamed to dancing-foundations in two pull requests, since the code on
+# `main` must run on the schema of the next one (ADR-0075). This one accepts the name the next
+# one writes in the first migration; the next one sets `PROJECT_NAME` to it and removes this.
+NAMES_ALSO_ACCEPTED: frozenset[str] = frozenset({"dancing"})
 
 # `alembic.ini` sits at the root of `backend/`, two folders above `src/app/core`'s package.
 DEFAULT_ALEMBIC_CONFIG = Path(__file__).resolve().parents[3] / "alembic.ini"
@@ -69,19 +74,23 @@ StartDecision = Refuse | StartWithWarning | Start
 
 
 def decide_start(
-    series: tuple[CodeSeries, ...], state: DatabaseState, expected_identity: str
+    series: tuple[CodeSeries, ...],
+    state: DatabaseState,
+    expected_identity: str,
+    also_accepted: frozenset[str] = frozenset(),
 ) -> StartDecision:
     """Decide from plain values whether the process may start (ADR-0080, table of states).
 
     The identity comes first: another project's database also looks ahead of the code, and
-    must be refused, not started with a warning.
+    must be refused, not started with a warning. `also_accepted` holds the other names this
+    project's database may carry while the project is renamed.
     """
     if state.identity is None:
         return Refuse(
             "the database holds no project identity: it is not this project's database, "
             "or it was never migrated (run `mise run migrate`)"
         )
-    if state.identity != expected_identity:
+    if state.identity != expected_identity and state.identity not in also_accepted:
         return Refuse(
             f"the database belongs to the project {state.identity!r}, not {expected_identity!r}: "
             "check APP_DATABASE_URL"
@@ -153,6 +162,7 @@ async def run_startup_checks(
     engine: AsyncEngine,
     expected_identity: str = PROJECT_NAME,
     alembic_config_path: Path = DEFAULT_ALEMBIC_CONFIG,
+    also_accepted: frozenset[str] = NAMES_ALSO_ACCEPTED,
 ) -> None:
     """Refuse to start (raise) on a wrong or late database; warn when it is ahead."""
     try:
@@ -164,7 +174,7 @@ async def run_startup_checks(
         ) from error
     # Alembic reads and imports the migration files: synchronous work, off the event loop.
     series = await asyncio.to_thread(load_code_series, alembic_config_path)
-    decision = decide_start(series, state, expected_identity)
+    decision = decide_start(series, state, expected_identity, also_accepted)
     match decision:
         case Refuse(reason=reason):
             raise StartupRefusedError(reason)
