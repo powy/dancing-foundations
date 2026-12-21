@@ -65,7 +65,7 @@ def test_a_clone_is_migrated_and_owned_as_in_production(
     cloned_database: ClonedDatabase, test_server: TestServer
 ) -> None:
     with connect(cloned_database.application_url) as connection:
-        assert connection.execute("SELECT name FROM project_identity").fetchall() == [("dancing",)]
+        assert connection.execute("SELECT name FROM project_identity").fetchall() == [("snacky",)]
     with connect(cloned_database.owner_url) as connection:
         owner = connection.execute(
             "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = current_database()"
