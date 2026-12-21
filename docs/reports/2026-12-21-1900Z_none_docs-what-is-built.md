@@ -27,6 +27,7 @@ Each remaining "not built" was checked by a search of the code, on 2026-12-21:
 - `conformance/process/` does not exist.
 
 ## Open points
+Other stale sentences of `backend/AGENTS.md` that the review found and this change leaves: "`httpx` is not instrumented yet" (the OIDC adapter uses it), "no retry policy exists yet" (line 46), the `platform/files/` entry that omits its routes and tasks, and `CONF-ITEMS-007` used twice in `conformance/items/items.test.ts`.
 `frontend/AGENTS.md` was checked and its not-built statements (leaving, deleting, members and the main page) still hold.
 
 ## How to check
