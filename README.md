@@ -1,4 +1,4 @@
-# Snacky Scaffolding
+# Dancing Foundations
 
 A full-stack foundation for starting new projects: a FastAPI backend, a React frontend, PostgreSQL, and the tooling around them (pinned tools, git hooks, CI with a merge queue, security scans, a production image and an end-to-end suite). It holds no business feature yet: the application answers `/healthz` and `/readyz`, the frontend shows a health page, and every check has been seen failing on a deliberate fault.
 

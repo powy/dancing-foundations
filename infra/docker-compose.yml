@@ -4,7 +4,7 @@
 # Every port, name and version comes from the environment, with the default of
 # `.env.example`; a test checks that the two agree. Nothing here is for production: the
 # passwords are those of a disposable machine, and each port is open on the loopback only.
-name: ${COMPOSE_PROJECT_NAME:-snacky}
+name: ${COMPOSE_PROJECT_NAME:-dancing}
 
 services:
   # The development database: default durability, data kept in a volume.

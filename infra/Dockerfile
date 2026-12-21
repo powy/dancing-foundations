@@ -61,7 +61,7 @@ RUN addgroup -S -g 10001 app \
     && rm -rf /usr/local/lib/python3.*/site-packages/pip* /usr/local/bin/pip* /usr/local/bin/idle*
 # The label is what the cleanup after a build selects on (`mise run build:image`): it removes
 # this project's images that lost their name, never another image of the machine.
-LABEL snacky.build="true"
+LABEL dancing.build="true"
 COPY --from=backend /app/backend /app/backend
 COPY --from=backend /app/packages/auth /app/packages/auth
 COPY --from=backend /app/contract /app/contract

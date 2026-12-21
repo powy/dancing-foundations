@@ -11,7 +11,7 @@ from app.platform.accounts.auth_emails import EmailContext, render
 
 TOKEN = "T" * 43
 CONTEXT = EmailContext(
-    public_url="https://app.example.org", application="Snacky", link_lifetime_seconds=24 * 3600
+    public_url="https://app.example.org", application="Dancing", link_lifetime_seconds=24 * 3600
 )
 EXPIRES = dt.datetime(2026, 12, 16, tzinfo=dt.UTC)
 
@@ -26,10 +26,10 @@ def test_the_link_email_carries_the_token_in_the_fragment_and_names_the_applicat
     message = render(link_email(), CONTEXT)
 
     assert message.recipient == "ada@example.org"
-    assert message.subject == "Confirm your email address for Snacky"
+    assert message.subject == "Confirm your email address for Dancing"
     assert f"https://app.example.org/signup/complete#token={TOKEN}" in message.text
     assert "expires in 24 hours" in message.text
-    assert message.text.endswith("You received this email because of your account at Snacky.")
+    assert message.text.endswith("You received this email because of your account at Dancing.")
     assert message.html is not None
     assert f'href="https://app.example.org/signup/complete#token={TOKEN}"' in message.html
 
@@ -37,7 +37,7 @@ def test_the_link_email_carries_the_token_in_the_fragment_and_names_the_applicat
 def test_the_notice_for_an_address_with_an_account_offers_to_sign_in_and_holds_no_token() -> None:
     message = render(AccountExistsEmail(recipient="ada@example.org", language="en"), CONTEXT)
 
-    assert message.subject == "You already have an account at Snacky"
+    assert message.subject == "You already have an account at Dancing"
     assert "Someone asked to create an account with this email address" in message.text
     assert "https://app.example.org/sign-in" in message.text
     assert "token" not in message.text
@@ -48,25 +48,25 @@ def test_an_email_is_in_the_language_asked_and_falls_back_to_english() -> None:
     fallback = render(link_email("de"), CONTEXT)
     regional = render(link_email("fr-CA"), CONTEXT)
 
-    assert french.subject == "Confirmez votre adresse e-mail pour Snacky"
+    assert french.subject == "Confirmez votre adresse e-mail pour Dancing"
     assert regional.subject == french.subject
-    assert fallback.subject == "Confirm your email address for Snacky"
+    assert fallback.subject == "Confirm your email address for Dancing"
 
 
 def test_a_short_lifetime_is_told_as_one_hour_not_zero() -> None:
-    message = render(link_email(), EmailContext("https://app.example.org", "Snacky", 600))
+    message = render(link_email(), EmailContext("https://app.example.org", "Dancing", 600))
 
     assert "expires in 1 hours" in message.text
 
 
 def test_the_name_of_the_application_is_escaped_in_the_html_version() -> None:
     message = render(
-        link_email(), EmailContext("https://app.example.org", "<b>Snacky</b> & Co", 3600)
+        link_email(), EmailContext("https://app.example.org", "<b>Dancing</b> & Co", 3600)
     )
 
     assert message.html is not None
-    assert "<b>Snacky</b>" not in message.html
-    assert "&lt;b&gt;Snacky&lt;/b&gt; &amp; Co" in message.html
+    assert "<b>Dancing</b>" not in message.html
+    assert "&lt;b&gt;Dancing&lt;/b&gt; &amp; Co" in message.html
 
 
 def test_a_language_that_is_not_a_folder_name_reads_no_file(tmp_path: Path) -> None:
@@ -97,9 +97,9 @@ def test_the_reset_email_has_its_link_in_the_fragment_and_a_lifetime_in_minutes(
         recipient="ada@example.org", language="en", token=TOKEN, expires_at=EXPIRES
     )
 
-    message = render(email, EmailContext("https://app.example.org", "Snacky", 1800))
+    message = render(email, EmailContext("https://app.example.org", "Dancing", 1800))
 
-    assert message.subject == "Reset your password for Snacky"
+    assert message.subject == "Reset your password for Dancing"
     assert f"https://app.example.org/reset-password#token={TOKEN}" in message.text
     assert "expires in 30 minutes" in message.text
     assert TOKEN not in repr(email)
@@ -108,6 +108,6 @@ def test_the_reset_email_has_its_link_in_the_fragment_and_a_lifetime_in_minutes(
 def test_the_notice_that_a_password_changed_is_translated_and_holds_no_token() -> None:
     message = render(PasswordChangedEmail(recipient="ada@example.org", language="fr"), CONTEXT)
 
-    assert message.subject == "Votre mot de passe pour Snacky a changé"
+    assert message.subject == "Votre mot de passe pour Dancing a changé"
     assert "https://app.example.org/sign-in" in message.text
     assert "token" not in message.text

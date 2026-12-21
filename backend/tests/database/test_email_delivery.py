@@ -27,7 +27,7 @@ def worker_environment(server: TestServer) -> dict[str, str]:
     return {
         "APP_EMAIL_SMTP_HOST": "127.0.0.1",
         "APP_EMAIL_SMTP_PORT": str(server.mailpit_smtp_port),
-        "APP_EMAIL_FROM_ADDRESS": "noreply@snacky.test",
+        "APP_EMAIL_FROM_ADDRESS": "noreply@dancing.test",
     }
 
 

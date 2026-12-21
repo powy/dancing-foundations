@@ -325,7 +325,7 @@ def test_a_failed_request_sends_no_email_and_a_committed_one_arrives_once(
     environment = {
         "APP_EMAIL_SMTP_HOST": "127.0.0.1",
         "APP_EMAIL_SMTP_PORT": str(test_server.mailpit_smtp_port),
-        "APP_EMAIL_FROM_ADDRESS": "noreply@snacky.test",
+        "APP_EMAIL_FROM_ADDRESS": "noreply@dancing.test",
     }
     worker = start_worker(cloned_database, tmp_path, log, environment)
     try:

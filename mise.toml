@@ -334,8 +334,8 @@ run = [
 [tasks."build:image"]
 description = "Build the production image, then remove this project's unnamed images"
 run = [
-  'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --label snacky.build=true --tag "${IMAGE:-snacky-app:local}" .',
-  "docker image prune --force --filter label=snacky.build=true",
+  'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --label dancing.build=true --tag "${IMAGE:-dancing-app:local}" .',
+  "docker image prune --force --filter label=dancing.build=true",
 ]
 
 # Trivy scans the image meant for deployment (ADR-0078). Every finding blocks, whatever its
@@ -344,7 +344,7 @@ run = [
 # The vulnerability database comes from the network, so this task needs it.
 [tasks."scan:image"]
 description = "Scan the built production image (build:image) for known vulnerabilities and secrets"
-run = 'trivy image --image-src docker --exit-code 1 --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --scanners vuln,secret --no-progress "${IMAGE:-snacky-app:local}"'
+run = 'trivy image --image-src docker --exit-code 1 --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --scanners vuln,secret --no-progress "${IMAGE:-dancing-app:local}"'
 
 # What the image must be, seen on the real image and a real process (needs Docker and the network).
 [tasks."test:image"]

@@ -7,7 +7,7 @@
 # installed on the machine. Every name and version comes from the environment, with the
 # default of `.env.example`; a test checks that the two agree. The passwords are those of a
 # disposable stack, never of a real one (ADR-0035, ADR-0050).
-name: ${E2E_PROJECT_NAME:-snacky-e2e}
+name: ${E2E_PROJECT_NAME:-dancing-e2e}
 
 services:
   # In memory and not durable, like the test database (ADR-0032), with the same two roles
@@ -43,7 +43,7 @@ services:
 
   # The release step: the image applies its own migrations as the owner role, then stops.
   migrate:
-    image: ${IMAGE:-snacky-app:local}
+    image: ${IMAGE:-dancing-app:local}
     command: ["alembic", "upgrade", "heads"]
     environment:
       APP_MIGRATION_DATABASE_URL: postgresql+psycopg://${DB_OWNER_USER:-app_owner}:${DB_OWNER_PASSWORD:-app-owner-password}@postgres:5432/${POSTGRES_DB:-app}
@@ -56,7 +56,7 @@ services:
   # The image as production runs it: no `APP_ENVIRONMENT`, which means production. Only the
   # proxy's address may tell it a request came over HTTPS (ADR-0087).
   api:
-    image: ${IMAGE:-snacky-app:local}
+    image: ${IMAGE:-dancing-app:local}
     environment:
       APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres:5432/${POSTGRES_DB:-app}
       APP_TRUSTED_PROXY_ADDRESSES: ${E2E_PROXY_ADDRESS:-10.89.0.2}
@@ -88,7 +88,7 @@ services:
   # API writes (ADR-0034, ADR-0052). It starts after the migration, and refuses a database that
   # is behind (ADR-0080). It serves nothing, so nothing waits for it: no probe, no port.
   worker:
-    image: ${IMAGE:-snacky-app:local}
+    image: ${IMAGE:-dancing-app:local}
     command: ["python", "-m", "app.worker"]
     environment:
       APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres:5432/${POSTGRES_DB:-app}
