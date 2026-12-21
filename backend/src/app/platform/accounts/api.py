@@ -3,6 +3,7 @@
 from app.platform.accounts.account_routes import router as account_router
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
 from app.platform.accounts.data_export import (
+    ARCHIVE_TYPE,
     GENERATE_DATA_EXPORT,
     GenerateDataExportArguments,
 )
@@ -36,6 +37,7 @@ from app.platform.accounts.sign_out_everywhere_routes import router as sign_out_
 from app.platform.accounts.terms import record_acceptance
 
 __all__ = [
+    "ARCHIVE_TYPE",
     "AccountExport",
     "DELETE_ACCOUNT",
     "DeleteAccountArguments",

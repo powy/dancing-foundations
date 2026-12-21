@@ -53,6 +53,17 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # The folder of the stored files, shared by the API and the worker: the worker writes the data
+  # exports the API serves, so one disk holds them both (C08). A new volume belongs to root; the
+  # application runs as 10001, so this runs once, as root, and makes the folder its own.
+  storage:
+    image: ${IMAGE:-dancing-app:local}
+    user: "0:0"
+    command: ["chown", "10001:10001", "/tmp/e2e-storage"]
+    volumes:
+      - storage:/tmp/e2e-storage
+    restart: "no"
+
   # The image as production runs it: no `APP_ENVIRONMENT`, which means production. Only the
   # proxy's address may tell it a request came over HTTPS (ADR-0087).
   api:
@@ -69,12 +80,16 @@ services:
       APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX: "10000"
       APP_RATE_LIMIT_SIGN_UP_ADDRESS_MAX: "10000"
       APP_RATE_LIMIT_RESET_ADDRESS_MAX: "10000"
-      # Where uploaded files are kept: the container's own disk, thrown away with it. Unset, the
-      # file routes answer 503 (the attachments' path needs them).
+      # Where uploaded files are kept: a volume shared with the worker, thrown away with the
+      # stack. Unset, the file routes answer 503 (the attachments' path needs them).
       APP_STORAGE_DIRECTORY: /tmp/e2e-storage
       APP_STORAGE_SIGNING_SECRET: e2e-stack-storage-signing-secret
+    volumes:
+      - storage:/tmp/e2e-storage
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      storage:
         condition: service_completed_successfully
     healthcheck:
       # The image holds no HTTP client but Python's own (ADR-0100).
@@ -94,8 +109,15 @@ services:
       APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres:5432/${POSTGRES_DB:-app}
       # The confirmation of an account's deletion is written by the worker, with a link.
       APP_PUBLIC_URL: https://localhost
+      # The same folder as the API's: the worker generates the data exports it serves.
+      APP_STORAGE_DIRECTORY: /tmp/e2e-storage
+      APP_STORAGE_SIGNING_SECRET: e2e-stack-storage-signing-secret
+    volumes:
+      - storage:/tmp/e2e-storage
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      storage:
         condition: service_completed_successfully
 
   # The one address of the stack: a fixed one, which is what the application trusts.
@@ -152,3 +174,6 @@ networks:
           # The other containers take their addresses from the upper half only, so none can
           # take the proxy's.
           ip_range: ${E2E_DYNAMIC_RANGE:-10.89.0.128/25}
+
+volumes:
+  storage:

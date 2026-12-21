@@ -12,6 +12,7 @@ organization, so another account, or the owner of an organization the person bel
 nothing. A blocked account has no session, so none of these routes answers it.
 """
 
+import datetime as dt
 from typing import Annotated
 
 from fastapi import Depends, Request, Response
@@ -34,6 +35,8 @@ from app.core.problems import ProblemError, problem
 from app.core.retention import EXPORT_RETENTION
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.accounts.data_export import (
+    ARCHIVE_NAME,
+    ARCHIVE_TYPE,
     GENERATE_DATA_EXPORT,
     ExportState,
     GenerateDataExportArguments,
@@ -43,13 +46,22 @@ from app.platform.accounts.recent_authentication import (
     require_recent_authentication,
     require_session,
 )
-from app.platform.audit.api import EXPORT_REQUESTED, NoDetails, Target, account_actor, record_event
+from app.platform.audit.api import (
+    EXPORT_FAILED,
+    EXPORT_REQUESTED,
+    ExportFailureDetails,
+    NoDetails,
+    Target,
+    account_actor,
+    record_event,
+)
 from app.platform.files.api import (
     EXPORT,
     PENDING,
     READY,
     Download,
     File,
+    abandon_account_file,
     content_disposition,
     create_pending,
     mark_account_files_deleting,
@@ -66,8 +78,8 @@ router = api_router()
 
 Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]
 _PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
-ARCHIVE_NAME = "data-export.zip"
-ARCHIVE_TYPE = "application/zip"
+# An export still `pending` this long after its request, with no job waiting, is taken for lost.
+STALE_EXPORT = dt.timedelta(hours=1)
 
 
 class ExportResponse(BaseModel):
@@ -135,8 +147,29 @@ async def account_export_request(
         pending = await read_latest_account_file(
             session, account_id=current.account_id, purpose=EXPORT, states=(PENDING,)
         )
-        if isinstance(queued, AlreadyQueued) or pending is not None:
+        if isinstance(queued, AlreadyQueued):
             raise RollBack
+        if pending is not None:
+            # No job is waiting, yet a file is `pending`: a running one, or one that never finished
+            # (a worker killed, a job stalled). Only one that is old enough to be the second is
+            # given up, so the person is not locked out until the cleanup of stale uploads.
+            if now - pending.created_at < STALE_EXPORT:
+                raise RollBack
+            abandoned = await abandon_account_file(
+                session, file_id=pending.id, account_id=current.account_id, now=now
+            )
+            # The old run may have delivered in the meantime: then nothing was given up.
+            if abandoned is not None:
+                await record_event(
+                    session,
+                    EXPORT_FAILED,
+                    account_actor(current.account_id),
+                    personal,
+                    Target("account", current.account_id),
+                    ExportFailureDetails(reason="interrupted"),
+                    now,
+                    None,
+                )
         await mark_account_files_deleting(
             session, account_id=current.account_id, purpose=EXPORT, now=now
         )

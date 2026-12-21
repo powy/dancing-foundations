@@ -40,6 +40,7 @@ from app.core.storage import FileNotFoundInStorage, FileStorage
 from app.core.unit_of_work import unit_of_work
 from app.features.items.data_export import ExportedItem, read_items_for_export
 from app.platform.accounts.api import (
+    ARCHIVE_TYPE,
     GENERATE_DATA_EXPORT,
     AccountExport,
     GenerateDataExportArguments,
@@ -79,7 +80,6 @@ logger = logging.getLogger(__name__)
 RETRIES = 4
 BACKOFF_BASE_SECONDS = 5
 FORMAT_VERSION = 1
-ARCHIVE_TYPE = "application/zip"
 CHUNK_SIZE = 1024 * 1024
 FILES_FOLDER = "files"
 _UNSAFE_NAME = re.compile(r"[\x00-\x1f\x7f/\\]")
@@ -211,10 +211,15 @@ async def generate_data_export(arguments: GenerateDataExportArguments, run: Task
     try:
         try:
             outcome = await produce_export(engine, storage, settings, arguments)
+        except asyncio.CancelledError:
+            # Aborted (ADR-0080): an aborted job is not retried, so the export is given up now,
+            # shielded from the cancellation that is under way.
+            await asyncio.shield(give_up(engine, arguments, "interrupted"))
+            raise
         except Exception:
             # Retried; the last attempt gives the export up, so the person is not left waiting.
             if run.is_last_attempt:
-                await give_up(engine, arguments, "storage_unavailable")
+                await give_up(engine, arguments, "error")
             raise
         if outcome is not None:
             await give_up(engine, arguments, outcome.reason)
@@ -264,10 +269,7 @@ async def produce_export(
             if allowed
             else FileNotInState()
         )
-        if isinstance(moved, FileNotInState):
-            delivered = False
-        else:
-            delivered = True
+        if moved is None:
             await record_event(
                 session,
                 EXPORT_COMPLETED,
@@ -278,11 +280,14 @@ async def produce_export(
                 now,
                 arguments.operation_id,
             )
-    if delivered:
+            return None
+    # Not delivered. With access, the file was moved by someone else (another run delivered it,
+    # or the cleanup took it) and its object is theirs to keep or to remove.
+    if allowed:
         return None
-    # Never delivered: nothing may stay in storage for a person who lost access.
+    # Nothing may stay in storage for a person who lost access.
     await storage.delete(collected.file.storage_key)
-    return GivenUp("access_revoked") if not allowed else None
+    return GivenUp("access_revoked")
 
 
 async def collect(session: AsyncSession, account_id: uuid.UUID, file: File) -> Collected:
@@ -351,9 +356,13 @@ async def build_archive(
 
 
 async def _add_file(storage: FileStorage, archive: zipfile.ZipFile, exported: ExportFile) -> None:
+    stream = storage.read(exported.storage_key)
+    # The first chunk is read before the entry is opened: a missing object leaves no empty entry.
+    first = await anext(stream, b"")
     entry = await asyncio.to_thread(archive.open, exported.archive_path, "w", force_zip64=True)
     try:
-        async for chunk in storage.read(exported.storage_key):
+        await asyncio.to_thread(entry.write, first)
+        async for chunk in stream:
             await asyncio.to_thread(entry.write, chunk)
     finally:
         await asyncio.to_thread(entry.close)
@@ -374,17 +383,15 @@ async def give_up(
 ) -> None:
     """End the export without delivering it: the file goes to `deleting`, `export.failed` says why.
 
-    Idempotent: once the file is not `pending` or `ready` any more, nothing more is written.
+    Idempotent: once the file is not `pending` any more, nothing more is written.
     """
     async with unit_of_work(engine) as session:
         now = utc_now()
-        gone = await abandon_account_file(
+        organization_id = await abandon_account_file(
             session, file_id=arguments.file_id, account_id=arguments.account_id, now=now
         )
-        if not gone:
+        if organization_id is None:
             return
-        file = await session.get(File, arguments.file_id)
-        organization_id = None if file is None else file.organization_id
         await record_event(
             session,
             EXPORT_FAILED,

@@ -39,7 +39,7 @@ class RoleChangeDetails(Details):
     role: RoleName
 
 
-ExportFailure = Literal["too_large", "access_revoked", "storage_unavailable"]
+ExportFailure = Literal["too_large", "access_revoked", "interrupted", "error"]
 
 
 class ExportFailureDetails(Details):

@@ -75,6 +75,7 @@ async def claim_upload(
         .where(
             File.id == file_id,
             File.organization_id == organization_id,
+            File.purpose == ATTACHMENT,
             File.state == PENDING,
             File.upload_started_at.is_(None),
         )
@@ -97,7 +98,12 @@ async def read_file(
 ) -> File | None:
     """The file of this organization with this identifier, in any state, or `None`."""
     found = await session.scalar(
-        select(File).where(File.id == file_id, File.organization_id == organization_id)
+        select(File).where(
+            File.id == file_id,
+            File.organization_id == organization_id,
+            # An account file (a data export) is reached only through its account's routes.
+            File.purpose == ATTACHMENT,
+        )
     )
     return found
 
@@ -326,15 +332,19 @@ async def mark_account_files_deleting(
 
 async def abandon_account_file(
     session: AsyncSession, *, file_id: uuid.UUID, account_id: uuid.UUID, now: dt.datetime
-) -> bool:
-    """`pending` or `ready` to `deleting` for this account's file; `False` when it is neither."""
+) -> uuid.UUID | None:
+    """`pending` to `deleting` for this account's file; its organization, or `None` when it is not `pending`.
+
+    A `ready` file is never given up this way: it was delivered, and only its expiry or a new
+    request removes it.
+    """
     result = await session.execute(
         update(File)
-        .where(File.id == file_id, File.account_id == account_id, File.state.in_((PENDING, READY)))
+        .where(File.id == file_id, File.account_id == account_id, File.state == PENDING)
         .values(state=DELETING, updated_at=now)
-        .returning(File.id)
+        .returning(File.organization_id)
     )
-    return result.scalar_one_or_none() is not None
+    return result.scalar_one_or_none()
 
 
 async def expire_ready_account_files(

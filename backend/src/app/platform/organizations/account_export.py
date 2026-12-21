@@ -34,6 +34,12 @@ async def read_memberships_for_export(
     """The account's memberships, oldest first, each with whether nobody else belongs to it."""
     members = (
         select(Membership.organization_id, func.count().label("member_count"))
+        # Only the account's own organizations are counted, not every membership of the table.
+        .where(
+            Membership.organization_id.in_(
+                select(Membership.organization_id).where(Membership.account_id == account_id)
+            )
+        )
         .group_by(Membership.organization_id)
         .subquery()
     )

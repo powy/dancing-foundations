@@ -475,3 +475,164 @@ def test_a_request_without_storage_is_refused_before_anything_is_written(
     assert response.status_code == 503
     assert export_state(cloned_database, account_id) == []
     assert count(cloned_database, "procrastinate_jobs") == 0
+
+
+@pytest.mark.req("CASE-AUTH-034")
+def test_access_lost_while_the_archive_is_built_delivers_nothing(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    storage_folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.storage import LocalFileStorage
+
+    person = Person(cloned_database, api)
+    api.post(EXPORT)
+    arguments = arguments_of(cloned_database, person.account_id)
+    written = LocalFileStorage.write
+
+    async def blocked_before_the_write(self: LocalFileStorage, key: str, chunks: object) -> object:
+        # The account is blocked between the first check and the publication.
+        await asyncio.to_thread(run_block, cloned_database, person.account_id)
+        return await written(self, key, chunks)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(LocalFileStorage, "write", blocked_before_the_write)
+
+    outcome = run_task(cloned_database, task_settings(cloned_database, storage_folder), arguments)
+
+    assert outcome == GivenUp("access_revoked")
+    assert export_state(cloned_database, person.account_id) == ["deleting"]
+    assert not [key for key in stored_keys(storage_folder) if key.startswith("account/")]
+    ((_, _, _, details),) = events_of(cloned_database, "export.failed")
+    assert json.loads(str(details)) == {"reason": "access_revoked"}
+    assert count(cloned_database, "audit_events", "action = 'export.completed'") == 0
+
+
+@pytest.mark.req("CASE-AUTH-037")
+def test_an_export_that_never_finished_is_replaced_by_a_new_request(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    person = Person(cloned_database, api)
+    assert api.post(EXPORT).status_code == 202
+    # The worker died: no job is waiting any more, and the file is old.
+    owner_query(cloned_database, "DELETE FROM procrastinate_jobs")
+    assert api.post(EXPORT).status_code == 409  # too recent to be taken for lost
+    # The table keeps a file's identity fixed with a trigger: the test ages the row without it.
+    owner_query(cloned_database, "ALTER TABLE files DISABLE TRIGGER USER")
+    owner_query(
+        cloned_database,
+        "UPDATE files SET created_at = now() - interval '2 hours'"
+        f" WHERE account_id = '{person.account_id}'",
+    )
+    owner_query(cloned_database, "ALTER TABLE files ENABLE TRIGGER USER")
+
+    assert api.post(EXPORT).status_code == 202
+
+    assert sorted(export_state(cloned_database, person.account_id)) == ["deleting", "pending"]
+    ((_, _, operation, details),) = events_of(cloned_database, "export.failed")
+    assert json.loads(str(details)) == {"reason": "interrupted"}
+    assert operation is None
+
+
+@pytest.mark.req("CASE-AUTH-033")
+def test_an_object_gone_from_storage_leaves_no_empty_entry_and_says_so(
+    api: TestClient, cloned_database: ClonedDatabase, storage_folder: Path
+) -> None:
+    person = Person(cloned_database, api)
+    for path in storage_folder.rglob(person.file_id):
+        path.unlink()
+    api.post(EXPORT)
+
+    outcome = run_task(
+        cloned_database,
+        task_settings(cloned_database, storage_folder),
+        arguments_of(cloned_database, person.account_id),
+    )
+
+    assert outcome is None
+    archive = open_archive(api)
+    assert archive.namelist() == ["data.json"]
+    document = json.loads(archive.read("data.json"))
+    personal = next(o for o in document["organizations"] if o["id"] == person.personal)
+    assert personal["items"][0]["attachments"][0]["included"] is False
+
+
+def test_an_organization_route_cannot_reach_an_export_file(
+    api: TestClient, cloned_database: ClonedDatabase, storage_folder: Path
+) -> None:
+    person = Person(cloned_database, api)
+    api.post(EXPORT)
+    run_task(
+        cloned_database,
+        task_settings(cloned_database, storage_folder),
+        arguments_of(cloned_database, person.account_id),
+    )
+    ((export_id,),) = owner_query(
+        cloned_database, f"SELECT id::text FROM files WHERE account_id = '{person.account_id}'"
+    )
+
+    # The person owns the organization the export is filed in, and still cannot reach it there.
+    assert api.get(f"/api/orgs/{person.personal}/files/{export_id}/content").status_code == 404
+    assert api.get(f"/api/orgs/{person.personal}/files/{export_id}").status_code == 404
+
+
+@pytest.mark.req("CASE-AUTH-037")
+def test_a_late_failure_does_not_take_back_an_export_that_was_delivered(
+    api: TestClient, cloned_database: ClonedDatabase, storage_folder: Path
+) -> None:
+    person = Person(cloned_database, api)
+    api.post(EXPORT)
+    arguments = arguments_of(cloned_database, person.account_id)
+    settings = task_settings(cloned_database, storage_folder)
+    assert run_task(cloned_database, settings, arguments) is None
+
+    async def late_give_up() -> None:
+        engine = engine_for(cloned_database)
+        try:
+            await give_up(engine, arguments, "error")
+        finally:
+            await engine.dispose()
+
+    asyncio.run(late_give_up())
+
+    assert export_state(cloned_database, person.account_id) == ["ready"]
+    assert api.get(DOWNLOAD).status_code == 200
+    assert count(cloned_database, "audit_events", "action = 'export.failed'") == 0
+
+
+@pytest.mark.req("CASE-AUTH-037")
+def test_the_last_attempt_of_a_failing_task_gives_the_export_up_with_the_error_reason(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    storage_folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.platform.tasks.api import TaskRun
+    from app.workflows.data_export import generate_data_export
+
+    person = Person(cloned_database, api)
+    api.post(EXPORT)
+    arguments = arguments_of(cloned_database, person.account_id)
+    settings = task_settings(cloned_database, storage_folder)
+    monkeypatch.setattr("app.workflows.data_export.load_settings", lambda: settings)
+    monkeypatch.setattr("app.core.config.load_settings", lambda: settings)
+
+    async def failing(*_: object, **__: object) -> None:
+        raise OSError("the disk is away")
+
+    monkeypatch.setattr("app.workflows.data_export.build_archive", failing)
+    monkeypatch.setenv("APP_DATABASE_URL", cloned_database.application_url)
+    monkeypatch.setattr(
+        "app.workflows.data_export.create_database_engine", lambda _: engine_for(cloned_database)
+    )
+
+    # An earlier attempt is retried and leaves the file pending; the last one gives it up.
+    with pytest.raises(OSError, match="disk"):
+        asyncio.run(generate_data_export(arguments, TaskRun(1, is_last_attempt=False)))
+    assert export_state(cloned_database, person.account_id) == ["pending"]
+    with pytest.raises(OSError, match="disk"):
+        asyncio.run(generate_data_export(arguments, TaskRun(5, is_last_attempt=True)))
+
+    assert export_state(cloned_database, person.account_id) == ["deleting"]
+    ((_, _, _, details),) = events_of(cloned_database, "export.failed")
+    assert json.loads(str(details)) == {"reason": "error"}

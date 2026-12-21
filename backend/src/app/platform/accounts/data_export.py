@@ -15,6 +15,8 @@ from pydantic import BaseModel, ConfigDict
 from app.platform.tasks.api import TaskDefinition
 
 ExportState = Literal["generating", "ready"]
+ARCHIVE_TYPE = "application/zip"
+ARCHIVE_NAME = "data-export.zip"
 
 
 class GenerateDataExportArguments(BaseModel):
