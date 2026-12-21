@@ -19,7 +19,7 @@ The LGPL asks that the library's own source stay available and that a recipient 
 
 | Option | Pros | Cons |
 | --- | --- | --- |
-| **Accept the license for these two packages (chosen)** | Keeps the driver of ADR-0010, with its one driver for async code and sync tools; the exception is narrow | A copyleft license to read again when the image ships it |
+| **Accept the license for these three packages (chosen)** | Keeps the driver of ADR-0010, with its one driver for async code and sync tools; the exception is narrow | A copyleft license to read again when the image ships it |
 | Add LGPL-3.0-only to the accepted list | No exception to renew | Any later LGPL package passes without anyone reading it |
 | A dated exception, renewed | Nothing decided | The habit of renewing without reading (ADR-0094) |
 | asyncpg (BSD-style license) | Permissive | Async only; its own API; the reasons ADR-0010 gave against it; sync tools would need a second driver |

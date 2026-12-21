@@ -218,13 +218,15 @@ def test_a_lasting_license_exception_that_is_dated_still_expires() -> None:
     assert len(problems) == 1
 
 
+@pytest.mark.parametrize(("package", "record"), LASTING_LICENSE_EXCEPTIONS.items())
 def test_each_lasting_license_exception_rests_on_an_accepted_record(
-    repository_root: Path,
+    repository_root: Path, package: str, record: str
 ) -> None:
-    for package, record in LASTING_LICENSE_EXCEPTIONS.items():
-        number = record.removeprefix("ADR-")
-        text = next((repository_root / "docs" / "adr").glob(f"{number}-*.md"))
-        assert "- **Status:** Accepted" in text.read_text(encoding="utf-8"), package
+    files = list((repository_root / "docs" / "adr").glob(f"{record.removeprefix('ADR-')}-*.md"))
+    assert len(files) == 1, f"{record} has no file"
+    text = files[0].read_text(encoding="utf-8")
+    assert "- **Status:** Accepted" in text
+    assert f"`{package}`" in text
 
 
 def test_every_faulty_exception_is_reported() -> None:

@@ -2,7 +2,8 @@
 
 Three files hold exceptions: the ignore files of the secret scanner and of the image scanner,
 plain lists where the date goes in a comment of a fixed form, and the dependency scanner's
-configuration, which has fields for both. An exception whose date is reached, or that has no date, fails the check.
+configuration, which has fields for both. An exception whose date is reached, or that has no date, fails the check;
+the one standing exception is the license of the packages of `LASTING_LICENSE_EXCEPTIONS` (ADR-0097).
 """
 
 import re
@@ -23,7 +24,8 @@ DEPENDENCY_EXCEPTION_FILE = "osv-scanner.toml"
 
 DATED_COMMENT = re.compile(r"# expires (?P<expiry>[0-9]{4}-[0-9]{2}-[0-9]{2}): \S.*")
 # The keys by which an override ignores something, instead of stating a license.
-IGNORING_KEYS = (("ignore",), ("vulnerability", "ignore"), ("license", "ignore"))
+NON_LICENSE_IGNORING_KEYS = (("ignore",), ("vulnerability", "ignore"))
+IGNORING_KEYS = (*NON_LICENSE_IGNORING_KEYS, ("license", "ignore"))
 # The names the scanner's configuration uses, in their exact spelling.
 TABLE_KEYS = ("IgnoredVulns", "PackageOverrides")
 ENTRY_KEYS = (
@@ -91,7 +93,8 @@ def problems_in_dependency_exceptions(configuration_text: str, today: date) -> l
     """Return what is wrong with the exceptions of the dependency scanner; none when all hold.
 
     An ignored vulnerability, and an override that ignores a package, its vulnerabilities
-    or its license, need `reason` and `effectiveUntil`. An override that only states a
+    or its license, need `reason` and `effectiveUntil`, except the license of the packages of
+    `LASTING_LICENSE_EXCEPTIONS`, which needs a reason only. An override that only states a
     package's real license is a correction of data, not an exception: it needs a reason.
     Every override names its package.
     """
@@ -149,7 +152,7 @@ def _is_a_lasting_license_exception(entry: dict[str, Any]) -> bool:
         entry.get("name") in LASTING_LICENSE_EXCEPTIONS
         and entry.get("ecosystem") == "PyPI"
         and _value_at(entry, ("license", "ignore")) is True
-        and all(_value_at(entry, keys) in (None, False) for keys in IGNORING_KEYS[:2])
+        and all(_value_at(entry, keys) in (None, False) for keys in NON_LICENSE_IGNORING_KEYS)
     )
 
 

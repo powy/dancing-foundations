@@ -59,8 +59,8 @@ reason = "LGPL-3.0-only, the connection pool of the psycopg family, used unmodif
 # (@inlang/paraglide-js, through @inlang/sdk and @lix-js/sdk). Their license is the Apache
 # License 2.0, which ADR-0094 accepts, with the LLVM exception, which removes obligations for
 # compiled output and adds none. The scanner compares license expressions as written, so the
-# expression is outside the list. A dated exception, per package, until the expression is
-# added to the accepted list by a pull request that completes ADR-0094.
+# expression is outside the list, and the scanner refuses it as an item of the list. A dated
+# exception, per package, until ADR-0214 (proposed) is decided.
 [[PackageOverrides]]
 name = "@bytecodealliance/jco-node-fs"
 ecosystem = "npm"
@@ -149,7 +149,7 @@ reason = "Apache-2.0 WITH LLVM-exception: the Apache License 2.0 of ADR-0094's l
 # Babel's browser list reads, through the router plugin of the development server and the build.
 # CC-BY-4.0 is a license for data, which asks for attribution; none of it is in the built
 # frontend, and ADR-0094 accepts software licenses only. A dated exception until the license
-# is judged for data files.
+# is judged for data files (ADR-0214, proposed).
 [[PackageOverrides]]
 name = "caniuse-lite"
 ecosystem = "npm"

@@ -26,6 +26,4 @@ Sixteen license exceptions of `osv-scanner.toml` end on 2027-03-12. The owner ac
 
 ## Verification
 
-Results are those of the full project check run before the branch was handed over; the exception-date tests pass (54), and at 2027-03-13 only the thirteen dated entries and the `.trivyignore` ones remain reported. The red-test gate does not apply: the new tests were written with the change, and the arbiter and reviewers' verdicts are below.
-
-Review: see the outcome recorded in the final summary of the task; no blocking finding open.
+The exception-date tests pass (about 60 with the new cases), and at 2027-03-13 only the thirteen dated entries and the `.trivyignore` ones are reported. `mise run scan:dependencies` and the full project check pass on the branch. The tests were written with the change, with no separate red-test gate. A correctness review, a design review and an arbiter's triage were run; the findings were stale texts in ADR-0097, `osv-scanner.toml` and the check's docstrings, a magic slice of the key list, and a test that did not name the failing package, all fixed. The scope of ADR-0097 widened to the pool is the one point left for the owner, listed above.
