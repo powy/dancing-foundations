@@ -219,6 +219,9 @@ class Settings(BaseSettings):
     # derived from nothing, and development and tests use a fixed value of their own.
     storage_directory: Path | None = None
     storage_signing_secret: Annotated[SecretStr | None, Field(repr=False)] = None
+    # The most an account's data export may weigh, in bytes (C08): an export over it fails with a
+    # reason instead of running for hours. One gibibyte by default; a project sets its own.
+    export_max_size_bytes: PositiveInt = 1024 * 1024 * 1024
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 

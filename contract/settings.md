@@ -71,6 +71,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |
 | `APP_STORAGE_DIRECTORY` | path | `none` | The folder uploaded files are stored in, on local disk. Unset, the file routes answer `503` with the code `service_unavailable`. |
 | `APP_STORAGE_SIGNING_SECRET` | text | `none` | The key that signs the URLs of direct uploads and downloads; at least 16 characters, the same in every copy of the application. Unset in production, the file routes answer `503`; development and tests use a fixed value of their own. Never logged. |
+| `APP_EXPORT_MAX_SIZE_BYTES` | integer | `1073741824` | The most the archive of an account's data export may weigh, in bytes; above 0. An export that would weigh more fails, and the person is told it could not be made. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | text | `none` | Where telemetry is exported. With no endpoint, no exporter exists and nothing leaves the process. |

@@ -295,3 +295,69 @@ async def postpone_marked(session: AsyncSession, *, file_id: uuid.UUID, now: dt.
     await session.execute(
         update(File).where(File.id == file_id, File.state == DELETING).values(updated_at=now)
     )
+
+
+async def read_latest_account_file(
+    session: AsyncSession, *, account_id: uuid.UUID, purpose: str, states: tuple[str, ...]
+) -> File | None:
+    """The newest file of the account with this purpose in one of `states`, or `None`.
+
+    Looked up by account, never by organization: an account file is the person's alone, whoever
+    owns the organization it is filed in (ADR-0055).
+    """
+    return await session.scalar(
+        select(File)
+        .where(File.account_id == account_id, File.purpose == purpose, File.state.in_(states))
+        .order_by(File.created_at.desc(), File.id)
+        .limit(1)
+    )
+
+
+async def mark_account_files_deleting(
+    session: AsyncSession, *, account_id: uuid.UUID, purpose: str, now: dt.datetime
+) -> None:
+    """`ready` to `deleting` for every file of the account with this purpose, in one statement."""
+    await session.execute(
+        update(File)
+        .where(File.account_id == account_id, File.purpose == purpose, File.state == READY)
+        .values(state=DELETING, updated_at=now)
+    )
+
+
+async def abandon_account_file(
+    session: AsyncSession, *, file_id: uuid.UUID, account_id: uuid.UUID, now: dt.datetime
+) -> bool:
+    """`pending` or `ready` to `deleting` for this account's file; `False` when it is neither."""
+    result = await session.execute(
+        update(File)
+        .where(File.id == file_id, File.account_id == account_id, File.state.in_((PENDING, READY)))
+        .values(state=DELETING, updated_at=now)
+        .returning(File.id)
+    )
+    return result.scalar_one_or_none() is not None
+
+
+async def expire_ready_account_files(
+    session: AsyncSession, *, purpose: str, ready_before: dt.datetime, now: dt.datetime, limit: int
+) -> int:
+    """`ready` to `deleting` for the files of this purpose made ready before `ready_before`; return how many.
+
+    One atomic statement (ADR-0069). Expiry is checked when a file is read, whatever this does:
+    it only lets the object be removed (ADR-0079).
+    """
+    result = await session.execute(
+        update(File)
+        .where(
+            File.id.in_(
+                select(File.id)
+                .where(File.purpose == purpose, File.state == READY, File.updated_at < ready_before)
+                .order_by(File.updated_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            ),
+            File.state == READY,
+        )
+        .values(state=DELETING, updated_at=now)
+        .returning(File.id)
+    )
+    return len(result.all())

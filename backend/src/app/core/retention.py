@@ -22,6 +22,9 @@ IDEMPOTENCY_WINDOW = dt.timedelta(hours=24)
 # How long an upload may stay `pending` before the cleanup marks it for deletion (ADR-0059): an
 # upload that finishes after this finds its row gone and removes what it wrote.
 PENDING_UPLOAD_DELAY = dt.timedelta(hours=24)
+# How long a data export stays downloadable (C08): the download is refused after it, whatever the
+# purge does (ADR-0079); the purge marks the file `deleting` to reclaim the space.
+EXPORT_RETENTION = dt.timedelta(days=7)
 # An object with no row is not counted as an orphan before it is this old: an upload in progress
 # has its row, but the reconciliation reads the storage and the table at two instants (ADR-0059).
 ORPHAN_OBJECT_GRACE = dt.timedelta(hours=24)
@@ -117,7 +120,9 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "reconciliation counts the objects with no row and older than `ORPHAN_OBJECT_GRACE` "
             "and deletes nothing. An organization's deletion removes its rows and queues "
             "`platform.files.delete_organization_objects`, which removes everything stored under "
-            "it; an account's deletion deletes its own files' rows and queues "
+            "it; a data export (purpose `export`) expires 7 days after its generation "
+            "(`EXPORT_RETENTION`): the download is refused from then, and the task "
+            "`platform.files.expire_exports` marks it `deleting`; an account's deletion deletes its own files' rows and queues "
             "`platform.files.delete_account_objects`, which removes everything stored under "
             "`account/{id}/`, and its personal organization's deletion does the rest"
         ),

@@ -80,6 +80,12 @@ function describe(event: ActivityEvent, actor: string, byYou: boolean): string {
       return byYou
         ? m.activity_membership_left_you({ role })
         : m.activity_membership_left({ actor, role });
+    case "export.requested":
+      return byYou ? m.activity_export_requested_you() : m.activity_export_requested({ actor });
+    case "export.completed":
+      return byYou ? m.activity_export_completed_you() : m.activity_export_completed({ actor });
+    case "export.failed":
+      return byYou ? m.activity_export_failed_you() : m.activity_export_failed({ actor });
     default:
       return byYou
         ? m.activity_unknown_action_you({ action: event.action })

@@ -4,8 +4,8 @@ An event is written only under a code declared here, with exactly the details th
 validated like any input (ADR-0047). No raw payload, no free text, no copy of personal data: an
 address, a name or a token is never a detail, and the people involved are referenced by
 identifier. A feature that adds a sensitive action adds its code here in the same change; the
-codes of the exports and of the operations (`ops.*`, which require a `reason`) come with the
-work that builds those actions.
+codes of the operations (`ops.*`, which require a `reason`) come with the work that builds those
+actions.
 """
 
 from dataclasses import dataclass
@@ -37,6 +37,15 @@ class RoleChangeDetails(Details):
 
     previous_role: RoleName
     role: RoleName
+
+
+ExportFailure = Literal["too_large", "access_revoked", "storage_unavailable"]
+
+
+class ExportFailureDetails(Details):
+    """Why a data export was not delivered: a reason from a closed list, never a message."""
+
+    reason: ExportFailure
 
 
 @dataclass(frozen=True)
@@ -77,6 +86,13 @@ ACCOUNT_DELETION_COMPLETED = _action(
     "account.deletion_completed", NoDetails, customer_visible=False
 )
 
+# The data export of an account (C08): the organization is the account's personal one, so its
+# owner (the person) reads them on the Activity page; the request and its outcome carry the
+# `operation_id` that links them.
+EXPORT_REQUESTED = _action("export.requested", NoDetails, customer_visible=True)
+EXPORT_COMPLETED = _action("export.completed", NoDetails, customer_visible=True)
+EXPORT_FAILED = _action("export.failed", ExportFailureDetails, customer_visible=True)
+
 AUDIT_ACTIONS: dict[str, AuditAction] = {
     action.code: action
     for action in (
@@ -90,5 +106,8 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         MEMBERSHIP_LEFT,
         ACCOUNT_DELETION_REQUESTED,
         ACCOUNT_DELETION_COMPLETED,
+        EXPORT_REQUESTED,
+        EXPORT_COMPLETED,
+        EXPORT_FAILED,
     )
 }
