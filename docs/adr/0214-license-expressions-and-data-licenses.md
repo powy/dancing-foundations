@@ -7,8 +7,9 @@
 
 ## Context
 
-Thirteen dependency exceptions of `osv-scanner.toml` end on 2027-03-12, the first day they no longer hold. ADR-0097 settles the three of psycopg. The other thirteen are of two kinds:
+Sixteen dependency exceptions of `osv-scanner.toml` end on 2027-03-12, the first day they no longer hold. ADR-0097, accepted, settles two of them, `psycopg` and `psycopg-binary`. The other fourteen are of three kinds:
 
+- `psycopg-pool`, the connection pool of the same family under the same LGPL-3.0-only, which Procrastinate (ADR-0053) requires. ADR-0097 does not name it and says that no other package is covered.
 - Twelve npm packages of the Bytecode Alliance (`@bytecodealliance/jco-node-fs` and its platform builds, `jco-transpile`, `preview2-shim`, `preview3-shim`), which the translation compiler's SDK asks for. Their license is the expression `Apache-2.0 WITH LLVM-exception`: the Apache License 2.0, which ADR-0094 accepts, with an exception that removes obligations for compiled output and adds none.
 - `caniuse-lite`, the browser-support data that Babel's browser list reads at build time. Its license, CC-BY-4.0, is a license for data that asks for attribution. None of the data reaches the built frontend. ADR-0094 accepts software licenses only.
 
@@ -16,7 +17,8 @@ The scanner's `--licenses` option takes plain SPDX identifiers: it refuses the e
 
 ## Decision
 
-- **The twelve Bytecode Alliance packages** get a correction each, `license.override = ["Apache-2.0"]`, with a reason and no date, in place of their dated exceptions. This is what ADR-0094 calls a correction: the scanner's data states the license with its exception, and the license that matters for the list is Apache-2.0, which stays accepted. The check of the exception files already treats a correction as needing a reason only. The reason of each says what the exception is, so it can be read again when the package is updated. Tried: with the twelve corrections and no exception, the scan of `pnpm-lock.yaml` passes.
+- **`psycopg-pool`** is accepted under the LGPL on the same terms as ADR-0097: unmodified, installed from the lockfile, with its license text in the image. Its entry loses its date and `exception_dates.py` lists it with this record, once this record is accepted; until then it keeps its date.
+- **The twelve Bytecode Alliance packages** get a correction each, `license.override = ["Apache-2.0"]`, with a reason and no date, in place of their dated exceptions. This stretches ADR-0094's correction, meant for data that is missing or wrong: the scanner's data is right, but it states an expression the list cannot hold, and the license that matters for the list is Apache-2.0, which stays accepted. The record chooses this on purpose, as the least bad way to keep the tools without a yearly renewal. The check of the exception files already treats a correction as needing a reason only. The reason of each says what the exception is, so it can be read again when the package is updated. Tried: with the twelve corrections and no exception, the scan of `pnpm-lock.yaml` passes.
 - **`caniuse-lite`** keeps a dated exception, renewed once to 2027-12-21, with its reason. CC-BY-4.0 is not added to the list: it is a data license, and the list is for software. If, at that date, the package is still used, the next record decides whether data licenses are accepted for build-time tools.
 
 ## Options
@@ -32,7 +34,7 @@ The scanner's `--licenses` option takes plain SPDX identifiers: it refuses the e
 
 ## Consequences
 
-- If this record is accepted, `osv-scanner.toml` changes in the same pull request: twelve entries become corrections, the `caniuse-lite` date moves to 2027-12-21. Until then the thirteen entries end on 2027-03-12, and the check of the exception files fails from that day.
+- If this record is accepted, `osv-scanner.toml` changes in the same pull request: the `psycopg-pool` entry loses its date, twelve entries become corrections, the `caniuse-lite` date moves to 2027-12-21. Until then the fourteen entries end on 2027-03-12, and the check of the exception files fails from that day.
 - A later version of one of these packages under another license is not noticed while the scanner's data stays as it is; the reasons say what was read.
 
 **Depends on:** ADR-0078, ADR-0094, ADR-0097.

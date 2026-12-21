@@ -34,8 +34,9 @@ license.override = ["BSD-3-Clause"]
 reason = "Reported as non-standard; its LICENSE.txt is the text of the BSD 3-Clause license."
 
 # ADR-0097 (accepted): the database driver chosen by ADR-0010 is under the LGPL, which
-# ADR-0094 leaves out of the accepted list. The owner accepted the license for these three
-# packages and no other, so each has an entry with no date. `repo_checks.exception_dates`
+# ADR-0094 leaves out of the accepted list. The owner accepted the license for `psycopg` and
+# `psycopg-binary` and no other package, so those two have an entry with no date; the pool
+# keeps a dated one until ADR-0214 (proposed) is decided. `repo_checks.exception_dates`
 # allows that for the packages it lists with ADR-0097 only; any other entry needs a date.
 [[PackageOverrides]]
 name = "psycopg"
@@ -53,7 +54,8 @@ reason = "LGPL-3.0-only, the compiled part of psycopg, used unmodified; same rea
 name = "psycopg-pool"
 ecosystem = "PyPI"
 license.ignore = true
-reason = "LGPL-3.0-only, the connection pool of the psycopg family, used unmodified; Procrastinate (ADR-0053) requires it. Same reason as psycopg (ADR-0010, ADR-0097)."
+effectiveUntil = 2027-03-12
+reason = "LGPL-3.0-only, the connection pool of the psycopg family, used unmodified; Procrastinate (ADR-0053) requires it. Same reason and date as psycopg (ADR-0010, ADR-0097); ADR-0097 does not name it, ADR-0214 (proposed) does."
 
 # WebAssembly tools of the Bytecode Alliance, asked for only by the translation compiler
 # (@inlang/paraglide-js, through @inlang/sdk and @lix-js/sdk). Their license is the Apache

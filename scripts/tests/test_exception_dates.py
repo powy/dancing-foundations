@@ -1,7 +1,8 @@
 """An exception to a security scan has a scope, a reason and an expiry date (ADR-0078).
 
 An exception with no date would last forever, and one whose date is reached is no longer
-agreed: both fail the check, for every tool that has an exception file.
+agreed: both fail the check, for every tool that has an exception file. The one standing
+exception is the license of the packages an accepted record names (ADR-0097).
 """
 
 from datetime import date
@@ -182,18 +183,45 @@ reason = "Used by the build only."
         assert "leftpad" in problems[0]
 
 
-def _psycopg_override(extra: str = "") -> str:
+def _psycopg_override(extra: str = "", name: str = "psycopg") -> str:
     return f"""
 [[PackageOverrides]]
-name = "psycopg"
+name = "{name}"
 ecosystem = "PyPI"
 license.ignore = true
 {extra}reason = "LGPL-3.0-only, accepted by ADR-0097."
 """
 
 
-def test_the_license_of_a_package_an_accepted_record_names_needs_no_date() -> None:
-    assert problems_in_dependency_exceptions(_psycopg_override(), TODAY) == []
+@pytest.mark.parametrize("package", LASTING_LICENSE_EXCEPTIONS)
+def test_the_license_of_a_package_an_accepted_record_names_needs_no_date(package: str) -> None:
+    assert problems_in_dependency_exceptions(_psycopg_override(name=package), TODAY) == []
+
+
+@pytest.mark.parametrize("package", ["psycopg-pool", "psycopg2", "Psycopg"])
+def test_the_license_of_a_package_no_record_names_needs_a_date(package: str) -> None:
+    problems = problems_in_dependency_exceptions(_psycopg_override(name=package), TODAY)
+
+    assert len(problems) == 1
+    assert "effectiveUntil" in problems[0]
+
+
+def test_the_lasting_license_exception_needs_its_reason() -> None:
+    problems = problems_in_dependency_exceptions(
+        _psycopg_override().replace('reason = "LGPL-3.0-only, accepted by ADR-0097."', ""), TODAY
+    )
+
+    assert len(problems) == 1
+    assert "reason" in problems[0]
+
+
+def test_the_lasting_license_exception_needs_a_plain_true() -> None:
+    problems = problems_in_dependency_exceptions(
+        _psycopg_override().replace("license.ignore = true", 'license.ignore = "yes"'), TODAY
+    )
+
+    assert len(problems) == 1
+    assert "effectiveUntil" in problems[0]
 
 
 @pytest.mark.parametrize("extra", ["vulnerability.ignore = true\n", "ignore = true\n"])
@@ -207,7 +235,10 @@ def test_the_lasting_license_exception_does_not_cover_other_ignores(extra: str) 
 def test_the_lasting_license_exception_is_for_the_listed_ecosystem_only() -> None:
     npm = _psycopg_override().replace("PyPI", "npm")
 
-    assert len(problems_in_dependency_exceptions(npm, TODAY)) == 1
+    problems = problems_in_dependency_exceptions(npm, TODAY)
+
+    assert len(problems) == 1
+    assert "effectiveUntil" in problems[0]
 
 
 def test_a_lasting_license_exception_that_is_dated_still_expires() -> None:
@@ -216,6 +247,7 @@ def test_a_lasting_license_exception_that_is_dated_still_expires() -> None:
     )
 
     assert len(problems) == 1
+    assert "expired on 2026-12-09" in problems[0]
 
 
 @pytest.mark.parametrize(("package", "record"), LASTING_LICENSE_EXCEPTIONS.items())
@@ -225,7 +257,7 @@ def test_each_lasting_license_exception_rests_on_an_accepted_record(
     files = list((repository_root / "docs" / "adr").glob(f"{record.removeprefix('ADR-')}-*.md"))
     assert len(files) == 1, f"{record} has no file"
     text = files[0].read_text(encoding="utf-8")
-    assert "- **Status:** Accepted" in text
+    assert "\n- **Status:** Accepted\n" in text
     assert f"`{package}`" in text
 
 

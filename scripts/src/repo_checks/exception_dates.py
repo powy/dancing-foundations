@@ -48,7 +48,6 @@ SUB_TABLE_KEYS = ("ignore", "override")
 LASTING_LICENSE_EXCEPTIONS = {
     "psycopg": "ADR-0097",
     "psycopg-binary": "ADR-0097",
-    "psycopg-pool": "ADR-0097",
 }
 
 
