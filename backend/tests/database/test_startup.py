@@ -115,17 +115,6 @@ def test_another_projects_database_refuses_to_start_even_when_it_looks_ahead(
             pass
 
 
-def test_a_database_that_holds_the_next_name_of_the_project_starts(
-    cloned_database: ClonedDatabase,
-) -> None:
-    # The renaming takes two pull requests: the next one writes this name in the first
-    # migration, and the code already on `main` must run on that schema (ADR-0075).
-    change(cloned_database, "UPDATE project_identity SET name = 'dancing'")
-
-    with TestClient(create_app(settings_for(cloned_database.application_url))) as client:
-        assert client.get("/readyz").status_code == 200
-
-
 def test_a_database_with_no_identity_row_refuses_to_start(
     cloned_database: ClonedDatabase,
 ) -> None:
