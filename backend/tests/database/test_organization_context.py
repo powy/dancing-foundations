@@ -155,6 +155,11 @@ def api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
 
 
 @pytest.fixture
+def unlimited_api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
+    yield from make_client(cloned_database, rate_limit_organization_refusal_max=10000)
+
+
+@pytest.fixture
 def limited_api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
     yield from make_client(cloned_database, rate_limit_organization_refusal_max=3)
 
@@ -290,8 +295,10 @@ def valid_body(
 
 @pytest.mark.req("CASE-ORG-005")
 def test_every_organization_route_of_the_api_document_answers_404_to_a_non_member(
-    api: TestClient, cloned_database: ClonedDatabase
+    unlimited_api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
+    # One account is refused once per route: the limit on refusals must not end the walk early.
+    api = unlimited_api
     schema = api.app.openapi()  # type: ignore[attr-defined]
     operations = organization_operations(schema)
     # The walk is only a proof if it finds the routes: the probe stands for the real ones.
@@ -367,6 +374,8 @@ def test_repeated_refusals_of_organizations_are_limited_by_account(
     foreign = create_organization(cloned_database, {owner_id: "owner"})
     sign_in(limited_api, address)
 
+    # Requests to its own organization are not counted, before or after the refusals.
+    assert [limited_api.get(f"/api/orgs/{own}/probe").status_code for _ in range(4)] == [200] * 4
     refusals = [limited_api.get(f"/api/orgs/{foreign}/probe") for _ in range(3)]
     # An organization that does not exist counts against the same account, and is answered alike.
     limited = limited_api.get(f"/api/orgs/{new_id()}/probe")
