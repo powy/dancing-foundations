@@ -11,7 +11,7 @@ The separate migration step already exists on main: `alembic upgrade heads` runs
 
 ## Decisions made during the work
 - To confirm: the budget is a standalone `docs/connection-budget.md`, not a section of `docs/operations.md`, which does not exist yet (the operations-cli item will write it and can link to this file). Alternative: wait for that item.
-- To confirm: the worker is counted as 5 connections (the queue library's default pool of 4 plus one listening connection, as ADR-0211 states), and its start-up engine is counted as zero at rest since it is disposed before the first job. This was read from the code, not measured on a running worker.
+- To confirm: the worker is counted as 6 connections: the queue library's default pool of 4, one listening connection (ADR-0211), and one for the application engine each task body opens for its run. The review found that ADR-0211's wording ("its jobs write through" the queue pool) does not match the code, where every task creates its own engine; the document states the real figure and ADR-0211 is not edited. The figure was read from the code, not measured on a running worker.
 - To confirm: the reserve of 5 connections and the worked example (76 of PostgreSQL's default 100) are illustrative starting figures; each project replaces them with its hosting's.
 - The "never migrates at start-up" rule is checked by a source-text test (no `alembic.command` or `upgrade(` in `backend/src/app`), the cheapest guard; the refusal of a database that is behind was already tested in `tests/database/test_startup.py` and `test_worker.py`.
 
@@ -21,4 +21,4 @@ The separate migration step already exists on main: `alembic upgrade heads` runs
 - The shutdown proof on the final image is `mise run test:image` (needs Docker).
 
 ## Verification
-The full project check (`ci-check.sh`) was run on the branch; see the outcome of the task. The two new tests pass. The review ran the correctness and design reviewers on the commit; their findings were handled before this record.
+The full project check (`ci-check.sh`) was run on the branch; see the outcome of the task. The two new tests pass. The review ran the correctness and design reviewers on the commit; the correctness review's blocking finding (the worker's figure) and its minor ones (reserved connections, cited ADRs, test reading the environment) were fixed. Not taken: a stricter migration guard (an Import Linter contract, a scan of the Dockerfile); the source-text test is a stated heuristic.
