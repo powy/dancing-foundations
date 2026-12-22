@@ -458,3 +458,107 @@ def test_a_request_without_a_session_records_nothing(
 
     assert response.status_code == 401
     assert events(cloned_database) == []
+
+
+def invite_as_owner(
+    api: TestClient, database: ClonedDatabase, role: str = "admin"
+) -> tuple[str, str, str, str]:
+    """An owner signed in who invited an address: (organization, owner, invitation, address)."""
+    owner_id, owner_address = create_account(database)
+    organization_id = team_organization(database, [(owner_id, "owner")])
+    sign_in(api, owner_address)
+    address = f"guest-{new_id()}@example.org"
+    sent = api.post(
+        f"{ORGANIZATIONS}/{organization_id}/invitations", json={"email": address, "role": role}
+    )
+    assert sent.status_code == 201
+    return organization_id, owner_id, sent.json()["id"], address
+
+
+@pytest.mark.req("CASE-ORG-042")
+def test_sending_again_and_revoking_an_invitation_are_recorded_without_the_address(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    organization_id, owner_id, invitation_id, address = invite_as_owner(api, cloned_database)
+    path = f"{ORGANIZATIONS}/{organization_id}/invitations/{invitation_id}"
+
+    resent = api.post(f"{path}/resend")
+    revoked = api.delete(path)
+
+    assert (resent.status_code, revoked.status_code) == (200, 204)
+    assert [row[:7] for row in events(cloned_database)[1:]] == [
+        (
+            code,
+            "account",
+            owner_id,
+            organization_id,
+            "invitation",
+            invitation_id,
+            {"role": "admin"},
+        )
+        for code in ("membership.invitation_resent", "membership.invitation_revoked")
+    ]
+    assert owner_query(
+        cloned_database,
+        f"SELECT count(*) FROM audit_events WHERE audit_events::text LIKE '%{address}%'",  # noqa: S608
+    ) == [(0,)]
+
+
+@pytest.mark.req("CASE-ORG-042")
+def test_the_owner_reads_both_events_on_the_activity_page(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    organization_id, _owner, invitation_id, _address = invite_as_owner(api, cloned_database)
+    path = f"{ORGANIZATIONS}/{organization_id}/invitations/{invitation_id}"
+    assert api.post(f"{path}/resend").status_code == 200
+    assert api.delete(path).status_code == 204
+
+    activity = api.get(f"{ORGANIZATIONS}/{organization_id}/activity").json()
+
+    assert [item["action"] for item in activity["items"]] == [
+        "membership.invitation_revoked",
+        "membership.invitation_resent",
+        "membership.invited",
+    ]
+    assert activity["items"][0]["details"] == {"role": "admin"}
+
+
+@pytest.mark.req("CASE-ORG-042")
+def test_a_refused_resend_or_revoke_records_nothing(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    organization_id, _owner, invitation_id, _address = invite_as_owner(api, cloned_database)
+    path = f"{ORGANIZATIONS}/{organization_id}/invitations"
+    assert api.delete(f"{path}/{invitation_id}").status_code == 204
+    recorded = len(events(cloned_database))
+
+    again = api.delete(f"{path}/{invitation_id}")
+    resent = api.post(f"{path}/{invitation_id}/resend")
+    unknown = api.delete(f"{path}/{new_id()}")
+
+    assert (again.status_code, resent.status_code, unknown.status_code) == (404, 404, 404)
+    assert len(events(cloned_database)) == recorded
+
+
+@pytest.mark.req("CASE-ORG-042")
+@pytest.mark.parametrize("action", ["resend", "revoke"])
+def test_an_invitation_whose_event_cannot_be_written_stays_as_it_was(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    with build_api(cloned_database) as api:
+        organization_id, _owner, invitation_id, _address = invite_as_owner(api, cloned_database)
+        before = business_rows(cloned_database)
+        recorded = events(cloned_database)
+        monkeypatch.setattr(
+            "app.platform.organizations.invitation_routes.record_event", failing_record
+        )
+        path = f"{ORGANIZATIONS}/{organization_id}/invitations/{invitation_id}"
+
+        with pytest.raises(EventNotWrittenError):
+            if action == "resend":
+                api.post(f"{path}/resend")
+            else:
+                api.delete(path)
+
+    assert business_rows(cloned_database) == before
+    assert events(cloned_database) == recorded

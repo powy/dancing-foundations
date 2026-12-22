@@ -458,6 +458,59 @@ export type InvitationLink = {
 };
 
 /**
+ * InvitationListItem
+ *
+ * A pending invitation: never its token.
+ */
+export type InvitationListItem = {
+    /**
+     * Can Manage
+     */
+    can_manage: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Expired
+     */
+    expired: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Invited By
+     */
+    invited_by: string;
+    role: Role;
+};
+
+/**
+ * InvitationPage
+ *
+ * A page of pending invitations, newest first.
+ */
+export type InvitationPage = {
+    /**
+     * Items
+     */
+    items: Array<InvitationListItem>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
  * InvitationResponse
  *
  * An invitation as its senders see it: never its token.
@@ -665,6 +718,60 @@ export type Liveness = {
      * Status
      */
     status: 'ok';
+};
+
+/**
+ * MemberListItem
+ *
+ * One member and what the caller may do with them.
+ */
+export type MemberListItem = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Can Change Role To
+     */
+    can_change_role_to: Array<Role>;
+    /**
+     * Can Remove
+     */
+    can_remove: boolean;
+    /**
+     * Display Name
+     */
+    display_name: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Joined At
+     */
+    joined_at: string;
+    role: Role;
+};
+
+/**
+ * MemberPage
+ *
+ * A page of members, oldest first, with what the caller may do in the organization.
+ */
+export type MemberPage = {
+    /**
+     * Can Invite Roles
+     */
+    can_invite_roles: Array<Role>;
+    /**
+     * Items
+     */
+    items: Array<MemberListItem>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+    role: Role;
 };
 
 /**
@@ -2472,6 +2579,61 @@ export type FilesUploadContentResponses = {
 
 export type FilesUploadContentResponse = FilesUploadContentResponses[keyof FilesUploadContentResponses];
 
+export type OrganizationInvitationListData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * The page size: 50 by default, 100 at most; a larger one is capped.
+         */
+        limit?: number | null;
+    };
+    url: '/api/orgs/{organization_id}/invitations';
+};
+
+export type OrganizationInvitationListErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationInvitationListError = OrganizationInvitationListErrors[keyof OrganizationInvitationListErrors];
+
+export type OrganizationInvitationListResponses = {
+    /**
+     * A page of the open invitations, newest first.
+     */
+    200: InvitationPage;
+};
+
+export type OrganizationInvitationListResponse = OrganizationInvitationListResponses[keyof OrganizationInvitationListResponses];
+
 export type OrganizationInvitationCreateData = {
     body: InvitationCreation;
     path: {
@@ -3160,6 +3322,61 @@ export type OrganizationLeaveResponses = {
 };
 
 export type OrganizationLeaveResponse = OrganizationLeaveResponses[keyof OrganizationLeaveResponses];
+
+export type OrganizationMemberListData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * The page size: 50 by default, 100 at most; a larger one is capped.
+         */
+        limit?: number | null;
+    };
+    url: '/api/orgs/{organization_id}/members';
+};
+
+export type OrganizationMemberListErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationMemberListError = OrganizationMemberListErrors[keyof OrganizationMemberListErrors];
+
+export type OrganizationMemberListResponses = {
+    /**
+     * A page of the members, oldest first, with what the caller may do.
+     */
+    200: MemberPage;
+};
+
+export type OrganizationMemberListResponse = OrganizationMemberListResponses[keyof OrganizationMemberListResponses];
 
 export type OrganizationMemberRemoveData = {
     body?: never;

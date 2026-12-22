@@ -52,7 +52,7 @@ No raw payload, no model diff, no free text by default. Personal data is referen
 
 | Area | Default codes | Visible to customers |
 | --- | --- | --- |
-| Memberships (C11) | `membership.invited`, `membership.invitation_accepted`, `membership.role_changed`, `membership.removed`, `membership.left` | Yes |
+| Memberships (C11) | `membership.invited`, `membership.invitation_resent`, `membership.invitation_revoked`, `membership.invitation_accepted`, `membership.role_changed`, `membership.removed`, `membership.left` | Yes |
 | Organizations | `organization.created`, `organization.renamed`, `organization.deleted` | Creation yes; deletion for operators only, the organization no longer exists |
 | Data exports (C08) | `export.requested`, `export.completed`, `export.failed` | Yes |
 | Accounts (C08, ADR-0072) | `account.deletion_requested`, `account.deletion_completed`, `account.deletion_failed` | No: an account spans several organizations |

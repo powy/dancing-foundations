@@ -15,6 +15,7 @@ from app.platform.organizations.context import (
     require_organization_context,
 )
 from app.platform.organizations.invitation_routes import router as invitation_router
+from app.platform.organizations.member_list_routes import router as member_list_router
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.personal import create_personal_organization
 from app.platform.organizations.routes import router
@@ -32,6 +33,7 @@ __all__ = [
     "find_organization_context",
     "invitation_router",
     "lock_role_for_write",
+    "member_list_router",
     "create_personal_organization",
     "end_membership_for_deletion",
     "organization_ids_of",
