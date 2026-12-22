@@ -112,12 +112,8 @@ def test_the_stack_has_a_second_process_and_a_process_for_each_issuer_of_the_pro
         assert service["environment"]["APP_PUBLIC_URL"] == f"https://localhost:{port}"
         issuer = service["environment"]["APP_OIDC_ISSUER"]
         assert issuer.removeprefix("http://oidc:8080/") in issuers
-        assert (
-            environment[f"CONFORMANCE_{name.upper().replace('API-', '').replace('-', '_')}_URL"]
-            == (f"https://localhost:{port}")
-            or name == "api-oidc"
-        )
-    assert environment["CONFORMANCE_OIDC_URL"] == "https://localhost:8445"
+        key = "CONFORMANCE_" + name.removeprefix("api-").upper().replace("-", "_") + "_URL"
+        assert environment[key] == f"https://localhost:{port}"
     assert services["oidc"]["environment"] == {"JSON_CONFIG_PATH": "/config/config.json"}
 
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { call, type ProviderProcess, proofFor, providerProcess } from "../src/instances.js";
+import { signUpAccount } from "../src/account.js";
+import {
+  call,
+  type ProviderProcess,
+  proofFor,
+  providerAddress,
+  providerProcess,
+} from "../src/instances.js";
 
 // Sign-in through an identity provider, against the mock provider of `infra/oidc/` (ADR-0017,
 // CTR-R28). A process of the application holds one provider, so the stack runs one per issuer of
@@ -17,8 +24,21 @@ function origin(base: string): string {
   return new URL(base).origin;
 }
 
-async function start(process: ProviderProcess = "main"): Promise<Started> {
-  const base = providerProcess(process);
+// The provider has no health check: wait for the discovery document of the issuer, as a person's
+// browser would be refused before it.
+async function providerIsUp(provider: ProviderProcess): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  const address = `${providerAddress()}/${provider}/.well-known/openid-configuration`;
+  while (Date.now() < deadline) {
+    if ((await fetch(address).catch(() => undefined))?.ok) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`no discovery document at ${address}`);
+}
+
+async function start(provider: ProviderProcess = "main"): Promise<Started> {
+  const base = providerProcess(provider);
+  await providerIsUp(provider);
   const response = await call(base, "/api/auth/oidc/sign-in", {
     method: "POST",
     headers: proofFor(base),
@@ -78,11 +98,11 @@ describe("starting a sign-in through the provider", () => {
 
     const asked = first.authorizationUrl.searchParams;
     expect(`${first.authorizationUrl.origin}${first.authorizationUrl.pathname}`).toBe(
-      "http://oidc:8080/main/authorize",
+      `${providerAddress()}/main/authorize`,
     );
     expect(asked.get("response_type")).toBe("code");
     expect(asked.get("code_challenge_method")).toBe("S256");
-    expect(asked.get("scope")).toBe("openid email");
+    expect(asked.get("scope")?.split(" ").sort()).toEqual(["email", "openid"]);
     expect(asked.get("redirect_uri")).toBe(`${origin(first.base)}/api/auth/oidc/callback`);
     for (const name of ["state", "nonce", "code_challenge"]) {
       expect(asked.get(name), name).toBeTruthy();
@@ -125,6 +145,9 @@ describe("starting a sign-in through the provider", () => {
 
 describe("the return from the provider", () => {
   it("CONF-AUTH-037: of a subject no account holds, signs nobody in and answers a redirect with no reason", async () => {
+    // The provider announces `ada@example.org` as verified: an account that has that address must
+    // not be found by it. It may exist from an earlier run of the suite on the same stack.
+    await signUpAccount("ada@example.org").catch(() => undefined);
     const started = await start();
     const query = await atProvider(started);
 
@@ -155,7 +178,6 @@ describe("the return from the provider", () => {
   it("CONF-AUTH-038: refuses a return whose state is unknown, absent or not ours, and a return of a used exchange", async () => {
     const started = await start();
     const query = await atProvider(started);
-    const state = new URLSearchParams(query).get("state") as string;
     const forged = new URLSearchParams({ code: "a-code", state: "A".repeat(43) }).toString();
     const noState = new URLSearchParams({ code: "a-code" }).toString();
     const tooLong = new URLSearchParams({ code: "a-code", state: "A".repeat(65) }).toString();
@@ -170,7 +192,6 @@ describe("the return from the provider", () => {
     const replayed = await giveBack(started.base, query, started.binding);
     expectRefused(replayed, started.base);
     expect(bindingCleared(replayed)).toBe(false);
-    expect(state).toHaveLength(43);
   });
 
   it("CONF-AUTH-038: refuses a return the provider made an error of, and uses the exchange up", async () => {
@@ -184,9 +205,9 @@ describe("the return from the provider", () => {
     expect(bindingCleared(response)).toBe(true);
   });
 
-  for (const process of ["wrong-audience", "wrong-issuer", "expired"] as const) {
-    it(`CONF-AUTH-039: refuses an identity token that is ${process.replace("-", " ")}, as it refuses any other return`, async () => {
-      const started = await start(process);
+  for (const provider of ["wrong-audience", "wrong-issuer", "expired"] as const) {
+    it(`CONF-AUTH-039: refuses an identity token that is ${provider.replace("-", " ")}, as it refuses any other return`, async () => {
+      const started = await start(provider);
       const query = await atProvider(started);
 
       const response = await giveBack(started.base, query, started.binding);

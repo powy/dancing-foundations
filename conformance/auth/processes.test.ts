@@ -9,6 +9,7 @@ import { applicationAddress } from "../src/wrapper.js";
 // for a sign-in and a limit of 3 for the email of a sign-up or a reset.
 const PAIR_LIMIT = 3;
 const EMAIL_LIMIT = 3;
+const WINDOW_SECONDS = 60;
 const passphrase = "a long passphrase for the suite";
 
 function signInTo(base: string, email: string): Promise<Response> {
@@ -27,8 +28,16 @@ function asRequestTo(base: string, path: string, email: string): Promise<Respons
   });
 }
 
+// A window is fixed and starts on a multiple of its length: a case that counts must not straddle
+// the end of one, so it starts only when most of the current one is left.
+async function startInFreshWindow(): Promise<void> {
+  const left = WINDOW_SECONDS - ((Date.now() / 1000) % WINDOW_SECONDS);
+  if (left < 15) await sleep((left + 0.5) * 1000);
+}
+
 describe("limits across two processes", () => {
   it("CONF-AUTH-033: counts the failed sign-ins of one email made to both processes together", async () => {
+    await startInFreshWindow();
     const email = newAddress();
     const first = applicationAddress();
     const second = secondProcess();
@@ -48,17 +57,20 @@ describe("limits across two processes", () => {
   });
 
   it("CONF-AUTH-033: leaves another email alone on both processes", async () => {
+    await startInFreshWindow();
     const used = newAddress();
     for (let attempt = 0; attempt < PAIR_LIMIT; attempt++) {
       await signInTo(attempt % 2 === 0 ? applicationAddress() : secondProcess(), used);
     }
 
-    const other = await signInTo(secondProcess(), newAddress());
-
-    expect(other.status).toBe(401);
+    expect((await signInTo(secondProcess(), used)).status).toBe(429);
+    for (const base of [applicationAddress(), secondProcess()]) {
+      expect((await signInTo(base, newAddress())).status, base).toBe(401);
+    }
   });
 
   it("CONF-AUTH-034: counts the sign-up requests of one email made to both processes together, answering all alike", async () => {
+    await startInFreshWindow();
     const email = newAddress();
     const bases = [applicationAddress(), secondProcess()];
 
@@ -67,9 +79,12 @@ describe("limits across two processes", () => {
       expect(answer.status, `attempt ${attempt + 1}`).toBe(202);
     }
 
-    // Three emails are sent, however the requests were shared out, and no fourth.
+    // Three emails are sent, however the requests were shared out, and no fourth: the email of a
+    // request made after them is the last the worker sends, and by then a fourth would be there.
+    const last = newAddress();
+    await asRequestTo(applicationAddress(), "/api/auth/sign-up", last);
+    await waitForMail(last, 1);
     await waitForMail(email, EMAIL_LIMIT);
-    await sleep(3000);
     expect(await mailsTo(email)).toHaveLength(EMAIL_LIMIT);
   });
 });

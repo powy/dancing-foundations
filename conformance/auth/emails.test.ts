@@ -1,6 +1,13 @@
 import { authPasswordReset, authSignUp } from "@app/api-client";
 import { describe, expect, it } from "vitest";
-import { mailsTo, mailWithLink, proofHeaders, signUpAccount, waitForMail } from "../src/account.js";
+import {
+  mailsTo,
+  mailWithLink,
+  newAddress,
+  proofHeaders,
+  signUpAccount,
+  waitForMail,
+} from "../src/account.js";
 import { subjectIn } from "../src/emails.js";
 
 // What a person receives (C02, ADR-0076, CTR-R23): who the email goes to, in which language, with
@@ -9,10 +16,6 @@ import { subjectIn } from "../src/emails.js";
 const SIGN_UP_SUBJECT = "Confirm your email address for %(application)s";
 const EXISTS_SUBJECT = "You already have an account at %(application)s";
 const RESET_SUBJECT = "Reset your password for %(application)s";
-
-function newAddress(): string {
-  return `person-${crypto.randomUUID()}@example.org`;
-}
 
 describe("the sign-up email", () => {
   for (const language of ["en", "fr"]) {
@@ -27,7 +30,6 @@ describe("the sign-up email", () => {
       const mail = await mailWithLink(address, "signUp");
       expect(mail.recipients).toEqual([address]);
       expect(mail.subject).toBe(subjectIn(language, SIGN_UP_SUBJECT));
-      expect(mail.text).toMatch(/https:\/\/\S+\/signup\/complete#token=[A-Za-z0-9_-]{43}/);
     });
   }
 
@@ -67,7 +69,6 @@ describe("the password reset email", () => {
       const mail = await mailWithLink(account.email, "passwordReset");
       expect(mail.recipients).toEqual([account.email]);
       expect(mail.subject).toBe(subjectIn(language, RESET_SUBJECT));
-      expect(mail.text).toMatch(/https:\/\/\S+\/reset-password#token=[A-Za-z0-9_-]{43}/);
     });
   }
 

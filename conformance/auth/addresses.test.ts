@@ -41,10 +41,9 @@ describe("the normalized form of an address", () => {
       });
 
       expect(response?.status, JSON.stringify(vector.submitted)).toBe(422);
-      expect((error as { errors: { location: unknown[] }[] }).errors[0]?.location).toEqual([
-        "body",
-        "email",
-      ]);
+      const first = (error as { errors: { location: unknown[]; code: string }[] }).errors[0];
+      expect(first?.location).toEqual(["body", "email"]);
+      expect(first?.code).toBe("invalid_format");
     }
   });
 
@@ -52,7 +51,6 @@ describe("the normalized form of an address", () => {
     for (const vector of vectors.filter((entry) => entry.sendable === true)) {
       const tag = `v${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}-`;
       const { submitted, normalized } = tagged(vector, tag);
-      const expected = normalized;
 
       const { response } = await authSignUp({
         body: { email: submitted },
@@ -60,10 +58,10 @@ describe("the normalized form of an address", () => {
       });
 
       expect(response?.status, JSON.stringify(vector.submitted)).toBe(202);
-      await waitForMail(expected, 1);
-      const [mail, ...others] = await mailsTo(expected);
-      if (expected.length <= 200) expect(others).toEqual([]);
-      expect(mail?.recipients, JSON.stringify(vector.submitted)).toEqual([expected]);
+      await waitForMail(normalized, 1);
+      const [mail, ...others] = await mailsTo(normalized);
+      if (normalized.length <= 200) expect(others).toEqual([]);
+      expect(mail?.recipients, JSON.stringify(vector.submitted)).toEqual([normalized]);
     }
   });
 
