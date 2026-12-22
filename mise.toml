@@ -214,7 +214,7 @@ run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "$
 [tasks."dev:api"]
 description = "Run the API with reload"
 # The plain session cookie: development runs on `http://localhost`, where WebKit refuses a `Secure` one (ADR-0018).
-env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false", FLAG_SIGN_UP = "true" }
+env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false" }
 run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
 
 # The worker (ADR-0080, ADR-0035): the same checks as the API at start, then the jobs of the queue.

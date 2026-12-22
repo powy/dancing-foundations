@@ -18,10 +18,6 @@ services:
       retries: 15
       start_period: 2s
 
-  api:
-    environment:
-      FLAG_SIGN_UP: "true"
-
   worker:
     environment:
       APP_ENVIRONMENT: development
