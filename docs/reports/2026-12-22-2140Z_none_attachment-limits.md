@@ -34,4 +34,5 @@ Under READ COMMITTED a locking subquery re-checks a row only when the row has a 
 - Backend tests: 1170 passed; lint and typecheck clean.
 - With the limit comparison and the cleanup's "no link" condition deliberately broken, the two matching database tests failed; restored.
 - Review: the correctness reviewer found one blocking race (fixed as above), two untested races (the two testable orders are now tested) and minor points; the design reviewer's simplifications were applied except the reuse of some test helpers and merging the two batch loops. The arbiter confirmed the fix and asked for the two race tests, the object in the cleanup test, the precedence of the conflict and the link between the cap and the page size, all done.
-- Full check: see the last line below.
+- Frontend tests: 120 passed, after the list mocks gained `next_cursor`.
+- Full check (every job of CI but the clean start, end-to-end suite included): `ci-check: every job passed`.
