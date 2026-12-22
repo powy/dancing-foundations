@@ -25,7 +25,14 @@ function mailUrl(): string {
 }
 
 type Found = { messages?: { ID: string }[] };
-type Message = { Text: string };
+type Message = {
+  Text: string;
+  Subject: string;
+  To: { Address: string }[];
+};
+
+/** What a case checks of an email: who it went to, its subject, and its text. */
+export type Mail = { recipients: string[]; subject: string; text: string };
 
 const LINKS = {
   signUp: /https:\/\/\S+\/signup\/complete#token=([A-Za-z0-9_-]{43})/,
@@ -33,12 +40,15 @@ const LINKS = {
   invitation: /https:\/\/\S+\/invite#token=([A-Za-z0-9_-]{43})/,
 };
 
-async function sleep(milliseconds: number): Promise<void> {
+export async function sleep(milliseconds: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-/** The token of the first email sent to `address` that holds a link of `kind`; the worker sends it after the request commits. */
-export async function tokenInMail(address: string, kind: keyof typeof LINKS): Promise<string> {
+/** The first email sent to `address` that holds a link of `kind`, with its token; the worker sends it after the request commits. */
+export async function mailWithLink(
+  address: string,
+  kind: keyof typeof LINKS,
+): Promise<Mail & { token: string }> {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const search = await fetch(
@@ -48,11 +58,41 @@ export async function tokenInMail(address: string, kind: keyof typeof LINKS): Pr
     for (const { ID } of found.messages ?? []) {
       const message = (await (await fetch(`${mailUrl()}/api/v1/message/${ID}`)).json()) as Message;
       const token = message.Text.match(LINKS[kind])?.[1];
-      if (token !== undefined) return token;
+      if (token !== undefined) {
+        return {
+          token,
+          subject: message.Subject,
+          text: message.Text,
+          recipients: message.To.map((recipient) => recipient.Address),
+        };
+      }
     }
     await sleep(250);
   }
   throw new Error(`no ${kind} email for ${address} in the mail catcher`);
+}
+
+/** The token of the first email sent to `address` that holds a link of `kind`. */
+export async function tokenInMail(address: string, kind: keyof typeof LINKS): Promise<string> {
+  return (await mailWithLink(address, kind)).token;
+}
+
+/** Every email sent to `address` so far, oldest first. */
+export async function mailsTo(address: string): Promise<Mail[]> {
+  const search = await fetch(
+    `${mailUrl()}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`,
+  );
+  const found = (await search.json()) as Found;
+  const mails: Mail[] = [];
+  for (const { ID } of [...(found.messages ?? [])].reverse()) {
+    const message = (await (await fetch(`${mailUrl()}/api/v1/message/${ID}`)).json()) as Message;
+    mails.push({
+      subject: message.Subject,
+      text: message.Text,
+      recipients: message.To.map((recipient) => recipient.Address),
+    });
+  }
+  return mails;
 }
 
 /** The number of emails sent to `address` so far. */

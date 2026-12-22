@@ -6,6 +6,7 @@ settings from `contract/conformance.env`, and runs the suite in a container on i
 `mise run conformance`, not with the unit tests.
 """
 
+import json
 import re
 import tomllib
 from collections.abc import Iterator
@@ -80,6 +81,44 @@ def test_the_suite_runs_in_the_node_of_the_project_in_the_network_of_the_proxy(
     # The mail catcher's address, for the cases that read the link of an email.
     assert suite["environment"]["MAILPIT_URL"] == "http://mailpit:8025"
     assert suite["depends_on"]["mailpit"] == {"condition": "service_healthy"}
+
+
+@pytest.mark.req("CTR-R28")
+def test_the_stack_has_a_second_process_and_a_process_for_each_issuer_of_the_provider(
+    override: dict[str, Any], repository_root: Path
+) -> None:
+    services = override["services"]
+    caddyfile = (repository_root / "infra/e2e/Caddyfile.conformance").read_text(encoding="utf-8")
+    sites = dict(
+        re.findall(
+            r"^localhost:(\d+) \{\n\ttls internal\n\treverse_proxy (\S+):8000", caddyfile, re.M
+        )
+    )
+    environment = services["conformance"]["environment"]
+    configured = json.loads((repository_root / "infra/oidc/config.json").read_text("utf-8"))
+    issuers = {entry["issuerId"] for entry in configured["tokenCallbacks"]}
+
+    # The proxy serves the files of this stack, and waits for every process behind it.
+    assert services["proxy"]["volumes"] == ["./Caddyfile.conformance:/etc/caddy/Caddyfile:ro"]
+    assert set(sites.values()) <= set(services["proxy"]["depends_on"])
+    # The second process: the application's image and database, on a port of its own.
+    assert sites["8444"] == "api-second"
+    assert environment["CONFORMANCE_SECOND_URL"] == "https://localhost:8444"
+    # One process per issuer, each given the issuer's address and its own public address.
+    providers = {name: service for name, service in services.items() if name.startswith("api-oidc")}
+    assert len(providers) == 4
+    for name, service in providers.items():
+        port = next(port for port, host in sites.items() if host == name)
+        assert service["environment"]["APP_PUBLIC_URL"] == f"https://localhost:{port}"
+        issuer = service["environment"]["APP_OIDC_ISSUER"]
+        assert issuer.removeprefix("http://oidc:8080/") in issuers
+        assert (
+            environment[f"CONFORMANCE_{name.upper().replace('API-', '').replace('-', '_')}_URL"]
+            == (f"https://localhost:{port}")
+            or name == "api-oidc"
+        )
+    assert environment["CONFORMANCE_OIDC_URL"] == "https://localhost:8445"
+    assert services["oidc"]["environment"] == {"JSON_CONFIG_PATH": "/config/config.json"}
 
 
 @pytest.mark.req("CTR-R24")
