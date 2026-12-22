@@ -235,6 +235,20 @@ class Settings(BaseSettings):
     otel_exporter_otlp_metrics_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
     )
+    # Which traces are recorded: the standard sampler names, checked at start. The default
+    # records every trace; a busy production sets a ratio, e.g. `parentbased_traceidratio`
+    # with an argument of 0.1.
+    otel_traces_sampler: Literal[
+        "always_on",
+        "always_off",
+        "traceidratio",
+        "parentbased_always_on",
+        "parentbased_always_off",
+        "parentbased_traceidratio",
+    ] = Field(default="parentbased_always_on", validation_alias="OTEL_TRACES_SAMPLER")
+    otel_traces_sampler_arg: Annotated[float, Field(ge=0.0, le=1.0)] = Field(
+        default=1.0, validation_alias="OTEL_TRACES_SAMPLER_ARG"
+    )
 
     @field_validator("enabled_locales", mode="before")
     @classmethod

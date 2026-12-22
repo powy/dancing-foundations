@@ -25,6 +25,13 @@ from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetr
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.sampling import (
+    ALWAYS_OFF,
+    ALWAYS_ON,
+    ParentBased,
+    Sampler,
+    TraceIdRatioBased,
+)
 from opentelemetry.trace import Span, Status
 from opentelemetry.util.types import AttributeValue
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -66,6 +73,24 @@ def exports_metrics(settings: Settings) -> bool:
     return bool(
         settings.otel_exporter_otlp_endpoint or settings.otel_exporter_otlp_metrics_endpoint
     )
+
+
+def build_sampler(settings: Settings) -> Sampler:
+    """The sampler the settings name; the default records every trace."""
+    ratio = settings.otel_traces_sampler_arg
+    match settings.otel_traces_sampler:
+        case "always_on":
+            return ALWAYS_ON
+        case "always_off":
+            return ALWAYS_OFF
+        case "traceidratio":
+            return TraceIdRatioBased(ratio)
+        case "parentbased_always_off":
+            return ParentBased(ALWAYS_OFF)
+        case "parentbased_traceidratio":
+            return ParentBased(TraceIdRatioBased(ratio))
+        case "parentbased_always_on":
+            return ParentBased(ALWAYS_ON)
 
 
 def span_processors(settings: Settings) -> tuple[SpanProcessor, ...]:
@@ -129,7 +154,7 @@ def start_telemetry(settings: Settings) -> Telemetry:
     if _started is not None:
         return _started
     resource = Resource.create({"service.name": settings.otel_service_name})
-    tracer_provider = TracerProvider(resource=resource)
+    tracer_provider = TracerProvider(resource=resource, sampler=build_sampler(settings))
     tracer_provider.add_span_processor(MessageScrubber())
     for processor in span_processors(settings):
         tracer_provider.add_span_processor(processor)
