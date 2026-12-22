@@ -16,7 +16,7 @@ from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from test_audit_events import build_api, create_account, new_id, sign_in, team_organization
 
-from app.platform.organizations import member_list_routes
+from app.platform.organizations.context import find_organization_context
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -297,7 +297,7 @@ def test_the_list_uses_the_membership_read_in_its_own_transaction(
     caller = signed_in_as("owner")
     other_owner = add_member(cloned_database, caller.organization_id, "owner")
     assert other_owner
-    real = member_list_routes.find_organization_context
+    real = find_organization_context
 
     async def changing_first(*arguments: Any) -> Any:
         statement = (
@@ -312,7 +312,10 @@ def test_the_list_uses_the_membership_read_in_its_own_transaction(
         )
         return await real(*arguments)
 
-    monkeypatch.setattr(member_list_routes, "find_organization_context", changing_first)
+    monkeypatch.setattr(
+        "app.platform.organizations.member_list_routes.find_organization_context",
+        changing_first,
+    )
 
     response = caller.client.get(members_path(caller.organization_id))
 
