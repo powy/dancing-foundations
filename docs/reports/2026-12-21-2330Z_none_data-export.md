@@ -37,4 +37,6 @@ A person can export their data from the profile page (C08, ADR-0052, ADR-0055, A
 - `mise run conformance` runs `conformance/account/export.test.ts` (`CONF-AUTH-030` to `CONF-AUTH-032`) and `mise run e2e` runs `e2e/tests/data-export.spec.ts`.
 
 ## Verification
-- See the final line of the loop's check below.
+- The full check (`ci-check.sh`: lint, typecheck, unit, web build and tests, migrations, secrets, dependencies, database tests, schema, services, compatibility, image, image scan, conformance, end-to-end) ends with `every job passed`, on the final commit. `mise run conformance` runs the three new `CONF-AUTH-030` to `CONF-AUTH-032` cases against the image, and `mise run e2e` the new export spec.
+- `backend/tests/database/test_data_export.py`: 18 tests pass; each new check was driven by the case it proves (access revoked, expiry, size limit, isolation between accounts, a missing object, a lost run).
+- Review: a correctness and a design reviewer ran one round and the arbiter triaged their findings. The blocking one (the worker without the API's storage) and the others it called to fix now are fixed, each with a test where it asked for one; the rest are in the open points. No blocking finding is open.
