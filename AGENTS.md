@@ -28,6 +28,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run test:services` | Check the Compose services and the database roles against real services, in their own throwaway copy (needs Docker) |
 | `mise run e2e` | End-to-end tests |
 | `mise run conformance` | The conformance suite against the production image on the end-to-end stack (needs Docker); `IMAGE` names the backend's image (CTR-R25) |
+| `mise run fuzz:api` | Fuzz `contract/openapi.json` with Schemathesis against the production image on the conformance stack: no `5xx`, every response valid for the document (needs Docker and the network). Non-blocking: the `fuzzing` workflow runs it nightly and on changes to `contract/`, never as a required check (ADR-0124, CTR-R32) |
 | `mise run lint` / `mise run typecheck` | Linters / type checks, as CI runs them |
 | `mise run scan:dependencies` | Scan the lockfiles for known vulnerabilities and refused licenses, as CI runs it (needs the network) |
 | `mise run migrate` | Apply every series of migrations to the development database, as the owner role |

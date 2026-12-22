@@ -1,0 +1,42 @@
+# The fuzzing run of the API document (ADR-0124, kind C; CTR-R32). It is added to the conformance
+# stack (`docker compose -f docker-compose.yml -f mail.yml -f conformance.yml -f fuzzing.yml`) and
+# adds one container: Schemathesis, from its official image, which reads the committed document and
+# sends generated requests to the application behind the proxy, as the suite does. It asserts two
+# things on every response: no server error, and a body and a status the document declares.
+#
+# Like the suite it is given an address only, and shares the proxy's network namespace, so the
+# application is `https://localhost`; the proxy's certificate comes from its private authority,
+# which nothing trusts, so verification is off for this process. It sends no cookie: it reaches the
+# operations that need no session, and the refusals (`401`) of those that do. The routes under a
+# session are fuzzed when a way to sign in from the container exists (ADR-0124: kind C is
+# dropped, not written by hand, if it cannot be driven this way).
+services:
+  schemathesis:
+    profiles: ["fuzzing"]
+    # The tag is the version ADR-0124 names; Renovate keeps it current.
+    image: schemathesis/schemathesis:4.35.3
+    network_mode: service:proxy
+    user: ${E2E_UID:-1000}:${E2E_GID:-1000}
+    init: true
+    working_dir: /reports
+    environment:
+      HOME: /tmp
+      # The warnings of the tool's own dependencies hide its report.
+      PYTHONWARNINGS: ignore
+    volumes:
+      - ../..:/work:ro
+      # The reports: the only place the container writes.
+      - ../../fuzzing-reports:/reports
+    depends_on:
+      proxy:
+        condition: service_healthy
+    command:
+      - run
+      - /work/contract/openapi.json
+      - --url=https://localhost
+      - --tls-verify=false
+      - --checks=not_a_server_error,response_schema_conformance
+      - --max-examples=${FUZZING_MAX_EXAMPLES:-50}
+      - --workers=2
+      - --report=junit
+      - --report-dir=/reports
