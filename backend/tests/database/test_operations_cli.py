@@ -630,3 +630,75 @@ def test_an_unreachable_database_is_a_refusal_with_json_not_a_traceback(
     assert stopped.value.code == 1
     assert json.loads(output)["ok"] is False
     assert "secret-value" not in output
+
+
+class EventNotWrittenError(Exception):
+    """Raised by a stand-in for the audit write, to prove the action goes with it."""
+
+
+async def failing_record(*_arguments: object, **_keywords: object) -> None:
+    raise EventNotWrittenError
+
+
+@pytest.mark.parametrize(
+    ("command", "status_before"),
+    [
+        ("block", "active"),
+        ("unblock", "blocked"),
+        ("revoke", "active"),
+        ("start_deletion", "active"),
+    ],
+)
+def test_an_operations_event_that_cannot_be_written_rolls_the_action_back(
+    cloned_database: ClonedDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    status_before: str,
+) -> None:
+    account_id = create_account(cloned_database, status_before)
+    create_session(cloned_database, account_id)
+    monkeypatch.setattr("app.platform.accounts.operations.record_event", failing_record)
+    target = uuid.UUID(account_id)
+
+    def call(engine: AsyncEngine) -> Awaitable[CommandResult]:
+        if command == "start_deletion":
+            return accounts.start_deletion(
+                engine, target, CONTEXT, language="en", public_url_is_set=True, dry_run=False
+            )
+        action: Callable[..., Awaitable[CommandResult]] = getattr(accounts, command)
+        return action(engine, target, CONTEXT, dry_run=False)
+
+    with pytest.raises(EventNotWrittenError):
+        run(cloned_database, call)
+
+    assert status_of(cloned_database, account_id) == status_before
+    assert len(owner_query(cloned_database, "SELECT 1 FROM sessions")) == 1
+    assert owner_query(cloned_database, "SELECT 1 FROM procrastinate_jobs") == []
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+
+
+def test_a_preview_of_a_retry_or_a_cancel_touches_neither_the_job_nor_the_log(
+    cloned_database: ClonedDatabase,
+) -> None:
+    failed_id = add_job(cloned_database, "failed")
+    waiting_id = add_job(cloned_database, "todo")
+    database_url = cloned_database.application_url
+
+    retried = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, failed_id, CONTEXT, dry_run=True),
+    )
+    canceled = run(
+        cloned_database,
+        lambda engine: jobs.cancel(engine, database_url, waiting_id, CONTEXT, dry_run=True),
+    )
+
+    assert (retried.exit_code, canceled.exit_code) == (0, 0)
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+    states = {
+        str(row[0]): str(row[1])
+        for row in owner_query(
+            cloned_database, "SELECT id::text, status::text FROM procrastinate_jobs"
+        )
+    }
+    assert states == {str(failed_id): "failed", str(waiting_id): "todo"}

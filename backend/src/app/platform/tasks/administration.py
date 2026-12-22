@@ -19,7 +19,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any
 
-from procrastinate.exceptions import UniqueViolation
+from procrastinate.exceptions import ConnectorException, UniqueViolation
 from procrastinate.manager import JobManager
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -205,6 +205,8 @@ async def retry_job(
         await manager.retry_job_by_id_async(job.job_id, now)
     except UniqueViolation:
         return JobNotAllowed("a newer job holds the queueing key of this one")
+    except ConnectorException:
+        return JobNotAllowed("the engine refused: the job changed state meanwhile")
     return JobRetried()
 
 

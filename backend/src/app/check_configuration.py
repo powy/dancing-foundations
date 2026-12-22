@@ -1,7 +1,7 @@
 """The configuration check: `python -m app.check_configuration` (ADR-0074, C09).
 
 It reads the settings the way the application does and says what a production deployment must
-still fix: a secret that is missing, a demo or development value, an address that is not the
+still fix: a secret that is missing, a development value of the kinds it knows, an address that is not the
 public one. It reads no database and writes nothing, and it prints a setting's name and whether
 it is set, never its value. Exit code 0 when no check failed (warnings are printed and do not
 fail), 1 when one failed or the settings are invalid, 2 on a wrong argument.

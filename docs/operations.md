@@ -29,7 +29,7 @@ Every command of `python -m app.operations` has the same exit codes: `0` when it
 | Area | Command | What it does |
 | --- | --- | --- |
 | Diagnostics | `python -m app.diagnostics [--json]` | One health report: database, migrations, queue, email outbox, orphan stored objects, latest failed jobs. Partial when a part does not answer |
-| Configuration | `python -m app.check_configuration [--json]` | What a production deployment still needs: secrets present, no development value of the kinds it knows (the development sender, an address that is not `https`, plain-HTTP cookies), release flags still on (a warning). It does not recognize the development secrets committed in the repository Prints names, never values |
+| Configuration | `python -m app.check_configuration [--json]` | What a production deployment still needs: secrets present, no development value of the kinds it knows (the development sender, an address that is not `https`, plain-HTTP cookies), release flags still on (a warning). It does not recognize the development secrets committed in the repository. Prints names, never values |
 | Files | `python -m app.storage_check [--json]` | The configured storage works as the application needs it (ADR-0057) |
 | Files | `python -m app.operations files reconcile` | Counts the stored objects no row names; deletes nothing |
 | Jobs | `jobs list [--failed] [--stalled] [--limit N]` | The failed and the stalled jobs, newest first |

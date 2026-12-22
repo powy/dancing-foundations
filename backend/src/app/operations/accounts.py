@@ -88,7 +88,7 @@ def _describe(
                     "ok": True,
                     "dry_run": dry_run,
                     "account_id": account_id,
-                    "operation_id": operation_id,
+                    **({} if dry_run else {"operation_id": operation_id}),
                     "sessions_removed": count,
                 },
                 (line,),
