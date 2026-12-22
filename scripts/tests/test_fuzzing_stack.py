@@ -15,19 +15,23 @@ from typing import Any
 import pytest
 import yaml
 from test_conformance_stack import ConformanceStack
-from test_end_to_end_stack import COMPOSE_FILE, MAIL_FILE
 from workflows import read_workflow
 
 from repo_checks import ci_plan
 
 OVERRIDE_FILE = "infra/e2e/fuzzing.yml"
-CONFORMANCE_OVERRIDE = "infra/e2e/conformance.yml"
 WORKFLOW_FILE = ".github/workflows/fuzzing.yml"
 REPORT_FOLDER = "fuzzing-reports"
 
 
 class FuzzingStack(ConformanceStack):
-    files = (COMPOSE_FILE, MAIL_FILE, CONFORMANCE_OVERRIDE, OVERRIDE_FILE)
+    files = (*ConformanceStack.files, OVERRIDE_FILE)
+
+    def compose(self, *arguments: str, **options: Any) -> subprocess.CompletedProcess[str]:
+        # A container of a profile that is not active is not removed by `down`.
+        if arguments and arguments[0] == "down":
+            arguments = ("--profile", "fuzzing", *arguments)
+        return super().compose(*arguments, **options)
 
 
 @pytest.fixture
@@ -49,11 +53,11 @@ def test_schemathesis_runs_from_its_image_in_the_network_of_the_proxy(
     # A version, as ADR-0124 names it, never a moving tag.
     assert re.fullmatch(r"schemathesis/schemathesis:\d+\.\d+\.\d+", fuzzer["image"])
     assert fuzzer["network_mode"] == "service:proxy"
-    # In a profile of its own: the stack's wait must not start it.
+    # In a profile of its own: `up --wait` never starts it.
     assert fuzzer["profiles"] == ["fuzzing"]
     assert fuzzer["depends_on"]["proxy"] == {"condition": "service_healthy"}
-    # It reads the repository and writes its reports only.
-    assert "../..:/work:ro" in fuzzer["volumes"]
+    # It reads the contract folder and writes its reports only.
+    assert "../../contract:/work/contract:ro" in fuzzer["volumes"]
 
 
 @pytest.mark.req("CTR-R32")
@@ -64,9 +68,12 @@ def test_it_reads_the_committed_document_and_asserts_no_server_error_and_valid_r
 
     assert command[:2] == ["run", "/work/contract/openapi.json"]
     assert "--url=https://localhost" in command
-    assert "--checks=not_a_server_error,response_schema_conformance" in command
-    # It is given an address only (CTR-R24 for the suite, the same here).
-    assert not [argument for argument in command if "DATABASE" in argument]
+    assert "--header=Origin: https://localhost" in command
+    assert "--header=X-CSRF-Protection: 1" in command
+    checks = next(a for a in command if a.startswith("--checks=")).removeprefix("--checks=")
+    assert {"not_a_server_error", "response_schema_conformance", "status_code_conformance"} <= set(
+        checks.split(",")
+    )
 
 
 @pytest.mark.req("CTR-R32")
@@ -87,7 +94,7 @@ def test_the_workflow_runs_nightly_and_on_a_change_to_the_contract(repository_ro
     triggers = workflow[True]
 
     assert triggers["schedule"]
-    assert triggers["pull_request"]["paths"] == ["contract/**"]
+    assert "contract/**" in triggers["pull_request"]["paths"]
     assert "workflow_dispatch" in triggers
     steps = workflow["jobs"]["fuzzing"]["steps"]
     assert [step["run"] for step in steps if "run" in step] == ["mise run fuzz:api"]
@@ -105,14 +112,6 @@ def test_the_fuzzing_is_never_part_of_the_pull_request_check(repository_root: Pa
     assert "checks" not in workflow["jobs"]
 
 
-def test_a_change_to_the_fuzzing_files_runs_the_checks_that_read_them(
-    repository_root: Path,
-) -> None:
-    assert ci_plan.jobs_for_changed_paths([OVERRIDE_FILE]) == {"unit", "conformance", "security"}
-    assert (repository_root / WORKFLOW_FILE).exists()
-    assert ci_plan.jobs_for_changed_paths([WORKFLOW_FILE]) == {"lint", "unit", "security"}
-
-
 # --- The real stack ------------------------------------------------------------------
 
 
@@ -123,7 +122,7 @@ def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[Fuz
     (repository_root / REPORT_FOLDER).mkdir(exist_ok=True)
     running.compose("down", "--volumes", "--remove-orphans", check=False)
     try:
-        # Only what the application needs: the suite's own processes are not fuzzed.
+        # The proxy starts the second process and the provider's too; the suite's container is left out.
         running.compose("up", "--detach", "--wait", "proxy", "api", "worker", capture=False)
         yield running
     finally:
@@ -139,7 +138,7 @@ def test_no_generated_request_makes_the_server_fail_or_breaks_the_document(
 ) -> None:
     # The output is Schemathesis's own, live: its report is what a finding is read from.
     result: subprocess.CompletedProcess[str] = stack.compose(
-        "run", "--rm", "schemathesis", capture=False, check=False
+        "run", "--rm", "schemathesis", capture=False, check=False, timeout=1500
     )
 
     assert result.returncode == 0

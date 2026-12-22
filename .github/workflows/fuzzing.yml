@@ -16,6 +16,8 @@ on:
   pull_request:
     paths:
       - "contract/**"
+      - "infra/e2e/fuzzing.yml"
+      - ".github/workflows/fuzzing.yml"
   workflow_dispatch:
 
 permissions:
