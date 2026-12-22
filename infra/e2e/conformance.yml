@@ -7,7 +7,7 @@
 # The stack adds `mail.yml` (Mailpit, the worker's SMTP host): a signed-in case reads the link of an
 # email, as a person does. The suite is told its address, `MAILPIT_URL`.
 #
-# The suite is given addresses only. It shares the proxy's network namespace, so the
+# The suite is given addresses only (and, for `conformance/process/`, the container engine's socket). It shares the proxy's network namespace, so the
 # application is `https://localhost`, as for the end-to-end suite; the certificate comes from the
 # proxy's private authority, which nothing trusts, so the suite accepts it for its own process.
 #
@@ -143,6 +143,19 @@ services:
       disable: true
     environment:
       APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres-refusals:5432/unmigrated
+    depends_on:
+      prepare-refusals:
+        condition: service_completed_successfully
+
+  # The control: the same server and credentials on a database that is right, with the health check
+  # of the image. It shows that the three refusals above are the application's refusals and not
+  # a server, a password or an address that does not work.
+  api-refusals-control:
+    <<: *instance
+    profiles: ["process"]
+    restart: "no"
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres-refusals:5432/control
     depends_on:
       prepare-refusals:
         condition: service_completed_successfully

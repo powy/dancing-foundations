@@ -58,13 +58,19 @@ export async function containerOf(service: string): Promise<string> {
 export interface ContainerState {
   running: boolean;
   exitCode: number;
+  /** The container's own health check, when it has one. */
+  health: string | undefined;
 }
 
 export async function stateOf(id: string): Promise<ContainerState> {
   const inspected = (await engineJson("GET", `/containers/${id}/json`)) as {
-    State: { Running: boolean; ExitCode: number };
+    State: { Running: boolean; ExitCode: number; Health?: { Status: string } };
   };
-  return { running: inspected.State.Running, exitCode: inspected.State.ExitCode };
+  return {
+    running: inspected.State.Running,
+    exitCode: inspected.State.ExitCode,
+    health: inspected.State.Health?.Status,
+  };
 }
 
 /** Sends a signal to the container's first process, as `docker kill --signal` does. */

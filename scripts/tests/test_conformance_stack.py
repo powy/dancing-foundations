@@ -24,6 +24,7 @@ ENVIRONMENT_FILE = "contract/conformance.env"
 ENGINE_SOCKET = "/var/run/docker.sock"
 # The processes of the start-up cases: in a profile, made by `create` and started by the suite.
 REFUSED_PROCESSES = ("api-unmigrated", "api-behind", "api-other-project")
+CONTROL_PROCESS = "api-refusals-control"
 IMPORT = re.compile(r"""(?:from|import)\s+["']([^"']+)["']""")
 # Cases listed and not yet tested: 003 to 008 need a route that reads a body; 012 needs a route
 # that fails on purpose, which no backend has.
@@ -50,7 +51,7 @@ class ConformanceStack(Stack):
     def prepare_refused_processes(self) -> None:
         """Make the three databases a start is refused on, and the processes started on them."""
         self.compose("run", "--rm", "prepare-refusals", capture=False)
-        self.compose("create", *REFUSED_PROCESSES, capture=False)
+        self.compose("create", *REFUSED_PROCESSES, CONTROL_PROCESS, capture=False)
 
 
 @pytest.fixture

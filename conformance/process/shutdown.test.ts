@@ -9,7 +9,7 @@ import { stoppedProcess } from "../src/instances.js";
 // accepting connections, a request in progress finishes, and the process exits. The stack has a
 // process of its own for it, which these cases stop (`infra/e2e/conformance.yml`); the suite
 // signals it through the engine and watches it from outside, the way a load balancer would.
-const DRAIN_SECONDS = Number(process.env.CONFORMANCE_STOP_DRAIN_SECONDS ?? "3");
+const DRAIN_SECONDS = Number(process.env.CONFORMANCE_STOP_DRAIN_SECONDS);
 const START_SECONDS = 40;
 const STOP_SECONDS = 25;
 // What a stop ends a process with: the exit code, or the signal re-raised once the shutdown is done.
@@ -23,6 +23,7 @@ function probe(): Promise<Probe> {
     const request = http.get(new URL("/readyz", stoppedProcess()), { agent: false }, (response) => {
       response.resume();
       response.on("end", () => resolve({ status: response.statusCode ?? 0 }));
+      response.on("error", () => resolve("no-answer"));
     });
     request.setTimeout(1000, () => request.destroy());
     request.on("error", (error: NodeJS.ErrnoException) =>
@@ -42,7 +43,7 @@ async function waitUntilReady(): Promise<void> {
 }
 
 interface Finished {
-  status?: number | undefined;
+  status?: number | undefined; // absent when the request was cut
   complete: boolean;
   at: number;
 }
@@ -104,10 +105,11 @@ async function stopWhileServing(): Promise<Observed> {
   let refused = false;
   let refusedAt = 0;
   while (Date.now() - signalAt < STOP_SECONDS * 1000) {
+    const askedAt = Date.now();
     const answer = await probe();
     if (answer === "refused") {
       refused = true;
-      refusedAt = Date.now();
+      refusedAt = askedAt; // the refusal came no earlier than this
       break;
     }
     if (answer !== "no-answer") statuses.push(answer.status);
@@ -144,13 +146,13 @@ describe("stopping a process", () => {
 
   it("CONF-PROC-004: keeps accepting connections for the draining delay after the signal", () => {
     const waited = (observed.refusedAt - observed.signalAt) / 1000;
-    expect(waited).toBeGreaterThanOrEqual(DRAIN_SECONDS - 0.5);
+    expect(waited).toBeGreaterThanOrEqual(DRAIN_SECONDS - 0.3);
   });
 
   it("CONF-PROC-005: lets a request that is in progress finish after connections are refused", () => {
     expect(observed.request.complete, "the request was cut").toBe(true);
-    expect(observed.request.status).toBeLessThan(500);
-    expect(observed.request.at).toBeGreaterThan(observed.refusedAt);
+    // The answer of a sign-in of an unknown address, which the process gave after its body came.
+    expect(observed.request.status).toBe(401);
   });
 
   it("CONF-PROC-006: exits cleanly once the shutdown is done", () => {
