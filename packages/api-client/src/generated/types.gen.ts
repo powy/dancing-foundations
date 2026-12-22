@@ -896,6 +896,37 @@ export type OrganizationDeletion = {
 };
 
 /**
+ * OrganizationLimitReachedProblem
+ */
+export type OrganizationLimitReachedProblem = {
+    /**
+     * Code
+     */
+    code: 'organization_limit_reached';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/organization-limit-reached';
+};
+
+/**
  * OrganizationResponse
  *
  * An organization as the caller sees it: its name is `null` for a personal one.
@@ -2067,6 +2098,14 @@ export type InvitationLookupResponse = InvitationLookupResponses[keyof Invitatio
 
 export type OrganizationCreateData = {
     body: OrganizationCreation;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.
+         */
+        'Idempotency-Key'?: string | null;
+    };
     path?: never;
     query?: never;
     url: '/api/orgs';
@@ -2078,9 +2117,25 @@ export type OrganizationCreateErrors = {
      */
     401: UnauthenticatedProblem;
     /**
-     * Validation failed
+     * Response 409 Organization Create
+     *
+     * Organization limit reached, Request in progress
      */
-    422: ValidationFailedProblem;
+    409: ({
+        code: 'organization_limit_reached';
+    } & OrganizationLimitReachedProblem) | ({
+        code: 'idempotency_key_in_progress';
+    } & IdempotencyKeyInProgressProblem);
+    /**
+     * Response 422 Organization Create
+     *
+     * Validation failed, Idempotency key reused
+     */
+    422: ({
+        code: 'validation_failed';
+    } & ValidationFailedProblem) | ({
+        code: 'idempotency_key_reused';
+    } & IdempotencyKeyReusedProblem);
 };
 
 export type OrganizationCreateError = OrganizationCreateErrors[keyof OrganizationCreateErrors];
@@ -2636,6 +2691,14 @@ export type OrganizationInvitationListResponse = OrganizationInvitationListRespo
 
 export type OrganizationInvitationCreateData = {
     body: InvitationCreation;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.
+         */
+        'Idempotency-Key'?: string | null;
+    };
     path: {
         /**
          * Organization Id
@@ -2660,13 +2723,25 @@ export type OrganizationInvitationCreateErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Organization Invitation Create
+     *
+     * Conflict, Request in progress
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'idempotency_key_in_progress';
+    } & IdempotencyKeyInProgressProblem);
     /**
-     * Validation failed
+     * Response 422 Organization Invitation Create
+     *
+     * Validation failed, Idempotency key reused
      */
-    422: ValidationFailedProblem;
+    422: ({
+        code: 'validation_failed';
+    } & ValidationFailedProblem) | ({
+        code: 'idempotency_key_reused';
+    } & IdempotencyKeyReusedProblem);
     /**
      * Too many requests
      */
@@ -2736,6 +2811,14 @@ export type OrganizationInvitationRevokeResponse = OrganizationInvitationRevokeR
 
 export type OrganizationInvitationResendData = {
     body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.
+         */
+        'Idempotency-Key'?: string | null;
+    };
     path: {
         /**
          * Invitation Id
@@ -2764,9 +2847,19 @@ export type OrganizationInvitationResendErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Validation failed
+     * Request in progress
      */
-    422: ValidationFailedProblem;
+    409: IdempotencyKeyInProgressProblem;
+    /**
+     * Response 422 Organization Invitation Resend
+     *
+     * Validation failed, Idempotency key reused
+     */
+    422: ({
+        code: 'validation_failed';
+    } & ValidationFailedProblem) | ({
+        code: 'idempotency_key_reused';
+    } & IdempotencyKeyReusedProblem);
     /**
      * Too many requests
      */

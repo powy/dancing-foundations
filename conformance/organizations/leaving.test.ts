@@ -7,34 +7,34 @@ import { createdBy } from "./support.js";
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 
 // Leaving and removing (C11, ADR-0044, ADR-0069). What needs a second member, which needs an
-// invitation, is in `CASE-ORG-025` to `CASE-ORG-028`: here the creator is the only member.
+// invitation, is in `CASE-ORG-025` to `CASE-ORG-028`: here the creator is the only member, whose leaving deletes the organization.
 describe("leaving an organization and removing a member", () => {
-  it("CONF-ORG-011: the only owner cannot leave or remove themselves, and keeps the organization", async () => {
+  it("CONF-ORG-011: the last member leaves and the organization is deleted", async () => {
     const owner = await signUpAccount();
-    const created = await createdBy(owner.cookie, "Acme");
+    const leaving = await createdBy(owner.cookie, "Acme");
+    const removing = await createdBy(owner.cookie, "Beta");
 
     const left = await organizationLeave({
-      path: { organization_id: created.id },
+      path: { organization_id: leaving.id },
       headers: withSession(owner.cookie),
     });
     const removed = await organizationMemberRemove({
-      path: { organization_id: created.id, account_id: owner.accountId },
+      path: { organization_id: removing.id, account_id: owner.accountId },
       headers: withSession(owner.cookie),
     });
 
-    expect([left.response?.status, (left.error as { code: string }).code]).toEqual([
-      409,
-      "conflict",
-    ]);
-    expect([removed.response?.status, (removed.error as { code: string }).code]).toEqual([
-      409,
-      "conflict",
-    ]);
-    const after = await organizationGet({
-      path: { organization_id: created.id },
-      headers: { Cookie: owner.cookie },
-    });
-    expect(after.data?.role).toBe("owner");
+    for (const answer of [left, removed]) {
+      expect(answer.response?.status).toBe(204);
+      expect(answer.response?.headers.get("cache-control")).toBe("no-store");
+    }
+    for (const gone of [leaving, removing]) {
+      const after = await organizationGet({
+        path: { organization_id: gone.id },
+        headers: { Cookie: owner.cookie },
+      });
+      expect(after.response?.status).toBe(404);
+      expect((after.error as { code: string }).code).toBe("not_found");
+    }
   });
 
   it("CONF-ORG-011: with no session it is 401, and for an account that is no member it is 404", async () => {

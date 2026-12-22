@@ -410,6 +410,8 @@ export const invitationLookupMutation = (options?: Partial<Options<InvitationLoo
 
 /**
  * Organization Create
+ *
+ * Create an organization: `409` at the account's limit; a key sent again replays the answer.
  */
 export const organizationCreateMutation = (options?: Partial<Options<OrganizationCreateData>>): UseMutationOptions<OrganizationCreateResponse, OrganizationCreateError, Options<OrganizationCreateData>> => {
     const mutationOptions: UseMutationOptions<OrganizationCreateResponse, OrganizationCreateError, Options<OrganizationCreateData>> = {
@@ -698,6 +700,9 @@ export const organizationInvitationListInfiniteOptions = (options: Options<Organ
  * Organization Invitation Create
  *
  * Invite an address: `403` beyond the caller's rights, `409` for a personal organization.
+ *
+ * A key sent again returns the first answer and sends no second email (ADR-0068). It still
+ * counts once more against the sending limit, which is counted before the transaction opens.
  */
 export const organizationInvitationCreateMutation = (options?: Partial<Options<OrganizationInvitationCreateData>>): UseMutationOptions<OrganizationInvitationCreateResponse, OrganizationInvitationCreateError, Options<OrganizationInvitationCreateData>> => {
     const mutationOptions: UseMutationOptions<OrganizationInvitationCreateResponse, OrganizationInvitationCreateError, Options<OrganizationInvitationCreateData>> = {
@@ -736,6 +741,8 @@ export const organizationInvitationRevokeMutation = (options?: Partial<Options<O
  * Organization Invitation Resend
  *
  * Send an open invitation again, with a new link and a new time.
+ *
+ * A key sent again returns the first answer and sends no further email (ADR-0068).
  */
 export const organizationInvitationResendMutation = (options?: Partial<Options<OrganizationInvitationResendData>>): UseMutationOptions<OrganizationInvitationResendResponse, OrganizationInvitationResendError, Options<OrganizationInvitationResendData>> => {
     const mutationOptions: UseMutationOptions<OrganizationInvitationResendResponse, OrganizationInvitationResendError, Options<OrganizationInvitationResendData>> = {

@@ -8,7 +8,7 @@ organization's item is a `404`, never a `403`. Instants are written by the share
 """
 
 import uuid
-from typing import Annotated, Any, assert_never
+from typing import Annotated, Any
 
 from fastapi import Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -26,7 +26,6 @@ from app.core.pagination import (
 )
 from app.core.problem_codes import (
     FIELD_INVALID,
-    FIELD_INVALID_FORMAT,
     FORBIDDEN,
     IDEMPOTENCY_KEY_IN_PROGRESS,
     IDEMPOTENCY_KEY_REUSED,
@@ -55,14 +54,12 @@ from app.features.items.service import (
     update_item,
 )
 from app.platform.idempotency.api import (
-    Claimed,
-    ClaimOutcome,
-    InProgress,
-    KeyReused,
-    Replay,
+    IdempotencyKeyHeader,
     StoredResponse,
     claim,
     fingerprint_of,
+    parse_key,
+    refusal_or_replay,
     store_response,
 )
 from app.platform.organizations.api import (
@@ -215,55 +212,6 @@ _VERSIONED = {
         "schema": {"type": "string"},
     },
 }
-IdempotencyKeyHeader = Annotated[
-    str | None,
-    Header(
-        description="One UUID per action, sent again unchanged when the request is retried: the "
-        "first response is returned and nothing is created twice. Optional; kept 24 hours.",
-        alias="Idempotency-Key",
-    ),
-]
-
-
-def _parse_key(raw: str | None) -> uuid.UUID | None | Response:
-    """The key as a UUID, nothing when none was sent, or the `422` for a value that is not one."""
-    if raw is None:
-        return None
-    try:
-        parsed = uuid.UUID(raw)
-    except ValueError:
-        parsed = None
-    # Only the canonical written form: no braces, no `urn:`, no missing hyphens.
-    if parsed is not None and str(parsed) == raw.lower():
-        return parsed
-    error = FieldError(
-        location=("header", "Idempotency-Key"), code=FIELD_INVALID_FORMAT.code, params={}
-    )
-    return build_problem_response(
-        VALIDATION_FAILED,
-        NoParams(),
-        errors=(error,),
-        request_id=current_request_id.get(),
-        headers=NO_STORE,
-    )
-
-
-def _refusal_or_replay(outcome: ClaimOutcome) -> Response | None:
-    """The response a claim that did not succeed ends the request with; nothing for a new key."""
-    match outcome:
-        case Claimed():
-            return None
-        case Replay():
-            stored = outcome.response
-            return JSONResponse(stored.body, status_code=stored.status_code, headers=stored.headers)
-        case KeyReused():
-            return problem(IDEMPOTENCY_KEY_REUSED, headers=NO_STORE)
-        case InProgress():
-            return problem(IDEMPOTENCY_KEY_IN_PROGRESS, headers=NO_STORE)
-        case _:
-            assert_never(outcome)
-
-
 IfMatch = Annotated[
     str | None,
     Header(
@@ -306,7 +254,7 @@ async def items_create(
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
     idempotency_key: IdempotencyKeyHeader = None,
 ) -> Response:
-    key = _parse_key(idempotency_key)
+    key = parse_key(idempotency_key)
     if isinstance(key, Response):
         return key
     now = utc_now()
@@ -322,7 +270,7 @@ async def items_create(
         # After the permission, so a member removed since the first request cannot replay it. The
         # claim waits for a simultaneous request with the same key to commit (ADR-0068).
         if key is not None:
-            claimed = _refusal_or_replay(
+            claimed = refusal_or_replay(
                 await claim(session, context.account_id, key, fingerprint, now)
             )
             if claimed is not None:

@@ -813,7 +813,7 @@ def test_the_last_owner_cannot_leave_or_be_removed_even_with_other_members(
 
 
 @pytest.mark.req("CASE-ORG-026")
-def test_an_owner_removes_another_owner_while_a_third_remains_but_not_the_last(
+def test_an_owner_removes_another_owner_and_the_last_one_leaving_deletes_the_organization(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     first_id, address = create_account(cloned_database)
@@ -824,8 +824,10 @@ def test_an_owner_removes_another_owner_while_a_third_remains_but_not_the_last(
     sign_in(api, address)
 
     assert remove(api, organization_id, second_id).status_code == 204
-    assert leave(api, organization_id).status_code == 409
     assert roles_of(cloned_database, organization_id) == {first_id: "owner"}
+    # Alone now, the last owner leaving deletes the organization (C11).
+    assert leave(api, organization_id).status_code == 204
+    assert roles_of(cloned_database, organization_id) == {}
 
 
 @pytest.mark.req("CASE-ORG-026")
@@ -886,7 +888,7 @@ def test_an_account_with_no_place_and_a_stranger_get_the_same_404(
 
 @pytest.mark.req("CASE-ORG-028")
 @pytest.mark.parametrize("attempt", range(3))
-def test_two_owners_who_leave_at_once_leave_one_owner(
+def test_two_owners_who_leave_at_once_leave_no_failure_and_a_deleted_organization(
     cloned_database: ClonedDatabase, attempt: int
 ) -> None:
     first_id, first_address = create_account(cloned_database)
@@ -919,12 +921,13 @@ def test_two_owners_who_leave_at_once_leave_one_owner(
         ]
         statuses = sorted(result.result().status_code for result in results)
 
-    assert statuses == [204, 409]
-    assert list(roles_of(cloned_database, organization_id).values()) == ["owner"]
+    # The first leaves; the second then finds itself the last member and deletes the organization.
+    assert statuses == [204, 204]
+    assert roles_of(cloned_database, organization_id) == {}
 
 
 @pytest.mark.req("CASE-ORG-028")
-def test_a_departure_waits_for_the_organization_lock_and_checks_the_state_it_leaves(
+def test_a_departure_waits_for_the_organization_lock_and_decides_on_the_state_it_leaves(
     cloned_database: ClonedDatabase,
 ) -> None:
     first_id, first_address = create_account(cloned_database)
@@ -951,8 +954,9 @@ def test_a_departure_waits_for_the_organization_lock_and_checks_the_state_it_lea
         waited, status = asyncio.run(scenario(client))
 
     assert waited
-    assert status == 409
-    assert roles_of(cloned_database, organization_id) == {first_id: "owner"}
+    # Alone once the other change committed, the owner's leaving deletes the organization.
+    assert status == 204
+    assert roles_of(cloned_database, organization_id) == {}
 
 
 @pytest.mark.req("CASE-ORG-029")

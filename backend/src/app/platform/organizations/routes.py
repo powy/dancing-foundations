@@ -1,6 +1,8 @@
 """The organization routes: create one, read it, rename it (C11).
 
-`POST /api/orgs` makes a team organization whose owner is the signed-in account. `GET` and `PATCH`
+`POST /api/orgs` makes a team organization whose owner is the signed-in account, unless the account
+belongs to as many as `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` allows (`409`); it takes an optional
+`Idempotency-Key` (ADR-0068). `GET` and `PATCH`
 on `/api/orgs/{organization_id}` go through the organization context (ADR-0054), so a non-member
 and an unknown organization both get the same `404`. A rename needs the right to rename
 (`can()`, ADR-0045), asked again in the unit of work with a shared lock on the caller's membership
@@ -13,7 +15,8 @@ the other owner alone cannot both pass: the second sees one owner and is a `409`
 
 `DELETE /api/orgs/{organization_id}/members/{account_id}` removes a member and
 `POST /api/orgs/{organization_id}/leave` leaves; both take the same lock, apply the same last-owner
-rule (`409`) and refuse the personal organization (`409`). Access ends with the row, since the
+rule (`409`) and refuse the personal organization (`409`). The last member leaving, who is then the
+only owner, deletes the organization with what it holds instead (C11). Access ends with the row, since the
 membership is read again on every request (ADR-0044).
 
 `POST /api/orgs/{organization_id}/delete` deletes the organization with its memberships and
@@ -28,19 +31,24 @@ import uuid
 from typing import Annotated, Any, assert_never
 
 from fastapi import Depends, Header, Request, Response
+from fastapi.responses import JSONResponse
 from foundation_auth.reauthentication import CurrentSession
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
 from app.core.conditional import NoIfMatch, etag_of, parse_if_match
+from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.current_session import NO_STORE, require_recent_authentication, require_session
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
     FORBIDDEN,
+    IDEMPOTENCY_KEY_IN_PROGRESS,
+    IDEMPOTENCY_KEY_REUSED,
     NOT_FOUND,
+    ORGANIZATION_LIMIT_REACHED,
     PRECONDITION_FAILED,
     PRECONDITION_REQUIRED,
     REAUTHENTICATION_REQUIRED,
@@ -51,7 +59,7 @@ from app.core.problem_model import NoParams
 from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
-from app.core.unit_of_work import engine_of, unit_of_work
+from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.audit.api import (
     MEMBERSHIP_LEFT,
     MEMBERSHIP_REMOVED,
@@ -66,6 +74,14 @@ from app.platform.audit.api import (
     account_actor,
     record_event,
 )
+from app.platform.idempotency.api import (
+    IdempotencyKeyHeader,
+    StoredResponse,
+    claim_if_keyed,
+    fingerprint_of,
+    keep_if_keyed,
+    parse_key,
+)
 from app.platform.organizations.context import OrganizationContext, require_organization_context
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.service import (
@@ -73,16 +89,19 @@ from app.platform.organizations.service import (
     MemberRemoved,
     MemberRoleChanged,
     OrganizationDeleted,
+    OrganizationLimitReached,
     OrganizationRenamed,
     OrganizationVersionChanged,
+    StoredMember,
     StoredOrganization,
     change_member_role,
-    create_organization,
+    create_organization_within_limit,
     delete_organization,
     lock_member,
     lock_organization,
     lock_organization_and_role,
     lock_role,
+    member_count,
     read_organization,
     remove_member,
     rename_organization,
@@ -156,9 +175,7 @@ _VERSION_HEADERS = {
 }
 
 
-def _answer(response: Response, stored: StoredOrganization, role: Role) -> OrganizationResponse:
-    response.headers["ETag"] = etag_of(stored.version)
-    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
+def _body(stored: StoredOrganization, role: Role) -> OrganizationResponse:
     return OrganizationResponse(
         id=stored.id,
         name=stored.name,
@@ -168,10 +185,17 @@ def _answer(response: Response, stored: StoredOrganization, role: Role) -> Organ
     )
 
 
+def _answer(response: Response, stored: StoredOrganization, role: Role) -> OrganizationResponse:
+    response.headers["ETag"] = etag_of(stored.version)
+    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
+    return _body(stored, role)
+
+
 @router.post(
     "/api/orgs",
     operation_id="organization_create",
     status_code=201,
+    response_model=OrganizationResponse,
     responses={
         201: {
             "description": "The organization, with the caller as its owner.",
@@ -183,29 +207,60 @@ def _answer(response: Response, stored: StoredOrganization, role: Role) -> Organ
                 },
             },
         },
-        **problem_responses(UNAUTHENTICATED),
+        **problem_responses(
+            UNAUTHENTICATED,
+            VALIDATION_FAILED,
+            ORGANIZATION_LIMIT_REACHED,
+            IDEMPOTENCY_KEY_REUSED,
+            IDEMPOTENCY_KEY_IN_PROGRESS,
+        ),
     },
 )
 async def organization_create(
     body: OrganizationCreation,
     request: Request,
-    response: Response,
     current: Annotated[CurrentSession, Depends(require_session)],
-) -> OrganizationResponse:
+    idempotency_key: IdempotencyKeyHeader = None,
+) -> Response:
+    """Create an organization: `409` at the account's limit; a key sent again replays the answer."""
+    key = parse_key(idempotency_key)
+    if isinstance(key, Response):
+        return key
+    settings: Settings = request.app.state.settings
+    fingerprint = fingerprint_of(request.method, request.url.path, body.model_dump(mode="json"))
+    now = utc_now()
+    limit_refusal = problem(ORGANIZATION_LIMIT_REACHED, headers=NO_STORE)
     async with unit_of_work(engine_of(request)) as session:
-        now = utc_now()
-        stored = await create_organization(session, current.account_id, body.name, now)
+        # The claim comes first, so a request sent again gets its first answer even when the
+        # account has reached its limit since. A refusal below rolls it back with everything.
+        claimed = await claim_if_keyed(session, current.account_id, key, fingerprint, now)
+        if claimed is not None:
+            return claimed
+        created = await create_organization_within_limit(
+            session, current.account_id, body.name, now, settings.max_organizations_per_account
+        )
+        if isinstance(created, OrganizationLimitReached):
+            raise RollBack
         await record_event(
             session,
             ORGANIZATION_CREATED,
             account_actor(current.account_id),
-            stored.id,
-            Target("organization", stored.id),
+            created.id,
+            Target("organization", created.id),
             NoDetails(),
             now,
         )
-    response.headers["Location"] = f"/api/orgs/{stored.id}"
-    return _answer(response, stored, Role.OWNER)
+        content = _body(created, Role.OWNER).model_dump(mode="json")
+        headers = {
+            "Location": f"/api/orgs/{created.id}",
+            "ETag": etag_of(created.version),
+            **NO_STORE,
+        }
+        # The answer is kept in the transaction of the creation: both stand or neither does.
+        await keep_if_keyed(session, current.account_id, key, StoredResponse(201, content, headers))
+    if isinstance(created, OrganizationLimitReached):
+        return limit_refusal
+    return JSONResponse(content, status_code=201, headers=headers)
 
 
 @router.get(
@@ -386,6 +441,73 @@ async def organization_member_update(
             assert_never(changed)
 
 
+async def _delete_empty_organization(
+    request: Request, session: AsyncSession, context: OrganizationContext, member: StoredMember
+) -> None:
+    """Record the departure of the last member, then delete the organization they leave empty.
+
+    The departure is recorded first and the deletion second, both in the caller's transaction.
+    """
+    now = utc_now()
+    await record_event(
+        session,
+        MEMBERSHIP_LEFT,
+        account_actor(context.account_id),
+        context.organization_id,
+        Target("account", member.account_id),
+        RoleDetails(role=member.role.value),
+        now,
+    )
+    await delete_organization(
+        session, context.organization_id, request.app.state.organization_cleanups
+    )
+    await record_event(
+        session,
+        ORGANIZATION_DELETED,
+        account_actor(context.account_id),
+        context.organization_id,
+        Target("organization", context.organization_id),
+        NoDetails(),
+        now,
+    )
+
+
+def _may_end(role: Role, member: StoredMember, *, leaving: bool) -> bool:
+    """Whether the caller may leave, or may remove this member, with the role held now."""
+    if leaving:
+        return can(role, Action.MEMBER_LEAVE)
+    return can(role, Action.MEMBER_REMOVE, target_role=member.role)
+
+
+async def _end_and_record(
+    request: Request,
+    session: AsyncSession,
+    context: OrganizationContext,
+    member: StoredMember,
+    *,
+    leaving: bool,
+) -> MemberRemoved | LastOwnerRequired:
+    """Take the member out and record it; the last member leaving deletes the organization (C11).
+
+    The organization's lock is held, so nobody joins between the count and the deletion.
+    """
+    if leaving and await member_count(session, context.organization_id) == 1:
+        await _delete_empty_organization(request, session, context, member)
+        return MemberRemoved()
+    removed = await remove_member(session, context.organization_id, member)
+    if isinstance(removed, MemberRemoved):
+        await record_event(
+            session,
+            MEMBERSHIP_LEFT if leaving else MEMBERSHIP_REMOVED,
+            account_actor(context.account_id),
+            context.organization_id,
+            Target("account", member.account_id),
+            RoleDetails(role=member.role.value),
+            utc_now(),
+        )
+    return removed
+
+
 async def _end_membership(
     request: Request, context: OrganizationContext, account_id: uuid.UUID
 ) -> Response:
@@ -403,12 +525,7 @@ async def _end_membership(
         member = await lock_member(session, context.organization_id, account_id)
         if member is None:
             return problem(NOT_FOUND, headers=NO_STORE)
-        allowed = (
-            can(role, Action.MEMBER_LEAVE)
-            if leaving
-            else can(role, Action.MEMBER_REMOVE, target_role=member.role)
-        )
-        if not allowed:
+        if not _may_end(role, member, leaving=leaving):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_organization(session, context.organization_id)
         if stored is None:
@@ -416,17 +533,7 @@ async def _end_membership(
         if stored.is_personal:
             # Nobody leaves or is removed from a personal organization: it goes with its account.
             return problem(CONFLICT, headers=NO_STORE)
-        removed = await remove_member(session, context.organization_id, member)
-        if isinstance(removed, MemberRemoved):
-            await record_event(
-                session,
-                MEMBERSHIP_LEFT if leaving else MEMBERSHIP_REMOVED,
-                account_actor(context.account_id),
-                context.organization_id,
-                Target("account", member.account_id),
-                RoleDetails(role=member.role.value),
-                utc_now(),
-            )
+        removed = await _end_and_record(request, session, context, member, leaving=leaving)
     match removed:
         case MemberRemoved():
             return Response(status_code=204, headers=NO_STORE)

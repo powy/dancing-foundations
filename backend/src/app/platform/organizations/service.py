@@ -77,6 +77,60 @@ async def create_organization(
     return StoredOrganization(organization.id, name, is_personal=False, version=1)
 
 
+@dataclass(frozen=True)
+class OrganizationLimitReached:
+    """The account already belongs to as many team organizations as the limit allows."""
+
+
+async def lock_account_organizations(session: AsyncSession, account_id: uuid.UUID) -> None:
+    """Serialize the creations of one account: lock its personal organization's row.
+
+    Every account has one (C11), and nothing else takes it before another lock while creating, so
+    two creations that would each pass the limit run one after the other, the second counting what
+    the first wrote (ADR-0069). Nothing happens for an account with none.
+    """
+    await session.scalar(
+        select(Organization.id)
+        .where(Organization.personal_account_id == account_id)
+        .with_for_update()
+    )
+
+
+async def count_team_organizations(session: AsyncSession, account_id: uuid.UUID) -> int:
+    """How many team organizations the account belongs to: the ones it made and the ones it joined."""
+    counted = await session.scalar(
+        select(func.count())
+        .select_from(Membership)
+        .join(Organization, Organization.id == Membership.organization_id)
+        .where(Membership.account_id == account_id, Organization.is_personal.is_(False))
+    )
+    return counted or 0
+
+
+async def create_organization_within_limit(
+    session: AsyncSession,
+    account_id: uuid.UUID,
+    name: str,
+    created_at: dt.datetime,
+    limit: int,
+) -> StoredOrganization | OrganizationLimitReached:
+    """Create an organization unless the account is at its limit; decides before it writes."""
+    await lock_account_organizations(session, account_id)
+    if await count_team_organizations(session, account_id) >= limit:
+        return OrganizationLimitReached()
+    return await create_organization(session, account_id, name, created_at)
+
+
+async def member_count(session: AsyncSession, organization_id: uuid.UUID) -> int:
+    """How many members the organization has; exact under the organization's lock."""
+    counted = await session.scalar(
+        select(func.count())
+        .select_from(Membership)
+        .where(Membership.organization_id == organization_id)
+    )
+    return counted or 0
+
+
 async def read_organization(
     session: AsyncSession, organization_id: uuid.UUID
 ) -> StoredOrganization | None:
