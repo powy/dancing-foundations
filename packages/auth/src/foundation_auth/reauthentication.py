@@ -22,6 +22,7 @@ from typing import Final
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from foundation_auth.activity import activity_is_due, record_activity
 from foundation_auth.sessions import SessionActive, SessionLifetimes, session_state
 from foundation_auth.sign_in import LOCAL_METHOD_DETAILS, Occasion
 from foundation_auth.sign_up import ACCOUNT_ACTOR, ACCOUNT_TARGET, ACTIVE, LOCAL_ISSUER
@@ -62,6 +63,7 @@ async def find_current_session(
                 sessions.c.expires_at,
                 sessions.c.last_seen_at,
                 sessions.c.reauthenticated_at,
+                accounts.c.last_active_at,
             )
             .join(accounts, accounts.c.id == sessions.c.account_id)
             .where(
@@ -84,6 +86,9 @@ async def find_current_session(
             .where(sessions.c.id == row.id, sessions.c.last_seen_at < now)
             .values(last_seen_at=now)
         )
+    if activity_is_due(now, row.last_active_at):
+        # At most once a day: the use of a session keeps the account from being called inactive.
+        await record_activity(session, row.account_id, now)
     return CurrentSession(
         session_id=row.id, account_id=row.account_id, reauthenticated_at=row.reauthenticated_at
     )

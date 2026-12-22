@@ -179,3 +179,7 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.account_deleted` | the package's data of a `being_deleted` account was deleted and its address anonymized | none |
 
 A code is added by the slice that writes it, with its allowed fields, here.
+
+## Activity of an account
+
+`accounts.last_active_at` is the instant of the account's last sign-in, or of the last use of one of its sessions, written at most once a day; it never moves backward. It is empty for an account that nothing has measured yet: the application's daily task dates such an account at its first run, so its inactivity delay starts then. `accounts.inactivity_warned_at` is the instant the account was warned that it would be deleted for inactivity (C08, ADR-0079); it is empty when there was no warning, and any activity empties it, which cancels the deletion. Both are for the inactivity deletion only: they are never shown to a person.
