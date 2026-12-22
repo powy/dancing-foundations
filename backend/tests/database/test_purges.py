@@ -111,6 +111,7 @@ def test_the_invitation_purge_counts_from_the_first_end_and_never_takes_an_open_
     add_invitation(cloned_database, organization_id, sender, expires="-3 days", accepted=RECENT)
     add_invitation(cloned_database, organization_id, sender, expires="-3 days")
     add_invitation(cloned_database, organization_id, sender, expires="-1 day")
+    owner_query(cloned_database, "UPDATE invitations SET created_at = now() - interval '90 days'")
 
     assert run_purge(cloned_database, "purge_invitations_in_batches") == 3
     assert count(cloned_database, "invitations") == 4

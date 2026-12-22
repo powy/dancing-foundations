@@ -80,15 +80,16 @@ async def find_current_session(
     )
     if not isinstance(state, SessionActive):
         return None
+    if activity_is_due(now, row.last_active_at):
+        # At most once a day: the use of a session keeps the account from being called inactive.
+        # Before the session row is written, the order the account's blocking takes them in.
+        await record_activity(session, row.account_id, now)
     if state.touch:
         await session.execute(
             update(sessions)
             .where(sessions.c.id == row.id, sessions.c.last_seen_at < now)
             .values(last_seen_at=now)
         )
-    if activity_is_due(now, row.last_active_at):
-        # At most once a day: the use of a session keeps the account from being called inactive.
-        await record_activity(session, row.account_id, now)
     return CurrentSession(
         session_id=row.id, account_id=row.account_id, reauthenticated_at=row.reauthenticated_at
     )

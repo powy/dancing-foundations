@@ -7,15 +7,14 @@ announced (`inactivity.py`). Kept apart from `inactivity.py` so the session stat
 
 import datetime as dt
 import uuid
-from typing import Final
 
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from foundation_auth.sessions import ACTIVITY_INTERVAL, activity_is_due
 from foundation_auth.tables import accounts
 
-# `last_active_at` is written at most this often by the use of a session; a sign-in always writes it.
-ACTIVITY_INTERVAL: Final = dt.timedelta(days=1)
+__all__ = ["ACTIVITY_INTERVAL", "activity_is_due", "record_activity"]
 
 
 async def record_activity(session: AsyncSession, account_id: uuid.UUID, now: dt.datetime) -> None:
@@ -32,8 +31,3 @@ async def record_activity(session: AsyncSession, account_id: uuid.UUID, now: dt.
             inactivity_warned_at=None,
         )
     )
-
-
-def activity_is_due(now: dt.datetime, last_active_at: dt.datetime | None) -> bool:
-    """Whether the use of a session should write the account's activity again (never written: yes)."""
-    return last_active_at is None or now - last_active_at >= ACTIVITY_INTERVAL

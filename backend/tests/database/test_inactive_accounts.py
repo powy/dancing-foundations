@@ -91,7 +91,11 @@ def test_an_account_inactive_for_two_years_is_warned_once_with_the_day_of_its_de
     assert recipient == address
     assert "will be deleted" in str(subject)
     assert (
-        scalar(cloned_database, "SELECT inactivity_warned_at IS NOT NULL FROM accounts") == "True"
+        scalar(
+            cloned_database,
+            f"SELECT inactivity_warned_at IS NOT NULL FROM accounts WHERE id = '{account_id}'",  # noqa: S608
+        )
+        == "True"
     )
     deletion_date = (now + INACTIVITY_WARNING_DELAY).date().isoformat()
     assert count(cloned_database, "email_outbox", f"text_body LIKE '%{deletion_date}%'") == 1

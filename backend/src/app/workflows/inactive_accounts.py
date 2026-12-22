@@ -107,6 +107,10 @@ async def warn_inactive_accounts(_: TickArguments, __: TaskRun) -> None:
 async def delete_inactive_accounts(_: TickArguments, __: TaskRun) -> None:
     """Block, and queue the deletion of, every account warned long enough ago and still inactive."""
     settings = load_settings()
+    if settings.public_url is None:
+        # The confirmation of the deletion needs it: block nobody the task could not finish.
+        logger.error("the deletion of inactive accounts needs APP_PUBLIC_URL: none was queued")
+        return
     engine = create_database_engine(settings)
     try:
         counts = await run_deletions(engine, settings, utc_now())

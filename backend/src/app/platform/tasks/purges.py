@@ -47,14 +47,9 @@ PURGE_EXPIRED_AUTH_TOKENS_CRON = "37 2 * * *"
 PURGE_AUTH_EVENTS_CRON = "47 2 * * *"
 PURGE_AUDIT_EVENTS_CRON = "57 2 * * *"
 
-# A row sent or failed more than the retention ago. `finished_at` is set exactly when the row is final.
-EMAIL_OUTBOX_DOOMED = text(
-    "DELETE FROM email_outbox WHERE id IN ("
-    "SELECT id FROM email_outbox"
-    " WHERE status IN ('sent', 'failed')"
-    " AND finished_at < clock_timestamp() - make_interval(days => :days)"
-    " ORDER BY finished_at LIMIT :size)"
-)
+# Through a database function: the application role cannot delete from the outbox, and the function
+# deletes only the rows sent or failed (a queued email still has to leave), ADR-0081.
+PURGE_EMAIL_OUTBOX_CALL = text("SELECT purge_email_outbox(:size, :days)")
 
 # The delay starts at the first of the expiry, the acceptance and the revocation; an invitation
 # is accepted or revoked, never both, and an open one that has not expired is not in the selection.
@@ -65,7 +60,7 @@ INVITATIONS_DOOMED = text(
     "DELETE FROM invitations WHERE id IN ("  # noqa: S608 - a constant expression, no input
     f"SELECT id FROM invitations WHERE {INVITATION_END}"
     " < clock_timestamp() - make_interval(days => :days)"
-    f" ORDER BY {INVITATION_END} LIMIT :size)"
+    f" ORDER BY {INVITATION_END} LIMIT :size FOR UPDATE SKIP LOCKED)"
 )
 
 # The delay starts at the first of the absolute expiry, the idle expiry (last use plus the idle
@@ -127,7 +122,9 @@ async def purge_email_outbox_in_batches(
     days: int = EMAIL_OUTBOX_RETENTION_DAYS,
 ) -> int:
     """Remove the emails sent or failed more than `days` ago; a queued one is never removed."""
-    return await purge_in_batches(session_factory, EMAIL_OUTBOX_DOOMED, {"days": days})
+    return await purge_in_batches(
+        session_factory, PURGE_EMAIL_OUTBOX_CALL, {"days": days}, function_returns_count=True
+    )
 
 
 async def purge_invitations_in_batches(

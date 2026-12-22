@@ -2,7 +2,7 @@
 
 import datetime as dt
 
-from foundation_auth.activity import ACTIVITY_INTERVAL, activity_is_due
+from foundation_auth.sessions import ACTIVITY_INTERVAL, activity_is_due
 
 NOW = dt.datetime(2026, 12, 22, 12, 0, tzinfo=dt.UTC)
 
