@@ -73,7 +73,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_STORAGE_SIGNING_SECRET` | text | `none` | The key that signs the URLs of direct uploads and downloads; at least 16 characters, the same in every copy of the application. Unset in production, the file routes answer `503`; development and tests use a fixed value of their own. Never logged. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |
-| `OTEL_TRACES_SAMPLER` | enum | `parentbased_always_on` | Which traces are recorded: `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off` or `parentbased_traceidratio`. The default records every trace. |
+| `OTEL_TRACES_SAMPLER` | enum | `parentbased_always_on` | Which traces are recorded: `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off` or `parentbased_traceidratio`. The name ignores case and an empty value is unset. The default records every trace, unless the caller's `traceparent` header says not to; `parentbased_*` samplers follow that header (a caller can then force a trace), `traceidratio` and `always_*` ignore it. |
 | `OTEL_TRACES_SAMPLER_ARG` | number | `1.0` | The ratio of the two ratio samplers, from 0 to 1 (`0.1` records one trace in ten); ignored by the others. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | text | `none` | Where telemetry is exported. With no endpoint, no exporter exists and nothing leaves the process. |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | text | `none` | The same, for traces only. |

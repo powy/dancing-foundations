@@ -36,6 +36,7 @@ from pydantic import (
     PositiveFloat,
     PositiveInt,
     SecretStr,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -222,9 +223,10 @@ class Settings(BaseSettings):
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
-    # OpenTelemetry (ADR-0050). The SDK reads `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER` and
-    # the exporters' other variables itself; these three are read here only to decide whether
-    # anything is exported: with none of them, no exporter exists and nothing leaves the process.
+    # OpenTelemetry (ADR-0050). The exporters read their other variables (headers, timeouts)
+    # themselves; the endpoints decide whether anything is exported (with none of them, no
+    # exporter exists and nothing leaves the process), the service name goes on the resource
+    # and the sampler pair chooses which traces are recorded.
     otel_service_name: str = Field(default="app", validation_alias="OTEL_SERVICE_NAME")
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
@@ -236,8 +238,9 @@ class Settings(BaseSettings):
         default=None, validation_alias="OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
     )
     # Which traces are recorded: the standard sampler names, checked at start. The default
-    # records every trace; a busy production sets a ratio, e.g. `parentbased_traceidratio`
-    # with an argument of 0.1.
+    # records every trace unless the caller's `traceparent` says not to; a busy production
+    # sets a ratio. `traceidratio` ignores the caller's flag, `parentbased_traceidratio`
+    # follows it (a caller can then force a trace). A case-insensitive name; empty is unset.
     otel_traces_sampler: Literal[
         "always_on",
         "always_off",
@@ -249,6 +252,20 @@ class Settings(BaseSettings):
     otel_traces_sampler_arg: Annotated[float, Field(ge=0.0, le=1.0)] = Field(
         default=1.0, validation_alias="OTEL_TRACES_SAMPLER_ARG"
     )
+
+    @field_validator("otel_traces_sampler", "otel_traces_sampler_arg", mode="before")
+    @classmethod
+    def _sampler_setting_as_the_specification_reads_it(
+        cls, value: object, info: ValidationInfo
+    ) -> object:
+        # As the OpenTelemetry specification: an empty value is unset, a name ignores case.
+        if not isinstance(value, str):
+            return value
+        defaults: dict[str | None, object] = {
+            "otel_traces_sampler": "parentbased_always_on",
+            "otel_traces_sampler_arg": 1.0,
+        }
+        return value.strip().lower() or defaults[info.field_name]
 
     @field_validator("enabled_locales", mode="before")
     @classmethod

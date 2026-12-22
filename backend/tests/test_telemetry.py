@@ -103,6 +103,47 @@ def test_a_ratio_setting_changes_the_sampler(monkeypatch: pytest.MonkeyPatch) ->
     assert "TraceIdRatioBased{0.25}" in sampler.get_description()
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("always_on", "AlwaysOnSampler"),
+        ("always_off", "AlwaysOffSampler"),
+        ("traceidratio", "TraceIdRatioBased{0.5}"),
+        ("parentbased_always_on", "ParentBased{root:AlwaysOnSampler"),
+        ("parentbased_always_off", "ParentBased{root:AlwaysOffSampler"),
+        ("parentbased_traceidratio", "ParentBased{root:TraceIdRatioBased{0.5}"),
+    ],
+)
+def test_each_sampler_name_builds_its_sampler(
+    monkeypatch: pytest.MonkeyPatch, name: str, expected: str
+) -> None:
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", name)
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER_ARG", "0.5")
+    settings = Settings(environment=Environment.TEST)
+
+    assert build_sampler(settings).get_description().startswith(expected)
+
+
+def test_the_name_ignores_case_and_an_empty_value_is_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", " ParentBased_Always_Off ")
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER_ARG", "")
+
+    settings = Settings()
+
+    assert settings.otel_traces_sampler == "parentbased_always_off"
+    assert settings.otel_traces_sampler_arg == 1.0
+
+
+def test_the_provider_started_uses_the_default_sampler(span_exporter: object) -> None:
+    telemetry = start_telemetry(Settings(environment=Environment.TEST))
+
+    assert telemetry.tracer_provider.sampler.get_description().startswith(
+        "ParentBased{root:AlwaysOnSampler"
+    )
+
+
 def test_always_off_records_nothing() -> None:
     sampler = build_sampler(
         Settings(environment=Environment.TEST, otel_traces_sampler="always_off")
