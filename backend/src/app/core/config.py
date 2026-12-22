@@ -36,6 +36,7 @@ from pydantic import (
     PositiveFloat,
     PositiveInt,
     SecretStr,
+    ValidationError,
     field_validator,
     model_validator,
 )
@@ -477,3 +478,8 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
     settings = Settings()
     flags = resolve_enabled_flags(FLAGS, variables, all_on=settings.environment is Environment.TEST)
     return settings.model_copy(update={"enabled_flags": flags})
+
+
+def invalid_setting_names(error: ValidationError) -> list[str]:
+    """The names of the settings that were refused, never their values or the error's text."""
+    return sorted({str(problem["loc"][0]) for problem in error.errors() if problem["loc"]})

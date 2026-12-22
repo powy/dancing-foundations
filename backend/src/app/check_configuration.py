@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from app.core.config import Environment, Settings, load_settings
+from app.core.config import Environment, Settings, invalid_setting_names, load_settings
 from app.core.logs import configure_logging
 
 FAILED_EXIT_CODE = 1
@@ -143,9 +143,11 @@ def main(arguments: Sequence[str] | None = None) -> None:
     try:
         settings = load_settings()
     except ValidationError as error:
-        # The names of the settings that are wrong, never their values or the error's text.
-        names = sorted({str(problem["loc"][0]) for problem in error.errors() if problem["loc"]})
-        sys.stderr.write(f"the settings are invalid: {', '.join(names)}\n")
+        names = invalid_setting_names(error)
+        message = f"the settings are invalid: {', '.join(names)}"
+        sys.stdout.write(
+            json.dumps({"ok": False, "error": message}) + "\n" if parsed.json else message + "\n"
+        )
         sys.exit(FAILED_EXIT_CODE)
     configure_logging(settings.log_level)
     findings = configuration_findings(settings)

@@ -5,6 +5,7 @@ from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
 from app.platform.accounts.deletion import (
     DELETE_ACCOUNT,
     DeleteAccountArguments,
+    OwnsTeamOrganizations,
     delete_account_data,
 )
 from app.platform.accounts.deletion_routes import router as deletion_router
@@ -17,7 +18,6 @@ from app.platform.accounts.operations import (
     Done,
     NoPublicUrl,
     NoSuchAccount,
-    OwnsTeamOrganizations,
     WrongStatus,
     block_account,
     find_account_by_email,

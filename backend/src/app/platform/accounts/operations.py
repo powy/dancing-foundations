@@ -11,25 +11,23 @@ sign in nowhere, which is why blocking needs no other change.
 import datetime as dt
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, assert_never
 
-from foundation_auth.account_deletion import (
-    AccountBlocked,
-    AccountNotActive,
-    block_account_for_deletion,
-)
 from foundation_auth.emails import normalize_email
 from foundation_auth.session_store import end_all_sessions
-from foundation_auth.sign_in import Occasion
 from foundation_auth.sign_up import ACTIVE
-from foundation_auth.tables import accounts
-from sqlalchemy import Row, select, update
+from foundation_auth.tables import accounts, auth_tokens
+from sqlalchemy import Row, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
 from app.core.operator import OperatorContext, mask_email
-from app.core.request_id import current_request_id
-from app.platform.accounts.deletion import DELETE_ACCOUNT, DeleteAccountArguments
+from app.platform.accounts.deletion import (
+    DeletionBegun,
+    DeletionNotActive,
+    OwnsTeamOrganizations,
+    begin_account_deletion,
+)
 from app.platform.audit.api import (
     OPS_ACCOUNT_BLOCKED,
     OPS_ACCOUNT_DELETION_STARTED,
@@ -41,11 +39,6 @@ from app.platform.audit.api import (
     operator_actor,
     record_event,
 )
-from app.platform.organizations.api import (
-    organizations_left_without_owner,
-    revoke_invitations_sent_by,
-)
-from app.platform.tasks.api import enqueue
 
 BLOCKED = "blocked"
 
@@ -63,9 +56,10 @@ class AccountSummary:
 
 @dataclass(frozen=True)
 class Done:
-    """The action was done; `count` is how many sessions it removed, when it removes some."""
+    """The action was done, as the operation `operation_id`; `count` is the sessions it removed."""
 
     account_id: uuid.UUID
+    operation_id: uuid.UUID
     count: int = 0
 
 
@@ -82,15 +76,13 @@ class WrongStatus:
 
 
 @dataclass(frozen=True)
-class OwnsTeamOrganizations:
-    """The account is the only owner of organizations that have other members (C11)."""
-
-    organization_ids: tuple[uuid.UUID, ...]
+class NoPublicUrl:
+    """The confirmation email of a deletion needs `APP_PUBLIC_URL`, which is not set."""
 
 
 @dataclass(frozen=True)
-class NoPublicUrl:
-    """The confirmation email of a deletion needs `APP_PUBLIC_URL`, which is not set."""
+class StatusChanged:
+    """The conditional update found the account in the status it needs and changed it."""
 
 
 Outcome = Done | NoSuchAccount | WrongStatus
@@ -127,7 +119,7 @@ async def _record(  # noqa: PLR0913 - one event: the action, who, whom, when and
     context: OperatorContext,
     account_id: uuid.UUID,
     now: dt.datetime,
-    operation_id: uuid.UUID | None = None,
+    operation_id: uuid.UUID,
 ) -> None:
     await record_event(
         session,
@@ -148,7 +140,7 @@ async def _change_status(
     from_status: str,
     to_status: str,
     now: dt.datetime,
-) -> Done | NoSuchAccount | WrongStatus:
+) -> StatusChanged | NoSuchAccount | WrongStatus:
     """One conditional statement, so two operators at once change it once (ADR-0069)."""
     changed = await session.scalar(
         update(accounts)
@@ -157,7 +149,7 @@ async def _change_status(
         .returning(accounts.c.id)
     )
     if changed is not None:
-        return Done(account_id)
+        return StatusChanged()
     current = await session.scalar(select(accounts.c.status).where(accounts.c.id == account_id))
     return NoSuchAccount() if current is None else WrongStatus(current)
 
@@ -165,15 +157,21 @@ async def _change_status(
 async def block_account(
     session: AsyncSession, account_id: uuid.UUID, context: OperatorContext, now: dt.datetime
 ) -> Outcome:
-    """Make an active account unusable at once: status `blocked`, its sessions deleted."""
+    """Make an active account unusable at once: status `blocked`, its sessions and links deleted.
+
+    The links go too (a sign-up, reset or email-change link that was asked for before), so
+    unblocking later does not bring a link an attacker asked for back to life.
+    """
     changed = await _change_status(
         session, account_id, from_status=ACTIVE, to_status=BLOCKED, now=now
     )
-    if not isinstance(changed, Done):
+    if not isinstance(changed, StatusChanged):
         return changed
     removed = await end_all_sessions(session, account_id)
-    await _record(session, OPS_ACCOUNT_BLOCKED, context, account_id, now)
-    return Done(account_id, removed)
+    await session.execute(delete(auth_tokens).where(auth_tokens.c.account_id == account_id))
+    operation_id = new_identifier()
+    await _record(session, OPS_ACCOUNT_BLOCKED, context, account_id, now, operation_id)
+    return Done(account_id, operation_id, removed)
 
 
 async def unblock_account(
@@ -183,9 +181,11 @@ async def unblock_account(
     changed = await _change_status(
         session, account_id, from_status=BLOCKED, to_status=ACTIVE, now=now
     )
-    if isinstance(changed, Done):
-        await _record(session, OPS_ACCOUNT_UNBLOCKED, context, account_id, now)
-    return changed
+    if not isinstance(changed, StatusChanged):
+        return changed
+    operation_id = new_identifier()
+    await _record(session, OPS_ACCOUNT_UNBLOCKED, context, account_id, now, operation_id)
+    return Done(account_id, operation_id)
 
 
 async def revoke_sessions(
@@ -196,8 +196,9 @@ async def revoke_sessions(
     if status is None:
         return NoSuchAccount()
     removed = await end_all_sessions(session, account_id)
-    await _record(session, OPS_SESSIONS_REVOKED, context, account_id, now)
-    return Done(account_id, removed)
+    operation_id = new_identifier()
+    await _record(session, OPS_SESSIONS_REVOKED, context, account_id, now, operation_id)
+    return Done(account_id, operation_id, removed)
 
 
 async def start_account_deletion(  # noqa: PLR0913 - the operation's own inputs
@@ -211,9 +212,9 @@ async def start_account_deletion(  # noqa: PLR0913 - the operation's own inputs
 ) -> DeletionOutcome:
     """Do what the account's own request does (C08): block it, queue the task that completes it.
 
-    The decisions come first: an account that is not active (a blocked one is unblocked first,
-    so a deliberate choice) or that is the only owner of a team with other members, and a missing
-    public address for the confirmation email, are returned before anything is written.
+    The decisions come first: a missing public address for the confirmation email, an account
+    that is not active (a blocked one is unblocked first, a deliberate step) and one that is the
+    only owner of a team with other members are returned before anything is written.
     """
     if not public_url_is_set:
         return NoPublicUrl()
@@ -222,22 +223,19 @@ async def start_account_deletion(  # noqa: PLR0913 - the operation's own inputs
         return NoSuchAccount()
     if status != ACTIVE:
         return WrongStatus(status)
-    blocking = await organizations_left_without_owner(session, account_id)
-    if blocking:
-        return OwnsTeamOrganizations(tuple(blocking))
-    blocked = await block_account_for_deletion(
-        session, account_id, Occasion(now, current_request_id.get())
-    )
-    if isinstance(blocked, AccountNotActive):
-        return WrongStatus("not active")
-    assert isinstance(blocked, AccountBlocked)  # noqa: S101 - narrows the union for mypy
-    await revoke_invitations_sent_by(session, account_id, now)
     operation_id = new_identifier()
-    await _record(session, OPS_ACCOUNT_DELETION_STARTED, context, account_id, now, operation_id)
-    await enqueue(
-        session,
-        DELETE_ACCOUNT,
-        DeleteAccountArguments(account_id=account_id, operation_id=operation_id, language=language),
-        lock=str(account_id),
+    begun = await begin_account_deletion(
+        session, account_id, now, operation_id=operation_id, language=language
     )
-    return Done(account_id)
+    match begun:
+        case OwnsTeamOrganizations():
+            return begun
+        case DeletionNotActive():
+            return WrongStatus("being_deleted")
+        case DeletionBegun():
+            await _record(
+                session, OPS_ACCOUNT_DELETION_STARTED, context, account_id, now, operation_id
+            )
+            return Done(account_id, operation_id)
+        case unreachable:
+            assert_never(unreachable)

@@ -1,5 +1,6 @@
 """The operations command line without a database: its rules, its parser and its reports (ADR-0074)."""
 
+import asyncio
 import datetime as dt
 import json
 import uuid
@@ -11,7 +12,15 @@ from app.check_configuration import configuration_findings
 from app.check_configuration import render as render_findings
 from app.core.config import Environment, Settings
 from app.core.operator import InvalidOperatorContextError, mask_email, operator_context
-from app.operations.cli import Invocation, build_parser, confirmation_refusal, plan_text
+from app.diagnostics import Check, _attempt
+from app.diagnostics import render as render_report
+from app.operations.cli import (
+    CHANGING_COMMANDS,
+    Invocation,
+    build_parser,
+    confirmation_refusal,
+    plan_text,
+)
 from app.operations.result import CommandResult, refused, render
 from app.platform.audit.api import AUDIT_ACTIONS, OperationDetails, operation_details
 from app.platform.tasks.administration import JobDetail, may_cancel, may_retry
@@ -239,3 +248,62 @@ def test_the_configuration_report_names_settings_and_never_prints_a_secret() -> 
     document = json.loads(render_findings(settings, configuration_findings(settings), as_json=True))
     assert set(document) == {"ok", "environment", "checks"}
     assert document["ok"] is False
+
+
+@pytest.mark.parametrize(("group", "command"), sorted(CHANGING_COMMANDS))
+def test_each_command_listed_as_changing_something_refuses_to_parse_without_an_operator(
+    group: str, command: str
+) -> None:
+    target = "7" if group == "jobs" else str(SOMEONE)
+
+    with pytest.raises(SystemExit) as stopped:
+        build_parser().parse_args([group, command, target])
+
+    assert stopped.value.code == 2
+
+
+def test_the_plan_of_a_retry_warns_before_acting_that_an_effect_may_repeat() -> None:
+    plan = plan_text(
+        parse("jobs", "retry", "7", *OPERATOR_ARGUMENTS), Settings(environment=Environment.TEST)
+    )
+
+    assert "second email" in plan
+    assert "second email" not in plan_text(
+        parse("jobs", "cancel", "7", *OPERATOR_ARGUMENTS), Settings(environment=Environment.TEST)
+    )
+
+
+def test_a_check_that_fails_or_takes_too_long_is_reported_and_the_others_still_run() -> None:
+    async def raises() -> Check:
+        message = "secret-value in the message"
+        raise ConnectionError(message)
+
+    async def hangs() -> Check:
+        await asyncio.sleep(10)
+        return Check("hangs", "ok", "never")
+
+    async def fine() -> Check:
+        return Check("fine", "ok", "answers")
+
+    async def run_all() -> tuple[Check, ...]:
+        return (
+            await _attempt("raises", 1.0, raises),
+            await _attempt("hangs", 0.05, hangs),
+            await _attempt("fine", 1.0, fine),
+        )
+
+    raised, hung, answered = asyncio.run(run_all())
+
+    assert (raised.status, raised.detail) == ("failed", "ConnectionError")
+    assert hung.status == "failed"
+    assert "0.05" in hung.detail
+    assert answered.status == "ok"
+
+
+def test_the_report_is_not_ok_when_one_check_failed_and_a_warning_alone_keeps_it_ok() -> None:
+    settings = Settings(environment=Environment.TEST)
+    warning = Check("queue", "warning", "1 failed")
+    failed = Check("database", "failed", "OperationalError")
+
+    assert json.loads(render_report(settings, [warning], as_json=True))["ok"] is True
+    assert json.loads(render_report(settings, [warning, failed], as_json=True))["ok"] is False

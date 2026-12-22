@@ -343,7 +343,7 @@ def test_a_failed_job_is_listed_shown_without_its_values_and_retried_with_its_re
     assert shown.document["job"]["argument_names"] == ["email_id"]
     assert '"x"' not in json.dumps(shown.document, default=str)
     assert retried.exit_code == 0
-    assert "second email" in json.dumps(retried.document)
+    assert "second email" in json.dumps(retried.document, default=str)
     ((status,),) = owner_query(
         cloned_database,
         f"SELECT status::text FROM procrastinate_jobs WHERE id = {job_id}",
@@ -485,3 +485,148 @@ def test_the_command_line_blocks_an_account_and_prints_json(
     assert stopped.value.code == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
     assert status_of(cloned_database, account_id) == "blocked"
+
+
+def test_blocking_also_deletes_the_links_asked_for_before(cloned_database: ClonedDatabase) -> None:
+    account_id = create_account(cloned_database)
+    owner_query(
+        cloned_database,
+        "INSERT INTO auth_tokens (id, purpose, token_hash, account_id, email, language, expires_at)"
+        f" VALUES ('{new_id()}', 'email_change', decode(md5('a') || md5('b'), 'hex'),"
+        f" '{account_id}', 'x@example.org', 'en', now() + interval '1 hour')",
+    )
+
+    run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    assert owner_query(cloned_database, "SELECT 1 FROM auth_tokens") == []
+
+
+def test_a_preview_of_a_deletion_queues_no_job_and_writes_no_event(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.start_deletion(
+            engine,
+            uuid.UUID(account_id),
+            CONTEXT,
+            language="en",
+            public_url_is_set=True,
+            dry_run=True,
+        ),
+    )
+
+    assert result.exit_code == 0
+    assert status_of(cloned_database, account_id) == "active"
+    assert owner_query(cloned_database, "SELECT 1 FROM procrastinate_jobs") == []
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+
+
+def test_every_account_action_of_an_operator_carries_an_operation_identifier(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    run(
+        cloned_database,
+        lambda engine: accounts.revoke(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+    run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+    run(
+        cloned_database,
+        lambda engine: accounts.unblock(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    rows = owner_query(
+        cloned_database, "SELECT action, operation_id IS NOT NULL FROM audit_events ORDER BY action"
+    )
+
+    assert rows == [
+        ("ops.account_blocked", True),
+        ("ops.account_unblocked", True),
+        ("ops.sessions_revoked", True),
+    ]
+
+
+def test_a_stalled_job_is_retried_and_one_asked_to_abort_is_refused(
+    cloned_database: ClonedDatabase,
+) -> None:
+    ((dead,),) = owner_query(
+        cloned_database,
+        "INSERT INTO procrastinate_workers (last_heartbeat)"
+        " VALUES (now() - interval '10 minutes') RETURNING id",
+    )
+    stalled_id = add_job(cloned_database, "doing")
+    aborting_id = add_job(cloned_database, "doing")
+    owner_query(
+        cloned_database,
+        f"UPDATE procrastinate_jobs SET worker_id = {dead} WHERE id IN ({stalled_id}, {aborting_id})",
+    )
+    owner_query(
+        cloned_database,
+        f"UPDATE procrastinate_jobs SET abort_requested = true WHERE id = {aborting_id}",
+    )
+    database_url = cloned_database.application_url
+
+    retried = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, stalled_id, CONTEXT, dry_run=False),
+    )
+    aborting = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, aborting_id, CONTEXT, dry_run=False),
+    )
+
+    assert (retried.exit_code, aborting.exit_code) == (0, 1)
+    states = {
+        int(str(row[0])): str(row[1])
+        for row in owner_query(cloned_database, "SELECT id, status::text FROM procrastinate_jobs")
+    }
+    assert states[stalled_id] == "todo"
+    assert states[aborting_id] == "doing"
+    assert len(events(cloned_database, "ops.job_retry_requested")) == 1
+
+
+def test_the_command_line_does_nothing_without_a_terminal_or_yes(
+    cloned_database: ClonedDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    account_id = create_account(cloned_database)
+    monkeypatch.setenv("APP_ENVIRONMENT", "test")
+    monkeypatch.setenv("APP_DATABASE_URL", cloned_database.application_url)
+
+    with pytest.raises(SystemExit) as stopped:
+        main(
+            ["--json", "accounts", "block", account_id]
+            + ["--operator", "ana.martin", "--reason", "a user asked for it"]
+        )
+
+    assert stopped.value.code == 1
+    assert "pass --yes" in json.loads(capsys.readouterr().out)["error"]
+    assert status_of(cloned_database, account_id) == "active"
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+
+
+def test_an_unreachable_database_is_a_refusal_with_json_not_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("APP_ENVIRONMENT", "test")
+    monkeypatch.setenv(
+        "APP_DATABASE_URL", "postgresql+psycopg://nobody:secret-value@127.0.0.1:1/nothing"
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["--json", "jobs", "list"])
+
+    output = capsys.readouterr().out
+    assert stopped.value.code == 1
+    assert json.loads(output)["ok"] is False
+    assert "secret-value" not in output

@@ -8,11 +8,14 @@ operator *asked* (`ops.job_retry_requested`), then the command reports what the 
 reads the job again just before, so a job a worker took meanwhile is refused (ADR-0047).
 """
 
+import uuid
+from collections.abc import Awaitable, Callable
 from typing import assert_never
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.clock import utc_now
+from app.core.identifiers import new_identifier
 from app.core.operator import OperatorContext
 from app.core.unit_of_work import unit_of_work
 from app.operations.result import DONE_EXIT_CODE, CommandResult, instant_text, refused
@@ -29,6 +32,7 @@ from app.platform.tasks.api import (
     JobDetail,
     JobNotAllowed,
     JobRetried,
+    QueueManager,
     cancel_job,
     find_job,
     list_jobs,
@@ -95,7 +99,11 @@ async def show(engine: AsyncEngine, job_id: int) -> CommandResult:
 
 
 async def _ask(
-    engine: AsyncEngine, action: AuditAction, job: JobDetail, context: OperatorContext
+    engine: AsyncEngine,
+    action: AuditAction,
+    job: JobDetail,
+    context: OperatorContext,
+    operation_id: uuid.UUID,
 ) -> None:
     """Write the event that says the operator asked, committed before the engine acts."""
     async with unit_of_work(engine) as session:
@@ -105,82 +113,118 @@ async def _ask(
             operator_actor(),
             None,
             None,
-            job_operation_details(context, int(job.view.id), job.task),
+            job_operation_details(context, job.job_id, job.task),
             utc_now(),
+            operation_id,
         )
+
+
+async def _act_on_job(  # noqa: PLR0913 - what one retry or one cancel needs, said once
+    engine: AsyncEngine,
+    database_url: str,
+    job_id: int,
+    context: OperatorContext,
+    *,
+    action: AuditAction,
+    allowed: Callable[[JobDetail], bool],
+    refusal: str,
+    verb: str,
+    act: Callable[[QueueManager, JobDetail], Awaitable[JobRetried | JobCanceled | JobNotAllowed]],
+    warning: str | None,
+    dry_run: bool,
+) -> CommandResult:
+    """The steps of a retry and of a cancel: check, preview, ask, read again, let the engine act."""
+    async with unit_of_work(engine) as session:
+        job = await find_job(session, job_id)
+    if job is None:
+        return refused("no such job")
+    if not allowed(job):
+        return refused(f"the job is {job.view.status.value}: {refusal}")
+    if dry_run:
+        document: dict[str, object] = {"ok": True, "dry_run": True, "job_id": job.view.id}
+        lines: tuple[str, ...] = (f"would {verb} job {job.view.id} ({job.task})",)
+        if warning is not None:
+            document["warning"] = warning
+            lines = (*lines, warning)
+        return CommandResult(DONE_EXIT_CODE, document, lines)
+    operation_id = new_identifier()
+    await _ask(engine, action, job, context, operation_id)
+    # The pool opens first and the job is read again right before the engine acts, so a worker
+    # that took the job since is seen as late as possible (the engine does not check it).
+    async with open_job_manager(database_url) as manager:
+        async with unit_of_work(engine) as session:
+            current = await find_job(session, job_id)
+        if current is None:
+            return refused("the job was removed")
+        outcome = await act(manager, current)
+    return _outcome(outcome, job, verb, operation_id, warning)
 
 
 async def retry(
     engine: AsyncEngine, database_url: str, job_id: int, context: OperatorContext, *, dry_run: bool
 ) -> CommandResult:
-    async with unit_of_work(engine) as session:
-        job = await find_job(session, job_id)
-    if job is None:
-        return refused("no such job")
-    if not may_retry(job):
-        return refused(
-            f"the job is {job.view.status.value}: only a failed job, or a running one whose "
-            "worker is gone (stalled), is retried"
-        )
-    if dry_run:
-        return CommandResult(
-            DONE_EXIT_CODE,
-            {"ok": True, "dry_run": True, "job_id": job.view.id, "warning": RETRY_WARNING},
-            (f"would retry job {job.view.id} ({job.task})", RETRY_WARNING),
-        )
-    await _ask(engine, OPS_JOB_RETRY_REQUESTED, job, context)
-    # Read again just before acting: a worker may have taken the job since.
-    async with unit_of_work(engine) as session:
-        current = await find_job(session, job_id)
-    if current is None:
-        return refused("the job was removed")
-    async with open_job_manager(database_url) as manager:
-        outcome = await retry_job(manager, current, utc_now())
-    return _outcome(outcome, job, "retried", RETRY_WARNING)
+    return await _act_on_job(
+        engine,
+        database_url,
+        job_id,
+        context,
+        action=OPS_JOB_RETRY_REQUESTED,
+        allowed=may_retry,
+        refusal=(
+            "only a failed job, or a running one whose worker is gone (stalled) and that nobody "
+            "asked to abort, is retried"
+        ),
+        verb="retry",
+        act=lambda manager, job: retry_job(manager, job, utc_now()),
+        warning=RETRY_WARNING,
+        dry_run=dry_run,
+    )
 
 
 async def cancel(
     engine: AsyncEngine, database_url: str, job_id: int, context: OperatorContext, *, dry_run: bool
 ) -> CommandResult:
-    async with unit_of_work(engine) as session:
-        job = await find_job(session, job_id)
-    if job is None:
-        return refused("no such job")
-    if not may_cancel(job):
-        return refused(
-            f"the job is {job.view.status.value}: only a job that has not started is canceled; "
-            "a running job is not stopped by this command"
-        )
-    if dry_run:
-        return CommandResult(
-            DONE_EXIT_CODE,
-            {"ok": True, "dry_run": True, "job_id": job.view.id},
-            (f"would cancel job {job.view.id} ({job.task})",),
-        )
-    await _ask(engine, OPS_JOB_CANCEL_REQUESTED, job, context)
-    async with unit_of_work(engine) as session:
-        current = await find_job(session, job_id)
-    if current is None:
-        return refused("the job was removed")
-    async with open_job_manager(database_url) as manager:
-        outcome = await cancel_job(manager, current)
-    return _outcome(outcome, job, "canceled", None)
+    return await _act_on_job(
+        engine,
+        database_url,
+        job_id,
+        context,
+        action=OPS_JOB_CANCEL_REQUESTED,
+        allowed=may_cancel,
+        refusal=(
+            "only a job that has not started is canceled; a running job is not stopped by "
+            "this command"
+        ),
+        verb="cancel",
+        act=cancel_job,
+        warning=None,
+        dry_run=dry_run,
+    )
 
 
 def _outcome(
     outcome: JobRetried | JobCanceled | JobNotAllowed,
     job: JobDetail,
     verb: str,
+    operation_id: uuid.UUID,
     warning: str | None,
 ) -> CommandResult:
     match outcome:
         case JobRetried() | JobCanceled():
-            lines = (f"job {job.view.id} {verb}",) + ((warning,) if warning else ())
-            document: dict[str, object] = {"ok": True, "job_id": job.view.id, "result": verb}
-            if warning:
+            document: dict[str, object] = {
+                "ok": True,
+                "job_id": job.view.id,
+                "operation_id": operation_id,
+                "result": f"{verb} done",
+            }
+            lines: tuple[str, ...] = (
+                f"{verb} of job {job.view.id} done (operation {operation_id})",
+            )
+            if warning is not None:
                 document["warning"] = warning
+                lines = (*lines, warning)
             return CommandResult(DONE_EXIT_CODE, document, lines)
-        case JobNotAllowed(status=status):
-            return refused(f"the job is now {status.value}: the engine did not change it")
+        case JobNotAllowed(reason=reason):
+            return refused(f"the engine did not change job {job.view.id}: {reason}")
         case unreachable:
             assert_never(unreachable)

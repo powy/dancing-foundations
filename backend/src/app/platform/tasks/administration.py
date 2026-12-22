@@ -19,13 +19,16 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any
 
-from procrastinate.exceptions import ProcrastinateException
+from procrastinate.exceptions import UniqueViolation
 from procrastinate.manager import JobManager
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tasks.operations import STALLED_AFTER_SECONDS
 from app.platform.tasks.status import JobStatus, JobView, job_view
+
+# What the engine gives to change a job: the rest of the application names it, never imports it.
+QueueManager = JobManager
 
 # A running job whose worker is gone or has not beaten its heart lately, as the engine counts
 # it (`STALLED_AFTER_SECONDS`); the table is always aliased `j`.
@@ -65,6 +68,11 @@ class JobDetail:
     scheduled_at: dt.datetime | None
     argument_names: tuple[str, ...]
 
+    @property
+    def job_id(self) -> int:
+        """The engine's own number, which the engine's functions take."""
+        return int(self.view.id)
+
 
 @dataclass(frozen=True)
 class QueueFigures:
@@ -89,10 +97,9 @@ class JobCanceled:
 
 @dataclass(frozen=True)
 class JobNotAllowed:
-    """The job is not in a state the action allows; nothing was changed."""
+    """The engine was not asked, or refused: nothing was changed, and `reason` says why."""
 
-    status: JobStatus
-    stalled: bool
+    reason: str
 
 
 def _detail(row: dict[str, Any]) -> JobDetail:
@@ -115,7 +122,7 @@ def _detail(row: dict[str, Any]) -> JobDetail:
 async def list_jobs(
     session: AsyncSession, *, failed: bool, stalled: bool, limit: int
 ) -> list[JobDetail]:
-    """The failed jobs and the stalled ones, most recent first, up to `limit` of each kind asked."""
+    """The failed jobs and the stalled ones asked for, newest first, `limit` of them in all."""
     conditions = []
     if failed:
         conditions.append("j.status = 'failed'")
@@ -167,7 +174,13 @@ async def queue_figures(session: AsyncSession) -> QueueFigures:
 
 
 def may_retry(job: JobDetail) -> bool:
-    """A failed job, or a running one whose worker is gone."""
+    """A failed job, or a running one whose worker is gone and that nobody asked to abort.
+
+    The engine itself accepts any running job and puts a job asked to abort back as `failed`
+    rather than `todo`, so those two are refused here (ADR-0074, point 4).
+    """
+    if job.abort_requested:
+        return False
     return job.view.status is JobStatus.FAILED or job.view.stalled
 
 
@@ -179,21 +192,26 @@ def may_cancel(job: JobDetail) -> bool:
 async def retry_job(
     manager: JobManager, job: JobDetail, now: dt.datetime
 ) -> JobRetried | JobNotAllowed:
-    """Ask the engine to run the job again at once; the precondition is checked again here."""
+    """Ask the engine to run the job again at once; the precondition is checked again here.
+
+    The check and the engine's call are two steps on two connections, so a worker that takes a
+    stalled job in between is not seen: the window is the time of one round trip, and the caller
+    reads the job just before. A newer job holding the queueing key refuses the retry, which the
+    engine reports as a unique violation; an outage is raised, not returned.
+    """
     if not may_retry(job):
-        return JobNotAllowed(job.view.status, job.view.stalled)
-    await manager.retry_job_by_id_async(int(job.view.id), now)
+        return JobNotAllowed("the job is not in a state that can be retried")
+    try:
+        await manager.retry_job_by_id_async(job.job_id, now)
+    except UniqueViolation:
+        return JobNotAllowed("a newer job holds the queueing key of this one")
     return JobRetried()
 
 
 async def cancel_job(manager: JobManager, job: JobDetail) -> JobCanceled | JobNotAllowed:
     """Ask the engine to cancel a job that has not started; it refuses one a worker took since."""
     if not may_cancel(job):
-        return JobNotAllowed(job.view.status, job.view.stalled)
-    try:
-        canceled = await manager.cancel_job_by_id_async(int(job.view.id), abort=False)
-    except ProcrastinateException:
-        return JobNotAllowed(job.view.status, job.view.stalled)
-    if not canceled:
-        return JobNotAllowed(JobStatus.RUNNING, False)
+        return JobNotAllowed("the job is not waiting")
+    if not await manager.cancel_job_by_id_async(job.job_id, abort=False):
+        return JobNotAllowed("a worker took the job meanwhile")
     return JobCanceled()

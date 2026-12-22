@@ -21,11 +21,12 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.clock import utc_now
-from app.core.config import Settings, load_settings
+from app.core.config import Settings, invalid_setting_names, load_settings
 from app.core.database import (
     DatabaseNotConfiguredError,
     create_database_engine,
@@ -44,7 +45,7 @@ from app.core.startup import (
 from app.core.unit_of_work import unit_of_work
 from app.platform.email.api import outbox_backlog
 from app.platform.files.api import create_storage, reconcile_storage
-from app.platform.tasks.api import find_job, list_jobs, queue_figures
+from app.platform.tasks.api import list_jobs, queue_figures
 
 CHECK_TIMEOUT_SECONDS = 5.0
 STORAGE_TIMEOUT_SECONDS = 30.0
@@ -75,7 +76,7 @@ async def _attempt(name: str, limit_seconds: float, check: Callable[[], Awaitabl
 
 
 def _age_seconds(since: dt.datetime | None, now: dt.datetime) -> float | None:
-    return None if since is None else round((now - since).total_seconds(), 1)
+    return None if since is None else max(0.0, round((now - since).total_seconds(), 1))
 
 
 async def check_database(engine: AsyncEngine) -> Check:
@@ -145,8 +146,7 @@ async def check_recent_failures(engine: AsyncEngine) -> Check:
     """The latest failed jobs by identifier and task: a name to look at, never a payload."""
     async with unit_of_work(engine) as session:
         jobs = await list_jobs(session, failed=True, stalled=False, limit=RECENT_FAILURES)
-        shown = [await find_job(session, int(job.view.id)) for job in jobs]
-    recent = [{"id": job.view.id, "task": job.task} for job in shown if job is not None]
+    recent = [{"id": job.view.id, "task": job.task} for job in jobs]
     return Check(
         "recent_failures",
         "warning" if recent else "ok",
@@ -216,7 +216,14 @@ async def run(settings: Settings, *, as_json: bool) -> int:
 
 def main(arguments: Sequence[str] | None = None) -> None:
     parsed = parse_arguments(arguments)
-    settings = load_settings()
+    try:
+        settings = load_settings()
+    except ValidationError as error:
+        message = f"the settings are invalid: {', '.join(invalid_setting_names(error))}"
+        sys.stdout.write(
+            json.dumps({"ok": False, "error": message}) + "\n" if parsed.json else message + "\n"
+        )
+        sys.exit(FAILED_EXIT_CODE)
     configure_logging(settings.log_level)
     sys.exit(asyncio.run(run(settings, as_json=parsed.json)))
 

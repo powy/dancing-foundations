@@ -8,16 +8,16 @@ service would decide and writes nothing. The commands read the settings once, at
 
 import argparse
 import asyncio
-import logging
 import sys
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core.config import Settings, load_settings
+from app.core.config import Settings, invalid_setting_names, load_settings
 from app.core.database import DatabaseNotConfiguredError, create_database_engine
 from app.core.logs import configure_logging
 from app.core.operator import (
@@ -26,6 +26,7 @@ from app.core.operator import (
     operator_context,
 )
 from app.operations import accounts, files, jobs, organizations
+from app.operations.jobs import RETRY_WARNING
 from app.operations.result import (
     REFUSED_EXIT_CODE,
     CommandResult,
@@ -33,11 +34,21 @@ from app.operations.result import (
     render,
 )
 
-logger = logging.getLogger(__name__)
-
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 500
 CONFIRMATION_WORD = "yes"
+# The commands that change something: exactly those that take `_add_write_options`; a test
+# checks that each refuses to run without an operator and a reason.
+CHANGING_COMMANDS = frozenset(
+    {
+        ("jobs", "retry"),
+        ("jobs", "cancel"),
+        ("accounts", "block"),
+        ("accounts", "unblock"),
+        ("accounts", "revoke-sessions"),
+        ("accounts", "start-deletion"),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -50,7 +61,7 @@ class Invocation:
 
     @property
     def changes_something(self) -> bool:
-        return hasattr(self.arguments, "reason")
+        return (self.group, self.command) in CHANGING_COMMANDS
 
 
 def _limit(value: str) -> int:
@@ -147,12 +158,16 @@ def plan_text(invocation: Invocation, settings: Settings) -> str:
         ),
         "-",
     )
-    return (
+    plan = (
         f"environment: {settings.environment.value}\n"
         f"action: {invocation.group} {invocation.command}\n"
         f"target: {target}\n"
         f"reason: {invocation.arguments.reason}"
     )
+    # A retry may repeat an external effect: said before it runs, not after (ADR-0074, point 4).
+    if (invocation.group, invocation.command) == ("jobs", "retry"):
+        return f"{plan}\nwarning: {RETRY_WARNING}"
+    return plan
 
 
 def confirmation_refusal(
@@ -166,27 +181,38 @@ def confirmation_refusal(
     return None if answer().strip().lower() == CONFIRMATION_WORD else "not confirmed"
 
 
+class UnknownCommandError(Exception):
+    """The parser accepted a command that `execute` has no case for: a bug of this module."""
+
+
 async def execute(
     invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
 ) -> CommandResult:
-    """Run one command on the engine."""
-    arguments = invocation.arguments
-    if invocation.group == "jobs":
-        return await _jobs(invocation, engine, settings, context)
-    if invocation.group == "accounts":
-        return await _accounts(invocation, engine, settings, context)
-    if invocation.group == "organizations":
-        return await organizations.members(engine, arguments.organization_id)
-    return await files.reconcile(engine, settings)
+    """Run one command on the engine; every command the parser knows has its own case."""
+    if invocation.changes_something and context is None:
+        return refused("this command needs an operator and a reason")
+    match invocation.group:
+        case "jobs":
+            return await _jobs(invocation, engine, settings, context)
+        case "accounts":
+            return await _accounts(invocation, engine, settings, context)
+        case "organizations":
+            return await organizations.members(engine, invocation.arguments.organization_id)
+        case "files":
+            return await files.reconcile(engine, settings)
+        case _:
+            raise UnknownCommandError(invocation.group)
 
 
 async def _jobs(
     invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
 ) -> CommandResult:
     arguments = invocation.arguments
-    database_url = settings.database_url
-    match invocation.command:
-        case "list":
+    if settings.database_url is None:
+        return refused("the database is not configured (APP_DATABASE_URL)")
+    database_url = settings.database_url.get_secret_value()
+    match (invocation.command, context):
+        case ("list", _):
             both = not arguments.failed and not arguments.stalled
             return await jobs.list_failed_or_stalled(
                 engine,
@@ -194,51 +220,50 @@ async def _jobs(
                 stalled=arguments.stalled or both,
                 limit=arguments.limit,
             )
-        case "show":
+        case ("show", _):
             return await jobs.show(engine, arguments.job_id)
-        case "retry" | "cancel" if context is not None and database_url is not None:
-            action = jobs.retry if invocation.command == "retry" else jobs.cancel
-            return await action(
-                engine,
-                database_url.get_secret_value(),
-                arguments.job_id,
-                context,
-                dry_run=arguments.dry_run,
+        case ("retry", OperatorContext() as operator):
+            return await jobs.retry(
+                engine, database_url, arguments.job_id, operator, dry_run=arguments.dry_run
+            )
+        case ("cancel", OperatorContext() as operator):
+            return await jobs.cancel(
+                engine, database_url, arguments.job_id, operator, dry_run=arguments.dry_run
             )
         case _:
-            return refused("this command needs an operator and the database")
+            raise UnknownCommandError(invocation.command)
 
 
 async def _accounts(
     invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
 ) -> CommandResult:
     arguments = invocation.arguments
-    if invocation.command == "find":
-        return await accounts.find(
-            engine, account_id=arguments.account_id, address=arguments.address
-        )
-    if context is None:
-        return refused("this command needs an operator")
-    match invocation.command:
-        case "block":
+    match (invocation.command, context):
+        case ("find", _):
+            return await accounts.find(
+                engine, account_id=arguments.account_id, address=arguments.address
+            )
+        case ("block", OperatorContext() as operator):
             action = accounts.block
-        case "unblock":
+        case ("unblock", OperatorContext() as operator):
             action = accounts.unblock
-        case "revoke-sessions":
+        case ("revoke-sessions", OperatorContext() as operator):
             action = accounts.revoke
-        case _:
+        case ("start-deletion", OperatorContext() as operator):
             language = arguments.language or settings.enabled_locales[0]
             if language not in settings.enabled_locales:
                 return refused("the language is not one the application offers")
             return await accounts.start_deletion(
                 engine,
                 arguments.account_id,
-                context,
+                operator,
                 language=language,
                 public_url_is_set=settings.public_url is not None,
                 dry_run=arguments.dry_run,
             )
-    return await action(engine, arguments.account_id, context, dry_run=arguments.dry_run)
+        case _:
+            raise UnknownCommandError(invocation.command)
+    return await action(engine, arguments.account_id, operator, dry_run=arguments.dry_run)
 
 
 async def run(
@@ -262,8 +287,9 @@ def main(arguments: Sequence[str] | None = None) -> None:
     as_json = invocation.arguments.json
     try:
         settings = load_settings()
-    except ValidationError:
-        sys.stdout.write(render(refused("the settings are invalid"), as_json=as_json))
+    except ValidationError as error:
+        names = ", ".join(invalid_setting_names(error))
+        sys.stdout.write(render(refused(f"the settings are invalid: {names}"), as_json=as_json))
         sys.exit(REFUSED_EXIT_CODE)
     configure_logging(settings.log_level)
     context: OperatorContext | None = None
@@ -282,7 +308,10 @@ def main(arguments: Sequence[str] | None = None) -> None:
             sys.exit(REFUSED_EXIT_CODE)
     try:
         result = asyncio.run(run(invocation, settings, context))
-    except DatabaseNotConfiguredError:
-        result = refused("APP_DATABASE_URL is not set")
+    except (DatabaseNotConfiguredError, SQLAlchemyError, OSError) as error:
+        # Only the kind of failure: an error's text can name a host or hold a value.
+        result = refused(
+            f"the database is not configured or not reachable ({type(error).__name__})"
+        )
     sys.stdout.write(render(result, as_json=as_json))
     sys.exit(result.exit_code)

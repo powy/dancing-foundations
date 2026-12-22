@@ -53,6 +53,8 @@ async def find(
 ) -> CommandResult:
     """Show one account by identifier or by address; the address is masked in the answer."""
     async with unit_of_work(engine) as session:
+        if account_id is not None and address is not None:
+            return refused("give --id or --email, not both")
         if account_id is not None:
             found = await find_account_by_id(session, account_id)
         elif address is not None:
@@ -76,9 +78,9 @@ def _describe(
 ) -> CommandResult:
     """The result of one account action, from the service's outcome."""
     match outcome:
-        case Done(account_id=account_id, count=count):
+        case Done(account_id=account_id, operation_id=operation_id, count=count):
             prefix = "would " if dry_run else ""
-            suffix = f" ({count} sessions removed)" if count else ""
+            suffix = f" ({count} sessions {'would be ' if dry_run else ''}removed)" if count else ""
             line = f"{prefix}{verb} {account_id}{suffix}"
             return CommandResult(
                 DONE_EXIT_CODE,
@@ -86,6 +88,7 @@ def _describe(
                     "ok": True,
                     "dry_run": dry_run,
                     "account_id": account_id,
+                    "operation_id": operation_id,
                     "sessions_removed": count,
                 },
                 (line,),
