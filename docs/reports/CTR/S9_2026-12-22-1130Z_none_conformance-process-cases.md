@@ -16,7 +16,7 @@ The suite stays a black box: its container is given the container engine's socke
 - To confirm: the shutdown cases use `api-stop` directly (plain HTTP, not behind the proxy) with a drain of 3 seconds, and the request in progress is a sign-in whose body is sent in two parts, since the production image has no slow route or stream. The stream of the pytest test has no counterpart here.
 - To confirm: the "behind" database is made by deleting one row of `alembic_version`, which is specific to the reference's migration tool; ADR-0214 says another backend supplies its own fixture. The case text is neutral. The alternative was a migration command in `contract/commands.md`, which does not exist yet.
 - To confirm: the refusal cases assert a non-zero exit only (the log text is not contract) and show the logs on failure; the control case, `CONF-PROC-010`, is what shows the refusals are the application's.
-- To confirm: `conformance/process/` is not in a serial group of its own (CTR-R30 says it should be): the cases use processes of their own, the files run beside the others. The alternative is a second Vitest project with no file parallelism.
+- To confirm: `conformance/process/` is its own Vitest project with no file parallelism (CTR-R30, ADR-0124 rule 9): its files run one after the other, but beside the project of the other cases, not after it, since the cases use processes of their own.
 - To confirm: ADR-0214 is numbered 0214 and Proposed; `CTR-S9` stays `todo` since the consumer-application run and the fuzzing job remain.
 
 ## Findings
@@ -25,6 +25,7 @@ The suite stays a black box: its container is given the container engine's socke
 ## Open points
 - Not built here: the fuzzing job (the next item of the stack) and the run against the consumer application (see the previous report).
 - The suite's helpers read the environment in two places (`containers.ts`, `instances.ts`), and `DOCKER_GID` falls back to 0 when the socket is missing; both are left as they are.
+- `contract/commands.md` says `serve` exits `0` after an ordered stop, while `CONF-PROC-006` also accepts `143` (the signal re-raised); the two should be aligned.
 - A backend other than the reference must supply a "behind" fixture of its own.
 
 ## How to check
@@ -35,4 +36,4 @@ The suite stays a black box: its container is given the container engine's socke
 ## Verification
 - `mise run conformance`: 34 files, 191 cases passed.
 - Fault, drain of 0: `FAIL process/shutdown.test.ts > CONF-PROC-004 ... AssertionError: expected 0.165 to be greater than or equal to 2.5` (the other shutdown cases passed). Fault, `api-behind` on the migrated database: `× CONF-PROC-008: refuses a database that is behind the code 61000ms` (the process kept running). Both runs were before the review's fixes to the tolerance (now 0.3 s) and the control case.
-- Review: the correctness reviewer found that the refusal cases passed on any non-zero exit (fixed with the control case and the logs), a missing error listener in the probe, a loose drain margin, an accepted status below 500, an understated ADR and the missing serial group (left, above); the design reviewer found stale "addresses only" statements (fixed), an unused log reader (now used), a vacuous assertion (removed) and duplicated helpers (left). The arbiter's triage of these found no blocking finding open.
+- Review: the correctness reviewer found that the refusal cases passed on any non-zero exit (fixed with the control case and the logs), a missing error listener in the probe, a loose drain margin, an accepted status below 500, an understated ADR and the missing serial group (fixed); the design reviewer found stale "addresses only" statements (fixed), an unused log reader (now used), a vacuous assertion (removed) and duplicated helpers (left). The arbiter's triage of these found no blocking finding open.
