@@ -19,6 +19,7 @@ from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.personal import create_personal_organization
 from app.platform.organizations.routes import router
 from app.platform.organizations.service import OrganizationCleanup, lock_role_for_write
+from app.platform.organizations.work import Lock, organization_unit_of_work
 
 __all__ = [
     "Action",
@@ -31,7 +32,9 @@ __all__ = [
     "can",
     "find_organization_context",
     "invitation_router",
+    "Lock",
     "lock_role_for_write",
+    "organization_unit_of_work",
     "create_personal_organization",
     "end_membership_for_deletion",
     "organization_ids_of",

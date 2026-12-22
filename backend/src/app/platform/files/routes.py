@@ -65,7 +65,7 @@ FileName = Annotated[
         pattern=r"^[^\x00]*$",
     ),
 ]
-_PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
+_PRIVATE = {"Cache-Control": {"description": "`private, no-store`.", "schema": {"type": "string"}}}
 STORAGE_PATH = "/api/storage"
 MAX_TYPE_LENGTH = 255
 

@@ -196,7 +196,7 @@ def test_an_owner_invites_an_address_and_the_email_waits_in_the_outbox(
     assert (body["email"], body["role"]) == ("guest@example.org", "admin")
     assert set(body) == {"id", "email", "role", "created_at", "expires_at"}
     assert body["expires_at"].endswith("Z")
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] == "private, no-store"
     ((recipient, subject, text, html),) = owner_query(
         cloned_database,
         "SELECT recipient, subject, text_body, html_body FROM email_outbox WHERE status = 'queued'",

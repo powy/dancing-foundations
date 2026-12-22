@@ -155,7 +155,7 @@ def test_an_account_creates_an_organization_and_becomes_its_owner(
     assert (body["is_personal"], body["role"], body["version"]) == (False, "owner", 1)
     assert response.headers["location"] == f"{ORGANIZATIONS}/{body['id']}"
     assert response.headers["etag"] == '"1"'
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] == "private, no-store"
     assert owner_query(
         cloned_database,
         f"SELECT is_personal, name, version FROM organizations WHERE id = '{body['id']}'",  # noqa: S608
@@ -237,7 +237,7 @@ def test_a_member_reads_the_organization_with_its_role_and_version(
     assert response.status_code == 200
     assert response.json() == created
     assert response.headers["etag"] == '"1"'
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] == "private, no-store"
 
 
 @pytest.mark.req("CONF-ORG-003")
@@ -372,7 +372,7 @@ def test_the_right_to_rename_follows_the_role(
     ) == [expected]
     if status == 403:
         assert response.json()["code"] == "forbidden"
-        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["cache-control"] == "private, no-store"
 
 
 @pytest.mark.req("CASE-ORG-008")
@@ -510,7 +510,7 @@ def test_an_owner_makes_a_second_owner_and_the_answer_names_the_role(
 
     assert response.status_code == 200
     assert response.json() == {"account_id": other_id, "role": "owner"}
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] == "private, no-store"
     assert roles_of(cloned_database, organization_id) == {owner_id: "owner", other_id: "owner"}
 
 
@@ -770,7 +770,7 @@ def test_a_member_of_any_role_leaves_when_another_owner_remains(
 
     assert response.status_code == 204
     assert response.content == b""
-    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Cache-Control"] == "private, no-store"
     assert roles_of(cloned_database, organization_id) == {owner_id: "owner"}
 
 
@@ -1034,7 +1034,7 @@ def test_an_owner_deletes_the_organization_with_its_members_and_invitations_and_
 
     assert deleted.status_code == 204
     assert deleted.content == b""
-    assert deleted.headers["cache-control"] == "no-store"
+    assert deleted.headers["cache-control"] == "private, no-store"
     assert counts_for(cloned_database, organization_id) == (0, 0, 0)
     assert counts_for(cloned_database, other_id) == (1, 1, 1)
     assert counts_for(cloned_database, personal_id) == (1, 1, 0)
