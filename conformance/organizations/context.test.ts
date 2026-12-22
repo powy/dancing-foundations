@@ -117,7 +117,9 @@ describe("the routes under /api/orgs/{organization_id}", () => {
     }
 
     expect(
-      answers.filter((a) => a[2] !== 401 || a[3] !== "private, no-store" || a[4] !== "unauthenticated"),
+      answers.filter(
+        (a) => a[2] !== 401 || a[3] !== "private, no-store" || a[4] !== "unauthenticated",
+      ),
     ).toEqual([]);
   });
 });
