@@ -21,6 +21,7 @@ from app.platform.files.service import (
     mark_ready,
     read_file,
     read_ready_files,
+    touch_ready_file,
 )
 from app.platform.files.setup import create_storage
 from app.platform.files.transfers import Download, open_download
@@ -52,6 +53,7 @@ __all__ = [
     "mark_ready",
     "read_file",
     "read_ready_files",
+    "touch_ready_file",
     "reconcile_storage",
     "router",
     "storage_key_of",

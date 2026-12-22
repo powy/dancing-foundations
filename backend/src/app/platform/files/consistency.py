@@ -1,4 +1,4 @@
-"""Keeping the rows and the objects consistent: the three jobs of ADR-0059.
+"""Keeping the rows and the objects consistent: the jobs of ADR-0059.
 
 - `cleanup_stale_uploads`: a `pending` row that stayed so for the delay of the retention table
   becomes `deleting`. It races an upload on the same atomic move (see `service.expire_stale_pending`).
@@ -89,7 +89,7 @@ async def cleanup_unattached_files(
     for policy, definition in sorted(UPLOAD_POLICIES.items()):
         if definition.link is None:
             continue
-        link_table, link_column = definition.link.split(".")
+        link_table, link_column = definition.link.table, definition.link.column
         for _ in range(MAX_BATCHES):
             async with session_factory() as session, session.begin():
                 marked = await expire_unattached(
@@ -97,7 +97,7 @@ async def cleanup_unattached_files(
                     policy=policy,
                     link_table=link_table,
                     link_column=link_column,
-                    created_before=now - delay,
+                    ready_before=now - delay,
                     now=now,
                     limit=BATCH_SIZE,
                 )

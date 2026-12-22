@@ -28,6 +28,7 @@ from app.platform.files.api import (
     File,
     mark_many_deleting,
     read_file,
+    touch_ready_file,
 )
 
 ATTACHMENT_POLICY = "item_attachment"
@@ -75,18 +76,16 @@ async def item_exists(
     return found is not None
 
 
-async def _lock_item(
-    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID, *, exclusive: bool
-) -> bool:
-    """Lock the item's row, shared to link a file to it and exclusive to delete it; `False` when absent.
+async def _lock_item(session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID) -> bool:
+    """Lock the item's row to link a file to it or to delete it; `False` when absent.
 
-    So an attachment and the deletion of its item wait for each other instead of failing on the
-    reference (ADR-0069).
+    So two attachments count one after the other, and an attachment and the deletion of its item
+    wait for each other instead of failing on the reference (ADR-0069).
     """
     found = await session.scalar(
         select(Item.id)
         .where(Item.organization_id == organization_id, Item.id == item_id)
-        .with_for_update(read=not exclusive)
+        .with_for_update()
     )
     return found is not None
 
@@ -116,13 +115,13 @@ async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
 ) -> StoredAttachment | ItemNotFound | FileNotAttachable | AlreadyAttached | AttachmentLimitReached:
     """Link a `ready` file to an item that has fewer than `max_attachments` of them.
 
-    The item's row is locked exclusively, so two attachments of one item count one after the
-    other and the limit holds; the file's row is locked too, so the cleanup of the files never
-    attached cannot move it between the check and the link (ADR-0059, ADR-0069).
+    The item's row is locked, so two attachments of one item count one after the other and the
+    limit holds. The file is written once linked, so of this and the cleanup of the files never
+    attached exactly one wins (ADR-0059, ADR-0069).
     """
-    if not await _lock_item(session, organization_id, item_id, exclusive=True):
+    if not await _lock_item(session, organization_id, item_id):
         return ItemNotFound()
-    stored = await read_file(session, file_id=file_id, organization_id=organization_id, lock=True)
+    stored = await read_file(session, file_id=file_id, organization_id=organization_id)
     if (
         stored is None
         or stored.state != READY
@@ -146,14 +145,16 @@ async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
         created_at=now,
     )
     try:
-        # A savepoint: the unique key decides a race between two attachments of one file.
+        # A savepoint: the unique key decides a race between two attachments of one file. The
+        # link comes first and the file's row is written after it, so a detachment waiting on
+        # the same link never meets us holding the file (no deadlock); the write is what makes a
+        # cleanup that read the file before this link re-read it and leave it alone.
         async with session.begin_nested():
             session.add(row)
             await session.flush()
-            # The insert may have waited for the link of a file that was being deleted: read the
-            # state again, now that the other transaction is over (ADR-0059).
-            await session.refresh(stored)
-            if stored.state != READY:
+            if not await touch_ready_file(
+                session, file_id=file_id, organization_id=organization_id, now=now
+            ):
                 raise _FileGone
     except _FileGone:
         return FileNotAttachable()
@@ -296,7 +297,7 @@ async def delete_item_with_attachments(
     The links go first, since they refer to the item. They are removed in a savepoint, undone when
     the version no longer matches: a refused deletion leaves the attachments where they were.
     """
-    if not await _lock_item(session, organization_id, item_id, exclusive=True):
+    if not await _lock_item(session, organization_id, item_id):
         return False
     async with session.begin_nested() as savepoint:
         await detach_all_of_item(session, organization_id, item_id, now)

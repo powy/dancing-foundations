@@ -288,7 +288,12 @@ describe("the attachments of an item", () => {
       headers: withSession(owner.cookie),
     });
     const accepted = await attached(owner.cookie, organization.id, item.id, extra);
+    const listed = await itemsListAttachments({
+      path: { organization_id: organization.id, item_id: item.id },
+      headers: withSession(owner.cookie),
+    });
 
+    expect(listed.data?.attachments).toHaveLength(3);
     expect(refused.response?.status).toBe(409);
     expect(refused.response?.headers.get("content-type")).toContain("application/problem+json");
     expect((refused.error as { code: string }).code).toBe("attachment_limit_reached");
@@ -334,7 +339,15 @@ describe("the attachments of an item", () => {
     expect(first.data?.next_cursor).toEqual(expect.any(String));
     expect(second.data?.attachments.map((a) => a.id)).toEqual(ids.slice(2));
     expect(second.data?.next_cursor).toBeNull();
-    expect(foreign.response?.status).toBe(422);
-    expect(garbage.response?.status).toBe(422);
+    for (const refused of [foreign, garbage]) {
+      expect(refused.response?.status).toBe(422);
+      expect((refused.error as { code: string; errors: { location: string[] }[] }).code).toBe(
+        "validation_failed",
+      );
+      expect((refused.error as { errors: { location: string[] }[] }).errors[0]?.location).toEqual([
+        "query",
+        "cursor",
+      ]);
+    }
   });
 });

@@ -23,11 +23,12 @@ from test_file_transfers import PNG, stored_keys, upload_in_api_mode
 from test_items import add_item, items_of
 
 from app.core.clock import utc_now
-from app.core.database import create_session_factory
+from app.core.database import Base, create_session_factory
 from app.core.storage import LocalFileStorage
 from app.features.items import attachments
-from app.features.items.attachments import AttachmentLimitReached, delete_item_with_attachments
+from app.features.items.attachments import delete_item_with_attachments
 from app.platform.files.consistency import cleanup_unattached_files, remove_marked_files
+from app.platform.files.policies import UPLOAD_POLICIES
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -221,26 +222,62 @@ def test_the_cleanup_marks_only_the_old_files_nothing_linked_and_the_task_remove
     assert len(stored_keys(storage_folder)) == 1
 
 
-@pytest.mark.req("CONF-FILES-012")
-def test_an_item_at_its_limit_refuses_the_next_file_and_links_nothing(
+def test_every_upload_policy_link_names_a_real_column() -> None:
+
+    for policy in UPLOAD_POLICIES.values():
+        if policy.link is not None:
+            assert policy.link.column in Base.metadata.tables[policy.link.table].c
+
+
+@pytest.mark.req("CASE-FILES-015")
+def test_two_attachments_at_once_to_an_item_with_room_for_one_attach_exactly_one(
     api: TestClient, cloned_database: ClonedDatabase, owner: str
 ) -> None:
     item = an_item(cloned_database, owner)
-    first, _ = upload_in_api_mode(api, owner, PNG)
-    second, _ = upload_in_api_mode(api, owner, PNG + b"1")
-    attach(api, owner, item, first)
+    files = [upload_in_api_mode(api, owner, PNG + bytes([n]))[0] for n in range(2)]
+    account_id = owner_query(
+        cloned_database, f"SELECT account_id FROM memberships WHERE organization_id = '{owner}'"
+    )[0][0]
 
-    async def attach_second(limit: int) -> object:
-        async with business_session(cloned_database) as session:
+    async def attach_file(file_id: str) -> object:
+        async with business_session(cloned_database) as session, session.begin():
             return await attachments.attach(
                 session,
                 organization_id=uuid.UUID(owner),
                 item_id=uuid.UUID(item),
-                file_id=uuid.UUID(second),
-                account_id=uuid.uuid7(),
+                file_id=uuid.UUID(file_id),
+                account_id=uuid.UUID(str(account_id)),
                 now=utc_now(),
-                max_attachments=limit,
+                max_attachments=1,
             )
 
-    assert isinstance(asyncio.run(attach_second(1)), AttachmentLimitReached)
+    async def both() -> list[object]:
+        return list(await asyncio.gather(*(attach_file(file_id) for file_id in files)))
+
+    outcomes = asyncio.run(both())
+
+    assert sorted(type(outcome).__name__ for outcome in outcomes) == [
+        "AttachmentLimitReached",
+        "StoredAttachment",
+    ]
     assert links_of(cloned_database, item) == 1
+
+
+@pytest.mark.req("CASE-FILES-014")
+def test_attaching_a_file_written_long_ago_makes_it_recent_so_the_cleanup_leaves_it(
+    api: TestClient, cloned_database: ClonedDatabase, owner: str
+) -> None:
+    item = an_item(cloned_database, owner)
+    file_id, _ = upload_in_api_mode(api, owner, PNG)
+    owner_query(
+        cloned_database,
+        f"UPDATE files SET updated_at = now() - interval '2 days' WHERE id = '{file_id}'",
+    )
+
+    attach(api, owner, item, file_id)
+
+    rows = owner_query(
+        cloned_database,
+        f"SELECT updated_at > now() - interval '1 hour' FROM files WHERE id = '{file_id}'",
+    )
+    assert rows[0][0] is True
