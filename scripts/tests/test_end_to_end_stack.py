@@ -87,7 +87,7 @@ def test_the_worker_is_the_image_of_the_api_run_after_the_migration_with_its_set
     assert "ports" not in worker
 
 
-def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite_and_the_sign_up_flag(
+def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite(
     repository_root: Path,
 ) -> None:
     mail = yaml.safe_load((repository_root / MAIL_FILE).read_text(encoding="utf-8"))

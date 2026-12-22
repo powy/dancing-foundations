@@ -46,8 +46,6 @@ from app.platform.accounts.routes import password_hashing_of
 
 logger = logging.getLogger(__name__)
 
-# No release flag: signing in needs an account, and only the sign-up routes (behind `sign_up`)
-# make one.
 router = api_router()
 
 MAX_EMAIL_LENGTH = 320

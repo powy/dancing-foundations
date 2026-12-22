@@ -90,8 +90,6 @@ from app.platform.organizations.service import (
 
 MAX_NAME_LENGTH = 100
 
-# No release flag: creating an organization needs a session, and only sign-up (behind `sign_up`)
-# makes an account.
 router = api_router()
 
 # A name is what a person typed, without the spaces around it, and never empty.

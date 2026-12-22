@@ -1,12 +1,11 @@
 # The end-to-end stack with mail: the pages of sign-up need an email to be read. It is added to
-# `docker-compose.yml` (`docker compose -f docker-compose.yml -f mail.yml`) and changes four things:
+# `docker-compose.yml` (`docker compose -f docker-compose.yml -f mail.yml`) and changes these things:
 #
 # - Mailpit catches what the worker sends (ADR-0020), and the suite reads it through Mailpit's
 #   HTTP interface at `MAILPIT_URL`. Nothing leaves the machine, and no port is published.
 # - The worker sends through plain SMTP, which the application refuses in production (the
 #   provider's adapter is the production way), so the worker alone runs as `development`.
 #   The API stays in its production settings.
-# - Sign-up is behind its release flag (ADR-0089): the stack turns it on.
 services:
   # The same image as the development services (`infra/docker-compose.yml`).
   mailpit:

@@ -59,8 +59,6 @@ from app.platform.tasks.api import enqueue
 
 logger = logging.getLogger(__name__)
 
-# No release flag, like sign-in: deleting needs a session, and only sign-up (behind `sign_up`)
-# makes an account.
 router = api_router()
 
 
