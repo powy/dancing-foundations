@@ -29,6 +29,7 @@ from typing import Annotated, assert_never
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+from foundation_auth.emails import normalize_email
 from foundation_auth.oidc import (
     Expected,
     Identity,
@@ -71,6 +72,7 @@ from foundation_auth.sessions import (
     set_cookie_header,
 )
 from foundation_auth.sign_in import Occasion, OpenSession
+from foundation_auth.tokens import issue_token
 from pydantic import BaseModel, ConfigDict
 
 from app.core.clock import utc_now
@@ -88,10 +90,12 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
-from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
+from app.platform.accounts.auth_emails import OutboxEmails
 from app.platform.accounts.oidc.adapter import OidcAdapter, ProviderError
 from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
+from app.platform.accounts.routes import email_context
 from app.platform.accounts.sign_in_routes import NO_STORE
+from app.platform.email.api import is_sendable_address
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +120,15 @@ def binding_cookie(settings: Settings) -> SessionCookieSettings:
     """The binding cookie: `__Host-oidc` where the session cookie is `__Host-session`."""
     prefix = "__Host-" if settings.session_cookie_secure else ""
     return SessionCookieSettings(name=f"{prefix}oidc", secure=settings.session_cookie_secure)
+
+
+def sign_up_cookie(settings: Settings) -> SessionCookieSettings:
+    """The cookie that binds the link of a provider sign-up to the browser that signed in: it
+    lives as long as the link, and `__Host-oidc-sign-up` where the session cookie is `__Host-`."""
+    prefix = "__Host-" if settings.session_cookie_secure else ""
+    return SessionCookieSettings(
+        name=f"{prefix}oidc-sign-up", secure=settings.session_cookie_secure
+    )
 
 
 def require_oidc(request: Request) -> OidcAdapter:
@@ -431,24 +444,37 @@ async def _ask_for_sign_up(
     # FLAG-CLEANUP(sign_up): drop the test of the flag; sign-up through a provider is always on.
     if SIGN_UP.name not in settings.enabled_flags or settings.public_url is None:
         return _redirect(settings, SIGN_IN_PAGE)
-    context = EmailContext(
-        public_url=settings.public_url,
-        application=settings.application_name,
-        link_lifetime_seconds=settings.sign_up_link_lifetime_seconds,
-    )
+    address = None if identity.email is None else normalize_email(identity.email)
+    if address is None or not identity.email_verified or not is_sendable_address(address):
+        logger.warning("an identity provider announced no usable verified address: no email sent")
+        return _redirect(settings, SIGN_IN_PAGE)
+    # Like a password sign-up, every email is counted by its address (ADR-0085); over the limit
+    # nothing is sent and the answer is the same, so it tells nobody anything.
+    decision = await count_attempt(request, Operation.SIGN_UP, address)
+    if isinstance(decision, Response):
+        return _redirect(settings, SIGN_IN_PAGE)
+    if isinstance(decision, Limited):
+        return _redirect(settings, CHECK_EMAIL_PAGE)
+    # The link must be used in the browser that signed in: it holds the other half of the pair.
+    browser = issue_token()
+    lifetime = settings.sign_up_link_lifetime_seconds
     async with unit_of_work(engine_of(request)) as session:
         outcome = await request_provider_sign_up(
             session,
-            OutboxEmails(context),
+            OutboxEmails(email_context(settings, settings.public_url)),
             ProviderSignUpAsked(
-                issuer=issuer, identity=identity, language=settings.enabled_locales[0]
+                issuer=issuer,
+                identity=identity,
+                language=settings.enabled_locales[0],
+                browser_hash=browser.token_hash,
             ),
             utc_now(),
-            timedelta(seconds=settings.sign_up_link_lifetime_seconds),
+            timedelta(seconds=lifetime),
         )
     match outcome:
         case ProviderSignUpAnswered():
-            return _redirect(settings, CHECK_EMAIL_PAGE)
+            cookie = set_cookie_header(sign_up_cookie(settings), browser.value, lifetime)
+            return _redirect(settings, CHECK_EMAIL_PAGE, cookie=cookie)
         case ProviderAddressNotUsable():
             logger.warning("an identity provider announced no verified address: no email sent")
             return _redirect(settings, SIGN_IN_PAGE)

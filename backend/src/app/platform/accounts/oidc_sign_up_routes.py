@@ -12,6 +12,7 @@ import uuid
 
 from fastapi import Depends, Request, Response
 from foundation_auth.oidc_sign_up import ProviderSignUpCompletion, complete_provider_sign_up
+from foundation_auth.sessions import clear_cookie_header, cookie_token
 from foundation_auth.sign_up import SignUpCompleted, SignUpOutcome
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,7 +24,7 @@ from app.core.problem_codes import CONFLICT, FIELD_INVALID_CHOICE, INVALID_LINK
 from app.core.problem_openapi import problem_responses
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
-from app.platform.accounts.oidc_routes import require_oidc
+from app.platform.accounts.oidc_routes import require_oidc, sign_up_cookie
 from app.platform.accounts.profiles import create_profile
 from app.platform.accounts.routes import (
     AccountCreated,
@@ -44,8 +45,8 @@ router = api_router(dependencies=[Depends(require_oidc), Depends(require_flag(SI
     operation_id="auth_oidc_sign_up_complete",
     status_code=201,
     response_model=AccountCreated,
-    # 400: the link is unknown, used or expired; 409: an account with the address, or with the
-    # provider's sign-in method, appeared since the link was sent.
+    # 400: the link is unknown, used, expired, for another browser, or its sign-in method is held
+    # since it was sent; 409: an account with the address appeared since the link was sent.
     responses=problem_responses(INVALID_LINK, CONFLICT),
 )
 async def complete(body: ProviderSignUpCompleteRequest, request: Request) -> Response:
@@ -68,11 +69,20 @@ async def complete(body: ProviderSignUpCompleteRequest, request: Request) -> Res
     async with unit_of_work(engine_of(request)) as session:
         outcome = await complete_provider_sign_up(
             session,
-            ProviderSignUpCompletion(token_value=body.token, request_id=current_request_id.get()),
+            ProviderSignUpCompletion(
+                token_value=body.token,
+                browser_value=cookie_token(
+                    "; ".join(request.headers.getlist("cookie")) or None, sign_up_cookie(settings)
+                ),
+                request_id=current_request_id.get(),
+            ),
             now,
             settings.session_lifetimes(),
             on_account_created,
         )
         if not isinstance(outcome, SignUpCompleted):
             raise RollBack
-    return answer_for(outcome, settings, now)
+    response = answer_for(outcome, settings, now)
+    # The binding has done its work once the account exists.
+    response.headers.append("Set-Cookie", clear_cookie_header(sign_up_cookie(settings)))
+    return response

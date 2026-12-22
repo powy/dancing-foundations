@@ -73,6 +73,7 @@ auth_tokens = Table(
     Column("language", Text),
     Column("issuer", Text),
     Column("subject", Text),
+    Column("browser_hash", LargeBinary),
     Column("created_at", DateTime(timezone=True)),
     Column("expires_at", DateTime(timezone=True)),
     Column("consumed_at", DateTime(timezone=True)),

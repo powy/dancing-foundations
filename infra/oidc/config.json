@@ -67,6 +67,16 @@
       ]
     },
     {
+      "issuerId": "malformed-address",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {"sub": "subject-malformed", "email": "john@corp", "email_verified": true, "auth_time": 1000}
+        }
+      ]
+    },
+    {
       "issuerId": "no-address",
       "requestMappings": [
         {"requestParam": "code", "match": "*", "claims": {"sub": "subject-no-address", "auth_time": 1000}}

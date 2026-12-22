@@ -40,6 +40,7 @@ from foundation_auth.sign_up import (
     LinkNotUsable,
     ProviderSignUpLinkEmail,
     SignUpCompleted,
+    SignUpOutcome,
 )
 from foundation_auth.tables import accounts, auth_events, auth_tokens, sign_in_methods
 from foundation_auth.tokens import hash_token, issue_token
@@ -54,6 +55,9 @@ class ProviderSignUpAsked:
     issuer: str
     identity: Identity
     language: str
+    # The hash of the value the browser that signed in at the provider holds in a cookie: the
+    # link must be used in that browser, so a link forwarded to someone else creates nothing.
+    browser_hash: bytes
 
 
 @dataclass(frozen=True)
@@ -99,6 +103,7 @@ async def request_provider_sign_up(
             language=asked.language,
             issuer=asked.issuer,
             subject=identity.subject,
+            browser_hash=asked.browser_hash,
             created_at=now,
             expires_at=expires_at,
         )
@@ -117,6 +122,8 @@ class ProviderSignUpCompletion:
     """What a person sent to complete: the link's token."""
 
     token_value: str = field(repr=False)
+    # The value of the browser's cookie, if it sent one: it must be the one the link was made for.
+    browser_value: str | None = field(repr=False)
     request_id: str | None
 
 
@@ -126,7 +133,7 @@ async def complete_provider_sign_up(
     now: dt.datetime,
     lifetimes: SessionLifetimes,
     on_account_created: AccountCreatedHook,
-) -> SignUpCompleted | LinkNotUsable | AddressTaken:
+) -> SignUpOutcome:
     """Consume the link and create the account with the provider's sign-in method and its first
     session. The caller rolls back for any outcome but `SignUpCompleted`.
 
@@ -135,7 +142,10 @@ async def complete_provider_sign_up(
     that has an account since, is refused: the unique constraints are the last guard.
     """
     token_hash = hash_token(completion.token_value)
-    if token_hash is None:
+    browser_hash = (
+        None if completion.browser_value is None else hash_token(completion.browser_value)
+    )
+    if token_hash is None or browser_hash is None:
         return LinkNotUsable()
     link = (
         await session.execute(
@@ -145,6 +155,7 @@ async def complete_provider_sign_up(
             .where(
                 auth_tokens.c.token_hash == token_hash,
                 auth_tokens.c.purpose == OIDC_SIGN_UP_PURPOSE,
+                auth_tokens.c.browser_hash == browser_hash,
                 auth_tokens.c.consumed_at.is_(None),
                 auth_tokens.c.expires_at > now,
             )

@@ -84,11 +84,11 @@ The token is never stored, logged or returned after the response that issues it.
 | Purpose | `account_id` | `email` | `language` |
 | --- | --- | --- | --- |
 | `sign_up` | empty: no account exists before its address is verified | the address to verify | the interface language of the email, a BCP 47 tag of an enabled language (`en`, `fr`) |
-| `oidc_sign_up` | empty, like `sign_up` | the address the provider announced as verified, to verify with our own link | as `sign_up`; the row also holds the provider's `issuer` and the person's `subject`, which become the account's sign-in method when the link is used |
+| `oidc_sign_up` | empty, like `sign_up` | the address the provider announced as verified, to verify with our own link | as `sign_up`; the row also holds the provider's `issuer`, the person's `subject` (which become the account's sign-in method when the link is used) and `browser_hash`, the SHA-256 of a token as above held by the browser that signed in, which must send it when the link is used |
 | `email_change` | the account | the new address | empty |
 | `password_reset` | the account | the account's address | empty |
 
-The database enforces that `account_id` is empty exactly when the purpose is `sign_up` or `oidc_sign_up`, and that `issuer` and `subject` are set exactly for `oidc_sign_up` (`ck_auth_tokens_provider_matches_purpose`). A pending sign-up holds no password.
+The database enforces that `account_id` is empty exactly when the purpose is `sign_up` or `oidc_sign_up`, and that `issuer`, `subject` and `browser_hash` are set exactly for `oidc_sign_up` (`ck_auth_tokens_provider_matches_purpose`). A pending sign-up holds no password.
 
 ## Exchanges with an identity provider
 

@@ -168,7 +168,11 @@ def sign_in_through_provider(api: TestClient) -> httpx.Response:
 
 def session_cookie(response: httpx.Response) -> str:
     """The `name=value` pair of the session cookie a response set."""
-    sessions = [c for c in response.headers.get_list("set-cookie") if not c.startswith("oidc=")]
+    sessions = [
+        c
+        for c in response.headers.get_list("set-cookie")
+        if not c.startswith(("oidc=", "oidc-sign-up="))
+    ]
     found = COOKIE.match(sessions[0])
     assert found is not None
     return f"{found.group('name')}={found.group('value')}"
@@ -176,7 +180,9 @@ def session_cookie(response: httpx.Response) -> str:
 
 def no_session_cookie(response: httpx.Response) -> bool:
     """Whether a response sets no cookie but the clearing of the binding one."""
-    return all(c.startswith("oidc=") for c in response.headers.get_list("set-cookie"))
+    return all(
+        c.startswith(("oidc=", "oidc-sign-up=")) for c in response.headers.get_list("set-cookie")
+    )
 
 
 def carrying(
@@ -871,13 +877,27 @@ def test_a_new_person_gets_one_email_and_no_account_before_the_link_is_used(
     assert owner_query(cloned_database, "SELECT recipient FROM email_outbox") == [
         ("new-person@example.org",)
     ]
-    # Whoever knows the link can complete it; a sign-in with the pending method signs nobody in.
+    # A sign-in with the pending method signs nobody in.
     assert no_session_cookie(sign_in_through_provider(api))
     assert count(cloned_database, "accounts") == 0
 
 
 @pytest.mark.req("CASE-AUTH-027")
-@pytest.mark.parametrize("issuer_id", ["unverified-address", "no-address"])
+def test_emails_to_one_address_are_limited_and_the_answer_does_not_change(
+    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase
+) -> None:
+    api = make_api("new-person", rate_limit_sign_up_email_max=1)
+
+    first = sign_in_through_provider(api)
+    second = sign_in_through_provider(api)
+
+    assert first.headers["location"] == second.headers["location"] == CHECK_EMAIL_PAGE
+    assert count(cloned_database, "auth_tokens") == 1
+    assert count(cloned_database, "email_outbox") == 1
+
+
+@pytest.mark.req("CASE-AUTH-027")
+@pytest.mark.parametrize("issuer_id", ["unverified-address", "no-address", "malformed-address"])
 def test_an_address_the_provider_does_not_say_is_verified_gets_nothing(
     make_api: Callable[..., TestClient], cloned_database: ClonedDatabase, issuer_id: str
 ) -> None:
@@ -921,6 +941,37 @@ def test_the_link_creates_the_account_with_the_providers_method_and_signs_the_pe
     again = sign_in_through_provider(api)
     assert again.headers["location"] == HOME_PAGE
     assert count(cloned_database, "email_outbox") == 1
+
+
+@pytest.mark.req("CASE-AUTH-027")
+def test_a_link_used_in_another_browser_than_the_one_that_signed_in_creates_nothing(
+    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase
+) -> None:
+    api = make_api("new-person")
+    sign_in_through_provider(api)
+    token = link_of(cloned_database, "new-person@example.org")
+    elsewhere = make_api("new-person")
+
+    refused = complete_sign_up(elsewhere, token)
+
+    assert refused.status_code == httpx.codes.BAD_REQUEST
+    assert refused.json()["code"] == "invalid_link"
+    assert count(cloned_database, "accounts") == 0
+    # The link is not spent: the browser that signed in can still use it.
+    assert complete_sign_up(api, token).status_code == httpx.codes.CREATED
+
+
+@pytest.mark.req("CASE-AUTH-027")
+def test_an_expired_link_is_refused(
+    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase
+) -> None:
+    api = make_api("new-person")
+    sign_in_through_provider(api)
+    token = link_of(cloned_database, "new-person@example.org")
+    owner_query(cloned_database, "UPDATE auth_tokens SET expires_at = now() - interval '1 minute'")
+
+    assert complete_sign_up(api, token).status_code == httpx.codes.BAD_REQUEST
+    assert count(cloned_database, "accounts") == 0
 
 
 @pytest.mark.req("CASE-AUTH-027")
@@ -1099,7 +1150,12 @@ def test_a_proof_that_went_stale_before_the_return_links_nothing(
     api = make_api("new-person")
     at_the_provider_login_time(monkeypatch)
     address = start(api, START_LINK, session_pair=cookie)
-    aged_session(cloned_database, account_id)
+    # An hour older than the callback's clock (the provider's login time), not in its future.
+    owner_query(
+        cloned_database,
+        f"UPDATE sessions SET reauthenticated_at = to_timestamp({AUTH_TIME}) - interval '1 hour'"  # noqa: S608
+        f" WHERE account_id = '{account_id}'",
+    )
 
     response = api.get(at_provider(address), headers=carrying(api, cookie))
 
@@ -1129,6 +1185,24 @@ def test_an_identity_another_account_holds_is_refused_and_not_moved(
         cloned_database,
         f"SELECT account_id::text FROM sign_in_methods WHERE subject = 'subject-new'",  # noqa: S608, F541
     ) == [(holder,)]
+    assert count(cloned_database, "sign_in_methods", f"account_id = '{account_id}'") == 1
+    assert ("auth.sign_in_method_link_failed", account_id, '{"method": "oidc"}') in events(
+        cloned_database
+    )
+
+
+@pytest.mark.req("CASE-AUTH-028")
+def test_an_identity_the_same_account_already_holds_is_refused(
+    make_api: Callable[..., TestClient],
+    cloned_database: ClonedDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    account_id, cookie = signed_in_with_other_provider(make_api, cloned_database, new_address())
+    api = make_api("other-subject")
+
+    response = link_through_provider(api, cookie, cloned_database, account_id, monkeypatch)
+
+    assert response.headers["location"] == LINK_REFUSED_PAGE
     assert count(cloned_database, "sign_in_methods", f"account_id = '{account_id}'") == 1
 
 
