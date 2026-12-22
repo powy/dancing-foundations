@@ -6,7 +6,9 @@ objects under the API.
 """
 
 import asyncio
+import datetime as dt
 import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
@@ -18,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 from test_audit_events import create_account, new_id, sign_in, team_organization
-from test_file_consistency import LONG_AGO, add_file
+from test_file_consistency import LONG_AGO, add_file, factory_of
 from test_file_transfers import PNG, stored_keys, upload_in_api_mode
 from test_items import add_item, items_of
 
@@ -29,6 +31,7 @@ from app.features.items import attachments
 from app.features.items.attachments import delete_item_with_attachments
 from app.platform.files.consistency import cleanup_unattached_files, remove_marked_files
 from app.platform.files.policies import UPLOAD_POLICIES
+from app.platform.files.service import expire_unattached
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -190,7 +193,9 @@ def test_the_cleanup_marks_only_the_old_files_nothing_linked_and_the_task_remove
 ) -> None:
     item = an_item(cloned_database, owner)
     policy = "item_attachment"
-    forgotten, _ = add_file(cloned_database, owner, state="ready", created=LONG_AGO, policy=policy)
+    forgotten, forgotten_key = add_file(
+        cloned_database, owner, state="ready", created=LONG_AGO, policy=policy
+    )
     linked, _ = add_file(cloned_database, owner, state="ready", created=LONG_AGO, policy=policy)
     unlinked_use, _ = add_file(cloned_database, owner, state="ready", created=LONG_AGO)
     young, _ = upload_in_api_mode(api, owner, PNG)
@@ -217,6 +222,8 @@ def test_the_cleanup_marks_only_the_old_files_nothing_linked_and_the_task_remove
     storage = LocalFileStorage(
         storage_folder, b"a-secret-for-the-tests-only", "http://x/s/", utc_now
     )
+    asyncio.run(storage.write(forgotten_key, _bytes_of(PNG)))
+    assert len(stored_keys(storage_folder)) == 2
     assert asyncio.run(remove_marked_files(factory, storage, now=utc_now())) == 1
     assert state_of(cloned_database, forgotten) is None
     assert len(stored_keys(storage_folder)) == 1
@@ -264,7 +271,7 @@ def test_two_attachments_at_once_to_an_item_with_room_for_one_attach_exactly_one
 
 
 @pytest.mark.req("CASE-FILES-014")
-def test_attaching_a_file_written_long_ago_makes_it_recent_so_the_cleanup_leaves_it(
+def test_attaching_a_file_written_long_ago_makes_its_last_write_recent(
     api: TestClient, cloned_database: ClonedDatabase, owner: str
 ) -> None:
     item = an_item(cloned_database, owner)
@@ -281,3 +288,92 @@ def test_attaching_a_file_written_long_ago_makes_it_recent_so_the_cleanup_leaves
         f"SELECT updated_at > now() - interval '1 hour' FROM files WHERE id = '{file_id}'",
     )
     assert rows[0][0] is True
+
+
+def _race_setup(database: ClonedDatabase, organization: str) -> tuple[str, str, uuid.UUID]:
+    """An item, an old unlinked `ready` file of the attachment use, and a member's identifier."""
+    item = an_item(database, organization)
+    file_id, _ = add_file(
+        database, organization, state="ready", created=LONG_AGO, policy="item_attachment"
+    )
+    account_id = owner_query(
+        database, f"SELECT account_id FROM memberships WHERE organization_id = '{organization}'"
+    )[0][0]
+    return item, file_id, uuid.UUID(str(account_id))
+
+
+async def _attach_in_own_transaction(
+    database: ClonedDatabase, organization: str, item: str, file_id: str, account_id: uuid.UUID
+) -> object:
+    async with business_session(database) as session, session.begin():
+        return await attachments.attach(
+            session,
+            organization_id=uuid.UUID(organization),
+            item_id=uuid.UUID(item),
+            file_id=uuid.UUID(file_id),
+            account_id=account_id,
+            now=utc_now(),
+            max_attachments=5,
+        )
+
+
+@pytest.mark.req("CASE-FILES-014")
+def test_when_the_cleanup_holds_the_file_first_the_attachment_is_refused_and_links_nothing(
+    cloned_database: ClonedDatabase, owner: str
+) -> None:
+    item, file_id, account_id = _race_setup(cloned_database, owner)
+
+    async def run() -> object:
+        async with business_session(cloned_database) as cleaning, cleaning.begin():
+            marked = await expire_unattached(
+                cleaning,
+                policy="item_attachment",
+                link_table="item_attachments",
+                link_column="file_id",
+                ready_before=utc_now(),
+                now=utc_now(),
+                limit=10,
+            )
+            assert marked == 1
+            attaching = asyncio.create_task(
+                _attach_in_own_transaction(cloned_database, owner, item, file_id, account_id)
+            )
+            await asyncio.sleep(1)  # it waits for the file's row, held by the cleanup
+            assert not attaching.done()
+        return await attaching
+
+    assert isinstance(asyncio.run(run()), attachments.FileNotAttachable)
+    assert links_of(cloned_database, item) == 0
+    assert state_of(cloned_database, file_id) == "deleting"
+
+
+@pytest.mark.req("CASE-FILES-014")
+def test_when_the_attachment_holds_the_file_first_the_cleanup_leaves_it(
+    cloned_database: ClonedDatabase, owner: str
+) -> None:
+    item, file_id, account_id = _race_setup(cloned_database, owner)
+    factory = factory_of(cloned_database)
+    later = utc_now() + dt.timedelta(days=3)
+
+    async def run() -> tuple[int, int]:
+        async with business_session(cloned_database) as attaching, attaching.begin():
+            outcome = await attachments.attach(
+                attaching,
+                organization_id=uuid.UUID(owner),
+                item_id=uuid.UUID(item),
+                file_id=uuid.UUID(file_id),
+                account_id=account_id,
+                now=utc_now(),
+                max_attachments=5,
+            )
+            assert isinstance(outcome, attachments.StoredAttachment)
+            while_open = await cleanup_unattached_files(factory, now=later)
+        return while_open, await cleanup_unattached_files(factory, now=later)
+
+    assert asyncio.run(run()) == (0, 0)
+    assert state_of(cloned_database, file_id) == "ready"
+    assert links_of(cloned_database, item) == 1
+
+
+async def _bytes_of(content: bytes) -> AsyncIterator[bytes]:
+    yield content

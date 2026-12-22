@@ -129,6 +129,13 @@ async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
         or stored.upload_policy != ATTACHMENT_POLICY
     ):
         return FileNotAttachable()
+    # Already attached is told before the limit: a retry of an attach that was done is a conflict.
+    if await session.scalar(
+        select(ItemAttachment.id).where(
+            ItemAttachment.organization_id == organization_id, ItemAttachment.file_id == file_id
+        )
+    ):
+        return AlreadyAttached()
     count = await session.scalar(
         select(func.count()).where(
             ItemAttachment.organization_id == organization_id, ItemAttachment.item_id == item_id

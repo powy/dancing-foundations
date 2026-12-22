@@ -42,6 +42,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.flags import FLAGS, resolve_enabled_flags
+from app.core.pagination import DEFAULT_PAGE_SIZE
 
 MIN_RATE_LIMIT_SECRET_LENGTH = 16
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
@@ -228,7 +229,7 @@ class Settings(BaseSettings):
     storage_s3_access_key_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
     storage_s3_secret_access_key: Annotated[SecretStr | None, Field(repr=False)] = None
     # How many files one item may carry (C03): the next one is refused with `attachment_limit_reached`.
-    item_attachments_max: Annotated[int, Field(ge=1, le=50)] = 20
+    item_attachments_max: Annotated[int, Field(ge=1, le=DEFAULT_PAGE_SIZE)] = 20
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
