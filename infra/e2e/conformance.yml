@@ -83,6 +83,80 @@ services:
       oidc:
         condition: service_started
 
+  # The processes of the cases that stop or start one (`conformance/process/`, ADR-0124 rule 10).
+  # They are not behind the proxy: the suite reaches `api-stop` by its name and port, since a
+  # proxy that stays up would answer for a process that refuses connections. A short drain keeps
+  # the case brief; it is a setting of the contract.
+  api-stop:
+    <<: *instance
+    environment:
+      APP_PUBLIC_URL: https://localhost:8449
+      APP_SHUTDOWN_DRAIN_SECONDS: "3"
+
+  # A second server of the database, never the application's own: three databases of it are wrong
+  # on purpose, one for each way a start is refused (ADR-0080). `migrate-refusals` applies every
+  # series to `app`, `prepare-refusals` makes the three from it, and each process below starts on
+  # one. All of it is in a profile: the processes stop at once, and a stack that waits for its
+  # services must not wait for them. The harness runs `prepare-refusals` (which brings the
+  # server and the migration) and `docker compose create` makes the processes; the suite starts
+  # them and reads how they ended.
+  postgres-refusals:
+    extends:
+      file: docker-compose.yml
+      service: postgres
+    profiles: ["process"]
+
+  migrate-refusals:
+    extends:
+      file: docker-compose.yml
+      service: migrate
+    profiles: ["process"]
+    environment:
+      APP_MIGRATION_DATABASE_URL: postgresql+psycopg://${DB_OWNER_USER:-app_owner}:${DB_OWNER_PASSWORD:-app-owner-password}@postgres-refusals:5432/${POSTGRES_DB:-app}
+    depends_on:
+      postgres-refusals:
+        condition: service_healthy
+
+  prepare-refusals:
+    image: postgres:${POSTGRES_VERSION:-18}
+    profiles: ["process"]
+    command: ["psql", "--set", "ON_ERROR_STOP=1", "--file", "/refusals.sql"]
+    environment:
+      PGHOST: postgres-refusals
+      PGUSER: ${POSTGRES_SUPERUSER:-postgres}
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres-superuser-password}
+      PGDATABASE: ${POSTGRES_DB:-app}
+      DB_OWNER_USER: ${DB_OWNER_USER:-app_owner}
+      DB_APP_USER: ${DB_APP_USER:-app_user}
+    volumes:
+      - ./refusals.sql:/refusals.sql:ro
+    depends_on:
+      migrate-refusals:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api-unmigrated: &refused
+    <<: *instance
+    profiles: ["process"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres-refusals:5432/unmigrated
+    depends_on:
+      prepare-refusals:
+        condition: service_completed_successfully
+
+  api-behind:
+    <<: *refused
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres-refusals:5432/behind
+
+  api-other-project:
+    <<: *refused
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://${DB_APP_USER:-app_user}:${DB_APP_PASSWORD:-app-user-password}@postgres-refusals:5432/other_project
+
   # The mock identity provider of the OIDC tests (`infra/docker-compose.yml`): it signs real tokens
   # and answers without a login page. The image has no shell, so it has no health check.
   oidc:
@@ -126,14 +200,27 @@ services:
       CONFORMANCE_OIDC_WRONG_ISSUER_URL: https://localhost:8447
       CONFORMANCE_OIDC_EXPIRED_URL: https://localhost:8448
       CONFORMANCE_OIDC_PROVIDER_URL: http://oidc:8080
+      # The cases that stop or start a process: the one that is stopped (it is not behind the
+      # proxy), the draining delay it is given, the stack's name and the engine's socket, to find and signal it.
+      CONFORMANCE_STOP_URL: http://api-stop:8000
+      CONFORMANCE_STOP_DRAIN_SECONDS: "3"
+      CONFORMANCE_STACK_NAME: ${E2E_PROJECT_NAME:-dancing-e2e}
+      CONFORMANCE_ENGINE_SOCKET: /var/run/docker.sock
       MAILPIT_URL: http://mailpit:8025
       NODE_TLS_REJECT_UNAUTHORIZED: "0"
       # The one warning that setting prints, on every worker, hides the suite's own output.
       NODE_NO_WARNINGS: "1"
+    # The socket lets a case signal a process of the stack and read how another ended; the group
+    # is the socket's, which the harness reads from it.
+    group_add:
+      - "${DOCKER_GID:-0}"
     volumes:
       - ../..:/work
+      - ${CONFORMANCE_ENGINE_SOCKET_HOST:-/var/run/docker.sock}:/var/run/docker.sock
     depends_on:
       proxy:
+        condition: service_healthy
+      api-stop:
         condition: service_healthy
       mailpit:
         condition: service_healthy
