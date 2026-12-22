@@ -102,7 +102,7 @@ describe("starting a sign-in through the provider", () => {
     );
     expect(asked.get("response_type")).toBe("code");
     expect(asked.get("code_challenge_method")).toBe("S256");
-    expect(asked.get("scope")?.split(" ").sort()).toEqual(["email", "openid"]);
+    expect(asked.get("scope")?.split(/\s+/).sort()).toEqual(["email", "openid"]);
     expect(asked.get("redirect_uri")).toBe(`${origin(first.base)}/api/auth/oidc/callback`);
     for (const name of ["state", "nonce", "code_challenge"]) {
       expect(asked.get(name), name).toBeTruthy();
