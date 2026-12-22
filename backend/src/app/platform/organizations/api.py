@@ -15,6 +15,11 @@ from app.platform.organizations.context import (
     require_organization_context,
 )
 from app.platform.organizations.invitation_routes import router as invitation_router
+from app.platform.organizations.operations import (
+    MemberSummary,
+    OrganizationSummary,
+    organization_with_members,
+)
 from app.platform.organizations.permissions import Action, Role, can
 from app.platform.organizations.personal import create_personal_organization
 from app.platform.organizations.routes import router
@@ -22,8 +27,11 @@ from app.platform.organizations.service import OrganizationCleanup, lock_role_fo
 
 __all__ = [
     "Action",
+    "MemberSummary",
     "MembershipEnded",
     "OrganizationCleanup",
+    "OrganizationSummary",
+    "organization_with_members",
     "OrganizationContext",
     "OrganizationDeletedWithAccount",
     "activity_router",

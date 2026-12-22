@@ -1,6 +1,7 @@
 """What the rest of the application uses of the files (ADR-0003)."""
 
 from app.platform.files import tasks  # noqa: F401 - registers the file consistency tasks
+from app.platform.files.consistency import OrphanReport, reconcile_storage
 from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
 from app.platform.files.policies import UPLOAD_POLICIES, UploadPolicy
 from app.platform.files.routes import (
@@ -30,6 +31,7 @@ __all__ = [
     "ATTACHMENT",
     "DELETING",
     "PENDING",
+    "OrphanReport",
     "STORAGE_PATH",
     "READY",
     "UPLOAD_POLICIES",
@@ -51,6 +53,7 @@ __all__ = [
     "mark_ready",
     "read_file",
     "read_ready_files",
+    "reconcile_storage",
     "router",
     "storage_key_of",
     "storage_router",

@@ -1,0 +1,199 @@
+"""What an operator does with the queue: look at jobs, retry a failed one, cancel a waiting one (ADR-0074).
+
+Reading is plain `SELECT`s on the session the caller opened: the operator sees a job as the
+contract has it (`JobView`: five statuses, a `stalled` flag, an opaque identifier, `created_at`),
+with the names of its arguments and never their values. Changing a job goes through the engine's
+own functions (`retry`, `cancel`), never its tables, with the semantics of the ADR:
+
+| Command | Guarantee |
+| --- | --- |
+| retry | Only from `failed`, or from `running` when the worker is gone (`stalled`); a job whose worker is alive is refused, so a slow job is not run twice. |
+| cancel | Only a job that has not started: `pending`. A running job is not stopped; no implicit rollback. |
+
+A retry runs the task again: its effects are handled by the task's idempotency (ADR-0052), and a
+provider remembers an idempotency key for a limited time (ADR-0053), so a retry after that time
+may repeat an external effect, such as a second email. The command says so before it retries.
+"""
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import Any
+
+from procrastinate.exceptions import ProcrastinateException
+from procrastinate.manager import JobManager
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.platform.tasks.operations import STALLED_AFTER_SECONDS
+from app.platform.tasks.status import JobStatus, JobView, job_view
+
+# A running job whose worker is gone or has not beaten its heart lately, as the engine counts
+# it (`STALLED_AFTER_SECONDS`); the table is always aliased `j`.
+_STALLED = """(j.status = 'doing' AND (
+    j.worker_id IS NULL OR NOT EXISTS (
+      SELECT 1 FROM procrastinate_workers w
+      WHERE w.id = j.worker_id
+        AND w.last_heartbeat > now() - make_interval(secs => :stalled_after)
+    )
+  ))"""
+
+# One statement for every read: the engine's words are mapped by `job_view`, in one place.
+# `created_at` is when the job was deferred, from the engine's events; a job whose events were
+# removed shows its scheduled time.
+_SELECT_JOBS = """
+SELECT
+  j.id, j.task_name, j.queue_name, j.status::text AS status, j.attempts, j.abort_requested,
+  j.scheduled_at, j.args,
+  COALESCE(
+    (SELECT min(e.at) FROM procrastinate_events e WHERE e.job_id = j.id AND e.type = 'deferred'),
+    j.scheduled_at
+  ) AS created_at,
+  {STALLED} AS stalled
+FROM procrastinate_jobs j
+"""
+
+
+@dataclass(frozen=True)
+class JobDetail:
+    """A job for an operator: the contract's view, and what helps to decide what to do."""
+
+    view: JobView
+    task: str
+    queue: str
+    attempts: int
+    abort_requested: bool
+    scheduled_at: dt.datetime | None
+    argument_names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class QueueFigures:
+    """What diagnostics reports of the queue: counts by status, the oldest waiting job."""
+
+    pending: int
+    running: int
+    failed: int
+    stalled: int
+    oldest_pending_at: dt.datetime | None
+
+
+@dataclass(frozen=True)
+class JobRetried:
+    """The engine put the job back in the queue."""
+
+
+@dataclass(frozen=True)
+class JobCanceled:
+    """The engine canceled the job before it started."""
+
+
+@dataclass(frozen=True)
+class JobNotAllowed:
+    """The job is not in a state the action allows; nothing was changed."""
+
+    status: JobStatus
+    stalled: bool
+
+
+def _detail(row: dict[str, Any]) -> JobDetail:
+    return JobDetail(
+        view=job_view(
+            job_id=row["id"],
+            engine_status=row["status"],
+            stalled=row["stalled"],
+            created_at=row["created_at"],
+        ),
+        task=row["task_name"],
+        queue=row["queue_name"],
+        attempts=row["attempts"],
+        abort_requested=row["abort_requested"],
+        scheduled_at=row["scheduled_at"],
+        argument_names=tuple(sorted(row["args"])),
+    )
+
+
+async def list_jobs(
+    session: AsyncSession, *, failed: bool, stalled: bool, limit: int
+) -> list[JobDetail]:
+    """The failed jobs and the stalled ones, most recent first, up to `limit` of each kind asked."""
+    conditions = []
+    if failed:
+        conditions.append("j.status = 'failed'")
+    if stalled:
+        conditions.append(_STALLED)
+    if not conditions:
+        return []
+    statement = text(
+        _SELECT_JOBS.replace("{STALLED}", _STALLED)
+        + f" WHERE {' OR '.join(conditions)} ORDER BY j.id DESC LIMIT :limit"  # noqa: S608 - fixed fragments, no input
+    )
+    rows = await session.execute(
+        statement, {"stalled_after": STALLED_AFTER_SECONDS, "limit": limit}
+    )
+    return [_detail(row._asdict()) for row in rows]
+
+
+async def find_job(session: AsyncSession, job_id: int) -> JobDetail | None:
+    statement = text(
+        _SELECT_JOBS.replace("{STALLED}", _STALLED) + " WHERE j.id = :job_id"  # noqa: S608 - fixed
+    )
+    row = (
+        await session.execute(statement, {"stalled_after": STALLED_AFTER_SECONDS, "job_id": job_id})
+    ).first()
+    return None if row is None else _detail(row._asdict())
+
+
+async def queue_figures(session: AsyncSession) -> QueueFigures:
+    """Counts by status and the age of the oldest waiting job, in one statement."""
+    statement = text(
+        f"""
+        SELECT
+          count(*) FILTER (WHERE j.status = 'todo') AS pending,
+          count(*) FILTER (WHERE j.status = 'doing') AS running,
+          count(*) FILTER (WHERE j.status = 'failed') AS failed,
+          count(*) FILTER (WHERE {_STALLED}) AS stalled,
+          min(j.scheduled_at) FILTER (WHERE j.status = 'todo') AS oldest_pending_at
+        FROM procrastinate_jobs j
+        """  # noqa: S608 - fixed fragments, no input
+    )
+    row = (await session.execute(statement, {"stalled_after": STALLED_AFTER_SECONDS})).one()
+    return QueueFigures(
+        pending=row.pending,
+        running=row.running,
+        failed=row.failed,
+        stalled=row.stalled,
+        oldest_pending_at=row.oldest_pending_at,
+    )
+
+
+def may_retry(job: JobDetail) -> bool:
+    """A failed job, or a running one whose worker is gone."""
+    return job.view.status is JobStatus.FAILED or job.view.stalled
+
+
+def may_cancel(job: JobDetail) -> bool:
+    """Only a job no worker has taken."""
+    return job.view.status is JobStatus.PENDING
+
+
+async def retry_job(
+    manager: JobManager, job: JobDetail, now: dt.datetime
+) -> JobRetried | JobNotAllowed:
+    """Ask the engine to run the job again at once; the precondition is checked again here."""
+    if not may_retry(job):
+        return JobNotAllowed(job.view.status, job.view.stalled)
+    await manager.retry_job_by_id_async(int(job.view.id), now)
+    return JobRetried()
+
+
+async def cancel_job(manager: JobManager, job: JobDetail) -> JobCanceled | JobNotAllowed:
+    """Ask the engine to cancel a job that has not started; it refuses one a worker took since."""
+    if not may_cancel(job):
+        return JobNotAllowed(job.view.status, job.view.stalled)
+    try:
+        canceled = await manager.cancel_job_by_id_async(int(job.view.id), abort=False)
+    except ProcrastinateException:
+        return JobNotAllowed(job.view.status, job.view.stalled)
+    if not canceled:
+        return JobNotAllowed(JobStatus.RUNNING, False)
+    return JobCanceled()

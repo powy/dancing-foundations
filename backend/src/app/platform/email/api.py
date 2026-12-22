@@ -17,11 +17,20 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
+from app.platform.email.backlog import OutboxBacklog, outbox_backlog
 from app.platform.email.models import QUEUED, EmailOutbox
 from app.platform.email.tasks import SEND_EMAIL, SendEmailArguments
 from app.platform.tasks.api import AlreadyQueued, Enqueued, enqueue
 
-__all__ = ["EmailToSend", "Layout", "is_sendable_address", "layout_message", "queue_email"]
+__all__ = [
+    "EmailToSend",
+    "Layout",
+    "OutboxBacklog",
+    "is_sendable_address",
+    "layout_message",
+    "outbox_backlog",
+    "queue_email",
+]
 
 # One address, no space, no angle bracket, no line break: a header is never built from more.
 ADDRESS = r"\A[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\z"

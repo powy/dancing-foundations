@@ -12,6 +12,20 @@ from app.platform.accounts.email_change_routes import router as email_change_rou
 from app.platform.accounts.oidc.adapter import OidcAdapter
 from app.platform.accounts.oidc.adapter import create_adapter as create_oidc_adapter
 from app.platform.accounts.oidc_routes import router as oidc_router
+from app.platform.accounts.operations import (
+    AccountSummary,
+    Done,
+    NoPublicUrl,
+    NoSuchAccount,
+    OwnsTeamOrganizations,
+    WrongStatus,
+    block_account,
+    find_account_by_email,
+    find_account_by_id,
+    revoke_sessions,
+    start_account_deletion,
+    unblock_account,
+)
 from app.platform.accounts.profiles import create_profile
 from app.platform.accounts.reauthentication_routes import router as reauthentication_router
 from app.platform.accounts.recent_authentication import (
@@ -27,10 +41,22 @@ from app.platform.accounts.terms import record_acceptance
 
 __all__ = [
     "DELETE_ACCOUNT",
+    "AccountSummary",
     "DeleteAccountArguments",
+    "Done",
     "EmailContext",
+    "NoPublicUrl",
+    "NoSuchAccount",
     "OutboxEmails",
+    "OwnsTeamOrganizations",
+    "WrongStatus",
     "account_router",
+    "block_account",
+    "find_account_by_email",
+    "find_account_by_id",
+    "revoke_sessions",
+    "start_account_deletion",
+    "unblock_account",
     "delete_account_data",
     "deletion_router",
     "OidcAdapter",
