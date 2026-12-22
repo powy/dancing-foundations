@@ -134,10 +134,15 @@ class _MemberRow(BaseModel):
     email: str
 
 
+def _manages_members(role: Role) -> bool:
+    """Whether the role may remove a plain member: owners and admins, who see the addresses."""
+    return can(role, Action.MEMBER_REMOVE, target_role=Role.MEMBER)
+
+
 def _member_item(caller: Role, row: _MemberRow, caller_id: uuid.UUID) -> MemberListItem:
     role = Role(row.role)
     is_caller = row.account_id == caller_id
-    manager = can(caller, Action.INVITATION_MANAGE, target_role=Role.MEMBER)
+    manager = _manages_members(caller)
     return MemberListItem(
         account_id=row.account_id,
         display_name=row.display_name,

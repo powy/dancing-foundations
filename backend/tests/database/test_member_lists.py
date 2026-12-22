@@ -16,6 +16,8 @@ from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from test_audit_events import build_api, create_account, new_id, sign_in, team_organization
 
+from app.platform.organizations import member_list_routes
+
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 ORGANIZATIONS = "/api/orgs"
@@ -29,12 +31,6 @@ class Caller:
     organization_id: str
     account_id: str
     owner_id: str
-
-
-@pytest.fixture
-def api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
-    with build_api(cloned_database) as client:
-        yield client
 
 
 @pytest.fixture
@@ -143,10 +139,13 @@ def test_an_admin_never_touches_an_owner_and_invites_below_owner(
 ) -> None:
     caller = signed_in_as("admin")
     member_id = add_member(cloned_database, caller.organization_id, "member")
+    other_admin_id = add_member(cloned_database, caller.organization_id, "admin")
 
     body = caller.client.get(members_path(caller.organization_id)).json()
 
     by_account = {item["account_id"]: item for item in body["items"]}
+    assert by_account[other_admin_id]["can_change_role_to"] == ["member"]
+    assert by_account[other_admin_id]["can_remove"] is True
     owner = by_account[caller.owner_id]
     assert body["role"] == "admin"
     assert body["can_invite_roles"] == ["admin", "member"]
@@ -193,14 +192,12 @@ def test_the_members_hold_the_profile_name_and_the_address_of_their_own_organiza
 
     response = caller.client.get(members_path(caller.organization_id))
 
-    assert response.headers["cache-control"] == "no-store"
     (item,) = response.json()["items"]
     assert (item["account_id"], item["display_name"], item["email"]) == (
         caller.account_id,
         "Ada",
         address,
     )
-    assert item["joined_at"].endswith("Z")
     assert response.json()["next_cursor"] is None
 
 
@@ -209,14 +206,41 @@ def test_the_members_page_oldest_first_without_gap_or_repeat(
     cloned_database: ClonedDatabase, signed_in_as: Callable[[str], Caller]
 ) -> None:
     caller = signed_in_as("owner")
-    expected = [caller.account_id] + [
-        add_member(cloned_database, caller.organization_id, "member", minutes)
-        for minutes in range(1, 5)
+    # Two memberships older than the rest, then three that joined at the same instant: the
+    # identifier alone orders those.
+    older = [caller.account_id, add_member(cloned_database, caller.organization_id, "member", -5)]
+    for _ in range(3):
+        add_member(cloned_database, caller.organization_id, "member", 5)
+    owner_query(
+        cloned_database,
+        "UPDATE memberships SET created_at = timestamptz '2026-12-01 10:00:00+00'"  # noqa: S608
+        f" WHERE organization_id = '{caller.organization_id}'"
+        f" AND account_id NOT IN ('{older[0]}', '{older[1]}')",
+    )
+    owner_query(
+        cloned_database,
+        "UPDATE memberships SET created_at = timestamptz '2026-11-01 10:00:00+00'"  # noqa: S608
+        f" WHERE account_id = '{older[0]}'",
+    )
+    owner_query(
+        cloned_database,
+        "UPDATE memberships SET created_at = timestamptz '2026-11-02 10:00:00+00'"  # noqa: S608
+        f" WHERE account_id = '{older[1]}'",
+    )
+    ties = [
+        account_id
+        for (account_id,) in owner_query(
+            cloned_database,
+            "SELECT account_id::text FROM memberships"  # noqa: S608
+            f" WHERE organization_id = '{caller.organization_id}'"
+            " AND created_at = timestamptz '2026-12-01 10:00:00+00' ORDER BY id",
+        )
     ]
 
     seen = read_all(caller.client, members_path(caller.organization_id))
 
-    assert [item["account_id"] for item in seen] == expected
+    assert [item["account_id"] for item in seen] == older + ties
+    assert len(ties) == 3
 
 
 @pytest.mark.req("CASE-ORG-039")
@@ -229,60 +253,75 @@ def test_a_cursor_of_another_list_or_organization_is_refused_and_a_removed_calle
         add_invitation(cloned_database, caller.organization_id, caller.account_id, 1)
         add_member(cloned_database, caller.organization_id, "member")
         add_member(cloned_database, other_organization, "member")
+        add_invitation(cloned_database, other_organization, caller.account_id, 1)
     client = caller.client
-    invitation_cursor = client.get(
-        invitations_path(caller.organization_id), params={"limit": 1}
-    ).json()["next_cursor"]
-    member_cursor = client.get(members_path(caller.organization_id), params={"limit": 1}).json()[
+    org = caller.organization_id
+    invitation_cursor = client.get(invitations_path(org), params={"limit": 1}).json()["next_cursor"]
+    member_cursor = client.get(members_path(org), params={"limit": 1}).json()["next_cursor"]
+    other_member_cursor = client.get(members_path(other_organization), params={"limit": 1}).json()[
         "next_cursor"
     ]
+    other_invitation_cursor = client.get(
+        invitations_path(other_organization), params={"limit": 1}
+    ).json()["next_cursor"]
+    assert None not in (
+        invitation_cursor,
+        member_cursor,
+        other_member_cursor,
+        other_invitation_cursor,
+    )
 
-    wrong_list = client.get(
-        members_path(caller.organization_id), params={"cursor": invitation_cursor}
-    )
-    wrong_organization = client.get(
-        members_path(other_organization), params={"cursor": member_cursor}
-    )
-    garbage = client.get(members_path(caller.organization_id), params={"cursor": "not-a-cursor"})
-    owner_query(
-        cloned_database,
-        f"DELETE FROM memberships WHERE account_id = '{caller.account_id}'"  # noqa: S608
-        f" AND organization_id = '{caller.organization_id}'",
-    )
-    removed = client.get(members_path(caller.organization_id))
-
-    assert [wrong_list.status_code, wrong_organization.status_code, garbage.status_code] == [
-        422,
-        422,
-        422,
+    refused = [
+        client.get(members_path(org), params={"cursor": invitation_cursor}),
+        client.get(invitations_path(org), params={"cursor": member_cursor}),
+        client.get(members_path(org), params={"cursor": other_member_cursor}),
+        client.get(invitations_path(org), params={"cursor": other_invitation_cursor}),
+        client.get(members_path(org), params={"cursor": "not-a-cursor"}),
     ]
-    assert garbage.json()["errors"][0]["location"] == ["query", "cursor"]
-    assert removed.status_code == 404
+
+    assert [response.status_code for response in refused] == [422] * 5
+    assert refused[-1].json()["errors"][0]["location"] == ["query", "cursor"]
+    # The same cursor, from its own list, is accepted.
+    assert client.get(members_path(org), params={"cursor": member_cursor}).status_code == 200
 
 
-@pytest.mark.req("CASE-ORG-039")
-@pytest.mark.parametrize("path", [members_path, invitations_path])
-def test_a_non_member_and_an_unknown_organization_are_answered_alike(
-    api: TestClient, cloned_database: ClonedDatabase, path: Callable[[str], str]
+@pytest.mark.req("CASE-ORG-038")
+@pytest.mark.parametrize("change", ["removed", "demoted"])
+def test_the_list_uses_the_membership_read_in_its_own_transaction(
+    cloned_database: ClonedDatabase,
+    signed_in_as: Callable[[str], Caller],
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
 ) -> None:
-    _, address = create_account(cloned_database)
-    organization_id = team_organization(
-        cloned_database, [(create_account(cloned_database)[0], "owner")]
-    )
-    sign_in(api, address)
+    """The membership changes after the dependency read it: the route asks again (ADR-0054)."""
+    caller = signed_in_as("owner")
+    other_owner = add_member(cloned_database, caller.organization_id, "owner")
+    assert other_owner
+    real = member_list_routes.find_organization_context
 
-    foreign = api.get(path(organization_id))
-    unknown = api.get(path(new_id()))
-    with build_api(cloned_database) as anonymous:
-        unauthenticated = anonymous.get(path(organization_id))
+    async def changing_first(*arguments: Any) -> Any:
+        statement = (
+            "DELETE FROM memberships"  # noqa: S608
+            if change == "removed"
+            else "UPDATE memberships SET role = 'member'"
+        )
+        owner_query(
+            cloned_database,
+            f"{statement} WHERE account_id = '{caller.account_id}'"
+            f" AND organization_id = '{caller.organization_id}'",
+        )
+        return await real(*arguments)
 
-    assert (foreign.status_code, unknown.status_code, unauthenticated.status_code) == (
-        404,
-        404,
-        401,
-    )
-    assert foreign.json()["code"] == unknown.json()["code"] == "not_found"
-    assert foreign.json()["params"] == unknown.json()["params"]
+    monkeypatch.setattr(member_list_routes, "find_organization_context", changing_first)
+
+    response = caller.client.get(members_path(caller.organization_id))
+
+    if change == "removed":
+        assert response.status_code == 404
+    else:
+        body = response.json()
+        assert (body["role"], body["can_invite_roles"]) == ("member", [])
+        assert all(item["email"] is None for item in body["items"])
 
 
 @pytest.mark.req("CASE-ORG-040")

@@ -541,6 +541,30 @@ def test_a_refused_resend_or_revoke_records_nothing(
 
 
 @pytest.mark.req("CASE-ORG-042")
+def test_a_resend_or_revoke_refused_for_the_role_records_nothing(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    organization_id, _owner, invitation_id, _address = invite_as_owner(
+        api, cloned_database, "owner"
+    )
+    admin_id, admin_address = create_account(cloned_database)
+    owner_query(
+        cloned_database,
+        "INSERT INTO memberships (id, organization_id, account_id, role) VALUES"  # noqa: S608
+        f" ('{new_id()}', '{organization_id}', '{admin_id}', 'admin')",
+    )
+    recorded = events(cloned_database)
+    path = f"{ORGANIZATIONS}/{organization_id}/invitations/{invitation_id}"
+
+    with build_api(cloned_database) as admin:
+        sign_in(admin, admin_address)
+        statuses = [admin.post(f"{path}/resend").status_code, admin.delete(path).status_code]
+
+    assert statuses == [403, 403]
+    assert events(cloned_database) == recorded
+
+
+@pytest.mark.req("CASE-ORG-042")
 @pytest.mark.parametrize("action", ["resend", "revoke"])
 def test_an_invitation_whose_event_cannot_be_written_stays_as_it_was(
     cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch, action: str
