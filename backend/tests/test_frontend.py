@@ -166,6 +166,8 @@ def test_the_frontend_is_not_in_the_api_schema(served: TestClient) -> None:
         "/api/auth/sign-in",
         "/api/auth/oidc/callback",
         "/api/auth/oidc/reauthenticate",
+        "/api/auth/oidc/link",
+        "/api/auth/oidc/sign-up/complete",
         "/api/auth/oidc/sign-in",
         "/api/auth/sign-out",
         "/api/auth/password-reset",
