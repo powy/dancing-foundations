@@ -83,6 +83,8 @@ async def complete(body: ProviderSignUpCompleteRequest, request: Request) -> Res
         if not isinstance(outcome, SignUpCompleted):
             raise RollBack
     response = answer_for(outcome, settings, now)
-    # The binding has done its work once the account exists.
-    response.headers.append("Set-Cookie", clear_cookie_header(sign_up_cookie(settings)))
+    # The binding has done its work once the account exists; a refused try leaves it, so the
+    # right link stays usable in the right browser (CASE-AUTH-027).
+    if isinstance(outcome, SignUpCompleted):
+        response.headers.append("Set-Cookie", clear_cookie_header(sign_up_cookie(settings)))
     return response

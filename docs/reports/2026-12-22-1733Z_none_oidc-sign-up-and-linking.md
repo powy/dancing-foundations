@@ -22,6 +22,8 @@ A sign-in through the provider whose subject no account holds still creates noth
 - To confirm: the new frontend page is only `/signup/provider` and the sign-in notices (`?oidc=check-email`, `?error=oidc`). No button starts a provider sign-in or a linking, and the sign-in methods page does not read `?linked=oidc` or `?error=oidc-link`, since the pages do not know a provider is configured (it needs a field of the public configuration, a contract change left for its own item).
 - To confirm: `Purpose.LINK` refusals that happen before the account is looked at (a return that does not carry its session) redirect to the sign-in page, like a re-authentication; the others redirect to the sign-in methods page.
 
+- Correction (2026-12-22): the task was blocked after two failed attempts; the user's remark asked to confirm why CONF-AUTH-013 failed, run the arbiter and the reviewers for real and apply what they find → the correctness reviewer found that the completion cleared the `oidc-sign-up` cookie on every answer, so a refused try (an older email's link) killed the binding of the right link; it now clears it only when the account is created. The wrong-browser and single-use tests sent no binding cookie, so they stopped at the early return and never tested the browser hash or the consumed link; they now send explicit cookie values, and a new test shows a refused link leaves the binding.
+
 ## What was tried
 Adding the five checks with plain `op.create_check_constraint`: it validates under an exclusive lock on tables that hold live links, and Squawk and ADR-0075 refuse it. Replaced by `NOT VALID` then `VALIDATE`.
 
@@ -34,6 +36,10 @@ The mock provider reads its configuration at start: a new issuer in `infra/oidc/
 - The package has two near copies of the completion of a sign-up (`complete_sign_up`, `complete_provider_sign_up`) and of the insertion of a sign-in method; merging them was left out to keep this change reviewable.
 - During a rolling deploy an old instance that receives the return of a `link` exchange answers 500 (it does not know the value); nothing is corrupted and the person starts again.
 - The email does not name the provider.
+- A new provider sign-in replaces the binding cookie, so a link from an earlier email of the same browser stops working; the newest one works.
+- The first migration revision changes the checks of two tables in one transaction, and the downgrade's deletes have no test with such rows present.
+- The 302 description of the provider callback in `contract/openapi.json` still names only the main and sign-in pages; the account-exists email does not tell the person to link the provider after signing in; ADR-0070 (points 2 and 4) must be amended once the choices above are confirmed.
+- Design findings left: the unreachable `ProviderAddressNotUsable` outcome, the duplicated `on_account_created` closure and cookie helpers, stale docstrings in `oidc_store.py`, and wording of the invalid-link messages on the provider page.
 
 ## How to check
 From a fresh checkout of the branch:
@@ -43,6 +49,6 @@ From a fresh checkout of the branch:
 
 ## Verification
 - `mise run lint`, `typecheck`, `lint:migrations`: clean. The frontend tests: 125 pass. `backend/tests/database/test_oidc.py`: 58 pass at the last run, with `test_migrations.py`, `test_startup.py`, `test_worker.py` and `test_auth_tables.py`. The package's tests: 187 pass.
-- The full check `ci-check.sh` is run last; its result is in the outcome of the task.
+- Correction round: the correctness and design reviewers and the arbiter ran again. The arbiter accepted three blocking findings (the cookie cleared by a refused try, and the two tests that did not reach the browser hash or the consumed link), all fixed; the other findings are in Open points. The full check `ci-check.sh` is run on the final commit; its result is in the outcome of the task.
 - Red-test gate: the tests were written with the code, so the arbiter did not approve red tests; it triaged the review's findings instead.
 - Review, round 1 (correctness, design, risk): blocking findings were the forwarded-link login CSRF, the migration's locks and missing old-data test, the pinned migration head in three tests, a malformed address answering 500, and the missing per-address count. All were fixed and the arbiter accepted the fixes, asking for the old-data test and the limit test, which were added. Left as minor: duplication between the two completions, the email language, the missing buttons.

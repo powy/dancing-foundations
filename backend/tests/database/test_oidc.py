@@ -843,9 +843,16 @@ def link_of(database: ClonedDatabase, recipient: str) -> str:
     return found.group(1)
 
 
-def complete_sign_up(api: TestClient, token: str, **changes: object) -> httpx.Response:
+def complete_sign_up(
+    api: TestClient, token: str, browser: str | None = None, **changes: object
+) -> httpx.Response:
+    """Complete a sign-up; `browser` sends that value of the binding cookie explicitly, whatever
+    the client's own cookies hold."""
+    headers = {"Cookie": f"oidc-sign-up={browser}"} if browser is not None else {}
     response: httpx.Response = api.post(
-        COMPLETE_SIGN_UP, json={"token": token, "terms_version": "1", **changes}
+        COMPLETE_SIGN_UP,
+        json={"token": token, "terms_version": "1", **changes},
+        headers=headers,
     )
     return response
 
@@ -952,12 +959,14 @@ def test_a_link_used_in_another_browser_than_the_one_that_signed_in_creates_noth
     token = link_of(cloned_database, "new-person@example.org")
     elsewhere = make_api("new-person")
 
-    refused = complete_sign_up(elsewhere, token)
-
-    assert refused.status_code == httpx.codes.BAD_REQUEST
-    assert refused.json()["code"] == "invalid_link"
+    # Without a binding cookie, and with the binding of another browser.
+    for other in (None, issue_token().value):
+        refused = complete_sign_up(elsewhere, token, browser=other)
+        assert refused.status_code == httpx.codes.BAD_REQUEST
+        assert refused.json()["code"] == "invalid_link"
     assert count(cloned_database, "accounts") == 0
-    # The link is not spent: the browser that signed in can still use it.
+    # The link is not spent, and a refusal leaves the binding: the browser that signed in
+    # can still use it.
     assert complete_sign_up(api, token).status_code == httpx.codes.CREATED
 
 
@@ -982,13 +991,31 @@ def test_a_link_is_used_once_and_a_wrong_one_is_refused(
     sign_in_through_provider(api)
     token = link_of(cloned_database, "new-person@example.org")
 
+    browser = api.cookies["oidc-sign-up"]
+
     assert complete_sign_up(api, token).status_code == httpx.codes.CREATED
-    replay = complete_sign_up(api, token)
-    unknown = complete_sign_up(api, issue_token().value)
+    # The binding is sent again explicitly, so the refusals come from the link itself.
+    replay = complete_sign_up(api, token, browser=browser)
+    unknown = complete_sign_up(api, issue_token().value, browser=browser)
 
     assert replay.status_code == unknown.status_code == httpx.codes.BAD_REQUEST
     assert replay.json()["code"] == unknown.json()["code"] == "invalid_link"
     assert count(cloned_database, "accounts") == 1
+
+
+@pytest.mark.req("CASE-AUTH-027")
+def test_a_refused_link_leaves_the_binding_so_the_right_one_still_works(
+    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase
+) -> None:
+    api = make_api("new-person")
+    sign_in_through_provider(api)
+    token = link_of(cloned_database, "new-person@example.org")
+
+    refused = complete_sign_up(api, issue_token().value)
+
+    assert refused.status_code == httpx.codes.BAD_REQUEST
+    assert not any(c.startswith("oidc-sign-up=") for c in refused.headers.get_list("set-cookie"))
+    assert complete_sign_up(api, token).status_code == httpx.codes.CREATED
 
 
 @pytest.mark.req("CASE-AUTH-027")
