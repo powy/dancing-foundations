@@ -24,5 +24,5 @@ The release flag `sign_up` hid the sign-up routes until the pages and the person
 ## Verification
 
 - The arbiter approved the changes to the tests.
-- Full check (`ci-check.sh`): see the final line of the session's outcome; lint, typecheck, unit, web build and web tests passed on the first run of the change.
+- Full CI check (lint, typecheck, unit, web build and tests, migrations, secrets, dependencies, database, schema, services, compatibility, conformance, end-to-end): every job passed, on the change and again on the commit that holds the cleanups and this report.
 - Review: the correctness and design reviewers ran on the change; stale comments and documents they and the arbiter listed were fixed in a second commit.
