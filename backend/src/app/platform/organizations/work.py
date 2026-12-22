@@ -3,7 +3,8 @@
 The dependency `require_organization_context` is the check at the edge, in a transaction closed
 before the route starts. This is the second check: `organization_unit_of_work` opens the block with
 a guard that asks again, inside the block's own transaction, whether the caller still holds a
-membership, and returns the role held now. Permissions are then asked of that role (ADR-0047). A
+membership, and returns the role held now. Only the membership is asked again; the session is not
+(ADR-0009 asks for both, and the session's check is not built here). Permissions are then asked of that role (ADR-0047). A
 caller who left, or an organization that is gone, ends the block before any of its work, with the
 same `404` as the dependency's; a route no longer repeats the check, so it cannot forget it.
 
@@ -11,8 +12,6 @@ The lock a block takes says what it protects, in the one order of ADR-0069 (the 
 before the caller's membership), so no two kinds of block wait for each other in a circle:
 
 - `READ`: the membership is read, not locked: a block that only reads.
-- `MEMBERSHIP`: the caller's membership is locked `FOR SHARE`: it cannot be removed or changed
-  before the block commits.
 - `WRITE`: the organization `FOR KEY SHARE`, then the membership `FOR SHARE`: a block that writes
   rows the organization owns; writers do not wait for each other, a deletion or a removal does
   wait for them.
@@ -34,7 +33,6 @@ from app.platform.organizations.context import OrganizationContext, find_organiz
 from app.platform.organizations.permissions import Role
 from app.platform.organizations.service import (
     lock_organization_and_role,
-    lock_role,
     lock_role_for_write,
 )
 
@@ -43,7 +41,6 @@ class Lock(enum.Enum):
     """What a block locks to keep the caller's membership as it was found."""
 
     READ = "read"
-    MEMBERSHIP = "membership"
     WRITE = "write"
     EXCLUSIVE = "exclusive"
 
@@ -55,8 +52,6 @@ async def _role_now(session: AsyncSession, context: OrganizationContext, lock: L
                 session, context.organization_id, context.account_id
             )
             return None if current is None else current.role
-        case Lock.MEMBERSHIP:
-            return await lock_role(session, context)
         case Lock.WRITE:
             return await lock_role_for_write(session, context)
         case Lock.EXCLUSIVE:

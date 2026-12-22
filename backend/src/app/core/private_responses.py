@@ -2,7 +2,8 @@
 
 A shared proxy must never serve an organization's data to someone else. The header is set here,
 once, on every response to an address under `/api/orgs`, whatever produced it: a route, a refusal
-of the dependency, a validation error or an unexpected failure. A route that forgot to add it, or a
+of the dependency or a validation error (an unexpected failure is answered outside the
+middleware and does not get it). A route that forgot to add it, or a
 route added later, is covered. A header a route already set is replaced.
 """
 

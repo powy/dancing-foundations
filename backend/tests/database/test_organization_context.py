@@ -384,6 +384,7 @@ def test_repeated_refusals_of_organizations_are_limited_by_account(
     assert [response.status_code for response in refusals] == [404, 404, 404]
     assert limited.status_code == still_limited.status_code == 429
     assert limited.json()["code"] == "too_many_requests"
+    assert body_without_request_id(limited) == body_without_request_id(still_limited)
     assert int(limited.headers["retry-after"]) > 0
     assert limited.headers["cache-control"] == "private, no-store"
     # Only refusals are counted: a member still reaches its own organization.
