@@ -5,12 +5,14 @@ import sys
 from pathlib import Path
 
 import pytest
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from pydantic import ValidationError
 
 from app.core.config import Environment, Settings
 from app.core.telemetry import (
     build_sampler,
+    build_tracer_provider,
     exports_metrics,
     exports_traces,
     metric_readers,
@@ -136,20 +138,12 @@ def test_the_name_ignores_case_and_an_empty_value_is_unset(
     assert settings.otel_traces_sampler_arg == 1.0
 
 
-def test_the_provider_started_uses_the_default_sampler(span_exporter: object) -> None:
-    telemetry = start_telemetry(Settings(environment=Environment.TEST))
+def test_the_provider_is_built_with_the_settings_sampler() -> None:
+    settings = Settings(environment=Environment.TEST, otel_traces_sampler="always_off")
 
-    assert telemetry.tracer_provider.sampler.get_description().startswith(
-        "ParentBased{root:AlwaysOnSampler"
-    )
+    provider = build_tracer_provider(settings, Resource.create({}))
 
-
-def test_always_off_records_nothing() -> None:
-    sampler = build_sampler(
-        Settings(environment=Environment.TEST, otel_traces_sampler="always_off")
-    )
-
-    assert sampler.get_description() == "AlwaysOffSampler"
+    assert provider.sampler.get_description() == "AlwaysOffSampler"
 
 
 @pytest.mark.parametrize(
