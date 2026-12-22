@@ -168,10 +168,11 @@ export const zItemAttachmentResponse = z.object({
 /**
  * ItemAttachmentList
  *
- * The attachments of an item, oldest first.
+ * A page of the attachments of an item, oldest first, and the cursor of the next page if any.
  */
 export const zItemAttachmentList = z.object({
-    attachments: z.array(zItemAttachmentResponse)
+    attachments: z.array(zItemAttachmentResponse),
+    next_cursor: z.string().nullable()
 });
 
 /**
@@ -246,6 +247,19 @@ export const zLiveness = z.object({
  * NoParams
  */
 export const zNoParams = z.record(z.string(), z.never());
+
+/**
+ * AttachmentLimitReachedProblem
+ */
+export const zAttachmentLimitReachedProblem = z.object({
+    code: z.literal('attachment_limit_reached'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/attachment-limit-reached')
+});
 
 /**
  * ConflictProblem
@@ -1019,6 +1033,11 @@ export const zItemsUpdateResponse = zItemResponse;
 export const zItemsListAttachmentsPath = z.object({
     item_id: z.uuid(),
     organization_id: z.uuid()
+});
+
+export const zItemsListAttachmentsQuery = z.object({
+    cursor: z.string().max(512).nullish(),
+    limit: z.int().nullish()
 });
 
 /**

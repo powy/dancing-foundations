@@ -11,7 +11,9 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import column as sa_column
+from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import table as sa_table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.files.deletion import (
@@ -93,13 +95,23 @@ async def abandon_upload(
 
 
 async def read_file(
-    session: AsyncSession, *, file_id: uuid.UUID, organization_id: uuid.UUID
+    session: AsyncSession,
+    *,
+    file_id: uuid.UUID,
+    organization_id: uuid.UUID,
+    lock: bool = False,
 ) -> File | None:
-    """The file of this organization with this identifier, in any state, or `None`."""
-    found = await session.scalar(
-        select(File).where(File.id == file_id, File.organization_id == organization_id)
-    )
-    return found
+    """The file of this organization with this identifier, in any state, or `None`.
+
+    With `lock`, the row is locked until the transaction ends and read as the last transaction
+    that held it left it: a cleanup that moves the file waits for the caller, or is waited for.
+    """
+    query = select(File).where(File.id == file_id, File.organization_id == organization_id)
+    if lock:
+        return await session.scalar(
+            query.with_for_update().execution_options(populate_existing=True)
+        )
+    return await session.scalar(query)
 
 
 async def read_ready_files(
@@ -254,6 +266,49 @@ async def expire_stale_pending(
                 .with_for_update(skip_locked=True)
             ),
             File.state == PENDING,
+        )
+        .values(state=DELETING, updated_at=now)
+        .returning(File.id)
+    )
+    return len(result.all())
+
+
+async def expire_unattached(  # noqa: PLR0913 - the use, its link and the age, each needed
+    session: AsyncSession,
+    *,
+    policy: str,
+    link_table: str,
+    link_column: str,
+    created_before: dt.datetime,
+    now: dt.datetime,
+    limit: int,
+) -> int:
+    """`ready` to `deleting` for the files of `policy` made before `created_before` that no row of
+    the link table refers to; return how many.
+
+    One atomic statement (ADR-0069). Attaching inserts its link in a transaction that locks the
+    file's row, so of an attachment and this cleanup one wins: a file whose link was committed is
+    seen as linked, and one moved here is no longer `ready` for the attachment, which refuses it.
+    Rows locked by another transaction are skipped; the next run takes them.
+    """
+    link = sa_table(link_table, sa_column(link_column))
+    result = await session.execute(
+        update(File)
+        .where(
+            File.id.in_(
+                select(File.id)
+                .where(
+                    File.state == READY,
+                    File.purpose == ATTACHMENT,
+                    File.upload_policy == policy,
+                    File.created_at < created_before,
+                    ~exists().where(link.c[link_column] == File.id),
+                )
+                .order_by(File.created_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            ),
+            File.state == READY,
         )
         .values(state=DELETING, updated_at=now)
         .returning(File.id)

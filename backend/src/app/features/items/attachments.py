@@ -13,11 +13,12 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
+from app.core.pagination import Position
 from app.features.items.attachment_models import ItemAttachment
 from app.features.items.models import Item
 from app.features.items.service import delete_item
@@ -27,7 +28,6 @@ from app.platform.files.api import (
     File,
     mark_many_deleting,
     read_file,
-    read_ready_files,
 )
 
 ATTACHMENT_POLICY = "item_attachment"
@@ -58,6 +58,11 @@ class FileNotAttachable:
 @dataclass(frozen=True)
 class AlreadyAttached:
     """The file is already attached, to this item or to another."""
+
+
+@dataclass(frozen=True)
+class AttachmentLimitReached:
+    """The item already carries as many files as the settings allow."""
 
 
 async def item_exists(
@@ -107,11 +112,17 @@ async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
     file_id: uuid.UUID,
     account_id: uuid.UUID,
     now: dt.datetime,
-) -> StoredAttachment | ItemNotFound | FileNotAttachable | AlreadyAttached:
-    """Link a `ready` file to an item."""
-    if not await _lock_item(session, organization_id, item_id, exclusive=False):
+    max_attachments: int,
+) -> StoredAttachment | ItemNotFound | FileNotAttachable | AlreadyAttached | AttachmentLimitReached:
+    """Link a `ready` file to an item that has fewer than `max_attachments` of them.
+
+    The item's row is locked exclusively, so two attachments of one item count one after the
+    other and the limit holds; the file's row is locked too, so the cleanup of the files never
+    attached cannot move it between the check and the link (ADR-0059, ADR-0069).
+    """
+    if not await _lock_item(session, organization_id, item_id, exclusive=True):
         return ItemNotFound()
-    stored = await read_file(session, file_id=file_id, organization_id=organization_id)
+    stored = await read_file(session, file_id=file_id, organization_id=organization_id, lock=True)
     if (
         stored is None
         or stored.state != READY
@@ -119,6 +130,13 @@ async def attach(  # noqa: PLR0913 - what one attachment needs, each part given
         or stored.upload_policy != ATTACHMENT_POLICY
     ):
         return FileNotAttachable()
+    count = await session.scalar(
+        select(func.count()).where(
+            ItemAttachment.organization_id == organization_id, ItemAttachment.item_id == item_id
+        )
+    )
+    if (count or 0) >= max_attachments:
+        return AttachmentLimitReached()
     row = ItemAttachment(
         id=new_identifier(),
         organization_id=organization_id,
@@ -158,28 +176,44 @@ def _violated(error: IntegrityError) -> str | None:
     return None if diagnostics is None else str(diagnostics.constraint_name)
 
 
-async def list_attachments(
-    session: AsyncSession, organization_id: uuid.UUID, item_id: uuid.UUID
+def position_of(attachment: StoredAttachment) -> Position:
+    """Where a page stops when this is its last attachment."""
+    return Position(attachment.created_at, attachment.id)
+
+
+async def list_attachments(  # noqa: PLR0913 - the item, and the page asked for
+    session: AsyncSession,
+    organization_id: uuid.UUID,
+    item_id: uuid.UUID,
+    after: Position | None,
+    limit: int,
 ) -> list[StoredAttachment] | ItemNotFound:
-    """The item's attachments whose file is `ready`, oldest first."""
+    """Up to `limit` attachments of the item after `after`, whose file is `ready`, oldest first."""
     if not await item_exists(session, organization_id, item_id):
         return ItemNotFound()
-    rows = (
-        await session.scalars(
-            select(ItemAttachment)
-            .where(
-                ItemAttachment.organization_id == organization_id,
-                ItemAttachment.item_id == item_id,
-            )
-            .order_by(ItemAttachment.created_at, ItemAttachment.id)
+    query = (
+        select(ItemAttachment, File)
+        .join(
+            File,
+            and_(
+                File.id == ItemAttachment.file_id,
+                File.organization_id == ItemAttachment.organization_id,
+            ),
         )
-    ).all()
-    files = await read_ready_files(
-        session, file_ids=[row.file_id for row in rows], organization_id=organization_id
+        .where(
+            ItemAttachment.organization_id == organization_id,
+            ItemAttachment.item_id == item_id,
+            File.state == READY,
+        )
+        .order_by(ItemAttachment.created_at, ItemAttachment.id)
+        .limit(limit)
     )
-    return [
-        _stored(row.id, row.created_at, files[row.file_id]) for row in rows if row.file_id in files
-    ]
+    if after is not None:
+        query = query.where(
+            tuple_(ItemAttachment.created_at, ItemAttachment.id) > tuple_(after.at, after.id)
+        )
+    rows = (await session.execute(query)).all()
+    return [_stored(row.id, row.created_at, file) for row, file in rows]
 
 
 async def file_of_attachment(

@@ -257,4 +257,84 @@ describe("the attachments of an item", () => {
     expect(removed.response?.status).toBe(204);
     expect(goneFile.response?.status).toBe(404);
   });
+
+  it("CONF-FILES-012: refuses the file past the item's limit with attachment_limit_reached, and attaches again once one is detached", async () => {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const item = await itemOf(owner.cookie, organization.id);
+    const first = await attached(
+      owner.cookie,
+      organization.id,
+      item.id,
+      await uploaded(owner.cookie, organization.id, png(128)),
+    );
+    for (const size of [129, 130]) {
+      await attached(
+        owner.cookie,
+        organization.id,
+        item.id,
+        await uploaded(owner.cookie, organization.id, png(size)),
+      );
+    }
+    const extra = await uploaded(owner.cookie, organization.id, png(131));
+
+    const refused = await attached(owner.cookie, organization.id, item.id, extra);
+    await itemsDeleteAttachment({
+      path: {
+        organization_id: organization.id,
+        item_id: item.id,
+        attachment_id: first.data?.id ?? "",
+      },
+      headers: withSession(owner.cookie),
+    });
+    const accepted = await attached(owner.cookie, organization.id, item.id, extra);
+
+    expect(refused.response?.status).toBe(409);
+    expect(refused.response?.headers.get("content-type")).toContain("application/problem+json");
+    expect((refused.error as { code: string }).code).toBe("attachment_limit_reached");
+    expect(accepted.response?.status).toBe(201);
+  });
+
+  it("CONF-FILES-013: lists the attachments in pages, oldest first, and refuses a cursor made for another item", async () => {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const item = await itemOf(owner.cookie, organization.id);
+    const other = await itemOf(owner.cookie, organization.id);
+    const ids: string[] = [];
+    for (const size of [140, 141, 142]) {
+      const made = await attached(
+        owner.cookie,
+        organization.id,
+        item.id,
+        await uploaded(owner.cookie, organization.id, png(size)),
+      );
+      ids.push(made.data?.id ?? "");
+    }
+    const path = { organization_id: organization.id, item_id: item.id };
+    const headers = withSession(owner.cookie);
+
+    const first = await itemsListAttachments({ path, query: { limit: 2 }, headers });
+    const second = await itemsListAttachments({
+      path,
+      query: { limit: 2, cursor: first.data?.next_cursor ?? "" },
+      headers,
+    });
+    const foreign = await itemsListAttachments({
+      path: { ...path, item_id: other.id },
+      query: { cursor: first.data?.next_cursor ?? "" },
+      headers,
+    });
+    const garbage = await itemsListAttachments({
+      path,
+      query: { cursor: "not-a-cursor" },
+      headers,
+    });
+
+    expect(first.data?.attachments.map((a) => a.id)).toEqual(ids.slice(0, 2));
+    expect(first.data?.next_cursor).toEqual(expect.any(String));
+    expect(second.data?.attachments.map((a) => a.id)).toEqual(ids.slice(2));
+    expect(second.data?.next_cursor).toBeNull();
+    expect(foreign.response?.status).toBe(422);
+    expect(garbage.response?.status).toBe(422);
+  });
 });

@@ -165,6 +165,37 @@ export type ActivityPage = {
 };
 
 /**
+ * AttachmentLimitReachedProblem
+ */
+export type AttachmentLimitReachedProblem = {
+    /**
+     * Code
+     */
+    code: 'attachment_limit_reached';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/attachment-limit-reached';
+};
+
+/**
  * ConflictProblem
  */
 export type ConflictProblem = {
@@ -506,13 +537,17 @@ export type InvitationSeenResponse = {
 /**
  * ItemAttachmentList
  *
- * The attachments of an item, oldest first.
+ * A page of the attachments of an item, oldest first, and the cursor of the next page if any.
  */
 export type ItemAttachmentList = {
     /**
      * Attachments
      */
     attachments: Array<ItemAttachmentResponse>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
 };
 
 /**
@@ -2927,7 +2962,20 @@ export type ItemsListAttachmentsData = {
          */
         organization_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * The page size: 50 by default, 100 at most; a larger one is capped.
+         */
+        limit?: number | null;
+    };
     url: '/api/orgs/{organization_id}/items/{item_id}/attachments';
 };
 
@@ -2991,9 +3039,15 @@ export type ItemsAttachFileErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Items Attach File
+     *
+     * Conflict, Attachment limit reached
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'attachment_limit_reached';
+    } & AttachmentLimitReachedProblem);
     /**
      * Validation failed
      */

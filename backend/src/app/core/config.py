@@ -227,6 +227,8 @@ class Settings(BaseSettings):
     storage_s3_region: Annotated[str, Field(min_length=1, max_length=64)] = "us-east-1"
     storage_s3_access_key_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
     storage_s3_secret_access_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    # How many files one item may carry (C03): the next one is refused with `attachment_limit_reached`.
+    item_attachments_max: Annotated[int, Field(ge=1, le=1000)] = 20
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 

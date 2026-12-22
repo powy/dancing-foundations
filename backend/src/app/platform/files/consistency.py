@@ -2,6 +2,8 @@
 
 - `cleanup_stale_uploads`: a `pending` row that stayed so for the delay of the retention table
   becomes `deleting`. It races an upload on the same atomic move (see `service.expire_stale_pending`).
+- `cleanup_unattached_files`: a `ready` file of a use with a link, that nothing linked within the
+  delay of the retention table, becomes `deleting` too.
 - `remove_marked_files`: for each `deleting` row, remove its objects, then the row. Storage is
   called with no transaction open (ADR-0009); deleting an absent object is not an error, so a run
   that stopped halfway is simply done again.
@@ -18,12 +20,14 @@ from dataclasses import dataclass
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.retention import ORPHAN_OBJECT_GRACE, PENDING_UPLOAD_DELAY
+from app.core.retention import ORPHAN_OBJECT_GRACE, PENDING_UPLOAD_DELAY, UNATTACHED_FILE_DELAY
 from app.core.storage import FileStorage
 from app.platform.files.models import DELETING, PENDING, READY
+from app.platform.files.policies import UPLOAD_POLICIES
 from app.platform.files.service import (
     MarkedFile,
     expire_stale_pending,
+    expire_unattached,
     keys_with_rows,
     postpone_marked,
     read_marked,
@@ -68,6 +72,38 @@ async def cleanup_stale_uploads(
         total += marked
         if marked < BATCH_SIZE:
             break
+    return total
+
+
+async def cleanup_unattached_files(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    now: dt.datetime,
+    delay: dt.timedelta = UNATTACHED_FILE_DELAY,
+) -> int:
+    """Mark the `ready` files of a use with a link that nothing linked within `delay` as `deleting`.
+
+    A use without a link (`UploadPolicy.link`) is left alone: nothing says what attaching it is.
+    """
+    total = 0
+    for policy, definition in sorted(UPLOAD_POLICIES.items()):
+        if definition.link is None:
+            continue
+        link_table, link_column = definition.link.split(".")
+        for _ in range(MAX_BATCHES):
+            async with session_factory() as session, session.begin():
+                marked = await expire_unattached(
+                    session,
+                    policy=policy,
+                    link_table=link_table,
+                    link_column=link_column,
+                    created_before=now - delay,
+                    now=now,
+                    limit=BATCH_SIZE,
+                )
+            total += marked
+            if marked < BATCH_SIZE:
+                break
     return total
 
 

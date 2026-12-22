@@ -838,6 +838,36 @@ export const itemsListAttachmentsOptions = (options: Options<ItemsListAttachment
     queryKey: itemsListAttachmentsQueryKey(options)
 });
 
+export const itemsListAttachmentsInfiniteQueryKey = (options: Options<ItemsListAttachmentsData>): QueryKey<Options<ItemsListAttachmentsData>> => createQueryKey('itemsListAttachments', options, true);
+
+/**
+ * Items List Attachments
+ */
+export const itemsListAttachmentsInfiniteOptions = (options: Options<ItemsListAttachmentsData>) => {
+    const opts = infiniteQueryOptions<ItemsListAttachmentsResponse, ItemsListAttachmentsError, InfiniteData<ItemsListAttachmentsResponse>, QueryKey<Options<ItemsListAttachmentsData>>, string | null | Pick<QueryKey<Options<ItemsListAttachmentsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<ItemsListAttachmentsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await itemsListAttachments({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: itemsListAttachmentsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
 /**
  * Items Attach File
  */

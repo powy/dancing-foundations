@@ -291,6 +291,61 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "AttachmentLimitReachedProblem": {
+        "properties": {
+          "code": {
+            "const": "attachment_limit_reached",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/attachment-limit-reached",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "AttachmentLimitReachedProblem",
+        "type": "object"
+      },
       "ConflictProblem": {
         "properties": {
           "code": {
@@ -872,7 +927,7 @@
         "type": "object"
       },
       "ItemAttachmentList": {
-        "description": "The attachments of an item, oldest first.",
+        "description": "A page of the attachments of an item, oldest first, and the cursor of the next page if any.",
         "properties": {
           "attachments": {
             "items": {
@@ -880,10 +935,22 @@
             },
             "title": "Attachments",
             "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           }
         },
         "required": [
-          "attachments"
+          "attachments",
+          "next_cursor"
         ],
         "title": "ItemAttachmentList",
         "type": "object"
@@ -5265,6 +5332,43 @@
               "title": "Organization Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+              "title": "Limit"
+            }
           }
         ],
         "responses": {
@@ -5416,11 +5520,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "attachment_limit_reached": "#/components/schemas/AttachmentLimitReachedProblem",
+                      "conflict": "#/components/schemas/ConflictProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AttachmentLimitReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Items Attach File"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Attachment limit reached"
           },
           "422": {
             "content": {

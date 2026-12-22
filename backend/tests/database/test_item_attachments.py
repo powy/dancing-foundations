@@ -18,15 +18,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 from test_audit_events import create_account, new_id, sign_in, team_organization
-from test_file_consistency import add_file
+from test_file_consistency import LONG_AGO, add_file
 from test_file_transfers import PNG, stored_keys, upload_in_api_mode
 from test_items import add_item, items_of
 
 from app.core.clock import utc_now
 from app.core.database import create_session_factory
 from app.core.storage import LocalFileStorage
-from app.features.items.attachments import delete_item_with_attachments
-from app.platform.files.consistency import remove_marked_files
+from app.features.items import attachments
+from app.features.items.attachments import AttachmentLimitReached, delete_item_with_attachments
+from app.platform.files.consistency import cleanup_unattached_files, remove_marked_files
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -180,3 +181,66 @@ def test_a_file_that_left_ready_cannot_be_attached_and_the_deletion_task_removes
     assert asyncio.run(remove_marked_files(factory, storage, now=utc_now())) == 1
     assert stored_keys(storage_folder) == []
     assert state_of(cloned_database, file_id) is None
+
+
+@pytest.mark.req("CASE-FILES-014")
+def test_the_cleanup_marks_only_the_old_files_nothing_linked_and_the_task_removes_their_objects(
+    api: TestClient, cloned_database: ClonedDatabase, owner: str, storage_folder: Path
+) -> None:
+    item = an_item(cloned_database, owner)
+    policy = "item_attachment"
+    forgotten, _ = add_file(cloned_database, owner, state="ready", created=LONG_AGO, policy=policy)
+    linked, _ = add_file(cloned_database, owner, state="ready", created=LONG_AGO, policy=policy)
+    unlinked_use, _ = add_file(cloned_database, owner, state="ready", created=LONG_AGO)
+    young, _ = upload_in_api_mode(api, owner, PNG)
+    account_id = owner_query(
+        cloned_database, f"SELECT account_id FROM memberships WHERE organization_id = '{owner}'"
+    )[0][0]
+    owner_query(
+        cloned_database,
+        "INSERT INTO item_attachments (id, organization_id, item_id, file_id, created_by) "
+        f"VALUES ('{new_id()}', '{owner}', '{item}', '{linked}', '{account_id}')",
+    )
+    factory = create_session_factory(
+        create_async_engine(cloned_database.application_url, poolclass=NullPool)
+    )
+
+    marked = asyncio.run(cleanup_unattached_files(factory, now=utc_now()))
+    again = asyncio.run(cleanup_unattached_files(factory, now=utc_now()))
+
+    assert (marked, again) == (1, 0)
+    assert state_of(cloned_database, forgotten) == "deleting"
+    assert state_of(cloned_database, young) == "ready"
+    assert state_of(cloned_database, linked) == "ready"
+    assert state_of(cloned_database, unlinked_use) == "ready"
+    storage = LocalFileStorage(
+        storage_folder, b"a-secret-for-the-tests-only", "http://x/s/", utc_now
+    )
+    assert asyncio.run(remove_marked_files(factory, storage, now=utc_now())) == 1
+    assert state_of(cloned_database, forgotten) is None
+    assert len(stored_keys(storage_folder)) == 1
+
+
+@pytest.mark.req("CONF-FILES-012")
+def test_an_item_at_its_limit_refuses_the_next_file_and_links_nothing(
+    api: TestClient, cloned_database: ClonedDatabase, owner: str
+) -> None:
+    item = an_item(cloned_database, owner)
+    first, _ = upload_in_api_mode(api, owner, PNG)
+    second, _ = upload_in_api_mode(api, owner, PNG + b"1")
+    attach(api, owner, item, first)
+
+    async def attach_second(limit: int) -> object:
+        async with business_session(cloned_database) as session:
+            return await attachments.attach(
+                session,
+                organization_id=uuid.UUID(owner),
+                item_id=uuid.UUID(item),
+                file_id=uuid.UUID(second),
+                account_id=uuid.uuid7(),
+                now=utc_now(),
+                max_attachments=limit,
+            )
+
+    assert isinstance(asyncio.run(attach_second(1)), AttachmentLimitReached)
+    assert links_of(cloned_database, item) == 1
