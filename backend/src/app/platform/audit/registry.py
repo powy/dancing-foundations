@@ -4,14 +4,14 @@ An event is written only under a code declared here, with exactly the details th
 validated like any input (ADR-0047). No raw payload, no free text, no copy of personal data: an
 address, a name or a token is never a detail, and the people involved are referenced by
 identifier. A feature that adds a sensitive action adds its code here in the same change; the
-codes of the exports and of the operations (`ops.*`, which require a `reason`) come with the
-work that builds those actions.
+codes of the exports come with the work that builds them. The operations' codes (`ops.*`, which
+require a `reason`) are declared below: the operations command line writes them (ADR-0074).
 """
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 RoleName = Literal["owner", "admin", "member"]
 
@@ -37,6 +37,31 @@ class RoleChangeDetails(Details):
 
     previous_role: RoleName
     role: RoleName
+
+
+# A handle the operator declares: lowercase letters, digits, dots, dashes and underscores. It is
+# never an address or a name, so the line copies no personal data (ADR-0077).
+OperatorName = Annotated[str, StringConstraints(pattern=r"[a-z0-9][a-z0-9._-]{0,63}")]
+# The reason is mandatory and free text (ADR-0074, point 3): the command's help tells the
+# operator to write no personal data in it.
+Reason = Annotated[str, StringConstraints(min_length=3, max_length=500)]
+
+
+class OperationDetails(Details):
+    """What every operations action records: who declared acting, where, and why (ADR-0074)."""
+
+    operator: OperatorName
+    # How the identity was established: for now only what the operator declared.
+    identity: Literal["declared"]
+    environment: Literal["development", "test", "production"]
+    reason: Reason
+
+
+class JobOperationDetails(OperationDetails):
+    """An operation on a job: the engine's identifier, which is a number, and the task's name."""
+
+    job_id: int
+    task: str
 
 
 @dataclass(frozen=True)
@@ -77,6 +102,22 @@ ACCOUNT_DELETION_COMPLETED = _action(
     "account.deletion_completed", NoDetails, customer_visible=False
 )
 
+# The operations' actions (ADR-0074): never visible to a customer. A job is asked for, not done:
+# the queue's tables are the engine's own, so the event says the operator asked, before the engine
+# acts; the command then reports what the engine did.
+OPS_ACCOUNT_BLOCKED = _action("ops.account_blocked", OperationDetails, customer_visible=False)
+OPS_ACCOUNT_UNBLOCKED = _action("ops.account_unblocked", OperationDetails, customer_visible=False)
+OPS_SESSIONS_REVOKED = _action("ops.sessions_revoked", OperationDetails, customer_visible=False)
+OPS_ACCOUNT_DELETION_STARTED = _action(
+    "ops.account_deletion_started", OperationDetails, customer_visible=False
+)
+OPS_JOB_RETRY_REQUESTED = _action(
+    "ops.job_retry_requested", JobOperationDetails, customer_visible=False
+)
+OPS_JOB_CANCEL_REQUESTED = _action(
+    "ops.job_cancel_requested", JobOperationDetails, customer_visible=False
+)
+
 AUDIT_ACTIONS: dict[str, AuditAction] = {
     action.code: action
     for action in (
@@ -90,5 +131,11 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         MEMBERSHIP_LEFT,
         ACCOUNT_DELETION_REQUESTED,
         ACCOUNT_DELETION_COMPLETED,
+        OPS_ACCOUNT_BLOCKED,
+        OPS_ACCOUNT_UNBLOCKED,
+        OPS_SESSIONS_REVOKED,
+        OPS_ACCOUNT_DELETION_STARTED,
+        OPS_JOB_RETRY_REQUESTED,
+        OPS_JOB_CANCEL_REQUESTED,
     )
 }
