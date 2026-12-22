@@ -1,0 +1,230 @@
+"""The purges the retention registry declares, one periodic task per category (ADR-0079, point 3).
+
+Each task deletes in batches, one short transaction per batch, and only what its condition allows:
+a row still needed is never in the selection (an email still queued, an invitation that may still
+be accepted, a session or a token that may still be used). A run stops after `MAX_PURGE_BATCHES`
+batches and the next day's run goes on, so a run is bounded and a task that is interrupted loses
+nothing. Expiry is checked when the data is read, whatever these tasks do: a purge that runs late
+only keeps rows longer. Every task has a queueing lock, so no second run waits behind a pending one.
+
+The two logs (`audit_events`, `auth_events`) are purged only through their database functions,
+which delete nothing younger than their 12 months (ADR-0081); the application has no other way.
+
+Importing this module registers the tasks on the queue's app: `api.py` imports it.
+"""
+
+import logging
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any
+
+from sqlalchemy import TextClause, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import load_settings
+from app.core.database import create_database_engine, create_session_factory
+from app.core.retention import (
+    EMAIL_OUTBOX_RETENTION_DAYS,
+    EXPIRED_CREDENTIAL_RETENTION_DAYS,
+    INVITATION_RETENTION_DAYS,
+)
+from app.platform.tasks.operations import MAX_PURGE_BATCHES, PURGE_BATCH_SIZE
+from app.platform.tasks.queue import app
+
+logger = logging.getLogger(__name__)
+
+PURGE_EMAIL_OUTBOX = "platform.tasks.purge_email_outbox"
+PURGE_INVITATIONS = "platform.tasks.purge_invitations"
+PURGE_EXPIRED_SESSIONS = "platform.tasks.purge_expired_sessions"
+PURGE_EXPIRED_AUTH_TOKENS = "platform.tasks.purge_expired_auth_tokens"
+PURGE_AUTH_EVENTS = "platform.tasks.purge_auth_events"
+PURGE_AUDIT_EVENTS = "platform.tasks.purge_audit_events"
+
+# Daily, at quiet hours, a few minutes apart and off the hour so projects do not all start at once.
+PURGE_EMAIL_OUTBOX_CRON = "7 2 * * *"
+PURGE_INVITATIONS_CRON = "17 2 * * *"
+PURGE_EXPIRED_SESSIONS_CRON = "27 2 * * *"
+PURGE_EXPIRED_AUTH_TOKENS_CRON = "37 2 * * *"
+PURGE_AUTH_EVENTS_CRON = "47 2 * * *"
+PURGE_AUDIT_EVENTS_CRON = "57 2 * * *"
+
+# A row sent or failed more than the retention ago. `finished_at` is set exactly when the row is final.
+EMAIL_OUTBOX_DOOMED = text(
+    "DELETE FROM email_outbox WHERE id IN ("
+    "SELECT id FROM email_outbox"
+    " WHERE status IN ('sent', 'failed')"
+    " AND finished_at < clock_timestamp() - make_interval(days => :days)"
+    " ORDER BY finished_at LIMIT :size)"
+)
+
+# The delay starts at the first of the expiry, the acceptance and the revocation; an invitation
+# is accepted or revoked, never both, and an open one that has not expired is not in the selection.
+INVITATION_END = (
+    "least(expires_at, coalesce(accepted_at, expires_at), coalesce(revoked_at, expires_at))"
+)
+INVITATIONS_DOOMED = text(
+    "DELETE FROM invitations WHERE id IN ("  # noqa: S608 - a constant expression, no input
+    f"SELECT id FROM invitations WHERE {INVITATION_END}"
+    " < clock_timestamp() - make_interval(days => :days)"
+    f" ORDER BY {INVITATION_END} LIMIT :size)"
+)
+
+# The delay starts at the first of the absolute expiry, the idle expiry (last use plus the idle
+# delay, a setting) and the revocation.
+SESSION_END = (
+    "least(expires_at, last_seen_at + make_interval(secs => :idle_seconds),"
+    " coalesce(revoked_at, expires_at))"
+)
+SESSIONS_DOOMED = text(
+    "DELETE FROM sessions WHERE id IN ("  # noqa: S608 - a constant expression, no input
+    f"SELECT id FROM sessions WHERE {SESSION_END}"
+    " < clock_timestamp() - make_interval(days => :days)"
+    f" ORDER BY {SESSION_END} LIMIT :size)"
+)
+
+# The delay starts at the expiry or the consumption, whichever comes first.
+EXPIRY_OR_CONSUMPTION = "least(expires_at, coalesce(consumed_at, expires_at))"
+AUTH_TOKENS_DOOMED = text(
+    "DELETE FROM auth_tokens WHERE id IN ("  # noqa: S608 - a constant expression, no input
+    f"SELECT id FROM auth_tokens WHERE {EXPIRY_OR_CONSUMPTION}"
+    " < clock_timestamp() - make_interval(days => :days)"
+    f" ORDER BY {EXPIRY_OR_CONSUMPTION} LIMIT :size)"
+)
+
+PURGE_AUTH_EVENTS_CALL = text("SELECT purge_auth_events(:size)")
+PURGE_AUDIT_EVENTS_CALL = text("SELECT purge_audit_events(:size)")
+
+
+async def purge_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    statement: TextClause,
+    parameters: Mapping[str, Any] | None = None,
+    *,
+    function_returns_count: bool = False,
+) -> int:
+    """Run `statement` batch after batch, one short transaction each, until a batch is not full.
+
+    The statement deletes at most `:size` rows and reports how many: its row count, or the count
+    a purge function returns as its one value.
+    """
+    total = 0
+    for _ in range(MAX_PURGE_BATCHES):
+        async with session_factory() as session, session.begin():
+            result = await session.execute(
+                statement, {**(parameters or {}), "size": PURGE_BATCH_SIZE}
+            )
+            removed = (
+                int(result.scalar_one()) if function_returns_count else int(result.rowcount)  # type: ignore[attr-defined]
+            )
+        total += removed
+        if removed < PURGE_BATCH_SIZE:
+            break
+    return total
+
+
+async def purge_email_outbox_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = EMAIL_OUTBOX_RETENTION_DAYS,
+) -> int:
+    """Remove the emails sent or failed more than `days` ago; a queued one is never removed."""
+    return await purge_in_batches(session_factory, EMAIL_OUTBOX_DOOMED, {"days": days})
+
+
+async def purge_invitations_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = INVITATION_RETENTION_DAYS,
+) -> int:
+    """Remove the invitations expired, accepted or revoked more than `days` ago."""
+    return await purge_in_batches(session_factory, INVITATIONS_DOOMED, {"days": days})
+
+
+async def purge_expired_sessions_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    idle_seconds: int,
+    days: int = EXPIRED_CREDENTIAL_RETENTION_DAYS,
+) -> int:
+    """Remove the sessions expired or revoked more than `days` ago; a usable one is never removed."""
+    return await purge_in_batches(
+        session_factory, SESSIONS_DOOMED, {"days": days, "idle_seconds": idle_seconds}
+    )
+
+
+async def purge_expired_auth_tokens_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = EXPIRED_CREDENTIAL_RETENTION_DAYS,
+) -> int:
+    """Remove the tokens expired or consumed more than `days` ago; a pending one is never removed."""
+    return await purge_in_batches(session_factory, AUTH_TOKENS_DOOMED, {"days": days})
+
+
+async def purge_auth_events_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> int:
+    """Remove the authentication log lines older than 12 months, through the database function."""
+    return await purge_in_batches(
+        session_factory, PURGE_AUTH_EVENTS_CALL, function_returns_count=True
+    )
+
+
+async def purge_audit_events_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> int:
+    """Remove the audit log lines older than 12 months, through the database function."""
+    return await purge_in_batches(
+        session_factory, PURGE_AUDIT_EVENTS_CALL, function_returns_count=True
+    )
+
+
+def register_purge(
+    name: str,
+    cron: str,
+    purge: Callable[[async_sessionmaker[AsyncSession]], Awaitable[int]],
+    what: str,
+) -> None:
+    """Declare the periodic task `name`: it opens its own pool, purges, closes it and logs a count."""
+
+    async def run(timestamp: int) -> None:
+        engine = create_database_engine(load_settings())
+        try:
+            removed = await purge(create_session_factory(engine))
+        finally:
+            await engine.dispose()
+        logger.info("purged %d %s", removed, what)
+
+    run.__name__ = name.rsplit(".", maxsplit=1)[-1]
+    app.periodic(cron=cron)(app.task(name=name, queueing_lock=name)(run))
+
+
+async def _purge_expired_sessions(session_factory: async_sessionmaker[AsyncSession]) -> int:
+    return await purge_expired_sessions_in_batches(
+        session_factory, idle_seconds=load_settings().session_idle_lifetime_seconds
+    )
+
+
+register_purge(
+    PURGE_EMAIL_OUTBOX,
+    PURGE_EMAIL_OUTBOX_CRON,
+    purge_email_outbox_in_batches,
+    "emails of the outbox",
+)
+register_purge(
+    PURGE_INVITATIONS, PURGE_INVITATIONS_CRON, purge_invitations_in_batches, "invitations"
+)
+register_purge(
+    PURGE_EXPIRED_SESSIONS, PURGE_EXPIRED_SESSIONS_CRON, _purge_expired_sessions, "expired sessions"
+)
+register_purge(
+    PURGE_EXPIRED_AUTH_TOKENS,
+    PURGE_EXPIRED_AUTH_TOKENS_CRON,
+    purge_expired_auth_tokens_in_batches,
+    "expired authentication tokens",
+)
+register_purge(
+    PURGE_AUTH_EVENTS, PURGE_AUTH_EVENTS_CRON, purge_auth_events_in_batches, "authentication events"
+)
+register_purge(
+    PURGE_AUDIT_EVENTS, PURGE_AUDIT_EVENTS_CRON, purge_audit_events_in_batches, "audit events"
+)
