@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Final, Literal
 
 from sqlalchemy import insert, select, update
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foundation_auth.oidc import EXCHANGE_LIFETIME, Identity, Purpose, StartedExchange
@@ -28,12 +29,15 @@ from foundation_auth.reauthentication import (
     ReauthenticationRefused,
 )
 from foundation_auth.session_store import StartedSession, end_session, start_session
+from foundation_auth.sessions import is_recent
 from foundation_auth.sign_in import SIGN_IN_FAILED, SIGN_IN_SUCCEEDED, Occasion, OpenSession
 from foundation_auth.sign_up import ACCOUNT_ACTOR, ACCOUNT_TARGET, ACTIVE
 from foundation_auth.tables import accounts, auth_events, oidc_exchanges, sessions, sign_in_methods
 from foundation_auth.tokens import hash_token, issue_token
 
 OIDC_METHOD_DETAILS: Final = {"method": "oidc"}
+SIGN_IN_METHOD_LINKED: Final = "auth.sign_in_method_linked"
+SIGN_IN_METHOD_LINK_FAILED: Final = "auth.sign_in_method_link_failed"
 
 
 async def begin_exchange(
@@ -143,7 +147,12 @@ async def record_oidc_refused(session: AsyncSession, purpose: Purpose, occasion:
     """Write the log line of a return that was refused before any account was looked at: a
     `state` that is not ours, a provider that failed, a token that did not check out. Nobody is
     named: the person is not known until the token is."""
-    action = SIGN_IN_FAILED if purpose is Purpose.SIGN_IN else REAUTHENTICATION_FAILED
+    actions = {
+        Purpose.SIGN_IN: SIGN_IN_FAILED,
+        Purpose.REAUTHENTICATE: REAUTHENTICATION_FAILED,
+        Purpose.LINK: SIGN_IN_METHOD_LINK_FAILED,
+    }
+    action = actions[purpose]
     await _write_event(session, occasion, action, None)
 
 
@@ -238,3 +247,69 @@ async def record_oidc_reauthentication(
         return ReauthenticationRefused()
     await _write_event(session, occasion, REAUTHENTICATED, owner)
     return Reauthenticated(at=occasion.now)
+
+
+@dataclass(frozen=True)
+class OidcLinked:
+    account_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class OidcNotLinked:
+    """Nothing was linked. `session`: the session is gone or unusable; `not_recent`: its proof of
+    identity is too old; `already_linked`: some account (this one or another) already holds the
+    sign-in method `(issuer, subject)`."""
+
+    reason: Literal["session", "not_recent", "already_linked"]
+
+
+async def record_oidc_link(  # noqa: PLR0913 - the parts of one return, each needed
+    session: AsyncSession,
+    *,
+    session_id: uuid.UUID,
+    issuer: str,
+    identity: Identity,
+    occasion: Occasion,
+    max_age: dt.timedelta,
+) -> OidcLinked | OidcNotLinked:
+    """Attach the sign-in method `(issuer, subject)` to the account of the session the exchange
+    started from, when that session is usable and its proof of identity is recent (ADR-0070).
+
+    Both sides are proven: the session's recent re-authentication, and the sign-in at the new
+    provider the caller has checked. A method some account already holds is refused, whichever
+    account that is: it is never moved. The address `identity` announces is not read.
+    """
+    owner = (
+        await session.execute(
+            select(sessions.c.account_id, sessions.c.reauthenticated_at, accounts.c.status)
+            .join(accounts, accounts.c.id == sessions.c.account_id)
+            .where(
+                sessions.c.id == session_id,
+                sessions.c.revoked_at.is_(None),
+                sessions.c.expires_at > occasion.now,
+            )
+        )
+    ).first()
+    if owner is None or owner.status != ACTIVE:
+        await _write_event(session, occasion, SIGN_IN_METHOD_LINK_FAILED, None)
+        return OidcNotLinked("session")
+    if not is_recent(occasion.now, owner.reauthenticated_at, max_age):
+        await _write_event(session, occasion, SIGN_IN_METHOD_LINK_FAILED, owner.account_id)
+        return OidcNotLinked("not_recent")
+    # The unique constraint on `(issuer, subject)` decides, in one statement.
+    linked = await session.scalar(
+        postgresql_insert(sign_in_methods)
+        .values(
+            id=uuid.uuid7(),
+            account_id=owner.account_id,
+            issuer=issuer,
+            subject=identity.subject,
+        )
+        .on_conflict_do_nothing()
+        .returning(sign_in_methods.c.id)
+    )
+    if linked is None:
+        await _write_event(session, occasion, SIGN_IN_METHOD_LINK_FAILED, owner.account_id)
+        return OidcNotLinked("already_linked")
+    await _write_event(session, occasion, SIGN_IN_METHOD_LINKED, owner.account_id)
+    return OidcLinked(account_id=owner.account_id)

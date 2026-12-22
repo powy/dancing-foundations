@@ -71,6 +71,8 @@ auth_tokens = Table(
     Column("account_id", UUID(as_uuid=True)),
     Column("email", Text),
     Column("language", Text),
+    Column("issuer", Text),
+    Column("subject", Text),
     Column("created_at", DateTime(timezone=True)),
     Column("expires_at", DateTime(timezone=True)),
     Column("consumed_at", DateTime(timezone=True)),

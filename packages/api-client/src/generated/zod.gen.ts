@@ -431,6 +431,14 @@ export const zPreconditionRequiredProblem = z.object({
 });
 
 /**
+ * ProviderSignUpCompleteRequest
+ */
+export const zProviderSignUpCompleteRequest = z.object({
+    terms_version: z.string().max(64),
+    token: z.string().max(1024)
+});
+
+/**
  * PublicConfig
  */
 export const zPublicConfig = z.object({
@@ -738,12 +746,24 @@ export const zAuthOidcCallbackQuery = z.object({
 /**
  * Successful Response
  */
+export const zAuthOidcStartLinkResponse = zOidcAuthorization;
+
+/**
+ * Successful Response
+ */
 export const zAuthOidcStartReauthenticationResponse = zOidcAuthorization;
 
 /**
  * Successful Response
  */
 export const zAuthOidcStartSignInResponse = zOidcAuthorization;
+
+export const zAuthOidcSignUpCompleteBody = zProviderSignUpCompleteRequest;
+
+/**
+ * Successful Response
+ */
+export const zAuthOidcSignUpCompleteResponse = zAccountCreated;
 
 export const zAuthPasswordResetBody = zPasswordResetRequest;
 

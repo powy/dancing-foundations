@@ -12,6 +12,8 @@ const proof = { Origin: origin, "X-CSRF-Protection": "1" };
 const routes: [string, string][] = [
   ["POST", "/api/auth/oidc/sign-in"],
   ["POST", "/api/auth/oidc/reauthenticate"],
+  ["POST", "/api/auth/oidc/link"],
+  ["POST", "/api/auth/oidc/sign-up/complete"],
   ["GET", "/api/auth/oidc/callback?code=a-code&state=a-state"],
 ];
 

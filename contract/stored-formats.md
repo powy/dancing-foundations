@@ -38,7 +38,7 @@ The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth
 | `accounts.status` | `active`, `blocked`, `being_deleted` |
 | `sessions.transport` | `cookie`, `bearer` |
 | `sessions.aal` | `1`, `2`, `3` (a bigint, as Squawk asks for any integer: the authentication assurance level) |
-| `auth_tokens.purpose` | `sign_up`, `email_change`, `password_reset` |
+| `auth_tokens.purpose` | `sign_up`, `oidc_sign_up`, `email_change`, `password_reset` |
 | `auth_events.actor_type` | `account`, `system` |
 
 A new value is added by a migration that changes the check constraint (`ck_<table>_<column>_known`), with its entry here. `auth_factors.type` is not constrained: a second factor is added without a migration (ADR-0017).
@@ -84,10 +84,11 @@ The token is never stored, logged or returned after the response that issues it.
 | Purpose | `account_id` | `email` | `language` |
 | --- | --- | --- | --- |
 | `sign_up` | empty: no account exists before its address is verified | the address to verify | the interface language of the email, a BCP 47 tag of an enabled language (`en`, `fr`) |
+| `oidc_sign_up` | empty, like `sign_up` | the address the provider announced as verified, to verify with our own link | as `sign_up`; the row also holds the provider's `issuer` and the person's `subject`, which become the account's sign-in method when the link is used |
 | `email_change` | the account | the new address | empty |
 | `password_reset` | the account | the account's address | empty |
 
-The database enforces that `account_id` is empty exactly when the purpose is `sign_up`. A pending sign-up holds no password.
+The database enforces that `account_id` is empty exactly when the purpose is `sign_up` or `oidc_sign_up`, and that `issuer` and `subject` are set exactly for `oidc_sign_up` (`ck_auth_tokens_provider_matches_purpose`). A pending sign-up holds no password.
 
 ## Exchanges with an identity provider
 
@@ -96,10 +97,10 @@ A row of `oidc_exchanges` is the server-side record of one sign-in or re-authent
 | Column | Value |
 | --- | --- |
 | `state_hash` | The key: the SHA-256 of the 32 bytes of the `state` sent to the browser, which is a token as above (43 characters). Only the hash is stored. |
-| `purpose` | `sign_in` or `reauthenticate` (`ck_oidc_exchanges_purpose_known`). |
+| `purpose` | `sign_in`, `reauthenticate` or `link` (`ck_oidc_exchanges_purpose_known`). |
 | `nonce`, `code_verifier` | Two tokens as above (43 characters each); the verifier is the PKCE verifier of the S256 challenge sent to the provider. |
 | `browser_hash` | The SHA-256 of a token as above that the browser which started the exchange holds in a cookie of its own; a return that does not carry it finds nothing (`ck_oidc_exchanges_browser_hash_is_32_bytes`). |
-| `session_id` | The session a re-authentication starts from, and nothing for a sign-in (`ck_oidc_exchanges_session_matches_purpose`); the row is deleted with the session. |
+| `session_id` | The session a re-authentication or a linking starts from, and nothing for a sign-in (`ck_oidc_exchanges_session_matches_purpose`); the row is deleted with the session. |
 | `created_at`, `expires_at` | The instants of the start and of the expiry, 10 minutes later. |
 | `consumed_at` | Set by the one statement that consumes the row, where it is empty and `expires_at` is ahead; a row that has it is never used again. |
 
@@ -161,7 +162,7 @@ An event never carries an address, a password, a token or a hash. The codes of t
 
 | Action | When | Allowed `details` fields |
 | --- | --- | --- |
-| `auth.sign_up_completed` | a password was chosen with a valid link and the account was created | none |
+| `auth.sign_up_completed` | a password was chosen with a valid link, or the link of a provider's first arrival was used, and the account was created | none |
 | `auth.sign_in_succeeded` | a sign-in created a session | `method` (`local`, `oidc`) |
 | `auth.sign_in_failed` | a sign-in was refused, whatever the reason | `method` (`local`, `oidc`) |
 | `auth.sign_out` | a session was ended by its owner | none |
@@ -169,6 +170,8 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
 | `auth.reauthenticated` | a session's owner gave the password again, or signed in again at the provider, and the session's `reauthenticated_at` was set | `method` (`local`, `oidc`) |
 | `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, or a provider's return that did not prove it | `method` (`local`, `oidc`) |
+| `auth.sign_in_method_linked` | a signed-in account added the sign-in method of a provider, after a recent proof and a new sign-in at that provider | `method` (`oidc`) |
+| `auth.sign_in_method_link_failed` | a linking was refused: a return that did not prove it, a stale proof, or an identity that an account already holds | `method` (`oidc`) |
 | `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |
 | `auth.email_changed` | the link sent to the new address was used and the account's `email` was replaced | none |
 | `auth.account_deletion_started` | the account became `being_deleted`: its sessions and tokens were deleted | none |

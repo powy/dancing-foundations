@@ -15,6 +15,10 @@ msgstr ""
 msgid "Open this link to choose a password and finish creating your account:"
 msgstr ""
 
+#. Sign-up email of a person who comes through a sign-in provider, before the link.
+msgid "Open this link to finish creating your account with your sign-in provider:"
+msgstr ""
+
 #. Sign-up email, after the link.
 msgid "The link can be used once and expires in %(hours)d hours."
 msgstr ""
