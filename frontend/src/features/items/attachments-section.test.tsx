@@ -50,7 +50,11 @@ const problem = (status: number, code: string) =>
 
 describe("the attachments of an item", () => {
   it("lists the attachments by name, size and a button to download each", async () => {
-    server.use(http.get(ITEM_PATH, () => HttpResponse.json({ attachments: [attachment] })));
+    server.use(
+      http.get(ITEM_PATH, () =>
+        HttpResponse.json({ attachments: [attachment], next_cursor: null }),
+      ),
+    );
     renderSection();
 
     expect(await screen.findByText("plan.pdf")).toBeInTheDocument();
@@ -63,7 +67,7 @@ describe("the attachments of an item", () => {
     server.use(
       http.get(ITEM_PATH, () => {
         const attachments = listed ? [attachment] : [];
-        return HttpResponse.json({ attachments });
+        return HttpResponse.json({ attachments, next_cursor: null });
       }),
       http.post(`*/api/orgs/${ORGANIZATION}/files`, async ({ request }) => {
         const body = (await request.json()) as { policy: string; name: string; size_bytes: number };
@@ -112,7 +116,7 @@ describe("the attachments of an item", () => {
   it("tells a file that is too large, and one of a type that is not allowed", async () => {
     let status = 413;
     server.use(
-      http.get(ITEM_PATH, () => HttpResponse.json({ attachments: [] })),
+      http.get(ITEM_PATH, () => HttpResponse.json({ attachments: [], next_cursor: null })),
       http.post(`*/api/orgs/${ORGANIZATION}/files`, () =>
         status === 413 ? problem(413, "payload_too_large") : problem(415, "unsupported_media_type"),
       ),
@@ -132,7 +136,9 @@ describe("the attachments of an item", () => {
   it("removes an attachment and shows the list again", async () => {
     let removed = false;
     server.use(
-      http.get(ITEM_PATH, () => HttpResponse.json({ attachments: removed ? [] : [attachment] })),
+      http.get(ITEM_PATH, () =>
+        HttpResponse.json({ attachments: removed ? [] : [attachment], next_cursor: null }),
+      ),
       http.delete(`${ITEM_PATH}/${ATTACHMENT}`, () => {
         removed = true;
         return new HttpResponse(null, { status: 204 });
