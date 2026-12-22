@@ -28,3 +28,17 @@ test("the health page loads over HTTPS under the security headers and shows the 
   await expect(page.getByText("Ready to serve: ready")).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test("the four legal pages open without a session and the footer links to them", async ({
+  page,
+}) => {
+  await page.goto("/legal/notice");
+  await expect(page.getByRole("heading", { level: 1, name: "Legal notice" })).toBeVisible();
+
+  const footer = page.getByRole("navigation", { name: "Legal information" });
+  for (const title of ["Privacy policy", "Cookie policy", "Terms of use"]) {
+    await footer.getByRole("link", { name: title }).click();
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Accept" })).toHaveCount(0);
+});
