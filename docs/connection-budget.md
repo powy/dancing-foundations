@@ -12,12 +12,12 @@ Every distinct pool and dedicated connection is counted once.
 | Worker (`python -m app.worker`) | Queue pool, the library's default of 4, plus one listening connection (ADR-0211) | 5 | 4 + 1 |
 | Migration step (`alembic upgrade heads`) | One connection, as the owner role | 1 | 1 |
 
-The API enqueues jobs on the session's own connection (ADR-0053), so it adds no queue pool. The worker's start-up checks use an engine that is closed before the first job, so it holds no application pool at rest and adds nothing to the worker's 5 (while it checks, it takes 1 connection for a moment).
+The API enqueues jobs on the session's own connection (ADR-0053), so it adds no queue pool. The worker's start-up checks hold one short-lived connection, closed before the first job, so the worker's peak stays at 5.
 
 ## In total
 
 ```
-total = API processes × 15 + worker processes × 5 + 1 (migration step) + reserve
+total = API processes × 15 + worker processes × 5 + 1 (migration step, kept as a margin: it ends before the new version starts) + reserve
 ```
 
 - **Processes** is the highest number that can run at once, including the overlap of old and new instances during a deployment: a rolling deployment of 2 API containers can run 4.
