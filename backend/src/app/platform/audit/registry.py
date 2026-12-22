@@ -77,8 +77,8 @@ MEMBERSHIP_ROLE_CHANGED = _action(
 )
 MEMBERSHIP_REMOVED = _action("membership.removed", RoleDetails, customer_visible=True)
 MEMBERSHIP_LEFT = _action("membership.left", RoleDetails, customer_visible=True)
-# An account spans several organizations, so neither is visible to one organization's owners
-# (ADR-0077). Both carry the `operation_id` that links the request to its completion.
+# An account spans several organizations, so none of the three is visible to one organization's owners
+# (ADR-0077). These carry the `operation_id` that links the request to its completion.
 ACCOUNT_DELETION_REQUESTED = _action(
     "account.deletion_requested", NoDetails, customer_visible=False
 )
