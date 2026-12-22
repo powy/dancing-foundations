@@ -47,4 +47,4 @@ Each new case was seen failing on a deliberate fault of the backend, run on the 
 | a refused token does not clear the binding cookie | `CONF-AUTH-038` (provider error), `039` |
 | the re-authentication with no session lacks `Cache-Control` | `CONF-AUTH-036` |
 
-The suite on the stack with the cases: see the last lines below. The review of this branch is in the commit history.
+The project's full check (`ci-check.sh`) passed every job, among them conformance (the whole suite on the rebuilt image, the new cases included) and `mise run e2e`, and its unit job passed after one test title scan was fixed (`mise run test:unit`: 183 passed). A review by a correctness and a design reviewer found one case that could pass without proving its claim (the announced address of a provider, now tried against an account that has it, and the mail helpers now read only mails sent to the exact address), flaky waits (now a fresh rate-limit window and a wait for a later email) and duplicated helpers (partly merged); an arbiter judged the rest minor.
