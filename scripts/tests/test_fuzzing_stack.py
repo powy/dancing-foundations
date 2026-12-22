@@ -25,7 +25,7 @@ REPORT_FOLDER = "fuzzing-reports"
 
 
 class FuzzingStack(ConformanceStack):
-    files = (*ConformanceStack.files, OVERRIDE_FILE)
+    files: tuple[str, ...] = (*ConformanceStack.files, OVERRIDE_FILE)
 
     def compose(self, *arguments: str, **options: Any) -> subprocess.CompletedProcess[str]:
         # A container of a profile that is not active is not removed by `down`.
