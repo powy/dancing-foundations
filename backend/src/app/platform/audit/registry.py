@@ -85,6 +85,9 @@ ACCOUNT_DELETION_REQUESTED = _action(
 ACCOUNT_DELETION_COMPLETED = _action(
     "account.deletion_completed", NoDetails, customer_visible=False
 )
+# The task gave up after its last retry: the account stays blocked and a periodic task queues the
+# completion again with a new `operation_id`, so one event is written each time it gives up.
+ACCOUNT_DELETION_FAILED = _action("account.deletion_failed", NoDetails, customer_visible=False)
 
 # The data export of an account (C08): the organization is the account's personal one, so its
 # owner (the person) reads them on the Activity page; the request and its outcome carry the
@@ -106,6 +109,7 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         MEMBERSHIP_LEFT,
         ACCOUNT_DELETION_REQUESTED,
         ACCOUNT_DELETION_COMPLETED,
+        ACCOUNT_DELETION_FAILED,
         EXPORT_REQUESTED,
         EXPORT_COMPLETED,
         EXPORT_FAILED,

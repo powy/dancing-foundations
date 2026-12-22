@@ -36,6 +36,7 @@ from app.platform.tasks.api import TaskRun
 from app.workflows.account_deletion import (
     ResumeArguments,
     complete_account_deletion,
+    delete_account,
     resume_deletions,
 )
 
@@ -672,3 +673,127 @@ def test_a_deletion_whose_task_gave_up_is_queued_again_once_and_only_while_unfin
     assert len(queued) == 1
     assert stuck_id in str(queued[0][0])
     assert active_id not in str(queued[0][0])
+
+
+async def failing_completion(*_arguments: object) -> None:
+    raise RuntimeError("the storage is away")
+
+
+def run_handler(arguments: DeleteAccountArguments, *, last: bool) -> None:
+    asyncio.run(delete_account(arguments, TaskRun(1, last)))
+
+
+def failed_events(database: ClonedDatabase, operation_id: str) -> list[tuple[object, ...]]:
+    return owner_query(
+        database,
+        "SELECT actor_id, organization_id, target_id, details::text FROM audit_events"  # noqa: S608
+        f" WHERE action = 'account.deletion_failed' AND operation_id = '{operation_id}'",
+    )
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_a_task_that_gives_up_writes_its_failure_event_once_with_no_details(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.complete_account_deletion", failing_completion
+    )
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id)
+
+    with pytest.raises(RuntimeError, match="storage is away"):
+        run_handler(arguments, last=True)
+
+    ((actor, organization, target, details),) = failed_events(cloned_database, operation_id)
+    assert (str(actor), organization, str(target)) == (account_id, None, account_id)
+    assert details in (None, "{}")
+    # The account stays blocked, for the periodic task to resume.
+    assert status_of(cloned_database, account_id) == "being_deleted"
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_a_failed_attempt_that_will_be_retried_writes_nothing(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.complete_account_deletion", failing_completion
+    )
+
+    with pytest.raises(RuntimeError, match="storage is away"):
+        run_handler(arguments_for(account_id), last=False)
+
+    assert count(cloned_database, "audit_events", "action = 'account.deletion_failed'") == 0
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_a_deletion_already_completed_writes_no_failure_event(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    run_task(cloned_database, arguments_for(account_id))
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.complete_account_deletion", failing_completion
+    )
+
+    with pytest.raises(RuntimeError, match="storage is away"):
+        run_handler(arguments_for(account_id), last=True)
+
+    assert count(cloned_database, "audit_events", "action = 'account.deletion_failed'") == 0
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_a_failure_event_that_cannot_be_written_leaves_the_original_error(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.complete_account_deletion", failing_completion
+    )
+    monkeypatch.setattr("app.workflows.account_deletion.record_event", failing_record)
+
+    with pytest.raises(RuntimeError, match="storage is away"):
+        run_handler(arguments_for(account_id), last=True)
+
+    assert count(cloned_database, "audit_events", "action = 'account.deletion_failed'") == 0
+
+
+async def aborted_completion(*_arguments: object) -> None:
+    raise asyncio.CancelledError
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_an_aborted_task_writes_its_failure_event_and_stays_aborted(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.complete_account_deletion", aborted_completion
+    )
+    operation_id = new_id()
+
+    with pytest.raises(asyncio.CancelledError):
+        run_handler(arguments_for(account_id, operation_id), last=False)
+
+    assert len(failed_events(cloned_database, operation_id)) == 1
