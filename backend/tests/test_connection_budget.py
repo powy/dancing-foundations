@@ -17,11 +17,12 @@ def test_the_budget_states_the_default_application_pool(repository_root: Path) -
     overflow = Settings.model_fields["database_max_overflow"].default
 
     assert f"| {size + overflow} | {size} + {overflow} |" in text
+    assert f"API processes × {size + overflow}" in text
 
 
 def test_the_application_never_runs_a_migration(repository_root: Path) -> None:
     sources = repository_root / "backend" / "src" / "app"
-    pattern = re.compile(r"alembic\.command|command\.upgrade|\bupgrade\(|\"alembic\"")
+    pattern = re.compile(r"alembic\.command|command\.upgrade|\bupgrade\(|\"alembic\"|\bheads\b")
     offenders = [
         str(path.relative_to(sources))
         for path in sources.rglob("*.py")
