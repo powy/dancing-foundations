@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { signUpAccount } from "../src/account.js";
+import { signInAgain, signUpAccount } from "../src/account.js";
 import {
   call,
   type ProviderProcess,
@@ -146,8 +146,9 @@ describe("starting a sign-in through the provider", () => {
 describe("the return from the provider", () => {
   it("CONF-AUTH-037: of a subject no account holds, signs nobody in and answers a redirect with no reason", async () => {
     // The provider announces `ada@example.org` as verified: an account that has that address must
-    // not be found by it. It may exist from an earlier run of the suite on the same stack.
-    await signUpAccount("ada@example.org").catch(() => undefined);
+    // not be found by it, so the account is made first, and seen to work.
+    const ada = await signUpAccount("ada@example.org");
+    expect((await signInAgain(ada)).response?.status).toBe(200);
     const started = await start();
     const query = await atProvider(started);
 

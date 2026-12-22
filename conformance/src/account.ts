@@ -57,6 +57,8 @@ export async function mailWithLink(
     const found = (await search.json()) as Found;
     for (const { ID } of found.messages ?? []) {
       const message = (await (await fetch(`${mailUrl()}/api/v1/message/${ID}`)).json()) as Message;
+      // The catcher's search finds an address inside another (`x-ada@a.org` for `ada@a.org`).
+      if (!message.To.some((recipient) => recipient.Address === address)) continue;
       const token = message.Text.match(LINKS[kind])?.[1];
       if (token !== undefined) {
         return {
@@ -86,6 +88,7 @@ export async function mailsTo(address: string): Promise<Mail[]> {
   const mails: Mail[] = [];
   for (const { ID } of [...(found.messages ?? [])].reverse()) {
     const message = (await (await fetch(`${mailUrl()}/api/v1/message/${ID}`)).json()) as Message;
+    if (!message.To.some((recipient) => recipient.Address === address)) continue;
     mails.push({
       subject: message.Subject,
       text: message.Text,
@@ -97,10 +100,7 @@ export async function mailsTo(address: string): Promise<Mail[]> {
 
 /** The number of emails sent to `address` so far. */
 export async function mailCount(address: string): Promise<number> {
-  const search = await fetch(
-    `${mailUrl()}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`,
-  );
-  return ((await search.json()) as Found).messages?.length ?? 0;
+  return (await mailsTo(address)).length;
 }
 
 /** Wait until `address` has received `count` emails, so a case that expects none has waited as long as one that expects one. */

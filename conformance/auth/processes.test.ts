@@ -28,7 +28,8 @@ function asRequestTo(base: string, path: string, email: string): Promise<Respons
   });
 }
 
-// A window is fixed and starts on a multiple of its length: a case that counts must not straddle
+// A window is fixed and starts on a multiple of its length (the sign-up window is longer than a
+// minute, and a multiple of it): a case that counts must not straddle
 // the end of one, so it starts only when most of the current one is left.
 async function startInFreshWindow(): Promise<void> {
   const left = WINDOW_SECONDS - ((Date.now() / 1000) % WINDOW_SECONDS);
