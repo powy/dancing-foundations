@@ -1,0 +1,91 @@
+{
+  "operation": "POST /api/auth/oidc/sign-in",
+  "method": "POST",
+  "path_template": "/api/auth/oidc/sign-in",
+  "fingerprint": "d2e4d275",
+  "case_id": "03ld87",
+  "code_sample": "curl -X POST -H 'Origin: https://localhost' -H 'X-CSRF-Protection: 1' --insecure https://localhost/api/auth/oidc/sign-in",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "https://localhost/api/auth/oidc/sign-in",
+      "url_template": "https://localhost/api/auth/oidc/sign-in",
+      "headers": {
+        "User-Agent": "schemathesis/4.35.3",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1",
+        "X-Schemathesis-TestCaseId": "03ld87",
+        "Content-Length": "0"
+      },
+      "response": {
+        "status_code": 404,
+        "headers": {
+          "alt-svc": "h3=\":443\"; ma=2592000",
+          "content-length": "158",
+          "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          "content-type": "application/problem+json",
+          "date": "Tue, 22 Dec 2026 11:49:50 GMT",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=63072000; includeSubDomains",
+          "via": "1.1 Caddy",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "x-request-id": "01a29d96-1f7f-701e-8a7d-49975dbce9f8"
+        },
+        "body": "{\"type\":\"/problems/not-found\",\"title\":\"Not found\",\"status\":404,\"code\":\"not_found\",\"params\":{},\"errors\":[],\"request_id\":\"01a29d96-1f7f-701e-8a7d-49975dbce9f8\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "status_code_conformance",
+          "status": "failure",
+          "message": "Undocumented status code\n\nReceived: 404\nDocumented: 200, 429, 503"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 1.3012002455070615e-05,
+          "mode": "positive"
+        },
+        "components": {},
+        "phase": {
+          "name": "coverage",
+          "data": {
+            "type": "CoveragePhaseData",
+            "description": "Default positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "scenario": "default_positive_test"
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/auth/oidc/sign-in",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "none"
+      },
+      "media_type": null,
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/auth/oidc/sign-in",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

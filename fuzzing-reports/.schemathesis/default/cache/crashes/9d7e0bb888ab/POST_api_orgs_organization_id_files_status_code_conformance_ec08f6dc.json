@@ -1,0 +1,110 @@
+{
+  "operation": "POST /api/orgs/{organization_id}/files",
+  "method": "POST",
+  "path_template": "/api/orgs/{organization_id}/files",
+  "fingerprint": "ec08f6dc",
+  "case_id": "MuqP78",
+  "code_sample": "curl -X POST -H 'Origin: https://localhost' -H 'X-CSRF-Protection: 1' -H 'Content-Type: application/json' -d $'\\x00' --insecure https://localhost/api/orgs/e3e70682-c209-1cac-a29f-6fbed82c07cd/files\n\n\u26a0\ufe0f  Request body contains non-printable characters. Actual value: b'\\x00'",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "https://localhost/api/orgs/e3e70682-c209-1cac-a29f-6fbed82c07cd/files",
+      "url_template": "https://localhost/api/orgs/{organization_id}/files",
+      "headers": {
+        "User-Agent": "schemathesis/4.35.3",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1",
+        "X-Schemathesis-TestCaseId": "MuqP78",
+        "Content-Type": "application/json",
+        "Content-Length": "1"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "alt-svc": "h3=\":443\"; ma=2592000",
+          "content-length": "228",
+          "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          "content-type": "application/problem+json",
+          "date": "Tue, 22 Dec 2026 11:50:17 GMT",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=63072000; includeSubDomains",
+          "via": "1.1 Caddy",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "x-request-id": "01a29d96-8690-7622-b909-f11eb37a9857"
+        },
+        "body": "{\"type\":\"/problems/malformed-json\",\"title\":\"Malformed JSON\",\"status\":400,\"code\":\"malformed_json\",\"params\":{},\"errors\":[{\"location\":[\"body\"],\"code\":\"invalid_json\",\"params\":{}}],\"request_id\":\"01a29d96-8690-7622-b909-f11eb37a9857\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "status_code_conformance",
+          "status": "failure",
+          "message": "Undocumented status code\n\nReceived: 400\nDocumented: 201, 401, 403, 404, 413, 415, 422, 503"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.007946691002871376,
+          "mode": "negative"
+        },
+        "components": {
+          "PATH": "positive",
+          "BODY": "negative"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Invalid syntax: random bytes",
+            "location": null,
+            "parameter": null,
+            "parameter_location": "BODY",
+            "mutations": [
+              {
+                "path": [],
+                "parameter_location": "body",
+                "schema_pointer": "",
+                "channel": "schema",
+                "operator": "syntax_fuzzing",
+                "keywords": [],
+                "parameter": null,
+                "original_value": null,
+                "new_value": null
+              }
+            ]
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/orgs/{organization_id}/files",
+      "path_parameters": {
+        "organization_id": "e3e70682-c209-1cac-a29f-6fbed82c07cd"
+      },
+      "query": {},
+      "case_headers": {
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "base64",
+        "value": "AA=="
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/orgs/{organization_id}/files",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

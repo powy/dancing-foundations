@@ -1,0 +1,107 @@
+{
+  "operation": "POST /api/auth/email-change/complete",
+  "method": "POST",
+  "path_template": "/api/auth/email-change/complete",
+  "fingerprint": "e93ea48f",
+  "case_id": "WwBGGp",
+  "code_sample": "curl -X POST -H 'Origin: https://localhost' -H 'X-CSRF-Protection: 1' -H 'Content-Type: application/json' -d $'\\x00' --insecure https://localhost/api/auth/email-change/complete\n\n\u26a0\ufe0f  Request body contains non-printable characters. Actual value: b'\\x00'",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "https://localhost/api/auth/email-change/complete",
+      "url_template": "https://localhost/api/auth/email-change/complete",
+      "headers": {
+        "User-Agent": "schemathesis/4.35.3",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1",
+        "X-Schemathesis-TestCaseId": "WwBGGp",
+        "Content-Type": "application/json",
+        "Content-Length": "1"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "alt-svc": "h3=\":443\"; ma=2592000",
+          "content-length": "228",
+          "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          "content-type": "application/problem+json",
+          "date": "Tue, 22 Dec 2026 11:50:06 GMT",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=63072000; includeSubDomains",
+          "via": "1.1 Caddy",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "x-request-id": "01a29d96-5db9-710e-b2bc-e10ea12c6b2a"
+        },
+        "body": "{\"type\":\"/problems/malformed-json\",\"title\":\"Malformed JSON\",\"status\":400,\"code\":\"malformed_json\",\"params\":{},\"errors\":[{\"location\":[\"body\"],\"code\":\"invalid_json\",\"params\":{}}],\"request_id\":\"01a29d96-5db9-710e-b2bc-e10ea12c6b2a\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "response_schema_conformance",
+          "status": "failure",
+          "message": "Response violates schema\n\n\"/problems/invalid-link\" was expected\n\nValidated against the response schema for status code 400.\n\nSchema at /components/schemas/InvalidLinkProblem/properties/type:\n\n    {\n        \"const\": \"/problems/invalid-link\",\n        \"title\": \"Type\",\n        \"type\": \"string\"\n    }\n\nValue:\n\n    \"/problems/malformed-json\""
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.002870346994313877,
+          "mode": "negative"
+        },
+        "components": {
+          "BODY": "negative"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Invalid syntax: random bytes",
+            "location": null,
+            "parameter": null,
+            "parameter_location": "BODY",
+            "mutations": [
+              {
+                "path": [],
+                "parameter_location": "body",
+                "schema_pointer": "",
+                "channel": "schema",
+                "operator": "syntax_fuzzing",
+                "keywords": [],
+                "parameter": null,
+                "original_value": null,
+                "new_value": null
+              }
+            ]
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/auth/email-change/complete",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "base64",
+        "value": "AA=="
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/auth/email-change/complete",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

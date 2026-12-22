@@ -1,0 +1,126 @@
+{
+  "operation": "PATCH /api/orgs/{organization_id}/members/{account_id}",
+  "method": "PATCH",
+  "path_template": "/api/orgs/{organization_id}/members/{account_id}",
+  "fingerprint": "354897f7",
+  "case_id": "TUoLO3",
+  "code_sample": "curl -X PATCH -H 'Origin: https://localhost' -H 'X-CSRF-Protection: 1' -H 'Content-Type: application/json' -d $'q\ufffd\\x03h(\ufffd\ufffd\ufffd\ufffd\\x13\u02d6\\x13' --insecure https://localhost/api/orgs/eb1167b3-67a9-4378-bc65-c1e582e2e662/members/%C2%A5%C3%86%5E%C3%A9%F1%A3%9E%80\n\n\u26a0\ufe0f  Request body contains non-printable characters. Actual value: b'q\\xef\\xbf\\xbd\\x03h(\\xef\\xbf\\xbd\\xef\\xbf\\xbd\\xef\\xbf\\xbd\\xef\\xbf\\xbd\\x13\\xcb\\x96\\x13'",
+  "sequence": [
+    {
+      "method": "PATCH",
+      "url": "https://localhost/api/orgs/eb1167b3-67a9-4378-bc65-c1e582e2e662/members/%C2%A5%C3%86%5E%C3%A9%F1%A3%9E%80",
+      "url_template": "https://localhost/api/orgs/{organization_id}/members/{account_id}",
+      "headers": {
+        "User-Agent": "schemathesis/4.35.3",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1",
+        "X-Schemathesis-TestCaseId": "TUoLO3",
+        "Content-Type": "application/json",
+        "Content-Length": "13"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "alt-svc": "h3=\":443\"; ma=2592000",
+          "content-length": "164",
+          "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          "content-type": "application/problem+json",
+          "date": "Tue, 22 Dec 2026 11:50:35 GMT",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=63072000; includeSubDomains",
+          "via": "1.1 Caddy",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "x-request-id": "01a29d96-ce88-75c8-9721-bfd01c6121b0"
+        },
+        "body": "{\"type\":\"/problems/bad-request\",\"title\":\"Bad request\",\"status\":400,\"code\":\"bad_request\",\"params\":{},\"errors\":[],\"request_id\":\"01a29d96-ce88-75c8-9721-bfd01c6121b0\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "status_code_conformance",
+          "status": "failure",
+          "message": "Undocumented status code\n\nReceived: 400\nDocumented: 200, 401, 403, 404, 409, 422"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.027468353997392114,
+          "mode": "negative"
+        },
+        "components": {
+          "PATH": "negative",
+          "BODY": "negative"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "- path: violates `format` at /properties/account_id\n- body: Invalid syntax: random bytes",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": [
+              {
+                "path": [
+                  "account_id"
+                ],
+                "parameter_location": "path",
+                "schema_pointer": "/properties/account_id",
+                "channel": "schema",
+                "operator": "negate_constraints",
+                "keywords": [
+                  "format"
+                ],
+                "parameter": "account_id",
+                "original_value": null,
+                "new_value": null
+              },
+              {
+                "path": [],
+                "parameter_location": "body",
+                "schema_pointer": "",
+                "channel": "schema",
+                "operator": "syntax_fuzzing",
+                "keywords": [],
+                "parameter": null,
+                "original_value": null,
+                "new_value": null
+              }
+            ]
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/orgs/{organization_id}/members/{account_id}",
+      "path_parameters": {
+        "account_id": "%C2%A5%C3%86%5E%C3%A9%F1%A3%9E%80",
+        "organization_id": "eb1167b3-67a9-4378-bc65-c1e582e2e662"
+      },
+      "query": {},
+      "case_headers": {
+        "Origin": "https://localhost",
+        "X-CSRF-Protection": "1"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "base64",
+        "value": "cesDaCjD3ProE8uWEw=="
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "PATCH /api/orgs/{organization_id}/members/{account_id}",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}
