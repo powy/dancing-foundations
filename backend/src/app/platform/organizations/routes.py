@@ -441,6 +441,38 @@ async def organization_member_update(
             assert_never(changed)
 
 
+def _name_refusal() -> Response:
+    """The `422` on the field `name`: the organization's name was not typed as it is written."""
+    error = FieldError(location=("body", "name"), code=FIELD_INVALID_CHOICE.code, params={})
+    return build_problem_response(
+        VALIDATION_FAILED,
+        NoParams(),
+        errors=(error,),
+        request_id=current_request_id.get(),
+        headers=NO_STORE,
+    )
+
+
+async def _last_member_refusal(  # noqa: PLR0913 - what the check needs, each used once
+    request: Request,
+    session: AsyncSession,
+    context: OrganizationContext,
+    stored: StoredOrganization,
+    *,
+    leaving: bool,
+    confirmation: str | None,
+) -> Response | None:
+    """The refusal for a last member who leaves without what a deletion asks: a recent proof of
+    identity (`403`, raised) and the organization's name typed (`422`). Nothing for anyone else.
+    """
+    if not leaving or await member_count(session, context.organization_id) != 1:
+        return None
+    await require_recent_authentication(request)
+    if confirmation is None or confirmation.strip() != stored.name:
+        return _name_refusal()
+    return None
+
+
 async def _delete_empty_organization(
     request: Request, session: AsyncSession, context: OrganizationContext, member: StoredMember
 ) -> None:
@@ -509,7 +541,10 @@ async def _end_and_record(
 
 
 async def _end_membership(
-    request: Request, context: OrganizationContext, account_id: uuid.UUID
+    request: Request,
+    context: OrganizationContext,
+    account_id: uuid.UUID,
+    confirmation: str | None = None,
 ) -> Response:
     """Delete `account_id`'s membership for the caller: leaving when it is their own, else removal.
 
@@ -533,6 +568,13 @@ async def _end_membership(
         if stored.is_personal:
             # Nobody leaves or is removed from a personal organization: it goes with its account.
             return problem(CONFLICT, headers=NO_STORE)
+        # The last member leaving deletes everything: as for a deletion, a recent proof of
+        # identity and the name typed (C11).
+        refusal = await _last_member_refusal(
+            request, session, context, stored, leaving=leaving, confirmation=confirmation
+        )
+        if refusal is not None:
+            return refusal
         removed = await _end_and_record(request, session, context, member, leaving=leaving)
     match removed:
         case MemberRemoved():
@@ -562,6 +604,14 @@ async def organization_member_remove(
     return await _end_membership(request, context, account_id)
 
 
+class OrganizationLeaving(BaseModel):
+    """What the last member of an organization adds to leave it: the name, typed to confirm."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: Annotated[str, StringConstraints(max_length=MAX_NAME_LENGTH * 4)]
+
+
 @router.post(
     "/api/orgs/{organization_id}/leave",
     operation_id="organization_leave",
@@ -569,15 +619,29 @@ async def organization_member_remove(
     response_class=Response,
     responses={
         204: {"description": "The caller has no place in the organization any more."},
-        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, CONFLICT),
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            CONFLICT,
+            VALIDATION_FAILED,
+            REAUTHENTICATION_REQUIRED,
+        ),
     },
 )
 async def organization_leave(
     request: Request,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    body: OrganizationLeaving | None = None,
 ) -> Response:
-    """Leave the organization: any member may, except the last owner and from a personal one."""
-    return await _end_membership(request, context, context.account_id)
+    """Leave the organization: any member may, except the last owner and from a personal one.
+
+    The last member leaving deletes the organization, so they send its `name` as for a deletion:
+    without it, or with another, the answer is `422` on `name` and nothing changes; a proof of identity
+    older than `APP_REAUTHENTICATION_MAX_AGE_SECONDS` is `403 reauthentication_required`.
+    """
+    confirmation = None if body is None else body.name
+    return await _end_membership(request, context, context.account_id, confirmation)
 
 
 class OrganizationDeletion(BaseModel):
@@ -631,14 +695,7 @@ async def organization_delete(
         if stored.is_personal:
             return problem(CONFLICT, headers=NO_STORE)
         if body.name.strip() != stored.name:
-            error = FieldError(location=("body", "name"), code=FIELD_INVALID_CHOICE.code, params={})
-            return build_problem_response(
-                VALIDATION_FAILED,
-                NoParams(),
-                errors=(error,),
-                request_id=current_request_id.get(),
-                headers=NO_STORE,
-            )
+            return _name_refusal()
         # What the features hold for the organization goes first: the application hands the
         # cleanups over at assembly, since this module cannot import a feature.
         deleted = await delete_organization(

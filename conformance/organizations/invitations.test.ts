@@ -258,7 +258,7 @@ describe("invitations with an Idempotency-Key", () => {
     const malformed = await resend(invited.data?.id ?? "", "not-a-key");
     const reused = await organizationInvitationCreate({
       path: { organization_id: created.id },
-      body: { email: guest.email, role: "admin" },
+      body: { email: newAddress(), role: "admin" },
       headers: keyed(owner.cookie, key),
     });
 

@@ -375,6 +375,15 @@ export const zOrganizationDeletion = z.object({
 });
 
 /**
+ * OrganizationLeaving
+ *
+ * What the last member of an organization adds to leave it: the name, typed to confirm.
+ */
+export const zOrganizationLeaving = z.object({
+    name: z.string().max(400)
+});
+
+/**
  * OrganizationLimitReachedProblem
  */
 export const zOrganizationLimitReachedProblem = z.object({
@@ -1151,6 +1160,11 @@ export const zItemsDownloadAttachmentPath = z.object({
  * The file's bytes, always as an attachment.
  */
 export const zItemsDownloadAttachmentResponse = z.string();
+
+/**
+ * Body
+ */
+export const zOrganizationLeaveBody = zOrganizationLeaving.nullable();
 
 export const zOrganizationLeavePath = z.object({
     organization_id: z.uuid()

@@ -1,6 +1,6 @@
 """What the rest of the application uses of the idempotency keys (ADR-0003)."""
 
-from app.platform.idempotency.requests import (
+from app.platform.idempotency.keyed_requests import (
     IdempotencyKeyHeader,
     claim_if_keyed,
     keep_if_keyed,

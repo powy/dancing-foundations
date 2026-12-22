@@ -896,6 +896,18 @@ export type OrganizationDeletion = {
 };
 
 /**
+ * OrganizationLeaving
+ *
+ * What the last member of an organization adds to leave it: the name, typed to confirm.
+ */
+export type OrganizationLeaving = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * OrganizationLimitReachedProblem
  */
 export type OrganizationLimitReachedProblem = {
@@ -3371,7 +3383,10 @@ export type ItemsDownloadAttachmentResponses = {
 export type ItemsDownloadAttachmentResponse = ItemsDownloadAttachmentResponses[keyof ItemsDownloadAttachmentResponses];
 
 export type OrganizationLeaveData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: OrganizationLeaving | null;
     path: {
         /**
          * Organization Id
@@ -3388,9 +3403,15 @@ export type OrganizationLeaveErrors = {
      */
     401: UnauthenticatedProblem;
     /**
-     * Forbidden
+     * Response 403 Organization Leave
+     *
+     * Forbidden, Recent sign-in required
      */
-    403: ForbiddenProblem;
+    403: ({
+        code: 'forbidden';
+    } & ForbiddenProblem) | ({
+        code: 'reauthentication_required';
+    } & ReauthenticationRequiredProblem);
     /**
      * Not found
      */

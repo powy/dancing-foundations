@@ -61,7 +61,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | integer | `3600` | The fixed window of the password reset limits, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_RESET_ADDRESS_MAX` | integer | `10` | Reset requests one client address may make in a window; from 1 to 10000; at least the email limit. Over it: `429`. |
 | `APP_RATE_LIMIT_RESET_EMAIL_MAX` | integer | `3` | Reset requests for one email, from any address, in a window; from 1 to 10000. Over it: the usual `202` and no email. |
-| `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` | integer | `20` | How many team organizations one account may belong to, the ones it created and the ones it joined; the personal organization does not count; from 1 to 1000. Creating one beyond it: `409` `organization_limit_reached`. |
+| `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` | integer | `20` | How many team organizations one account may belong to, the ones it created and the ones it joined; the personal organization does not count; from 1 to 1000. Creating one beyond it: `409` `organization_limit_reached`; accepting an invitation is not refused at it. |
 | `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | integer | `3600` | The fixed window of the invitation limit, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_INVITATION_MAX` | integer | `30` | Invitations one member may send or send again in one organization in a window; from 1 to 10000. Over it: `429`. |
 | `APP_RATE_LIMIT_INVITATION_SENDER_MAX` | integer | `60` | Invitations one member may send or send again, in all their organizations together, in a window; from 1 to 10000. Over it: `429`. |

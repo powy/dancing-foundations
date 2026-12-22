@@ -246,8 +246,8 @@ describe("POST /api/orgs with an Idempotency-Key", () => {
 });
 
 describe("the limit of organizations per account", () => {
-  // The default of `APP_MAX_ORGANIZATIONS_PER_ACCOUNT`, which the suite's stack leaves unset.
-  const limit = 20;
+  // `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` of `contract/conformance.env`.
+  const limit = 3;
 
   it("CONF-ORG-018: refuses the creation beyond the limit, and still replays an earlier one", async () => {
     const account = await signUpAccount();

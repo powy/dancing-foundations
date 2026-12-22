@@ -949,6 +949,10 @@ export const itemsDownloadAttachmentOptions = (options: Options<ItemsDownloadAtt
  * Organization Leave
  *
  * Leave the organization: any member may, except the last owner and from a personal one.
+ *
+ * The last member leaving deletes the organization, so they send its `name` as for a deletion:
+ * without it, or with another, the answer is `422` on `name` and nothing changes; a proof of identity
+ * older than `APP_REAUTHENTICATION_MAX_AGE_SECONDS` is `403 reauthentication_required`.
  */
 export const organizationLeaveMutation = (options?: Partial<Options<OrganizationLeaveData>>): UseMutationOptions<OrganizationLeaveResponse, OrganizationLeaveError, Options<OrganizationLeaveData>> => {
     const mutationOptions: UseMutationOptions<OrganizationLeaveResponse, OrganizationLeaveError, Options<OrganizationLeaveData>> = {

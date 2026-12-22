@@ -5,12 +5,15 @@ of a replay or of the limit from outside is in `conformance/organizations/`; the
 organizations, a member removed in between, a small limit, requests that overlap and the tables.
 """
 
+import asyncio
+import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
-from database_access import owner_query
+import sqlalchemy as sa
+from database_access import business_session, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from test_invitations import (
@@ -133,13 +136,8 @@ def test_a_refusal_at_the_limit_keeps_no_key_and_a_replay_still_answers(
     assert count(cloned_database, "idempotency_keys") == 1
     assert (replay.status_code, replay.json()) == (201, first.json())
     # The refused key was never kept: once a place is free it creates.
-    assert remove(api, first.json()["id"], _own_id(cloned_database)).status_code == 204
+    assert leave(api, first.json()["id"], "One").status_code == 204
     assert create(api, "Three", refused_key).status_code == 201
-
-
-def _own_id(database: ClonedDatabase) -> str:
-    rows = owner_query(database, "SELECT id::text FROM accounts ORDER BY created_at LIMIT 1")
-    return str(rows[0][0])
 
 
 @pytest.mark.req("CASE-ORG-043")
@@ -171,7 +169,13 @@ def test_the_last_member_leaving_deletes_the_organization_and_records_it(
         " now() + interval '7 days')",
     )
 
-    left = leave(api, made)
+    unconfirmed = leave(api, made)
+    wrong_name = leave(api, made, "Other")
+    assert (unconfirmed.status_code, wrong_name.status_code) == (422, 422)
+    assert unconfirmed.json()["errors"][0]["location"] == ["body", "name"]
+    assert count(cloned_database, "organizations", f"id = '{made}'") == 1
+
+    left = leave(api, made, "Acme")
 
     assert left.status_code == 204
     assert left.headers["cache-control"] == "no-store"
@@ -240,7 +244,11 @@ def test_an_invitation_sent_again_with_its_key_writes_one_invitation_email_and_e
 
     assert first.status_code == again.status_code == 201
     assert again.json() == first.json()
-    assert other_address.json()["code"] == "idempotency_key_reused"
+    assert (other_address.status_code, other_address.json()["code"]) == (
+        422,
+        "idempotency_key_reused",
+    )
+    assert first.json()["id"] not in other_address.text
     assert count(cloned_database, "invitations") == 1
     assert count(cloned_database, "email_outbox") == 1
     assert count(cloned_database, "audit_events", "action = 'membership.invited'") == 1
@@ -250,9 +258,7 @@ def test_an_invitation_sent_again_with_its_key_writes_one_invitation_email_and_e
 def test_a_refused_invitation_leaves_no_key_and_a_removed_member_cannot_replay(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
-    owner_id, member_id, organization_id, owner_address = owner_with_organization(
-        api, cloned_database
-    )
+    _, member_id, organization_id, owner_address = owner_with_organization(api, cloned_database)
     assert invite(api, organization_id, "guest@example.org").status_code == 201
     key = new_key()
 
@@ -278,7 +284,6 @@ def test_a_refused_invitation_leaves_no_key_and_a_removed_member_cannot_replay(
     sign_in(api, admin_address)
     replay = invite(api, organization_id, "third@example.org", admin_key)
     assert replay.status_code == 404
-    assert owner_id != member_id
 
 
 @pytest.mark.req("CASE-ORG-045")
@@ -307,3 +312,66 @@ def test_sending_again_with_its_key_mails_once_and_the_key_is_for_that_invitatio
     # Two invitations and one sending again: three emails, not four.
     assert count(cloned_database, "email_outbox") == 3
     assert count(cloned_database, "audit_events", "action = 'membership.invitation_resent'") == 1
+
+
+@pytest.mark.req("CASE-ORG-043")
+def test_a_creation_waits_for_the_lock_of_the_personal_organization(
+    cloned_database: ClonedDatabase,
+) -> None:
+    async def scenario(client: TestClient, account_id: str) -> tuple[bool, int]:
+        async with business_session(cloned_database) as session, session.begin():
+            await session.execute(
+                sa.text("SELECT id FROM organizations WHERE personal_account_id = :id FOR UPDATE"),
+                {"id": uuid.UUID(account_id)},
+            )
+            request = asyncio.create_task(asyncio.to_thread(create, client, "Acme"))
+            await asyncio.sleep(1.0)
+            waited = not request.done()
+        return waited, (await request).status_code
+
+    with build_api(cloned_database, max_organizations_per_account=LIMIT) as client:
+        account_id = signed_in_account(client, cloned_database)
+        waited, status = asyncio.run(scenario(client, account_id))
+
+    assert waited
+    assert status == 201
+
+
+@pytest.mark.req("CASE-ORG-045")
+def test_a_member_demoted_since_the_first_request_cannot_replay_an_invitation(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    _, member_id, organization_id, owner_address = owner_with_organization(api, cloned_database)
+    admin_address = str(
+        owner_query(cloned_database, f"SELECT email FROM accounts WHERE id = '{member_id}'")[0][0]  # noqa: S608
+    )
+    api.cookies.clear()
+    sign_in(api, admin_address)
+    key = new_key()
+    first = invite(api, organization_id, "guest@example.org", key)
+    assert first.status_code == 201
+    owner_query(
+        cloned_database,
+        f"UPDATE memberships SET role = 'member' WHERE account_id = '{member_id}'",  # noqa: S608
+    )
+
+    replay = invite(api, organization_id, "guest@example.org", key)
+
+    assert replay.status_code == 403
+    assert first.json()["id"] not in replay.text
+
+
+@pytest.mark.req("CASE-ORG-044")
+def test_the_last_member_leaving_needs_a_recent_proof_of_identity(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    signed_in_account(api, cloned_database)
+    made = create(api, "Acme").json()["id"]
+    owner_query(
+        cloned_database, "UPDATE sessions SET reauthenticated_at = now() - interval '1 hour'"
+    )
+
+    stale = leave(api, made, "Acme")
+
+    assert (stale.status_code, stale.json()["code"]) == (403, "reauthentication_required")
+    assert count(cloned_database, "organizations", f"id = '{made}'") == 1

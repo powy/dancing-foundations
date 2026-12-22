@@ -87,12 +87,13 @@ async def lock_account_organizations(session: AsyncSession, account_id: uuid.UUI
 
     Every account has one (C11), and nothing else takes it before another lock while creating, so
     two creations that would each pass the limit run one after the other, the second counting what
-    the first wrote (ADR-0069). Nothing happens for an account with none.
+    the first wrote (ADR-0069). The lock is `FOR NO KEY UPDATE`: it does not block, nor wait for,
+    the writes of items that hold the organization `FOR KEY SHARE`. Nothing happens for an account with none.
     """
     await session.scalar(
         select(Organization.id)
         .where(Organization.personal_account_id == account_id)
-        .with_for_update()
+        .with_for_update(key_share=True)
     )
 
 

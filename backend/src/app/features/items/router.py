@@ -56,11 +56,10 @@ from app.features.items.service import (
 from app.platform.idempotency.api import (
     IdempotencyKeyHeader,
     StoredResponse,
-    claim,
+    claim_if_keyed,
     fingerprint_of,
+    keep_if_keyed,
     parse_key,
-    refusal_or_replay,
-    store_response,
 )
 from app.platform.organizations.api import (
     Action,
@@ -269,12 +268,9 @@ async def items_create(
             return problem(FORBIDDEN, headers=NO_STORE)
         # After the permission, so a member removed since the first request cannot replay it. The
         # claim waits for a simultaneous request with the same key to commit (ADR-0068).
-        if key is not None:
-            claimed = refusal_or_replay(
-                await claim(session, context.account_id, key, fingerprint, now)
-            )
-            if claimed is not None:
-                return claimed
+        claimed = await claim_if_keyed(session, context.account_id, key, fingerprint, now)
+        if claimed is not None:
+            return claimed
         stored = await create_item(
             session,
             NewItem(
@@ -292,9 +288,8 @@ async def items_create(
             **NO_STORE,
         }
         # The response is kept in the transaction of the creation: both stand or neither does.
-        if key is not None:
-            kept = StoredResponse(201, content, headers)
-            await store_response(session, context.account_id, key, kept)
+        kept = StoredResponse(201, content, headers)
+        await keep_if_keyed(session, context.account_id, key, kept)
     return JSONResponse(content, status_code=201, headers=headers)
 
 
