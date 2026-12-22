@@ -19,7 +19,7 @@ The release flag `sign_up` hid the sign-up routes until the pages and the person
 
 - `mise run lint`, `mise run typecheck`, `mise run test:unit`.
 - `grep -rn "FLAG_SIGN_UP\|SIGN_UP, require_flag" .` finds nothing outside decision records and past reports.
-- `bash /home/agent/director/dancing-foundations/ci-check.sh` for the full set.
+- `mise run test` (after `mise run services:test`), `mise run test:web`, `mise run conformance` and `mise run e2e` for the slow suites.
 
 ## Verification
 
