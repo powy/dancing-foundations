@@ -27,6 +27,7 @@ export function LegalPage({ title, children }: Props) {
 
 type SectionProps = { heading: string; note?: string; children: ReactNode };
 
+// One titled section; `note` marks a section a rule requires (the DSA's Article 14 in the terms).
 export function LegalSection({ heading, note, children }: SectionProps) {
   return (
     <section className="mt-6 space-y-2">

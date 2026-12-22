@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { m } from "@/lib/paraglide/messages";
-import { NON_ESSENTIAL_COOKIES, readChoice, saveChoice } from "./consent";
+import { type Choice, NON_ESSENTIAL_COOKIES, readChoice, saveChoice } from "./consent";
 
 type Props = { enabled?: boolean };
 
@@ -8,13 +8,11 @@ type Props = { enabled?: boolean };
 // shows nothing and touches no storage until a project introduces such a cookie. Refusing is as
 // easy as accepting: two buttons of the same weight.
 export function ConsentBanner({ enabled = NON_ESSENTIAL_COOKIES }: Props) {
-  const [asked, setAsked] = useState(
-    () => enabled && readChoice(window.localStorage, Date.now()) === null,
-  );
+  const [asked, setAsked] = useState(() => enabled && !hasChoice());
   if (!asked) {
     return null;
   }
-  const choose = (choice: "accepted" | "refused") => () => {
+  const choose = (choice: Choice) => () => {
     saveChoice(window.localStorage, choice, Date.now());
     setAsked(false);
   };
@@ -37,4 +35,13 @@ export function ConsentBanner({ enabled = NON_ESSENTIAL_COOKIES }: Props) {
       </div>
     </section>
   );
+}
+
+// Storage can be blocked by the browser: the visitor is then asked each time.
+function hasChoice(): boolean {
+  try {
+    return readChoice(window.localStorage, Date.now()) !== null;
+  } catch {
+    return false;
+  }
 }

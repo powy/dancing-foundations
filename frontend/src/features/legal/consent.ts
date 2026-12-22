@@ -1,7 +1,7 @@
 // The visitor's choice about cookies that are not strictly necessary (C07). The choice is
 // remembered for a limited time, then asked again; it is kept in the browser's storage, which no
 // request carries, and is never written before the visitor chooses.
-export const STORAGE_KEY = "consent";
+const STORAGE_KEY = "consent";
 export const CONSENT_LIFETIME_MS = 6 * 30 * 24 * 60 * 60 * 1000;
 
 export type Choice = "accepted" | "refused";
@@ -14,7 +14,9 @@ export const NON_ESSENTIAL_COOKIES = false;
 
 export function readChoice(storage: Pick<Storage, "getItem">, now: number): Choice | null {
   const stored = parse(storage.getItem(STORAGE_KEY));
-  return stored !== null && now - stored.at < CONSENT_LIFETIME_MS ? stored.choice : null;
+  return stored !== null && stored.at <= now && now - stored.at < CONSENT_LIFETIME_MS
+    ? stored.choice
+    : null;
 }
 
 export function saveChoice(storage: Pick<Storage, "setItem">, choice: Choice, now: number): void {

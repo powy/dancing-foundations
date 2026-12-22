@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SiteFooter } from "@/components/site-footer";
 import { overwriteGetLocale } from "@/lib/paraglide/runtime";
@@ -31,7 +32,7 @@ function renderAt(path: string) {
       </>
     ),
   });
-  const page = (path: string, component: () => React.ReactNode) =>
+  const page = (path: string, component: () => ReactNode) =>
     createRoute({ getParentRoute: () => rootRoute, path, component });
   const routeTree = rootRoute.addChildren([
     page("/", () => null),
@@ -78,6 +79,7 @@ describe("the legal pages", () => {
   it("shows the placeholders of the publisher, never a made-up entity", async () => {
     renderAt("/legal/notice");
 
+    // The foundation ships only placeholders: a project that fills `publisher.ts` replaces this check.
     expect(await screen.findByText(/TO FILL: publisher name/)).toBeInTheDocument();
     expect(placeholders(publisher)).toHaveLength(Object.keys(publisher).length);
   });
@@ -121,7 +123,7 @@ describe("consent", () => {
     renderAt("/legal/cookies");
     await screen.findByRole("heading", { level: 1 });
 
-    expect(screen.queryByText("Cookies and similar technologies")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
     expect(window.localStorage.length).toBe(0);
     // The only cookie is the language one, which the cookie policy lists as strictly necessary.
     const others = document.cookie
@@ -141,6 +143,13 @@ describe("consent", () => {
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
   });
 
+  it("does not ask again while a remembered choice is valid", () => {
+    saveChoice(window.localStorage, "refused", Date.now());
+    render(<ConsentBanner enabled />);
+
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+  });
+
   it("refusing is as easy as accepting and keeps the gate closed", async () => {
     render(<ConsentBanner enabled />);
 
@@ -155,6 +164,12 @@ describe("consent", () => {
 
     expect(readChoice(window.localStorage, 1000 + CONSENT_LIFETIME_MS - 1)).toBe("accepted");
     expect(readChoice(window.localStorage, 1000 + CONSENT_LIFETIME_MS)).toBeNull();
+  });
+
+  it("does not trust a choice dated in the future", () => {
+    saveChoice(window.localStorage, "accepted", 5000);
+
+    expect(readChoice(window.localStorage, 4000)).toBeNull();
   });
 
   it("treats an unreadable stored choice as no choice", () => {

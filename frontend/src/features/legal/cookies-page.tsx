@@ -5,10 +5,12 @@ import { LegalPage } from "./legal-page";
 // (ADR-0018); development uses a plain name.
 const SESSION_COOKIE = "__Host-session";
 const LANGUAGE_COOKIE = "PARAGLIDE_LOCALE";
+const SIGN_IN_BINDING_COOKIE = "__Host-oidc";
 
 export function CookiesPage() {
   const rows = [
     [SESSION_COOKIE, m.legal_cookies_session_purpose(), m.legal_cookies_session_lifetime()],
+    [SIGN_IN_BINDING_COOKIE, m.legal_cookies_binding_purpose(), m.legal_cookies_binding_lifetime()],
     [LANGUAGE_COOKIE, m.legal_cookies_locale_purpose(), m.legal_cookies_locale_lifetime()],
   ] as const;
   return (

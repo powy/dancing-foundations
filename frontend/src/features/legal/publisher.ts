@@ -1,6 +1,6 @@
 // The publisher's details, written once for every legal page (C05 to C09). The foundation has no
 // publisher: every value is an explicit placeholder, never a plausible fake entity. A project
-// replaces them here before it goes live (`isPlaceholder` finds the ones left).
+// replaces them here before it goes live (`placeholders` finds the ones left).
 export const PLACEHOLDER_PREFIX = "TO FILL: ";
 
 export type Publisher = {

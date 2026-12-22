@@ -32,7 +32,12 @@ test("the health page loads over HTTPS under the security headers and shows the 
 test("the four legal pages open without a session and the footer links to them", async ({
   page,
 }) => {
-  await page.goto("/legal/notice");
+  // From a page that is not a legal one: the footer is on every page.
+  await page.goto("/sign-in");
+  await page
+    .getByRole("navigation", { name: "Legal information" })
+    .getByRole("link", { name: "Legal notice" })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: "Legal notice" })).toBeVisible();
 
   const footer = page.getByRole("navigation", { name: "Legal information" });
@@ -41,4 +46,8 @@ test("the four legal pages open without a session and the footer links to them",
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   }
   await expect(page.getByRole("button", { name: "Accept" })).toHaveCount(0);
+  // No optional cookie: the browser holds at most the language cookie, and no stored choice.
+  const names = (await page.context().cookies()).map((cookie) => cookie.name);
+  expect(names.filter((name) => name !== "PARAGLIDE_LOCALE")).toEqual([]);
+  expect(await page.evaluate(() => window.localStorage.getItem("consent"))).toBeNull();
 });
