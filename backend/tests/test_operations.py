@@ -1,0 +1,241 @@
+"""The operations command line without a database: its rules, its parser and its reports (ADR-0074)."""
+
+import datetime as dt
+import json
+import uuid
+
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from app.check_configuration import configuration_findings
+from app.check_configuration import render as render_findings
+from app.core.config import Environment, Settings
+from app.core.operator import InvalidOperatorContextError, mask_email, operator_context
+from app.operations.cli import Invocation, build_parser, confirmation_refusal, plan_text
+from app.operations.result import CommandResult, refused, render
+from app.platform.audit.api import AUDIT_ACTIONS, OperationDetails, operation_details
+from app.platform.tasks.administration import JobDetail, may_cancel, may_retry
+from app.platform.tasks.status import JobStatus, JobView
+
+NOW = dt.datetime(2026, 12, 22, 12, 0, tzinfo=dt.UTC)
+SOMEONE = uuid.UUID("018f0000-0000-7000-8000-000000000001")
+OPERATOR_ARGUMENTS = ["--operator", "ana.martin", "--reason", "a user asked"]
+
+
+def job(status: JobStatus, *, stalled: bool = False) -> JobDetail:
+    return JobDetail(
+        view=JobView("7", status, stalled, NOW),
+        task="platform.email.send",
+        queue="default",
+        attempts=1,
+        abort_requested=False,
+        scheduled_at=NOW,
+        argument_names=("email_id",),
+    )
+
+
+def parse(*arguments: str) -> Invocation:
+    parsed = build_parser().parse_args(list(arguments))
+    return Invocation(parsed.group, parsed.command, parsed)
+
+
+def test_an_address_is_masked_to_its_first_letter_and_its_domain() -> None:
+    assert mask_email("alice@example.org") == "a***@example.org"
+    assert mask_email("not an address") == "***"
+
+
+def test_the_operator_context_refuses_a_name_that_is_not_a_handle_and_a_short_reason() -> None:
+    context = operator_context("ana.martin", Environment.PRODUCTION, "  a user asked  ")
+
+    assert (context.operator, context.reason) == ("ana.martin", "a user asked")
+    for operator, reason in (
+        ("Ana Martin", "a user asked"),
+        ("ana@example.org", "a user asked"),
+        ("ana", "no"),
+        ("ana", "x" * 501),
+    ):
+        with pytest.raises(InvalidOperatorContextError):
+            operator_context(operator, Environment.TEST, reason)
+
+
+def test_every_operations_action_is_hidden_from_customers_and_takes_the_operation_details() -> None:
+    operations = {code: action for code, action in AUDIT_ACTIONS.items() if code.startswith("ops.")}
+
+    assert set(operations) == {
+        "ops.account_blocked",
+        "ops.account_unblocked",
+        "ops.sessions_revoked",
+        "ops.account_deletion_started",
+        "ops.job_retry_requested",
+        "ops.job_cancel_requested",
+    }
+    assert all(not action.customer_visible for action in operations.values())
+    assert all(issubclass(action.details, OperationDetails) for action in operations.values())
+
+
+def test_the_operation_details_say_who_declared_acting_where_and_why_and_nothing_more() -> None:
+    context = operator_context("ana.martin", Environment.PRODUCTION, "a user asked")
+
+    assert operation_details(context).model_dump() == {
+        "operator": "ana.martin",
+        "identity": "declared",
+        "environment": "production",
+        "reason": "a user asked",
+    }
+    with pytest.raises(ValidationError):
+        OperationDetails(
+            operator="ana",
+            identity="declared",
+            environment="test",
+            reason="because",
+            email="a@b.c",  # type: ignore[call-arg]
+        )
+    with pytest.raises(ValidationError):
+        OperationDetails(operator="ana", identity="declared", environment="test", reason="no")
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["accounts", "block", str(SOMEONE)],
+        ["accounts", "block", str(SOMEONE), "--operator", "ana"],
+        ["jobs", "retry", "7", "--reason", "a user asked"],
+    ],
+)
+def test_a_command_that_changes_something_requires_an_operator_and_a_reason(
+    arguments: list[str],
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        build_parser().parse_args(arguments)
+
+    assert stopped.value.code == 2
+
+
+def test_only_the_commands_that_change_something_ask_for_confirmation() -> None:
+    assert parse("accounts", "block", str(SOMEONE), *OPERATOR_ARGUMENTS).changes_something
+    assert parse("jobs", "cancel", "7", *OPERATOR_ARGUMENTS).changes_something
+    assert not parse("accounts", "find", "--id", str(SOMEONE)).changes_something
+    assert not parse("jobs", "list").changes_something
+    assert not parse("organizations", "members", str(SOMEONE)).changes_something
+
+
+def test_a_change_is_confirmed_on_a_terminal_by_typing_yes_or_by_yes_and_never_without_one() -> (
+    None
+):
+    block = parse("accounts", "block", str(SOMEONE), *OPERATOR_ARGUMENTS)
+    scripted = parse("accounts", "block", str(SOMEONE), *OPERATOR_ARGUMENTS, "--yes")
+    preview = parse("accounts", "block", str(SOMEONE), *OPERATOR_ARGUMENTS, "--dry-run")
+
+    assert confirmation_refusal(block, interactive=True, answer=lambda: "yes\n") is None
+    assert confirmation_refusal(block, interactive=True, answer=lambda: "y") == "not confirmed"
+    assert confirmation_refusal(block, interactive=False, answer=lambda: "yes") is not None
+    assert confirmation_refusal(scripted, interactive=False, answer=lambda: "") is None
+    assert confirmation_refusal(preview, interactive=False, answer=lambda: "") is None
+
+
+def test_the_plan_names_the_environment_the_action_the_target_and_the_reason() -> None:
+    plan = plan_text(
+        parse("accounts", "block", str(SOMEONE), *OPERATOR_ARGUMENTS),
+        Settings(environment=Environment.PRODUCTION),
+    )
+
+    assert plan.splitlines() == [
+        "environment: production",
+        "action: accounts block",
+        f"target: {SOMEONE}",
+        "reason: a user asked",
+    ]
+
+
+def test_a_retry_is_allowed_for_a_failed_or_stalled_job_and_a_cancel_for_a_waiting_one() -> None:
+    assert may_retry(job(JobStatus.FAILED))
+    assert may_retry(job(JobStatus.RUNNING, stalled=True))
+    assert not may_retry(job(JobStatus.RUNNING))
+    assert not may_retry(job(JobStatus.PENDING))
+    assert not may_retry(job(JobStatus.SUCCEEDED))
+    assert not may_retry(job(JobStatus.CANCELED))
+    assert may_cancel(job(JobStatus.PENDING))
+    assert not any(
+        may_cancel(job(status)) for status in JobStatus if status is not JobStatus.PENDING
+    )
+
+
+def test_a_result_is_written_as_lines_or_as_one_json_object_with_the_contract_instants() -> None:
+    result = CommandResult(0, {"ok": True, "at": NOW, "id": SOMEONE}, ("done",))
+
+    assert render(result, as_json=False) == "done\n"
+    assert json.loads(render(result, as_json=True)) == {
+        "ok": True,
+        "at": "2026-12-22T12:00:00.000000Z",
+        "id": str(SOMEONE),
+    }
+    assert refused("no such job").exit_code == 1
+
+
+def production_settings(**values: object) -> Settings:
+    """Production settings with nothing read from the environment, unless a test gives it."""
+    bare: dict[str, object] = {
+        "database_url": None,
+        "migration_database_url": None,
+        "public_url": None,
+        "rate_limit_secret": None,
+        "email_smtp_host": None,
+        "email_from_address": "noreply@localhost",
+        "application_name": "Application",
+        "storage_directory": None,
+    }
+    return Settings(environment=Environment.PRODUCTION, **{**bare, **values})  # type: ignore[arg-type]
+
+
+def names_with(status: str, settings: Settings) -> set[str]:
+    return {
+        finding.name for finding in configuration_findings(settings) if finding.status == status
+    }
+
+
+def test_a_bare_production_configuration_fails_on_what_production_needs() -> None:
+    failed = names_with("failed", production_settings())
+
+    assert {
+        "APP_DATABASE_URL",
+        "APP_PUBLIC_URL",
+        "APP_RATE_LIMIT_SECRET",
+        "APP_EMAIL_SMTP_HOST",
+        "APP_EMAIL_FROM_ADDRESS",
+    } <= failed
+
+
+def test_a_complete_production_configuration_has_no_failure() -> None:
+    settings = production_settings(
+        database_url=SecretStr("postgresql+psycopg://u:p@db/dancing"),
+        migration_database_url=SecretStr("postgresql+psycopg://o:p@db/dancing"),
+        public_url="https://app.example.org",
+        rate_limit_secret=SecretStr("x" * 32),
+        email_smtp_host="smtp.example.org",
+        email_from_address="hello@example.org",
+        application_name="Dancing",
+    )
+
+    assert not names_with("failed", settings)
+
+
+def test_the_same_development_values_are_only_warnings_outside_production() -> None:
+    settings = production_settings().model_copy(update={"environment": Environment.DEVELOPMENT})
+
+    assert names_with("failed", settings) == {"APP_DATABASE_URL"}
+    assert {"APP_PUBLIC_URL", "APP_RATE_LIMIT_SECRET"} <= names_with("warning", settings)
+
+
+def test_the_configuration_report_names_settings_and_never_prints_a_secret() -> None:
+    settings = production_settings(
+        database_url=SecretStr("postgresql+psycopg://user:hunter2@db/dancing"),
+        rate_limit_secret=SecretStr("s3cr3t-value-of-the-limiter"),
+    )
+
+    for as_json in (False, True):
+        report = render_findings(settings, configuration_findings(settings), as_json=as_json)
+        assert "hunter2" not in report
+        assert "s3cr3t" not in report
+    document = json.loads(render_findings(settings, configuration_findings(settings), as_json=True))
+    assert set(document) == {"ok", "environment", "checks"}
+    assert document["ok"] is False

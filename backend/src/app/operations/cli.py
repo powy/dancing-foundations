@@ -1,0 +1,288 @@
+"""The parser and the dispatch of the operations command line (ADR-0074).
+
+Every command that changes something takes `--operator` (the handle the person declares) and
+`--reason` (mandatory), shows the environment and the target before it acts, and asks for
+confirmation: typed on a terminal, or `--yes` for an automated run. `--dry-run` shows what the
+service would decide and writes nothing. The commands read the settings once, at the start.
+"""
+
+import argparse
+import asyncio
+import logging
+import sys
+import uuid
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.core.config import Settings, load_settings
+from app.core.database import DatabaseNotConfiguredError, create_database_engine
+from app.core.logs import configure_logging
+from app.core.operator import (
+    InvalidOperatorContextError,
+    OperatorContext,
+    operator_context,
+)
+from app.operations import accounts, files, jobs, organizations
+from app.operations.result import (
+    REFUSED_EXIT_CODE,
+    CommandResult,
+    refused,
+    render,
+)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_LIST_LIMIT = 50
+MAX_LIST_LIMIT = 500
+CONFIRMATION_WORD = "yes"
+
+
+@dataclass(frozen=True)
+class Invocation:
+    """A parsed command: what it is, and whether it changes anything."""
+
+    group: str
+    command: str
+    arguments: argparse.Namespace
+
+    @property
+    def changes_something(self) -> bool:
+        return hasattr(self.arguments, "reason")
+
+
+def _limit(value: str) -> int:
+    number = int(value)
+    if not 1 <= number <= MAX_LIST_LIMIT:
+        message = f"between 1 and {MAX_LIST_LIMIT}"
+        raise argparse.ArgumentTypeError(message)
+    return number
+
+
+def _add_write_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--operator", required=True, help="who acts, as declared: a handle such as `ana.martin`"
+    )
+    parser.add_argument(
+        "--reason",
+        required=True,
+        help="why, written in the audit log: no address, name or other personal data",
+    )
+    parser.add_argument("--yes", action="store_true", help="act without asking, for a script")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="show what would happen and write nothing"
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m app.operations",
+        description=(
+            "Operations commands (ADR-0074). Also: `python -m app.diagnostics`, "
+            "`python -m app.check_configuration`, `python -m app.storage_check`."
+        ),
+    )
+    parser.add_argument("--json", action="store_true", help="print the result as JSON")
+    groups = parser.add_subparsers(dest="group", required=True)
+
+    job_group = groups.add_parser("jobs", help="the queue's failed and stalled jobs")
+    job_commands = job_group.add_subparsers(dest="command", required=True)
+    listing = job_commands.add_parser("list", help="list the failed and the stalled jobs")
+    listing.add_argument("--failed", action="store_true", help="only the failed jobs")
+    listing.add_argument("--stalled", action="store_true", help="only the stalled jobs")
+    listing.add_argument("--limit", type=_limit, default=DEFAULT_LIST_LIMIT)
+    show = job_commands.add_parser("show", help="show one job: its names, never its values")
+    show.add_argument("job_id", type=int)
+    for name, help_text in (
+        ("retry", "run a failed or stalled job again"),
+        ("cancel", "cancel a job that has not started"),
+    ):
+        action = job_commands.add_parser(name, help=help_text)
+        action.add_argument("job_id", type=int)
+        _add_write_options(action)
+
+    account_group = groups.add_parser("accounts", help="find an account, block it, delete it")
+    account_commands = account_group.add_subparsers(dest="command", required=True)
+    find = account_commands.add_parser("find", help="show an account, its address masked")
+    find.add_argument("--id", dest="account_id", type=uuid.UUID)
+    find.add_argument("--email", dest="address")
+    for name, help_text in (
+        ("block", "make an active account unusable at once"),
+        ("unblock", "give a blocked account its sign-in back"),
+        ("revoke-sessions", "delete every session of the account"),
+        ("start-deletion", "block the account and queue its deletion"),
+    ):
+        action = account_commands.add_parser(name, help=help_text)
+        action.add_argument("account_id", type=uuid.UUID)
+        _add_write_options(action)
+        if name == "start-deletion":
+            action.add_argument(
+                "--language", help="the language of the confirmation email; the first enabled"
+            )
+
+    organization_group = groups.add_parser("organizations", help="read an organization")
+    organization_commands = organization_group.add_subparsers(dest="command", required=True)
+    members = organization_commands.add_parser("members", help="members and owners")
+    members.add_argument("organization_id", type=uuid.UUID)
+
+    file_group = groups.add_parser("files", help="the stored files")
+    file_commands = file_group.add_subparsers(dest="command", required=True)
+    file_commands.add_parser("reconcile", help="count the orphan objects; deletes nothing")
+    return parser
+
+
+def invocation_of(arguments: argparse.Namespace) -> Invocation:
+    return Invocation(arguments.group, arguments.command, arguments)
+
+
+def plan_text(invocation: Invocation, settings: Settings) -> str:
+    """The environment and the target, shown before a change (ADR-0074, point 5)."""
+    target = next(
+        (
+            str(value)
+            for name in ("account_id", "job_id")
+            if (value := getattr(invocation.arguments, name, None)) is not None
+        ),
+        "-",
+    )
+    return (
+        f"environment: {settings.environment.value}\n"
+        f"action: {invocation.group} {invocation.command}\n"
+        f"target: {target}\n"
+        f"reason: {invocation.arguments.reason}"
+    )
+
+
+def confirmation_refusal(
+    invocation: Invocation, *, interactive: bool, answer: Callable[[], str]
+) -> str | None:
+    """Why the command must not go on, or `None` when it was confirmed or only previews."""
+    if invocation.arguments.dry_run or invocation.arguments.yes:
+        return None
+    if not interactive:
+        return "no terminal to confirm on: pass --yes to act, or --dry-run to preview"
+    return None if answer().strip().lower() == CONFIRMATION_WORD else "not confirmed"
+
+
+async def execute(
+    invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
+) -> CommandResult:
+    """Run one command on the engine."""
+    arguments = invocation.arguments
+    if invocation.group == "jobs":
+        return await _jobs(invocation, engine, settings, context)
+    if invocation.group == "accounts":
+        return await _accounts(invocation, engine, settings, context)
+    if invocation.group == "organizations":
+        return await organizations.members(engine, arguments.organization_id)
+    return await files.reconcile(engine, settings)
+
+
+async def _jobs(
+    invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
+) -> CommandResult:
+    arguments = invocation.arguments
+    database_url = settings.database_url
+    match invocation.command:
+        case "list":
+            both = not arguments.failed and not arguments.stalled
+            return await jobs.list_failed_or_stalled(
+                engine,
+                failed=arguments.failed or both,
+                stalled=arguments.stalled or both,
+                limit=arguments.limit,
+            )
+        case "show":
+            return await jobs.show(engine, arguments.job_id)
+        case "retry" | "cancel" if context is not None and database_url is not None:
+            action = jobs.retry if invocation.command == "retry" else jobs.cancel
+            return await action(
+                engine,
+                database_url.get_secret_value(),
+                arguments.job_id,
+                context,
+                dry_run=arguments.dry_run,
+            )
+        case _:
+            return refused("this command needs an operator and the database")
+
+
+async def _accounts(
+    invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
+) -> CommandResult:
+    arguments = invocation.arguments
+    if invocation.command == "find":
+        return await accounts.find(
+            engine, account_id=arguments.account_id, address=arguments.address
+        )
+    if context is None:
+        return refused("this command needs an operator")
+    match invocation.command:
+        case "block":
+            action = accounts.block
+        case "unblock":
+            action = accounts.unblock
+        case "revoke-sessions":
+            action = accounts.revoke
+        case _:
+            language = arguments.language or settings.enabled_locales[0]
+            if language not in settings.enabled_locales:
+                return refused("the language is not one the application offers")
+            return await accounts.start_deletion(
+                engine,
+                arguments.account_id,
+                context,
+                language=language,
+                public_url_is_set=settings.public_url is not None,
+                dry_run=arguments.dry_run,
+            )
+    return await action(engine, arguments.account_id, context, dry_run=arguments.dry_run)
+
+
+async def run(
+    invocation: Invocation, settings: Settings, context: OperatorContext | None
+) -> CommandResult:
+    engine = create_database_engine(settings)
+    try:
+        return await execute(invocation, engine, settings, context)
+    finally:
+        await engine.dispose()
+
+
+def _prompt() -> str:
+    sys.stderr.write(f"type `{CONFIRMATION_WORD}` to go on: ")
+    sys.stderr.flush()
+    return sys.stdin.readline()
+
+
+def main(arguments: Sequence[str] | None = None) -> None:
+    invocation = invocation_of(build_parser().parse_args(arguments))
+    as_json = invocation.arguments.json
+    try:
+        settings = load_settings()
+    except ValidationError:
+        sys.stdout.write(render(refused("the settings are invalid"), as_json=as_json))
+        sys.exit(REFUSED_EXIT_CODE)
+    configure_logging(settings.log_level)
+    context: OperatorContext | None = None
+    if invocation.changes_something:
+        try:
+            context = operator_context(
+                invocation.arguments.operator, settings.environment, invocation.arguments.reason
+            )
+        except InvalidOperatorContextError as error:
+            sys.stdout.write(render(refused(str(error)), as_json=as_json))
+            sys.exit(REFUSED_EXIT_CODE)
+        sys.stderr.write(plan_text(invocation, settings) + "\n")
+        reason = confirmation_refusal(invocation, interactive=sys.stdin.isatty(), answer=_prompt)
+        if reason is not None:
+            sys.stdout.write(render(refused(reason), as_json=as_json))
+            sys.exit(REFUSED_EXIT_CODE)
+    try:
+        result = asyncio.run(run(invocation, settings, context))
+    except DatabaseNotConfiguredError:
+        result = refused("APP_DATABASE_URL is not set")
+    sys.stdout.write(render(result, as_json=as_json))
+    sys.exit(result.exit_code)

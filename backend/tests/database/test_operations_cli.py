@@ -1,0 +1,487 @@
+# ruff: noqa: S608 - the SQL of these tests is built from identifiers the tests generate
+"""The operations command line on a real database (ADR-0074, ADR-0077).
+
+Each test works on its own copy of the migrated database, as the application role; what is read
+back is read as the owner role. The commands are called as `main` calls them, with the settings
+of the environment, so what is proved is what an operator runs.
+"""
+
+import asyncio
+import json
+import uuid
+from collections.abc import Awaitable, Callable
+
+import pytest
+from database_access import engine_for, owner_query
+from database_server import ClonedDatabase
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.core.config import Environment, Settings
+from app.core.identifiers import new_identifier
+from app.core.operator import OperatorContext
+from app.diagnostics import build_report
+from app.operations import accounts, jobs, organizations
+from app.operations.cli import main
+from app.operations.result import CommandResult
+
+pytestmark = [pytest.mark.database, pytest.mark.real_commit]
+
+CONTEXT = OperatorContext("ana.martin", Environment.TEST, "a user asked for it")
+DELETE_TASK = "platform.accounts.delete_account"
+
+
+def new_id() -> str:
+    return str(new_identifier())  # noqa: TID251 - a test's own identifier
+
+
+def create_account(database: ClonedDatabase, status: str = "active") -> str:
+    account_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO accounts (id, status, email, email_verified_at) VALUES"
+        f" ('{account_id}', '{status}', 'alice-{account_id}@example.org', now())",
+    )
+    return account_id
+
+
+def create_session(database: ClonedDatabase, account_id: str) -> None:
+    owner_query(
+        database,
+        "INSERT INTO sessions (id, account_id, token_hash, transport, aal, expires_at)"
+        f" VALUES ('{new_id()}', '{account_id}', decode(md5('{new_id()}') || md5('{new_id()}'), 'hex'), 'cookie', 1,"
+        " now() + interval '1 hour')",
+    )
+
+
+def status_of(database: ClonedDatabase, account_id: str) -> str:
+    ((status,),) = owner_query(
+        database,
+        f"SELECT status FROM accounts WHERE id = '{account_id}'",
+    )
+    return str(status)
+
+
+def events(database: ClonedDatabase, action: str) -> list[tuple[object, ...]]:
+    return owner_query(
+        database,
+        "SELECT actor_type, actor_id::text, target_id::text, details::text FROM audit_events"
+        f" WHERE action = '{action}'",
+    )
+
+
+def run[Result](
+    database: ClonedDatabase, command: Callable[[AsyncEngine], Awaitable[Result]]
+) -> Result:
+    """Run one command's coroutine function on a fresh engine of the application role."""
+
+    async def go() -> Result:
+        engine = engine_for(database)
+        try:
+            return await command(engine)
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(go())
+
+
+def test_blocking_an_account_deletes_its_sessions_and_writes_its_event(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    other_id = create_account(cloned_database)
+    create_session(cloned_database, account_id)
+    create_session(cloned_database, other_id)
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    assert result.exit_code == 0
+    assert status_of(cloned_database, account_id) == "blocked"
+    assert status_of(cloned_database, other_id) == "active"
+    assert (
+        owner_query(cloned_database, f"SELECT 1 FROM sessions WHERE account_id = '{account_id}'")
+        == []
+    )
+    assert len(owner_query(cloned_database, "SELECT 1 FROM sessions")) == 1
+    ((actor_type, actor_id, target_id, details),) = events(cloned_database, "ops.account_blocked")
+    assert (actor_type, actor_id, target_id) == ("operator", None, account_id)
+    assert json.loads(str(details)) == {
+        "operator": "ana.martin",
+        "identity": "declared",
+        "environment": "test",
+        "reason": "a user asked for it",
+    }
+
+
+def test_a_preview_changes_nothing_and_writes_no_event(cloned_database: ClonedDatabase) -> None:
+    account_id = create_account(cloned_database)
+    create_session(cloned_database, account_id)
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=True),
+    )
+
+    assert result.exit_code == 0
+    assert result.lines[0].startswith("would block")
+    assert status_of(cloned_database, account_id) == "active"
+    assert len(owner_query(cloned_database, "SELECT 1 FROM sessions")) == 1
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+
+
+def test_a_blocked_account_is_unblocked_but_one_being_deleted_never_is(
+    cloned_database: ClonedDatabase,
+) -> None:
+    blocked_id = create_account(cloned_database, "blocked")
+    deleting_id = create_account(cloned_database, "being_deleted")
+
+    unblocked = run(
+        cloned_database,
+        lambda engine: accounts.unblock(engine, uuid.UUID(blocked_id), CONTEXT, dry_run=False),
+    )
+    refused = run(
+        cloned_database,
+        lambda engine: accounts.unblock(engine, uuid.UUID(deleting_id), CONTEXT, dry_run=False),
+    )
+
+    assert unblocked.exit_code == 0
+    assert status_of(cloned_database, blocked_id) == "active"
+    assert refused.exit_code == 1
+    assert status_of(cloned_database, deleting_id) == "being_deleted"
+    assert len(events(cloned_database, "ops.account_unblocked")) == 1
+
+
+def test_blocking_an_account_that_is_not_active_or_does_not_exist_is_refused_and_writes_nothing(
+    cloned_database: ClonedDatabase,
+) -> None:
+    deleting_id = create_account(cloned_database, "being_deleted")
+
+    wrong_status = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(deleting_id), CONTEXT, dry_run=False),
+    )
+    unknown = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, new_identifier(), CONTEXT, dry_run=False),
+    )
+
+    assert (wrong_status.exit_code, unknown.exit_code) == (1, 1)
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+
+
+def test_revoking_the_sessions_keeps_the_account_active(cloned_database: ClonedDatabase) -> None:
+    account_id = create_account(cloned_database)
+    create_session(cloned_database, account_id)
+    create_session(cloned_database, account_id)
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.revoke(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    assert result.exit_code == 0
+    assert result.document["sessions_removed"] == 2
+    assert status_of(cloned_database, account_id) == "active"
+    assert len(events(cloned_database, "ops.sessions_revoked")) == 1
+
+
+def test_starting_a_deletion_blocks_the_account_and_queues_the_task_with_its_event(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.start_deletion(
+            engine,
+            uuid.UUID(account_id),
+            CONTEXT,
+            language="en",
+            public_url_is_set=True,
+            dry_run=False,
+        ),
+    )
+
+    assert result.exit_code == 0
+    assert status_of(cloned_database, account_id) == "being_deleted"
+    jobs_queued = owner_query(
+        cloned_database,
+        f"SELECT args::text FROM procrastinate_jobs WHERE task_name = '{DELETE_TASK}'",
+    )
+    assert len(jobs_queued) == 1
+    ((_, _, _, _),) = events(cloned_database, "ops.account_deletion_started")
+    ((operation,),) = owner_query(
+        cloned_database,
+        "SELECT operation_id::text FROM audit_events WHERE action = 'ops.account_deletion_started'",
+    )
+    assert str(operation) in str(jobs_queued[0][0])
+
+
+def test_a_deletion_without_a_public_address_or_of_a_sole_owner_is_refused_before_any_write(
+    cloned_database: ClonedDatabase,
+) -> None:
+    owner_id = create_account(cloned_database)
+    member_id = create_account(cloned_database)
+    organization_id = new_id()
+    owner_query(
+        cloned_database,
+        "INSERT INTO organizations (id, name, is_personal) VALUES"
+        f" ('{organization_id}', 'Team', false)",
+    )
+    for account, role in ((owner_id, "owner"), (member_id, "member")):
+        owner_query(
+            cloned_database,
+            "INSERT INTO memberships (id, organization_id, account_id, role) VALUES"
+            f" ('{new_id()}', '{organization_id}', '{account}', '{role}')",
+        )
+
+    def start(account: str, *, public_url_is_set: bool) -> CommandResult:
+        return run(
+            cloned_database,
+            lambda engine: accounts.start_deletion(
+                engine,
+                uuid.UUID(account),
+                CONTEXT,
+                language="en",
+                public_url_is_set=public_url_is_set,
+                dry_run=False,
+            ),
+        )
+
+    no_url = start(member_id, public_url_is_set=False)
+    sole_owner = start(owner_id, public_url_is_set=True)
+
+    assert (no_url.exit_code, sole_owner.exit_code) == (1, 1)
+    assert organization_id in sole_owner.lines[0]
+    assert status_of(cloned_database, owner_id) == "active"
+    assert status_of(cloned_database, member_id) == "active"
+    assert owner_query(cloned_database, "SELECT 1 FROM procrastinate_jobs") == []
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+
+
+def test_finding_an_account_masks_its_address(cloned_database: ClonedDatabase) -> None:
+    account_id = create_account(cloned_database)
+
+    by_id = run(
+        cloned_database,
+        lambda engine: accounts.find(engine, account_id=uuid.UUID(account_id), address=None),
+    )
+    by_address = run(
+        cloned_database,
+        lambda engine: accounts.find(
+            engine, account_id=None, address=f"Alice-{account_id}@example.org"
+        ),
+    )
+
+    assert by_id.document["account"]["email"] == "a***@example.org"
+    assert by_address.document["account"]["id"] == uuid.UUID(account_id)
+    assert "alice-" not in json.dumps(by_id.document, default=str)
+
+
+def test_the_members_of_an_organization_come_owners_first_with_masked_addresses(
+    cloned_database: ClonedDatabase,
+) -> None:
+    member_id = create_account(cloned_database)
+    owner_id = create_account(cloned_database)
+    organization_id = new_id()
+    owner_query(
+        cloned_database,
+        "INSERT INTO organizations (id, name, is_personal) VALUES"
+        f" ('{organization_id}', 'Team', false)",
+    )
+    for account, role in ((member_id, "member"), (owner_id, "owner")):
+        owner_query(
+            cloned_database,
+            "INSERT INTO memberships (id, organization_id, account_id, role) VALUES"
+            f" ('{new_id()}', '{organization_id}', '{account}', '{role}')",
+        )
+
+    result = run(
+        cloned_database,
+        lambda engine: organizations.members(engine, uuid.UUID(organization_id)),
+    )
+    unknown = run(cloned_database, lambda engine: organizations.members(engine, new_identifier()))
+
+    roles = [member["role"] for member in result.document["organization"]["members"]]
+    assert roles == ["owner", "member"]
+    assert "example.org" in result.lines[1]
+    assert "alice-" not in " ".join(result.lines)
+    assert unknown.exit_code == 1
+
+
+def add_job(database: ClonedDatabase, status: str) -> int:
+    ((job_id,),) = owner_query(
+        database,
+        "INSERT INTO procrastinate_jobs (queue_name, task_name, status, args, scheduled_at)"
+        f" VALUES ('default', 'platform.email.send', '{status}', '{{\"email_id\": \"x\"}}', now())"
+        " RETURNING id",
+    )
+    return int(str(job_id))
+
+
+def test_a_failed_job_is_listed_shown_without_its_values_and_retried_with_its_request_written(
+    cloned_database: ClonedDatabase,
+) -> None:
+    job_id = add_job(cloned_database, "failed")
+    add_job(cloned_database, "todo")
+    database_url = cloned_database.application_url
+
+    listed = run(
+        cloned_database,
+        lambda engine: jobs.list_failed_or_stalled(engine, failed=True, stalled=True, limit=10),
+    )
+    shown = run(cloned_database, lambda engine: jobs.show(engine, job_id))
+    retried = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, job_id, CONTEXT, dry_run=False),
+    )
+
+    assert [job["id"] for job in listed.document["jobs"]] == [str(job_id)]
+    assert shown.document["job"]["status"] == "failed"
+    assert shown.document["job"]["argument_names"] == ["email_id"]
+    assert '"x"' not in json.dumps(shown.document, default=str)
+    assert retried.exit_code == 0
+    assert "second email" in json.dumps(retried.document)
+    ((status,),) = owner_query(
+        cloned_database,
+        f"SELECT status::text FROM procrastinate_jobs WHERE id = {job_id}",
+    )
+    assert status == "todo"
+    ((_, _, _, details),) = events(cloned_database, "ops.job_retry_requested")
+    assert json.loads(str(details))["job_id"] == job_id
+
+
+def test_a_job_that_is_not_failed_or_stalled_is_not_retried_and_leaves_no_event(
+    cloned_database: ClonedDatabase,
+) -> None:
+    waiting_id = add_job(cloned_database, "todo")
+    database_url = cloned_database.application_url
+
+    result = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, waiting_id, CONTEXT, dry_run=False),
+    )
+
+    assert result.exit_code == 1
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
+
+
+def test_a_waiting_job_is_canceled_and_a_failed_one_is_not(cloned_database: ClonedDatabase) -> None:
+    waiting_id = add_job(cloned_database, "todo")
+    failed_id = add_job(cloned_database, "failed")
+    database_url = cloned_database.application_url
+
+    canceled = run(
+        cloned_database,
+        lambda engine: jobs.cancel(engine, database_url, waiting_id, CONTEXT, dry_run=False),
+    )
+    refused = run(
+        cloned_database,
+        lambda engine: jobs.cancel(engine, database_url, failed_id, CONTEXT, dry_run=False),
+    )
+
+    assert (canceled.exit_code, refused.exit_code) == (0, 1)
+    ((status,),) = owner_query(
+        cloned_database,
+        f"SELECT status::text FROM procrastinate_jobs WHERE id = {waiting_id}",
+    )
+    assert status == "cancelled"
+    assert len(events(cloned_database, "ops.job_cancel_requested")) == 1
+
+
+def test_a_running_job_of_a_dead_worker_is_stalled_and_one_of_a_live_worker_is_not(
+    cloned_database: ClonedDatabase,
+) -> None:
+    ((dead,),) = owner_query(
+        cloned_database,
+        "INSERT INTO procrastinate_workers (last_heartbeat)"
+        " VALUES (now() - interval '10 minutes') RETURNING id",
+    )
+    ((alive,),) = owner_query(
+        cloned_database,
+        "INSERT INTO procrastinate_workers (last_heartbeat) VALUES (now()) RETURNING id",
+    )
+    stalled_id = add_job(cloned_database, "doing")
+    live_id = add_job(cloned_database, "doing")
+    owner_query(
+        cloned_database, f"UPDATE procrastinate_jobs SET worker_id = {dead} WHERE id = {stalled_id}"
+    )
+    owner_query(
+        cloned_database, f"UPDATE procrastinate_jobs SET worker_id = {alive} WHERE id = {live_id}"
+    )
+    database_url = cloned_database.application_url
+
+    listed = run(
+        cloned_database,
+        lambda engine: jobs.list_failed_or_stalled(engine, failed=False, stalled=True, limit=10),
+    )
+    live = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, live_id, CONTEXT, dry_run=False),
+    )
+
+    assert [job["id"] for job in listed.document["jobs"]] == [str(stalled_id)]
+    assert listed.document["jobs"][0]["stalled"] is True
+    assert live.exit_code == 1
+
+
+def test_the_report_has_a_check_for_each_part_and_none_fails_on_a_healthy_database(
+    cloned_database: ClonedDatabase,
+) -> None:
+    add_job(cloned_database, "failed")
+
+    async def report() -> dict[str, tuple[str, str]]:
+        engine = engine_for(cloned_database)
+        try:
+            settings = Settings(environment=Environment.TEST, storage_directory=None)
+            checks = await build_report(engine, settings)
+        finally:
+            await engine.dispose()
+        return {check.name: (check.status, check.detail) for check in checks}
+
+    checks = asyncio.run(report())
+
+    assert set(checks) == {
+        "database",
+        "migrations",
+        "queue",
+        "email_outbox",
+        "orphan_objects",
+        "recent_failures",
+    }
+    assert checks["database"][0] == "ok"
+    assert checks["migrations"][0] == "ok", checks["migrations"]
+    assert checks["queue"][0] == "warning"
+    assert checks["orphan_objects"][0] == "skipped"
+    assert checks["recent_failures"][0] == "warning"
+
+
+def test_the_command_line_blocks_an_account_and_prints_json(
+    cloned_database: ClonedDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    account_id = create_account(cloned_database)
+    monkeypatch.setenv("APP_ENVIRONMENT", "test")
+    monkeypatch.setenv("APP_DATABASE_URL", cloned_database.application_url)
+
+    with pytest.raises(SystemExit) as stopped:
+        main(
+            [
+                "--json",
+                "accounts",
+                "block",
+                account_id,
+                "--operator",
+                "ana.martin",
+                "--reason",
+                "a user asked for it",
+                "--yes",
+            ]
+        )
+
+    assert stopped.value.code == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+    assert status_of(cloned_database, account_id) == "blocked"
