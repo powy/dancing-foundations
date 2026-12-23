@@ -104,6 +104,27 @@ describe("the activity page of an organization", () => {
     expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(2);
   });
 
+  it("CASE-ORG-042: describes an invitation sent again and one revoked", async () => {
+    server.use(
+      signedIn(),
+      http.get(`*/api/orgs/${ORGANIZATION}/activity`, () =>
+        HttpResponse.json({
+          items: [
+            event("1", "membership.invitation_revoked", OTHER, { role: "member" }),
+            event("2", "membership.invitation_resent", ME, { role: "admin" }),
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderPage();
+
+    expect(
+      await screen.findByText("A member revoked an invitation as member."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("You sent an invitation as administrator again.")).toBeInTheDocument();
+  });
+
   it("shows a code it does not know instead of failing", async () => {
     server.use(
       signedIn(),
