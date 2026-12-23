@@ -18,6 +18,7 @@ from app.core.config import Environment, Settings
 from app.core.operator import InvalidOperatorContextError, mask_email, operator_context
 from app.diagnostics import Check, _attempt
 from app.diagnostics import render as render_report
+from app.diagnostics import run as run_report
 from app.operations.cli import (
     CHANGING_COMMANDS,
     Invocation,
@@ -339,3 +340,31 @@ def test_the_report_is_not_ok_when_one_check_failed_and_a_warning_alone_keeps_it
 
     assert json.loads(render_report(settings, [warning], as_json=True))["ok"] is True
     assert json.loads(render_report(settings, [warning, failed], as_json=True))["ok"] is False
+
+
+def test_a_report_with_no_database_still_names_every_check(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = Settings(environment=Environment.TEST, database_url=None)
+
+    exit_code = asyncio.run(run_report(settings, as_json=True))
+
+    names = [check["name"] for check in json.loads(capsys.readouterr().out)["checks"]]
+    assert exit_code == 1
+    assert names == [
+        "database",
+        "migrations",
+        "queue",
+        "email_outbox",
+        "orphan_objects",
+        "recent_failures",
+    ]
+
+
+def test_a_release_flag_left_on_is_named_by_the_variable_that_turns_it_off() -> None:
+    settings = production_settings().model_copy(update={"enabled_flags": frozenset({"sign_up"})})
+
+    flags = [finding for finding in configuration_findings(settings) if "flag" in finding.detail]
+
+    assert [(finding.name, finding.status) for finding in flags] == [("FLAG_<NAME>", "warning")]
+    assert "FLAG_SIGN_UP" in flags[0].detail

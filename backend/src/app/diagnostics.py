@@ -202,7 +202,14 @@ async def run(settings: Settings, *, as_json: bool) -> int:
         # Still a report: every check that needs the database says it failed.
         checks = tuple(
             Check(name, "failed", "APP_DATABASE_URL is not set")
-            for name in ("database", "migrations", "queue", "email_outbox", "recent_failures")
+            for name in (
+                "database",
+                "migrations",
+                "queue",
+                "email_outbox",
+                "orphan_objects",
+                "recent_failures",
+            )
         )
         sys.stdout.write(render(settings, checks, as_json=as_json))
         return FAILED_EXIT_CODE

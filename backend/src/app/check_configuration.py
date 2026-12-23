@@ -102,9 +102,11 @@ def configuration_findings(settings: Settings) -> tuple[Finding, ...]:
             severity="warning",
         ),
         _finding(
-            "APP_ENABLED_FLAGS",
+            # Each flag has its own variable (ADR-0089): no `APP_ENABLED_FLAGS` exists to set.
+            "FLAG_<NAME>",
             not settings.enabled_flags,
-            "release flags are on: " + ", ".join(sorted(settings.enabled_flags)),
+            "release flags are on: "
+            + ", ".join(f"FLAG_{name.upper()}" for name in sorted(settings.enabled_flags)),
             severity="warning",
         ),
         _finding(
