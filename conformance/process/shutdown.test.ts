@@ -86,7 +86,8 @@ interface Observed {
   statuses: number[];
   refused: boolean;
   signalAt: number;
-  refusedAt: number;
+  /** When the last connection the process accepted was opened: it still accepted then. */
+  lastAcceptedAt: number;
   request: Finished;
   exitCode: number | undefined;
 }
@@ -103,16 +104,20 @@ async function stopWhileServing(): Promise<Observed> {
 
   const statuses: number[] = [];
   let refused = false;
-  let refusedAt = 0;
+  let lastAcceptedAt = 0;
   while (Date.now() - signalAt < STOP_SECONDS * 1000) {
     const askedAt = Date.now();
     const answer = await probe();
     if (answer === "refused") {
       refused = true;
-      refusedAt = askedAt; // the refusal came no earlier than this
       break;
     }
-    if (answer !== "no-answer") statuses.push(answer.status);
+    if (answer !== "no-answer") {
+      statuses.push(answer.status);
+      // An answer proves the connection was accepted at this time or later. The refused probe's
+      // own time would not: the refusal may have begun at any moment since the previous answer.
+      lastAcceptedAt = askedAt;
+    }
     await sleep(50);
   }
 
@@ -124,7 +129,7 @@ async function stopWhileServing(): Promise<Observed> {
     statuses,
     refused,
     signalAt,
-    refusedAt,
+    lastAcceptedAt,
     request: finished,
     exitCode: state.exitCode,
   };
@@ -145,8 +150,9 @@ describe("stopping a process", () => {
   });
 
   it("CONF-PROC-004: keeps accepting connections for the draining delay after the signal", () => {
-    const waited = (observed.refusedAt - observed.signalAt) / 1000;
-    expect(waited).toBeGreaterThanOrEqual(DRAIN_SECONDS - 0.3);
+    expect(observed.refused, "the connections were never refused").toBe(true);
+    const accepting = (observed.lastAcceptedAt - observed.signalAt) / 1000;
+    expect(accepting).toBeGreaterThanOrEqual(DRAIN_SECONDS - 0.3);
   });
 
   it("CONF-PROC-005: lets a request that is in progress finish after connections are refused", () => {

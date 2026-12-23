@@ -165,6 +165,15 @@ def test_the_stack_has_a_process_to_stop_and_a_process_for_each_refused_start(
         for name in REFUSED_PROCESSES
     }
     assert urls == {"unmigrated", "behind", "other_project"}
+    # The control: in the same profile, on a fourth database of the same server, with the same
+    # role, and with the image's health check, which its case waits for.
+    control = services[CONTROL_PROCESS]
+    assert control["profiles"] == ["process"]
+    assert control["restart"] == "no"
+    assert "healthcheck" not in control
+    control_url = control["environment"]["APP_DATABASE_URL"]
+    refused_url = services[REFUSED_PROCESSES[0]]["environment"]["APP_DATABASE_URL"]
+    assert control_url.rsplit("/", 1) == [refused_url.rsplit("/", 1)[0], "control"]
 
 
 @pytest.mark.req("CTR-R24")
