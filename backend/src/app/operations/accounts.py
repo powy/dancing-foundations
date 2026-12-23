@@ -76,7 +76,7 @@ def _counts_text(done: Done, *, dry_run: bool) -> str:
     parts = [
         f"{count} {what}"
         for count, what in (
-            (done.count, f"sessions {would_be}removed"),
+            (done.sessions_removed, f"sessions {would_be}removed"),
             (done.invitations_revoked, f"invitations {would_be}revoked"),
         )
         if count
@@ -102,7 +102,7 @@ def _describe(
                     "dry_run": dry_run,
                     "account_id": account_id,
                     **({} if dry_run else {"operation_id": operation_id}),
-                    "sessions_removed": outcome.count,
+                    "sessions_removed": outcome.sessions_removed,
                     **(
                         {}
                         if outcome.invitations_revoked is None

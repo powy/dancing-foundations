@@ -60,13 +60,13 @@ class AccountSummary:
 class Done:
     """The action was done, as the operation `operation_id`.
 
-    `count` is the sessions it removed; `invitations_revoked` the invitations the account sent
-    that it revoked, `None` for an action that does not report them.
+    `invitations_revoked` counts the open invitations the account had sent, `None` for an action
+    that does not report them.
     """
 
     account_id: uuid.UUID
     operation_id: uuid.UUID
-    count: int = 0
+    sessions_removed: int = 0
     invitations_revoked: int | None = None
 
 
@@ -164,9 +164,9 @@ async def _change_status(
 async def block_account(
     session: AsyncSession, account_id: uuid.UUID, context: OperatorContext, now: dt.datetime
 ) -> Outcome:
-    """Make an active account unusable at once: its sessions and links deleted, its invitations revoked.
+    """Make an active account unusable at once: status `blocked`, and nothing it held still works.
 
-    The links go too (a sign-up, reset or email-change link that was asked for before), so
+    Its sessions are deleted. The links go too (a sign-up, reset or email-change link that was asked for before), so
     unblocking later does not bring a link an attacker asked for back to life.
     So do the open invitations the account sent, in every organization: whoever held its session
     could have invited an address of their own (C11).
@@ -181,7 +181,7 @@ async def block_account(
     revoked = await revoke_invitations_sent_by(session, account_id, now)
     operation_id = new_identifier()
     await _record(session, OPS_ACCOUNT_BLOCKED, context, account_id, now, operation_id)
-    return Done(account_id, operation_id, removed, revoked)
+    return Done(account_id, operation_id, sessions_removed=removed, invitations_revoked=revoked)
 
 
 async def unblock_account(
@@ -213,7 +213,7 @@ async def revoke_sessions(
     removed = await end_all_sessions(session, account_id)
     operation_id = new_identifier()
     await _record(session, OPS_SESSIONS_REVOKED, context, account_id, now, operation_id)
-    return Done(account_id, operation_id, removed)
+    return Done(account_id, operation_id, sessions_removed=removed)
 
 
 async def start_account_deletion(  # noqa: PLR0913 - the operation's own inputs
