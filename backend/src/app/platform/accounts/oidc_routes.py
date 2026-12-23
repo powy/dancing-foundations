@@ -82,7 +82,6 @@ from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.current_session import require_recent_authentication, session_token_of
-from app.core.flags import SIGN_UP
 from app.core.problem_codes import (
     REAUTHENTICATION_REQUIRED,
     SERVICE_UNAVAILABLE,
@@ -446,8 +445,7 @@ async def _ask_for_sign_up(
     request: Request, settings: Settings, issuer: str, identity: Identity
 ) -> Response:
     """A subject no account holds: the announced address gets its one email, or nothing."""
-    # FLAG-CLEANUP(sign_up): drop the test of the flag; sign-up through a provider is always on.
-    if SIGN_UP.name not in settings.enabled_flags or settings.public_url is None:
+    if settings.public_url is None:
         return _redirect(settings, SIGN_IN_PAGE)
     address = None if identity.email is None else normalize_email(identity.email)
     if address is None or not identity.email_verified or not is_sendable_address(address):

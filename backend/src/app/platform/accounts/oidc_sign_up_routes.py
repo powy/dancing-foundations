@@ -4,7 +4,7 @@ The link an address got after its first arrival through a provider leads to a pa
 the terms; this route consumes the link and creates the account with the provider's sign-in
 method, its profile, its personal organization and the acceptance of the terms, and signs the
 person in. The account has no password: it can add one later, or sign in again at the provider.
-Off with the provider (`404`) and with the release flag of sign-up, like the routes it completes.
+Off with the provider (`404`), like the routes it completes.
 """
 
 import datetime as dt
@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.flags import SIGN_UP, require_flag
 from app.core.problem_codes import CONFLICT, FIELD_INVALID_CHOICE, INVALID_LINK
 from app.core.problem_openapi import problem_responses
 from app.core.request_id import current_request_id
@@ -36,8 +35,7 @@ from app.platform.accounts.routes import (
 from app.platform.accounts.terms import is_current_version, record_acceptance
 from app.platform.organizations.api import create_personal_organization
 
-# FLAG-CLEANUP(sign_up): drop the dependency on the flag, with the flag.
-router = api_router(dependencies=[Depends(require_oidc), Depends(require_flag(SIGN_UP))])
+router = api_router(dependencies=[Depends(require_oidc)])
 
 
 @router.post(

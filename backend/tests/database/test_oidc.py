@@ -79,7 +79,6 @@ def make_api(cloned_database: ClonedDatabase) -> Iterator[Callable[..., TestClie
     with ExitStack() as stack:
 
         def build(issuer_id: str = "main", **changes: object) -> TestClient:
-            changes = {"enabled_flags": frozenset({"sign_up"}), **changes}
             settings = Settings(
                 environment=Environment.TEST,
                 database_url=SecretStr(cloned_database.application_url),
@@ -1067,20 +1066,6 @@ def test_a_method_another_account_holds_since_the_link_was_sent_creates_nothing(
     assert refused.status_code == httpx.codes.BAD_REQUEST
     assert count(cloned_database, "accounts") == 1
     assert count(cloned_database, "sessions") == 0
-
-
-@pytest.mark.req("CASE-AUTH-027")
-def test_with_sign_up_off_a_new_person_gets_no_email_and_the_completion_is_not_found(
-    make_api: Callable[..., TestClient], cloned_database: ClonedDatabase
-) -> None:
-    api = make_api("new-person", enabled_flags=frozenset())
-
-    response = sign_in_through_provider(api)
-
-    assert response.headers["location"] == SIGN_IN_PAGE
-    assert count(cloned_database, "auth_tokens") == 0
-    assert count(cloned_database, "email_outbox") == 0
-    assert complete_sign_up(api, issue_token().value).status_code == httpx.codes.NOT_FOUND
 
 
 # --- Linking a provider to a signed-in account --------------------------------------------------
