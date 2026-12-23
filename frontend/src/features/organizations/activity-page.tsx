@@ -61,6 +61,14 @@ function describe(event: ActivityEvent, actor: string, byYou: boolean): string {
       return byYou
         ? m.activity_membership_invitation_accepted_you({ role })
         : m.activity_membership_invitation_accepted({ actor, role });
+    case "membership.invitation_resent":
+      return byYou
+        ? m.activity_membership_invitation_resent_you({ role })
+        : m.activity_membership_invitation_resent({ actor, role });
+    case "membership.invitation_revoked":
+      return byYou
+        ? m.activity_membership_invitation_revoked_you({ role })
+        : m.activity_membership_invitation_revoked({ actor, role });
     case "membership.role_changed":
       return byYou
         ? m.activity_membership_role_changed_you({
