@@ -1,4 +1,6 @@
-"""Sign in, and re-authenticate, through an external OpenID Connect provider (ADR-0017, ADR-0070).
+"""Sign in, re-authenticate and link through an external OpenID Connect provider (ADR-0070).
+
+The generic adapter of ADR-0017.
 
 Off unless `APP_OIDC_ISSUER`, `APP_OIDC_CLIENT_ID` and `APP_OIDC_CLIENT_SECRET` are set: every
 route here then answers `404`, as a route that does not exist (the routes stay in the OpenAPI
@@ -13,9 +15,10 @@ document, so the generated client does not depend on the configuration).
   session (ADR-0018). It always answers a redirect: to the main page when the person is signed in
   (or has re-authenticated), to the sign-in page otherwise. The reason of a refusal is logged and
   never sent: the browser learns nothing an attacker could use. A sign-in whose subject no account
-holds creates no account: when the provider says the announced address is verified, that address
-gets one email with a single-use link (or the notice that it has an account), and the person is
-sent to the sign-in page with the same message either way (`oidc_sign_up_routes.py` completes it).
+  holds creates no account: when the provider says the announced address is verified, that address
+  gets one email with a single-use link (or the notice that it has an account), and the person is
+  sent to the sign-in page with the same message either way (`oidc_sign_up_routes.py` completes
+  it). A linking returns to the sign-in methods page.
 
 The code is exchanged at the provider with no transaction open (rule 4): the exchange is consumed
 and committed first, so a return that is replayed finds nothing, then the provider is called, then
@@ -270,7 +273,9 @@ def _redirect(
         302: {
             "description": (
                 "Always a redirect: to the main page when the person is signed in or has "
-                "re-authenticated, to the sign-in page otherwise."
+                "re-authenticated, to the sign-in methods page after a linking that came back "
+                "in its session, to the sign-in page otherwise (with a notice when an email "
+                "was sent to the address the provider announced)."
             )
         }
     },

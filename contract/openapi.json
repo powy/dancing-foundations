@@ -2673,7 +2673,7 @@
         ],
         "responses": {
           "302": {
-            "description": "Always a redirect: to the main page when the person is signed in or has re-authenticated, to the sign-in page otherwise."
+            "description": "Always a redirect: to the main page when the person is signed in or has re-authenticated, to the sign-in methods page after a linking that came back in its session, to the sign-in page otherwise (with a notice when an email was sent to the address the provider announced)."
           },
           "422": {
             "content": {

@@ -138,7 +138,7 @@ async def complete_provider_sign_up(
     session. The caller rolls back for any outcome but `SignUpCompleted`.
 
     The token row is locked, so two completions of one link run one after the other and the second
-    finds it used. A sign-in method that a account holds since the link was sent, or an address
+    finds it used. A sign-in method that an account holds since the link was sent, or an address
     that has an account since, is refused: the unique constraints are the last guard.
     """
     token_hash = hash_token(completion.token_value)

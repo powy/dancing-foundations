@@ -1,13 +1,16 @@
-"""The statements of the OIDC adapter: the exchange record and the two outcomes (ADR-0017, ADR-0070).
+"""The statements of the OIDC adapter: the exchange record and its outcomes (ADR-0017, ADR-0070).
 
 - the short-lived server-side record of an exchange (`begin_exchange`, `consume_exchange`), never
   the session cookie: the `state` is stored hashed and consumed by one statement, so a replayed
   return finds nothing;
-- the outcomes that touch accounts: `record_oidc_sign_in` and `record_oidc_reauthentication`.
+- the outcomes that touch accounts: `record_oidc_sign_in`, `record_oidc_reauthentication` and
+  `record_oidc_link`.
 
 An address a provider announces never proves ownership of an account (ADR-0017, "Account
 linking"): a sign-in finds the account by issuer and subject only, and an unknown subject signs
-nobody in and creates and links nothing, whatever address and `email_verified` it carries.
+nobody in and creates and links nothing here, whatever address and `email_verified` it carries
+(the caller may start a sign-up by email, `oidc_sign_up.py`); a linking attaches the subject to
+the account of the session the exchange started from, never to an account found by address.
 
 The services receive the session of the caller's transaction and never commit (ADR-0072).
 """
@@ -167,7 +170,8 @@ class OidcNotSignedIn:
     """No sign-in: the subject is unknown, or its account may not sign in.
 
     An unknown subject is not an account to create or to link, even when its address is one an
-    account has (ADR-0017); the caller sends the person back to sign in another way.
+    account has (ADR-0017); for an unknown subject the caller may send the email of a sign-up
+    (`oidc_sign_up.request_provider_sign_up`), otherwise it sends the person back to sign in.
     """
 
     reason: Literal["unknown_subject", "account_unavailable"]
