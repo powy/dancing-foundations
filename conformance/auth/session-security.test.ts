@@ -34,6 +34,9 @@ import { plainFetch } from "../src/http.js";
 // `contract/conformance.env`: a session lives 30 seconds from its last use, which with the update interval of
 // `CASE-SESSION-002` is 30 seconds from its creation, and 60 in all.
 const SESSION_IDLE_SECONDS = 30;
+// `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX` of `conformance.env`, and the default window.
+const REAUTHENTICATIONS_PER_ACCOUNT = 3;
+const REAUTHENTICATION_WINDOW_SECONDS = 900;
 
 const tokenOf = (cookie: string): string => cookie.slice(cookie.indexOf("=") + 1);
 
@@ -293,6 +296,30 @@ describe("re-authentication", () => {
     expect((wrong.error as unknown as { code: string }).code).toBe("incorrect_password");
     expect(right.response?.status).toBe(204);
     expect(right.response?.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("CONF-AUTH-050: over the limit of the account, even the right password is refused with a delay", async () => {
+    const account = await signUpAccount();
+    const other = await signUpAccount();
+    const again = await signInAgain(account);
+    const attempt = (cookie: string, password: string) =>
+      authReauthenticate({ body: { password }, headers: withSession(cookie) });
+
+    for (let number = 1; number <= REAUTHENTICATIONS_PER_ACCOUNT; number++) {
+      const wrong = await attempt(account.cookie, `${PHRASE}-wrong`);
+      expect(wrong.response?.status, `attempt ${number}`).toBe(403);
+      expect((wrong.error as unknown as { code: string }).code).toBe("incorrect_password");
+    }
+    const refused = await attempt(again.cookie ?? "", account.password);
+
+    expect(refused.response?.status).toBe(429);
+    expect((refused.error as unknown as { code: string }).code).toBe("too_many_requests");
+    expect(refused.response?.headers.get("cache-control")).toBe("no-store");
+    const retryAfter = refused.response?.headers.get("retry-after") ?? "";
+    expect(retryAfter).toMatch(/^[1-9][0-9]*$/);
+    expect(Number(retryAfter)).toBeLessThanOrEqual(REAUTHENTICATION_WINDOW_SECONDS);
+    expect((await readAccount(account.cookie)).response?.status).toBe(200);
+    expect((await attempt(other.cookie, other.password)).response?.status).toBe(204);
   });
 });
 
