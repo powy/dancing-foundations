@@ -206,10 +206,6 @@ def test_the_task_stores_an_archive_of_the_data_of_the_person_alone(
     api: TestClient, cloned_database: ClonedDatabase, storage_folder: Path
 ) -> None:
     person = Person(cloned_database, api)
-    owner_query(
-        cloned_database,
-        f"UPDATE account_settings SET version = version WHERE account_id = '{person.account_id}'",
-    )
     api.post(EXPORT)
 
     outcome = run_task(
@@ -636,3 +632,39 @@ def test_the_last_attempt_of_a_failing_task_gives_the_export_up_with_the_error_r
     assert export_state(cloned_database, person.account_id) == ["deleting"]
     ((_, _, _, details),) = events_of(cloned_database, "export.failed")
     assert json.loads(str(details)) == {"reason": "error"}
+
+
+@pytest.mark.req("CASE-AUTH-037")
+def test_an_aborted_task_gives_the_export_up_as_interrupted_whatever_the_attempt(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    storage_folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.platform.tasks.api import TaskRun
+    from app.workflows.data_export import generate_data_export
+
+    person = Person(cloned_database, api)
+    api.post(EXPORT)
+    arguments = arguments_of(cloned_database, person.account_id)
+    settings = task_settings(cloned_database, storage_folder)
+    monkeypatch.setattr("app.workflows.data_export.load_settings", lambda: settings)
+
+    async def aborted(*_: object, **__: object) -> None:
+        # What the worker's abort does to the task at its next await (ADR-0080).
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr("app.workflows.data_export.build_archive", aborted)
+    monkeypatch.setattr(
+        "app.workflows.data_export.create_database_engine", lambda _: engine_for(cloned_database)
+    )
+
+    # An aborted job is not retried: even an early attempt gives the export up, and the
+    # cancellation still reaches the worker.
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(generate_data_export(arguments, TaskRun(1, is_last_attempt=False)))
+
+    assert export_state(cloned_database, person.account_id) == ["deleting"]
+    ((_, _, operation, details),) = events_of(cloned_database, "export.failed")
+    assert json.loads(str(details)) == {"reason": "interrupted"}
+    assert operation == events_of(cloned_database, "export.requested")[0][2]

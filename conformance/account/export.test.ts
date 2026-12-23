@@ -81,6 +81,9 @@ describe("the data export routes", () => {
 
     expect(status.response?.status).toBe(404);
     expect(download.response?.status).toBe(404);
+    // The other account asking for its own export leaves the first one as it was.
+    const asked = await accountExportRequest({ headers: withSession(other.cookie) });
+    expect(asked.response?.status).toBe(202);
     expect((await accountExportGet({ headers: withSession(owner.cookie) })).data?.state).toBe(
       "ready",
     );
