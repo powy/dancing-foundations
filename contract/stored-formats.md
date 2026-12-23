@@ -152,7 +152,7 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `account.deletion_completed` | The task that completes the deletion finished; no organization; not visible to customers; same `operation_id` as the request | `account` | none |
 | `export.requested` | A person asked for the export of their data; the organization is their personal one | `account` | none |
 | `export.completed` | The archive was stored and can be downloaded; same `operation_id` as the request | `account` | none |
-| `export.failed` | The archive was not delivered; same `operation_id` as the request, except `interrupted`, written by the new request that replaces a lost one, which has none | `account` | `reason`: `too_large`, `access_revoked`, `interrupted` (the task never finished and a new request replaced it) or `error` |
+| `export.failed` | The archive was not delivered; same `operation_id` as the request, except when the new request that replaces a lost one writes it (`interrupted`), which has none | `account` | `reason`: `too_large`, `access_revoked`, `interrupted` (the task was aborted, or never finished and a new request replaced it) or `error` |
 
 `role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
 
