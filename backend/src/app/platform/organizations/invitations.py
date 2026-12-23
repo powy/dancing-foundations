@@ -9,8 +9,8 @@ open one past its time is expired: that is decided here, at each read, whatever 
 
 The operations that change who may enter an organization take its row lock first, then the
 other locks (ADR-0069): a removal or a demotion of the sender, and an acceptance, run one after
-the other, so an invitation never outlives its sender's right to invite (C11, point 7). An
-invitation is not usable either while its sender's account is not active, whoever closed it.
+the other, so an invitation never outlives its sender's right to invite (C11, point 7). Nor
+is an invitation usable while its sender's account is blocked or being deleted.
 """
 
 import datetime as dt
@@ -63,7 +63,7 @@ class AlreadyInvited:
 @dataclass(frozen=True)
 class InvitationNotUsable:
     """No invitation can be used for this: unknown, expired, revoked, accepted, or its sender may
-    no longer invite or has an account that is not active. Nothing was written, and nothing says which."""
+    no longer invite or is no longer active. Nothing was written, and nothing says which."""
 
 
 @dataclass(frozen=True)
@@ -236,8 +236,8 @@ async def organization_of_link(session: AsyncSession, token: str) -> uuid.UUID |
 async def _usable_invitation(
     session: AsyncSession, token: str, now: dt.datetime, *, lock: bool
 ) -> tuple[Invitation, str] | None:
-    """The open, unexpired invitation of `token` and its organization's name, if its sender's
-    account is active and may still invite with this role; `None` otherwise (C11, point 7)."""
+    """The open, unexpired invitation of `token` and its organization's name, if its sender
+    has an active account and may still invite with this role; `None` otherwise (C11, point 7)."""
     token_hash = hash_token(token)
     if token_hash is None:
         return None
