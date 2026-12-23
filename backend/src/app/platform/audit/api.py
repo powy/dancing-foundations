@@ -3,6 +3,7 @@
 from app.platform.audit.reading import StoredEvent, list_visible_events
 from app.platform.audit.registry import (
     ACCOUNT_DELETION_COMPLETED,
+    ACCOUNT_DELETION_FAILED,
     ACCOUNT_DELETION_REQUESTED,
     AUDIT_ACTIONS,
     EXPORT_COMPLETED,
@@ -28,6 +29,7 @@ from app.platform.audit.service import Actor, Target, account_actor, record_even
 
 __all__ = [
     "ACCOUNT_DELETION_COMPLETED",
+    "ACCOUNT_DELETION_FAILED",
     "ACCOUNT_DELETION_REQUESTED",
     "AUDIT_ACTIONS",
     "EXPORT_COMPLETED",
