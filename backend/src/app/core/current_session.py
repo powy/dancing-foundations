@@ -6,7 +6,7 @@ dependency that asks for a recent proof of identity (ADR-0070), for the same rea
 are raised, since a dependency cannot return a value to the route (ADR-0091).
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import Request
 from foundation_auth.reauthentication import CurrentSession, find_current_session
@@ -47,7 +47,18 @@ async def require_recent_authentication(request: Request) -> CurrentSession:
     """
     current = await require_session(request)
     settings: Settings = request.app.state.settings
-    max_age = timedelta(seconds=settings.reauthentication_max_age_seconds)
-    if not is_recent(utc_now(), current.reauthenticated_at, max_age):
+    if not is_recently_authenticated(settings, current, utc_now()):
         raise ProblemError(REAUTHENTICATION_REQUIRED, headers=NO_STORE)
     return current
+
+
+def is_recently_authenticated(settings: Settings, current: CurrentSession, now: datetime) -> bool:
+    """Whether the session's last proof of identity is younger than the setting's maximum age.
+
+    The maximum age is `APP_REAUTHENTICATION_MAX_AGE_SECONDS`.
+
+    For a route that asks for a recent proof only in some cases, decided inside its unit of work:
+    it takes the session from `require_session` and returns the `403` itself (ADR-0091).
+    """
+    max_age = timedelta(seconds=settings.reauthentication_max_age_seconds)
+    return is_recent(now, current.reauthenticated_at, max_age)

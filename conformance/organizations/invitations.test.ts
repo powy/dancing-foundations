@@ -8,6 +8,7 @@ import {
 } from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import {
+  mailCount,
   newAddress,
   proofHeaders,
   signUpAccount,
@@ -190,5 +191,88 @@ describe("invitations", () => {
     expect(anonymous.response?.status).toBe(401);
     expect(answers).toEqual(Array(4).fill([422, "validation_failed"]));
     expect(accept.response?.status).toBe(401);
+  });
+});
+
+describe("invitations with an Idempotency-Key", () => {
+  const keyed = (cookie: string, key: string) => ({
+    ...withSession(cookie),
+    "Idempotency-Key": key,
+  });
+
+  it("CONF-ORG-017: an invitation sent again with its key returns the first answer and sends one email", async () => {
+    const owner = await signUpAccount();
+    const guest = await signUpAccount();
+    const witness = await signUpAccount();
+    const created = await createdBy(owner.cookie, "Acme");
+    const key = crypto.randomUUID();
+    const send = () =>
+      organizationInvitationCreate({
+        path: { organization_id: created.id },
+        body: { email: guest.email, role: "member" },
+        headers: keyed(owner.cookie, key),
+      });
+
+    const first = await send();
+    const again = await send();
+    // A later invitation to another address, once mailed, shows that the worker has had time to
+    // send a second email to the guest if one had been queued.
+    await organizationInvitationCreate({
+      path: { organization_id: created.id },
+      body: { email: witness.email, role: "member" },
+      headers: withSession(owner.cookie),
+    });
+    await waitForMail(witness.email, 2);
+
+    expect(first.response?.status).toBe(201);
+    expect(again.response?.status).toBe(201);
+    expect(again.data).toEqual(first.data);
+    expect(await mailCount(guest.email)).toBe(2);
+  });
+
+  it("CONF-ORG-017: sending again with a key returns the first answer, and a key is not for another request", async () => {
+    const owner = await signUpAccount();
+    const guest = await signUpAccount();
+    const other = await signUpAccount();
+    const created = await createdBy(owner.cookie, "Acme");
+    const invited = await organizationInvitationCreate({
+      path: { organization_id: created.id },
+      body: { email: guest.email, role: "member" },
+      headers: withSession(owner.cookie),
+    });
+    const second = await organizationInvitationCreate({
+      path: { organization_id: created.id },
+      body: { email: other.email, role: "member" },
+      headers: withSession(owner.cookie),
+    });
+    const key = crypto.randomUUID();
+    const resend = (invitationId: string, key: string) =>
+      organizationInvitationResend({
+        path: { organization_id: created.id, invitation_id: invitationId },
+        headers: keyed(owner.cookie, key),
+      });
+
+    const first = await resend(invited.data?.id ?? "", key);
+    const again = await resend(invited.data?.id ?? "", key);
+    const forAnother = await resend(second.data?.id ?? "", key);
+    const malformed = await resend(invited.data?.id ?? "", "not-a-key");
+    const reused = await organizationInvitationCreate({
+      path: { organization_id: created.id },
+      body: { email: newAddress(), role: "admin" },
+      headers: keyed(owner.cookie, key),
+    });
+
+    expect(first.response?.status).toBe(200);
+    expect(again.response?.status).toBe(200);
+    expect(again.data).toEqual(first.data);
+    for (const refused of [forAnother, reused]) {
+      expect(refused.response?.status).toBe(422);
+      expect(refused.error).toMatchObject({ code: "idempotency_key_reused" });
+    }
+    expect(malformed.response?.status).toBe(422);
+    expect(malformed.error).toMatchObject({
+      code: "validation_failed",
+      errors: [{ location: ["header", "Idempotency-Key"], code: "invalid_format" }],
+    });
   });
 });

@@ -21,6 +21,7 @@ import uuid
 from typing import Annotated, assert_never
 
 from fastapi import Depends, Request, Response
+from fastapi.responses import JSONResponse
 from foundation_auth.emails import normalize_email
 from foundation_auth.rate_limit import Allowed, Limited, Quota, Scope
 from foundation_auth.reauthentication import CurrentSession
@@ -35,6 +36,8 @@ from app.core.problem_codes import (
     FIELD_INVALID_CHOICE,
     FIELD_INVALID_FORMAT,
     FORBIDDEN,
+    IDEMPOTENCY_KEY_IN_PROGRESS,
+    IDEMPOTENCY_KEY_REUSED,
     INVALID_LINK,
     NOT_FOUND,
     SERVICE_UNAVAILABLE,
@@ -47,9 +50,11 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.rate_limiting import count_quotas, fingerprint_key, too_many_requests
 from app.core.request_id import current_request_id
-from app.core.unit_of_work import engine_of, unit_of_work
+from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.audit.api import (
     MEMBERSHIP_INVITATION_ACCEPTED,
+    MEMBERSHIP_INVITATION_RESENT,
+    MEMBERSHIP_INVITATION_REVOKED,
     MEMBERSHIP_INVITED,
     RoleDetails,
     Target,
@@ -57,6 +62,14 @@ from app.platform.audit.api import (
     record_event,
 )
 from app.platform.email.api import is_sendable_address
+from app.platform.idempotency.api import (
+    IdempotencyKeyHeader,
+    StoredResponse,
+    claim_if_keyed,
+    fingerprint_of,
+    keep_if_keyed,
+    parse_key,
+)
 from app.platform.organizations.context import OrganizationContext, require_organization_context
 from app.platform.organizations.invitation_emails import (
     InvitationEmail,
@@ -230,44 +243,28 @@ async def _count_sending(request: Request, context: OrganizationContext) -> Resp
             assert_never(decision)
 
 
-@router.post(
-    "/api/orgs/{organization_id}/invitations",
-    operation_id="organization_invitation_create",
-    status_code=201,
-    response_model=InvitationResponse,
-    responses={
-        201: {"description": "The invitation, sent by email to the address."},
-        **problem_responses(
-            UNAUTHENTICATED,
-            NOT_FOUND,
-            FORBIDDEN,
-            CONFLICT,
-            TOO_MANY_REQUESTS,
-            SERVICE_UNAVAILABLE,
-        ),
-    },
-)
-async def organization_invitation_create(
-    body: InvitationCreation,
+def _refusal_before_sending(context: OrganizationContext, role: Role) -> Response | None:
+    """The `403` for a caller who may not invite this role, as the dependency read it."""
+    if can(context.role, Action.INVITATION_MANAGE, target_role=role):
+        return None
+    return problem(FORBIDDEN, headers=NO_STORE)
+
+
+async def _write_invitation(
     request: Request,
-    response: Response,
-    context: Annotated[OrganizationContext, Depends(require_organization_context)],
-) -> InvitationResponse | Response:
-    """Invite an address: `403` beyond the caller's rights, `409` for a personal organization."""
+    context: OrganizationContext,
+    body: InvitationCreation,
+    key: uuid.UUID | None,
+    parsed: tuple[str, str],
+) -> Response:
+    """The invitation, its audit event and its email in one transaction, with the key if any."""
     settings: Settings = request.app.state.settings
-    if settings.public_url is None:
-        logger.error("an invitation needs APP_PUBLIC_URL to make the link of its email")
+    public_url = settings.public_url
+    if public_url is None:
         return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
-    parsed = _parse_creation(settings, body)
-    if isinstance(parsed, Response):
-        return parsed
     address, language = parsed
-    if not can(context.role, Action.INVITATION_MANAGE, target_role=body.role):
-        return problem(FORBIDDEN, headers=NO_STORE)
-    refused = await _count_sending(request, context)
-    if refused is not None:
-        return refused
     now = utc_now()
+    fingerprint = fingerprint_of(request.method, request.url.path, body.model_dump(mode="json"))
     async with unit_of_work(engine_of(request)) as session:
         # The organization's lock first, then the caller's membership (ADR-0069, lock order).
         if not await lock_organization(session, context.organization_id):
@@ -281,6 +278,10 @@ async def organization_invitation_create(
         if organization is None or organization.name is None:
             # Nobody is invited into a personal organization (C11).
             return problem(CONFLICT if organization is not None else NOT_FOUND, headers=NO_STORE)
+        # After the permission, so a member removed since the first request cannot replay it.
+        claimed = await claim_if_keyed(session, context.account_id, key, fingerprint, now)
+        if claimed is not None:
+            return claimed
         sent = await send_invitation(
             session,
             context.organization_id,
@@ -292,7 +293,8 @@ async def organization_invitation_create(
             dt.timedelta(seconds=settings.invitation_lifetime_seconds),
         )
         if isinstance(sent, AlreadyInvited):
-            return problem(CONFLICT, headers=NO_STORE)
+            # A refusal keeps nothing, not even the key it took.
+            raise RollBack
         # The invitation is the target, never the address: personal data is referenced by
         # identifier (ADR-0077).
         await record_event(
@@ -307,10 +309,70 @@ async def organization_invitation_create(
         await queue_invitation(
             session,
             InvitationEmail(address, language, organization.name, sent.token.value),
-            _email_context(settings, settings.public_url),
+            _email_context(settings, public_url),
         )
-    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
-    return _answer(sent.invitation)
+        content = _answer(sent.invitation).model_dump(mode="json")
+        kept = StoredResponse(201, content, dict(NO_STORE))
+        await keep_if_keyed(session, context.account_id, key, kept)
+    if isinstance(sent, AlreadyInvited):
+        return problem(CONFLICT, headers=NO_STORE)
+    return JSONResponse(content, status_code=201, headers=NO_STORE)
+
+
+@router.post(
+    "/api/orgs/{organization_id}/invitations",
+    operation_id="organization_invitation_create",
+    status_code=201,
+    response_model=InvitationResponse,
+    responses={
+        201: {"description": "The invitation, sent by email to the address."},
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            CONFLICT,
+            TOO_MANY_REQUESTS,
+            SERVICE_UNAVAILABLE,
+            VALIDATION_FAILED,
+            IDEMPOTENCY_KEY_REUSED,
+            IDEMPOTENCY_KEY_IN_PROGRESS,
+        ),
+    },
+)
+async def organization_invitation_create(
+    body: InvitationCreation,
+    request: Request,
+    context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    idempotency_key: IdempotencyKeyHeader = None,
+) -> Response:
+    """Invite an address: `403` beyond the caller's rights, `409` for a personal organization.
+
+    A key sent again returns the first answer and sends no second email (ADR-0068). It still
+    counts once more against the sending limit, which is counted before the transaction opens.
+    """
+    key = parse_key(idempotency_key)
+    if isinstance(key, Response):
+        return key
+    settings: Settings = request.app.state.settings
+    if settings.public_url is None:
+        logger.error("an invitation needs APP_PUBLIC_URL to make the link of its email")
+        return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
+    parsed = _parse_creation(settings, body)
+    if isinstance(parsed, Response):
+        return parsed
+    address, language = parsed
+    refused = _refusal_before_sending(context, body.role)
+    if refused is None:
+        refused = await _count_sending(request, context)
+    if refused is not None:
+        return refused
+    return await _write_invitation(
+        request,
+        context,
+        body,
+        key,
+        parsed=(address, language),
+    )
 
 
 @router.post(
@@ -325,16 +387,25 @@ async def organization_invitation_create(
             FORBIDDEN,
             TOO_MANY_REQUESTS,
             SERVICE_UNAVAILABLE,
+            VALIDATION_FAILED,
+            IDEMPOTENCY_KEY_REUSED,
+            IDEMPOTENCY_KEY_IN_PROGRESS,
         ),
     },
 )
 async def organization_invitation_resend(
     invitation_id: uuid.UUID,
     request: Request,
-    response: Response,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
-) -> InvitationResponse | Response:
-    """Send an open invitation again, with a new link and a new time."""
+    idempotency_key: IdempotencyKeyHeader = None,
+) -> Response:
+    """Send an open invitation again, with a new link and a new time.
+
+    A key sent again returns the first answer and sends no further email (ADR-0068).
+    """
+    key = parse_key(idempotency_key)
+    if isinstance(key, Response):
+        return key
     settings: Settings = request.app.state.settings
     if settings.public_url is None:
         logger.error("an invitation needs APP_PUBLIC_URL to make the link of its email")
@@ -343,6 +414,7 @@ async def organization_invitation_resend(
     if refused is not None:
         return refused
     now = utc_now()
+    fingerprint = fingerprint_of(request.method, request.url.path, None)
     async with unit_of_work(engine_of(request)) as session:
         if not await lock_organization(session, context.organization_id):
             return problem(NOT_FOUND, headers=NO_STORE)
@@ -357,6 +429,9 @@ async def organization_invitation_resend(
         organization = await read_organization(session, context.organization_id)
         if organization is None or organization.name is None:
             return problem(NOT_FOUND, headers=NO_STORE)
+        claimed = await claim_if_keyed(session, context.account_id, key, fingerprint, now)
+        if claimed is not None:
+            return claimed
         sent = await resend_invitation(
             session,
             invitation,
@@ -371,8 +446,19 @@ async def organization_invitation_resend(
             ),
             _email_context(settings, settings.public_url),
         )
-    response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
-    return _answer(sent.invitation)
+        await record_event(
+            session,
+            MEMBERSHIP_INVITATION_RESENT,
+            account_actor(context.account_id),
+            context.organization_id,
+            Target("invitation", invitation.id),
+            RoleDetails(role=invitation.role.value),
+            now,
+        )
+        content = _answer(sent.invitation).model_dump(mode="json")
+        kept = StoredResponse(200, content, dict(NO_STORE))
+        await keep_if_keyed(session, context.account_id, key, kept)
+    return JSONResponse(content, status_code=200, headers=NO_STORE)
 
 
 @router.delete(
@@ -402,7 +488,17 @@ async def organization_invitation_revoke(
             return problem(NOT_FOUND, headers=NO_STORE)
         if not can(role, Action.INVITATION_MANAGE, target_role=invitation.role):
             return problem(FORBIDDEN, headers=NO_STORE)
-        await revoke_invitation(session, invitation, utc_now())
+        now = utc_now()
+        await revoke_invitation(session, invitation, now)
+        await record_event(
+            session,
+            MEMBERSHIP_INVITATION_REVOKED,
+            account_actor(context.account_id),
+            context.organization_id,
+            Target("invitation", invitation.id),
+            RoleDetails(role=invitation.role.value),
+            now,
+        )
     return Response(status_code=204, headers=NO_STORE)
 
 
