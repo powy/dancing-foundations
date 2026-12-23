@@ -133,6 +133,39 @@ describe("the attachments of an item", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("cannot be attached"));
   });
 
+  it("tells an item that already carries as many files as the API allows", async () => {
+    server.use(
+      http.get(ITEM_PATH, () => HttpResponse.json({ attachments: [], next_cursor: null })),
+      http.post(`*/api/orgs/${ORGANIZATION}/files`, () =>
+        HttpResponse.json(
+          {
+            file_id: FILE,
+            upload_url: `http://localhost/api/orgs/${ORGANIZATION}/files/${FILE}/content`,
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+          },
+          { status: 201 },
+        ),
+      ),
+      http.put(`*/api/orgs/${ORGANIZATION}/files/${FILE}/content`, () =>
+        HttpResponse.json(uploadedFile),
+      ),
+      http.post(`*/api/orgs/${ORGANIZATION}/files/${FILE}/complete`, () =>
+        HttpResponse.json(uploadedFile),
+      ),
+      http.post(ITEM_PATH, () => problem(409, "attachment_limit_reached")),
+    );
+    renderSection();
+    const user = userEvent.setup();
+
+    await user.upload(
+      await screen.findByLabelText("Attach a file"),
+      new File(["%PDF-"], "plan.pdf", { type: "application/pdf" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("as many files as it can hold");
+  });
+
   it("removes an attachment and shows the list again", async () => {
     let removed = false;
     server.use(

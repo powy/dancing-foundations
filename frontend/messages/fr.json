@@ -167,6 +167,7 @@
   "items_attachment_added": "Le fichier a été joint.",
   "items_attachment_too_large": "Ce fichier est trop volumineux pour être joint.",
   "items_attachment_type_refused": "Ce type de fichier ne peut pas être joint. Utilisez un PDF, une image ou un fichier texte.",
+  "items_attachment_limit_reached": "Cet élément a déjà autant de fichiers qu'il peut en contenir. Retirez-en un pour en joindre un autre.",
   "items_attachment_download": "Télécharger",
   "items_attachment_download_label": "Télécharger {name}",
   "items_attachment_remove": "Retirer",
