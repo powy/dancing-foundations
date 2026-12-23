@@ -10,10 +10,102 @@
 # The suite is given addresses only. It shares the proxy's network namespace, so the
 # application is `https://localhost`, as for the end-to-end suite; the certificate comes from the
 # proxy's private authority, which nothing trusts, so the suite accepts it for its own process.
+#
+# It also starts what two families of cases need beyond the application's one process (CTR-R28):
+# a second process of the same image on the same database, whose rate-limit counters the first
+# shares, and the mock identity provider with one process of the image for each of its issuers
+# (a process holds one provider). Each is behind the proxy on a port of its own, and the suite is
+# told its address.
+x-instance: &instance
+  extends:
+    file: docker-compose.yml
+    service: api
+  env_file:
+    - ../../contract/conformance.env
+
+# The settings of a process that signs in through the provider; `issuer` is the provider's issuer
+# identifier of `infra/oidc/config.json`, and the public address is the process's own port.
+# The processes run as `development`, the one environment whose `APP_OIDC_ISSUER` may be `http`:
+# production refuses it, and the mock provider has no certificate any process trusts. Nothing else
+# the cases see depends on it.
+x-provider-client: &provider-client
+  APP_ENVIRONMENT: development
+  APP_OIDC_CLIENT_ID: conformance-client
+  APP_OIDC_CLIENT_SECRET: conformance-client-secret-of-a-disposable-stack
+
 services:
   api:
     env_file:
       - ../../contract/conformance.env
+
+  api-second:
+    <<: *instance
+    environment:
+      APP_PUBLIC_URL: https://localhost:8444
+
+  api-oidc:
+    <<: *instance
+    environment:
+      <<: *provider-client
+      APP_PUBLIC_URL: https://localhost:8445
+      APP_OIDC_ISSUER: http://oidc:8080/main
+    depends_on:
+      oidc:
+        condition: service_started
+
+  api-oidc-wrong-audience:
+    <<: *instance
+    environment:
+      <<: *provider-client
+      APP_PUBLIC_URL: https://localhost:8446
+      APP_OIDC_ISSUER: http://oidc:8080/wrong-audience
+    depends_on:
+      oidc:
+        condition: service_started
+
+  api-oidc-wrong-issuer:
+    <<: *instance
+    environment:
+      <<: *provider-client
+      APP_PUBLIC_URL: https://localhost:8447
+      APP_OIDC_ISSUER: http://oidc:8080/wrong-issuer
+    depends_on:
+      oidc:
+        condition: service_started
+
+  api-oidc-expired:
+    <<: *instance
+    environment:
+      <<: *provider-client
+      APP_PUBLIC_URL: https://localhost:8448
+      APP_OIDC_ISSUER: http://oidc:8080/expired
+    depends_on:
+      oidc:
+        condition: service_started
+
+  # The mock identity provider of the OIDC tests (`infra/docker-compose.yml`): it signs real tokens
+  # and answers without a login page. The image has no shell, so it has no health check.
+  oidc:
+    image: ghcr.io/navikt/mock-oauth2-server:2.1.10
+    environment:
+      JSON_CONFIG_PATH: /config/config.json
+    volumes:
+      - ../oidc:/config:ro
+
+  proxy:
+    volumes:
+      - ./Caddyfile.conformance:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api-second:
+        condition: service_healthy
+      api-oidc:
+        condition: service_healthy
+      api-oidc-wrong-audience:
+        condition: service_healthy
+      api-oidc-wrong-issuer:
+        condition: service_healthy
+      api-oidc-expired:
+        condition: service_healthy
 
   conformance:
     profiles: ["suite"]
@@ -27,6 +119,13 @@ services:
       HOME: /tmp
       CI: ${CI:-}
       CONFORMANCE_BASE_URL: https://localhost
+      # The second process, and the processes that sign in through the provider (CTR-R28).
+      CONFORMANCE_SECOND_URL: https://localhost:8444
+      CONFORMANCE_OIDC_URL: https://localhost:8445
+      CONFORMANCE_OIDC_WRONG_AUDIENCE_URL: https://localhost:8446
+      CONFORMANCE_OIDC_WRONG_ISSUER_URL: https://localhost:8447
+      CONFORMANCE_OIDC_EXPIRED_URL: https://localhost:8448
+      CONFORMANCE_OIDC_PROVIDER_URL: http://oidc:8080
       MAILPIT_URL: http://mailpit:8025
       NODE_TLS_REJECT_UNAUTHORIZED: "0"
       # The one warning that setting prints, on every worker, hides the suite's own output.

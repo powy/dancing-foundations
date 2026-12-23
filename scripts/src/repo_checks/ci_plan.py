@@ -122,6 +122,9 @@ SERVICES_TESTS = frozenset(
 E2E_SUITE_FOLDER = "e2e/"
 E2E_STACK_FOLDER = "infra/e2e/"
 E2E_STACK_JOBS = frozenset({"unit", "conformance"})
+# The mock identity provider's issuers: the services start it for the backend's tests, and the
+# conformance stack mounts the same configuration for its provider cases (CTR-R28).
+OIDC_PROVIDER_FOLDER = "infra/oidc/"
 # The contract folder and the conformance suite (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every
 # client. The conformance job runs the suite on the production image; the one client is the frontend's, whose lint (the
 # freshness of the document and of the client), types and tests run in these jobs. Each backend
@@ -208,6 +211,8 @@ def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
         return SERVICES_JOBS | CHECKS_JOBS
     if changed_path.startswith((E2E_STACK_FOLDER, E2E_SUITE_FOLDER)):
         return E2E_STACK_JOBS if changed_path.startswith(E2E_STACK_FOLDER) else CHECKS_JOBS
+    if changed_path.startswith(OIDC_PROVIDER_FOLDER):
+        return SERVICES_JOBS | CLEAN_START_JOBS | CONFORMANCE_JOBS
     if changed_path.startswith("infra/") or changed_path in SERVICES_FILES:
         return SERVICES_JOBS | CLEAN_START_JOBS
     return _jobs_for_code_path(changed_path)
