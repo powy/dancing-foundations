@@ -329,6 +329,8 @@ def test_the_schema_of_the_application_alone_documents_its_errors_as_problems() 
         "/api/auth/sign-in",
         "/api/auth/oidc/callback",
         "/api/auth/oidc/reauthenticate",
+        "/api/auth/oidc/link",
+        "/api/auth/oidc/sign-up/complete",
         "/api/auth/oidc/sign-in",
         "/api/auth/sign-out",
         "/api/auth/password-reset",

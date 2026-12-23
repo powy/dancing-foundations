@@ -67,7 +67,25 @@ class AccountExistsEmail:
         return f"AccountExistsEmail(recipient=<redacted>, language={self.language!r})"
 
 
-AuthEmail = SignUpLinkEmail | AccountExistsEmail
+@dataclass(frozen=True)
+class ProviderSignUpLinkEmail:
+    """The email of an address a provider announced, with no account: it carries the single-use
+    link's token. Using the link creates the account with the provider's sign-in method."""
+
+    recipient: str
+    language: str
+    token: str
+    expires_at: dt.datetime
+
+    def __repr__(self) -> str:
+        # The token is a secret that stays out of logs and failed assertions.
+        return (
+            "ProviderSignUpLinkEmail(recipient=<redacted>, "
+            f"language={self.language!r}, token=<redacted>)"
+        )
+
+
+AuthEmail = SignUpLinkEmail | AccountExistsEmail | ProviderSignUpLinkEmail
 
 
 class EmailPort(Protocol):

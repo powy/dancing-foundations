@@ -1146,6 +1146,20 @@ export type PreconditionRequiredProblem = {
 };
 
 /**
+ * ProviderSignUpCompleteRequest
+ */
+export type ProviderSignUpCompleteRequest = {
+    /**
+     * Terms Version
+     */
+    terms_version: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * PublicConfig
  */
 export type PublicConfig = {
@@ -1877,6 +1891,43 @@ export type AuthOidcCallbackErrors = {
 
 export type AuthOidcCallbackError = AuthOidcCallbackErrors[keyof AuthOidcCallbackErrors];
 
+export type AuthOidcStartLinkData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/oidc/link';
+};
+
+export type AuthOidcStartLinkErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Recent sign-in required
+     */
+    403: ReauthenticationRequiredProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthOidcStartLinkError = AuthOidcStartLinkErrors[keyof AuthOidcStartLinkErrors];
+
+export type AuthOidcStartLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: OidcAuthorization;
+};
+
+export type AuthOidcStartLinkResponse = AuthOidcStartLinkResponses[keyof AuthOidcStartLinkResponses];
+
 export type AuthOidcStartReauthenticationData = {
     body?: never;
     path?: never;
@@ -1938,6 +1989,39 @@ export type AuthOidcStartSignInResponses = {
 };
 
 export type AuthOidcStartSignInResponse = AuthOidcStartSignInResponses[keyof AuthOidcStartSignInResponses];
+
+export type AuthOidcSignUpCompleteData = {
+    body: ProviderSignUpCompleteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/oidc/sign-up/complete';
+};
+
+export type AuthOidcSignUpCompleteErrors = {
+    /**
+     * Invalid link
+     */
+    400: InvalidLinkProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type AuthOidcSignUpCompleteError = AuthOidcSignUpCompleteErrors[keyof AuthOidcSignUpCompleteErrors];
+
+export type AuthOidcSignUpCompleteResponses = {
+    /**
+     * Successful Response
+     */
+    201: AccountCreated;
+};
+
+export type AuthOidcSignUpCompleteResponse = AuthOidcSignUpCompleteResponses[keyof AuthOidcSignUpCompleteResponses];
 
 export type AuthPasswordResetData = {
     body: PasswordResetRequest;

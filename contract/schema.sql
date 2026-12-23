@@ -427,10 +427,15 @@ CREATE TABLE public.auth_tokens (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     consumed_at timestamp with time zone,
-    CONSTRAINT ck_auth_tokens_account_unless_sign_up CHECK (((purpose = 'sign_up'::text) = (account_id IS NULL))),
+    issuer text,
+    subject text,
+    browser_hash bytea,
+    CONSTRAINT ck_auth_tokens_account_unless_sign_up CHECK (((purpose = ANY (ARRAY['sign_up'::text, 'oidc_sign_up'::text])) = (account_id IS NULL))),
+    CONSTRAINT ck_auth_tokens_browser_hash_is_32_bytes CHECK (((browser_hash IS NULL) OR (octet_length(browser_hash) = 32))),
     CONSTRAINT ck_auth_tokens_email_is_normalized CHECK (((email = lower(btrim(email))) AND (POSITION(('@'::text) IN (email)) > 1) AND (octet_length(email) <= 254))),
     CONSTRAINT ck_auth_tokens_hash_is_32_bytes CHECK ((octet_length(token_hash) = 32)),
-    CONSTRAINT ck_auth_tokens_purpose_known CHECK ((purpose = ANY (ARRAY['sign_up'::text, 'email_change'::text, 'password_reset'::text])))
+    CONSTRAINT ck_auth_tokens_provider_matches_purpose CHECK ((((purpose = 'oidc_sign_up'::text) = ((issuer IS NOT NULL) AND (subject IS NOT NULL) AND (browser_hash IS NOT NULL))) AND ((issuer IS NULL) = (subject IS NULL)) AND ((issuer IS NULL) = (browser_hash IS NULL)))),
+    CONSTRAINT ck_auth_tokens_purpose_known CHECK ((purpose = ANY (ARRAY['sign_up'::text, 'oidc_sign_up'::text, 'email_change'::text, 'password_reset'::text])))
 );
 
 CREATE TABLE public.credentials (
@@ -558,8 +563,8 @@ CREATE TABLE public.oidc_exchanges (
     consumed_at timestamp with time zone,
     CONSTRAINT ck_oidc_exchanges_browser_hash_is_32_bytes CHECK ((octet_length(browser_hash) = 32)),
     CONSTRAINT ck_oidc_exchanges_expiry_after_creation CHECK ((expires_at > created_at)),
-    CONSTRAINT ck_oidc_exchanges_purpose_known CHECK ((purpose = ANY (ARRAY['sign_in'::text, 'reauthenticate'::text]))),
-    CONSTRAINT ck_oidc_exchanges_session_matches_purpose CHECK (((purpose = 'reauthenticate'::text) = (session_id IS NOT NULL))),
+    CONSTRAINT ck_oidc_exchanges_purpose_known CHECK ((purpose = ANY (ARRAY['sign_in'::text, 'reauthenticate'::text, 'link'::text]))),
+    CONSTRAINT ck_oidc_exchanges_session_matches_purpose CHECK (((purpose = ANY (ARRAY['reauthenticate'::text, 'link'::text])) = (session_id IS NOT NULL))),
     CONSTRAINT ck_oidc_exchanges_state_hash_is_32_bytes CHECK ((octet_length(state_hash) = 32))
 );
 

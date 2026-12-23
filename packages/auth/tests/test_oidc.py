@@ -102,6 +102,26 @@ def test_a_reauthentication_also_asks_for_a_new_sign_in_no_older_than_the_maximu
     assert asked["max_age"] == "600"
 
 
+@pytest.mark.req("CASE-AUTH-028")
+def test_the_linking_of_a_provider_asks_for_a_new_sign_in_too() -> None:
+    address = authorization_url(PROVIDER, STARTED, Purpose.LINK, dt.timedelta(minutes=10))
+
+    asked = {name: values[0] for name, values in parse_qs(urlsplit(address).query).items()}
+    assert asked["prompt"] == "login"
+    assert asked["max_age"] == "600"
+
+
+@pytest.mark.req("CASE-AUTH-027")
+@pytest.mark.parametrize("claim", ["true", 1, None, "yes"])
+def test_only_the_boolean_true_makes_an_address_verified_and_it_stays_a_claim(
+    claim: object,
+) -> None:
+    outcome = validate_id_token(signed(claims(email_verified=claim)), KEYS, EXPECTED)
+
+    assert isinstance(outcome, Identity)
+    assert outcome.email_verified is False
+
+
 @pytest.mark.req("CASE-AUTH-019")
 def test_an_authorization_endpoint_that_has_a_query_keeps_it() -> None:
     provider = Provider(
@@ -125,11 +145,14 @@ def test_an_authorization_endpoint_that_has_a_query_keeps_it() -> None:
 def test_a_token_that_checks_out_gives_the_subject_and_the_claimed_address(
     key: RSAKey | ECKey, alg: str
 ) -> None:
-    outcome = validate_id_token(signed(claims(auth_time=1000), key, alg), KEYS, EXPECTED)
+    outcome = validate_id_token(
+        signed(claims(auth_time=1000, email_verified=True), key, alg), KEYS, EXPECTED
+    )
 
     assert outcome == Identity(
         subject="subject-1",
         email="ada@example.org",
+        email_verified=True,
         auth_time=dt.datetime.fromtimestamp(1000, dt.UTC),
     )
 
@@ -253,7 +276,9 @@ def test_the_address_is_only_a_claim_and_may_be_absent() -> None:
 
     outcome = validate_id_token(signed(payload), KEYS, EXPECTED)
 
-    assert outcome == Identity(subject="subject-1", email=None, auth_time=None)
+    assert outcome == Identity(
+        subject="subject-1", email=None, email_verified=False, auth_time=None
+    )
 
 
 # --- Recent authentication ---------------------------------------------------------------------
@@ -263,7 +288,7 @@ MAX_AGE = dt.timedelta(minutes=10)
 
 
 def identity_with(auth_time: dt.datetime | None) -> Identity:
-    return Identity(subject="subject-1", email=None, auth_time=auth_time)
+    return Identity(subject="subject-1", email=None, email_verified=False, auth_time=auth_time)
 
 
 def verdict(auth_time: dt.datetime | None) -> TokenRefused | None:

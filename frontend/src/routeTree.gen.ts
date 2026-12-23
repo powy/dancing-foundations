@@ -25,6 +25,7 @@ import { Route as LegalTermsRouteImport } from './routes/legal/terms'
 import { Route as ONewRouteImport } from './routes/o/new'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
+import { Route as SignupProviderRouteImport } from './routes/signup/provider'
 import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
 import { Route as OOrganizationIdItemsIndexRouteImport } from './routes/o/$organizationId/items/index'
 import { Route as OOrganizationIdItemsItemIdRouteImport } from './routes/o/$organizationId/items/$itemId'
@@ -112,6 +113,11 @@ const SignupCompleteRoute = SignupCompleteRouteImport.update({
   path: '/signup/complete',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignupProviderRoute = SignupProviderRouteImport.update({
+  id: '/signup/provider',
+  path: '/signup/provider',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OOrganizationIdSettingsRoute = OOrganizationIdSettingsRouteImport.update({
   id: '/o/$organizationId/settings',
   path: '/o/$organizationId/settings',
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
+  '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
@@ -187,6 +194,7 @@ export interface FileRoutesByTo {
   '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
+  '/signup/provider': typeof SignupProviderRoute
   '/signup': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
@@ -212,6 +220,7 @@ export interface FileRoutesById {
   '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
+  '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
+    | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/items/$itemId'
@@ -262,6 +272,7 @@ export interface FileRouteTypes {
     | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
+    | '/signup/provider'
     | '/signup'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/items/$itemId'
@@ -286,6 +297,7 @@ export interface FileRouteTypes {
     | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
+    | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/items/$itemId'
@@ -311,6 +323,7 @@ export interface RootRouteChildren {
   LegalTermsRoute: typeof LegalTermsRoute
   ONewRoute: typeof ONewRoute
   SignupCompleteRoute: typeof SignupCompleteRoute
+  SignupProviderRoute: typeof SignupProviderRoute
   SignupIndexRoute: typeof SignupIndexRoute
   OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
   OOrganizationIdItemsItemIdRoute: typeof OOrganizationIdItemsItemIdRoute
@@ -434,6 +447,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupCompleteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/signup/provider': {
+      id: '/signup/provider'
+      path: '/signup/provider'
+      fullPath: '/signup/provider'
+      preLoaderRoute: typeof SignupProviderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/o/$organizationId/settings': {
       id: '/o/$organizationId/settings'
       path: '/o/$organizationId/settings'
@@ -495,6 +515,7 @@ const rootRouteChildren: RootRouteChildren = {
   LegalTermsRoute: LegalTermsRoute,
   ONewRoute: ONewRoute,
   SignupCompleteRoute: SignupCompleteRoute,
+  SignupProviderRoute: SignupProviderRoute,
   SignupIndexRoute: SignupIndexRoute,
   OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
   OOrganizationIdItemsItemIdRoute: OOrganizationIdItemsItemIdRoute,

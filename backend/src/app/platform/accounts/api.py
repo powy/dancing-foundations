@@ -29,6 +29,7 @@ from app.platform.accounts.inactivity_emails import (
 from app.platform.accounts.oidc.adapter import OidcAdapter
 from app.platform.accounts.oidc.adapter import create_adapter as create_oidc_adapter
 from app.platform.accounts.oidc_routes import router as oidc_router
+from app.platform.accounts.oidc_sign_up_routes import router as oidc_sign_up_router
 from app.platform.accounts.operations import (
     AccountSummary,
     Done,
@@ -91,6 +92,7 @@ __all__ = [
     "email_change_router",
     "export_router",
     "oidc_router",
+    "oidc_sign_up_router",
     "reauthentication_router",
     "require_recent_authentication",
     "require_session",

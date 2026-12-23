@@ -13,7 +13,7 @@ import {
 // the mock. The provider answers without a login page: the browser's part is played by hand, a
 // request to the address the application gives, then the return to the application with the
 // `code` and `state` the provider sends back. No account is linked to the provider's subjects, so
-// every return is refused; what a client can tell about a refusal is what is proved here. What
+// no return signs anybody in; what a client can tell about such a return is what is proved here. What
 // only an account that holds the subject would show (the session of an accepted return, the
 // account found by issuer and subject alone) is in `CASE-AUTH-020` to `CASE-AUTH-022`.
 const BINDING = "__Host-oidc";
@@ -144,9 +144,9 @@ describe("starting a sign-in through the provider", () => {
 });
 
 describe("the return from the provider", () => {
-  it("CONF-AUTH-047: of a subject no account holds, signs nobody in and answers a redirect with no reason", async () => {
+  it("CONF-AUTH-047: of a subject no account holds, signs nobody in and asks to check the email, even when an account has the announced address", async () => {
     // The provider announces `ada@example.org` as verified: an account that has that address must
-    // not be found by it, so the account is made first, and seen to work.
+    // not be entered through it, so the account is made first, and seen to work before and after.
     const ada = await signUpAccount("ada@example.org");
     expect((await signInAgain(ada)).response?.status).toBe(200);
     const started = await start();
@@ -154,9 +154,15 @@ describe("the return from the provider", () => {
 
     const response = await giveBack(started.base, query, started.binding);
 
-    expectRefused(response, started.base);
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      `${origin(started.base)}/sign-in?oidc=check-email`,
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(sessionCookies(response)).toEqual([]);
     expect(bindingCleared(response)).toBe(true);
     expect(await response.text()).toBe("");
+    expect((await signInAgain(ada)).response?.status).toBe(200);
   });
 
   it("CONF-AUTH-048: refuses a return that does not come from the browser that started it, and leaves the exchange for that browser", async () => {
