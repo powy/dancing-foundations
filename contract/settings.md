@@ -66,9 +66,12 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | integer | `3600` | The fixed window of the password reset limits, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_RESET_ADDRESS_MAX` | integer | `10` | Reset requests one client address may make in a window; from 1 to 10000; at least the email limit. Over it: `429`. |
 | `APP_RATE_LIMIT_RESET_EMAIL_MAX` | integer | `3` | Reset requests for one email, from any address, in a window; from 1 to 10000. Over it: the usual `202` and no email. |
+| `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` | integer | `20` | How many team organizations one account may belong to, the ones it created and the ones it joined; the personal organization does not count; from 1 to 1000. Creating one beyond it: `409` `organization_limit_reached`; accepting an invitation is not refused at it. |
 | `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | integer | `3600` | The fixed window of the invitation limit, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_INVITATION_MAX` | integer | `30` | Invitations one member may send or send again in one organization in a window; from 1 to 10000. Over it: `429`. |
 | `APP_RATE_LIMIT_INVITATION_SENDER_MAX` | integer | `60` | Invitations one member may send or send again, in all their organizations together, in a window; from 1 to 10000. Over it: `429`. |
+| `APP_RATE_LIMIT_ORGANIZATION_REFUSAL_WINDOW_SECONDS` | integer | `900` | The fixed window of the limit on refused organization addresses, 15 minutes; from 1 to 86400. |
+| `APP_RATE_LIMIT_ORGANIZATION_REFUSAL_MAX` | integer | `30` | Requests one account may make in a window to organizations it is not a member of (or that do not exist) before the refusal becomes `429`; from 1 to 10000. Only refusals are counted: the account's requests to its own organizations are never limited. |
 | `APP_OIDC_ISSUER` | text | `none` | The address of an external OpenID Connect provider, `http` or `https` with no query (`https://accounts.example.org`); the sign-in through a provider is on only when this, `APP_OIDC_CLIENT_ID` and `APP_OIDC_CLIENT_SECRET` are all set, and needs `APP_PUBLIC_URL`, where the provider returns (`/api/auth/oidc/callback`). Only some of the three set, or no public address, stops the process at start; in production the address must be `https`. Unset, the routes of the provider answer `404` (ADR-0017). |
 | `APP_OIDC_CLIENT_ID` | text | `none` | The identifier this application has at the provider; 1 to 255 characters. |
 | `APP_OIDC_CLIENT_SECRET` | text | `none` | The secret this application has at the provider. Never logged or copied to an error. |
@@ -76,13 +79,22 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_FRONTEND_DIRECTORY` | path | `none` | The folder of the built frontend. Unset, the backend serves no page. |
 | `APP_STORAGE_DIRECTORY` | path | `none` | The folder uploaded files are stored in, on local disk. Unset, the file routes answer `503` with the code `service_unavailable`. |
 | `APP_STORAGE_SIGNING_SECRET` | text | `none` | The key that signs the URLs of direct uploads and downloads; at least 16 characters, the same in every copy of the application. Unset in production, the file routes answer `503`; development and tests use a fixed value of their own. Never logged. |
+| `APP_STORAGE_S3_BUCKET` | text | `none` | The bucket uploaded files are stored in, on an S3-compatible store, chosen instead of the local disk; 1 to 255 characters. Setting it together with `APP_STORAGE_DIRECTORY`, or without the two keys below, stops the process at start (ADR-0057). |
+| `APP_STORAGE_S3_ENDPOINT` | text | `none` | The origin of the store, `http` or `https`, with no credentials, path, query or fragment; unset for Amazon's own. Set for another provider or an emulator; in production it must be `https`. Needs `APP_STORAGE_S3_BUCKET`. |
+| `APP_STORAGE_S3_REGION` | text | `us-east-1` | The region of the bucket; 1 to 64 characters. Set without the bucket, it stops the process at start. |
+| `APP_STORAGE_S3_ACCESS_KEY_ID` | text | `none` | The identifier of the access key; required with the bucket. |
+| `APP_STORAGE_S3_SECRET_ACCESS_KEY` | text | `none` | The secret of the access key; required with the bucket, not empty. Never logged. |
+| `APP_ITEM_ATTACHMENTS_MAX` | integer | `20` | How many files one item may carry; from 1 to 50, the size of a default page of the list. Attaching one more is refused with `409` and the code `attachment_limit_reached`. |
+| `APP_EXPORT_MAX_SIZE_BYTES` | integer | `1073741824` | The most the archive of an account's data export may weigh, in bytes; above 0. An export that would weigh more fails, and the person is told it could not be made. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |
+| `OTEL_TRACES_SAMPLER` | enum | `parentbased_always_on` | Which traces are recorded: `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off` or `parentbased_traceidratio`. The name ignores case and an empty value is unset. The default records every trace, unless the caller's `traceparent` header says not to; `parentbased_*` samplers follow that header (a caller can then force a trace), `traceidratio` and `always_*` ignore it. |
+| `OTEL_TRACES_SAMPLER_ARG` | number | `1.0` | The ratio of the two ratio samplers, from 0 to 1 (`0.1` records one trace in ten); ignored by the others. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | text | `none` | Where telemetry is exported. With no endpoint, no exporter exists and nothing leaves the process. |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | text | `none` | The same, for traces only. |
 | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | text | `none` | The same, for metrics only. |
 
-Two families are read without being rows above. `FLAG_<NAME>` sets the release flag `<NAME>` (upper case) to `true`, `false`, `1` or `0`; anything else stops the process at start, naming the variable. A flag with no variable is off unless its declaration says otherwise, and every flag is on in the `test` environment. The OpenTelemetry SDK reads its own `OTEL_*` variables (sampler, exporters, headers) as the OpenTelemetry specification defines them; this file lists only those a backend reads itself.
+Two families are read without being rows above. `FLAG_<NAME>` sets the release flag `<NAME>` (upper case) to `true`, `false`, `1` or `0`; anything else stops the process at start, naming the variable. A flag with no variable is off unless its declaration says otherwise, and every flag is on in the `test` environment. The OpenTelemetry SDK reads its own `OTEL_*` variables (exporters, headers) as the OpenTelemetry specification defines them; this file lists only those a backend reads itself.
 
 ## Log lines
 

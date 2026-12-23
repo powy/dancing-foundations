@@ -47,6 +47,42 @@
       ]
     },
     {
+      "issuerId": "new-person",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {"sub": "subject-new", "email": "new-person@example.org", "email_verified": true, "auth_time": 1000}
+        }
+      ]
+    },
+    {
+      "issuerId": "unverified-address",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {"sub": "subject-unverified", "email": "unverified@example.org", "email_verified": false, "auth_time": 1000}
+        }
+      ]
+    },
+    {
+      "issuerId": "malformed-address",
+      "requestMappings": [
+        {
+          "requestParam": "code",
+          "match": "*",
+          "claims": {"sub": "subject-malformed", "email": "john@corp", "email_verified": true, "auth_time": 1000}
+        }
+      ]
+    },
+    {
+      "issuerId": "no-address",
+      "requestMappings": [
+        {"requestParam": "code", "match": "*", "claims": {"sub": "subject-no-address", "auth_time": 1000}}
+      ]
+    },
+    {
       "issuerId": "wrong-audience",
       "requestMappings": [
         {"requestParam": "code", "match": "*", "claims": {"sub": "subject-ada", "aud": ["someone-else"]}}

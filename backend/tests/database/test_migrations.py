@@ -26,11 +26,11 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-# The head: the item attachments (ADR-0055). A test that adds a revision builds on it.
+# The head: the webhook events and the email deliverability (ADR-0066). A test that adds a revision builds on it.
 HEAD_REVISION = "e3b7a1d94c26"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
-PACKAGE_SERIES_HEAD = "b6d1e8f20a37"
+PACKAGE_SERIES_HEAD = "d7f3b0a15e29"
 
 
 @pytest.fixture
@@ -596,3 +596,42 @@ def test_the_check_ignores_the_queue_tables_and_still_sees_a_dropped_application
 
     with pytest.raises(CommandError, match="New upgrade operations detected"):
         command.check(alembic_config)
+
+
+def test_the_provider_sign_up_revisions_keep_the_rows_the_earlier_ones_hold(
+    migrations_environment: ClonedDatabase, alembic_config: Config
+) -> None:
+    """New checks on tables that hold data (ADR-0075): old rows of every purpose survive, and the
+    checks are validated at the end."""
+    command.upgrade(alembic_config, "auth@b6d1e8f20a37")
+    url = migrations_environment.owner_url
+    run_query(
+        url,
+        "INSERT INTO accounts (id, status, email, email_verified_at) VALUES"
+        " ('00000000-0000-4000-8000-000000000001', 'active', 'old@example.org', now())",
+    )
+    for number, (purpose, account) in enumerate(
+        [("sign_up", None), ("password_reset", "'00000000-0000-4000-8000-000000000001'")]
+    ):
+        run_query(
+            url,
+            "INSERT INTO auth_tokens (id, purpose, token_hash, account_id, email, expires_at)"  # noqa: S608
+            f" VALUES (gen_random_uuid(), '{purpose}', decode(repeat('0{number}', 32), 'hex'),"
+            f" {account or 'NULL'}, 'old@example.org', now() + interval '1 day')",
+        )
+    run_query(
+        url,
+        "INSERT INTO oidc_exchanges (state_hash, purpose, nonce, code_verifier, browser_hash,"
+        " created_at, expires_at) VALUES (decode(repeat('aa', 32), 'hex'), 'sign_in', 'n', 'v',"
+        " decode(repeat('bb', 32), 'hex'), now(), now() + interval '10 minutes')",
+    )
+
+    command.upgrade(alembic_config, "heads")
+
+    assert run_query(url, "SELECT count(*) FROM auth_tokens") == [(2,)]
+    assert run_query(url, "SELECT count(*) FROM oidc_exchanges") == [(1,)]
+    assert run_query(
+        url,
+        "SELECT count(*) FROM pg_constraint WHERE NOT convalidated"
+        " AND conrelid IN ('auth_tokens'::regclass, 'oidc_exchanges'::regclass)",
+    ) == [(0,)]

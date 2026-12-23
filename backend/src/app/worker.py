@@ -24,7 +24,11 @@ from app.platform.email import api as email_api  # noqa: F401 - registers the em
 from app.platform.files import api as files_api  # noqa: F401 - registers the file consistency tasks
 from app.platform.tasks.api import run_worker
 from app.platform.webhooks import api as webhooks_api  # noqa: F401 - registers the event processing task
-from app.workflows import account_deletion  # noqa: F401 - registers the account deletion task
+from app.workflows import (  # noqa: F401 - register the tasks of the workflows
+    account_deletion,
+    data_export,
+    inactive_accounts,
+)
 
 logger = logging.getLogger(__name__)
 

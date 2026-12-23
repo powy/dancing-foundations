@@ -19,10 +19,15 @@ export function newAddress(): string {
 export async function linkInMail(
   request: APIRequestContext,
   address: string,
-  kind: "signup" | "reset" = "signup",
+  kind: "signup" | "reset" | "invite" = "signup",
 ): Promise<string> {
-  // An address gets several emails over a journey: the reset one is found by its subject.
-  const subject = kind === "reset" ? ' subject:"Reset your password"' : "";
+  // An address gets several emails over a journey: the others are found by their subject.
+  const subject =
+    kind === "reset"
+      ? ' subject:"Reset your password"'
+      : kind === "invite"
+        ? ' subject:"invited to join"'
+        : "";
   let identifier = "";
   await expect
     .poll(
@@ -43,7 +48,9 @@ export async function linkInMail(
   const link = message.Text.match(
     kind === "reset"
       ? /https:\/\/\S+\/reset-password#token=\S+/
-      : /https:\/\/\S+\/signup\/complete#token=\S+/,
+      : kind === "invite"
+        ? /https:\/\/\S+\/invite#token=\S+/
+        : /https:\/\/\S+\/signup\/complete#token=\S+/,
   );
   expect(link, "the email holds the link of the page").not.toBeNull();
   return link?.[0] ?? "";

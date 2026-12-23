@@ -23,8 +23,19 @@ const PAGES = {
   "/account/sign-in-methods": SignInMethodsPage,
 };
 
+const EXPORT = "*/api/account/export";
+
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
+  // The profile page reads where the data export stands: by default, none was asked for.
+  server.use(
+    http.get(EXPORT, () =>
+      HttpResponse.json(
+        { status: 404, code: "not_found", errors: [], params: {} },
+        { status: 404 },
+      ),
+    ),
+  );
 });
 
 function renderPage(path: keyof typeof PAGES) {
@@ -284,5 +295,96 @@ describe("the sign-in methods page", () => {
     renderPage("/account/sign-in-methods");
 
     expect(await screen.findByRole("status")).toHaveTextContent("You are not signed in.");
+  });
+});
+
+describe("the data export of the profile page", () => {
+  it("offers an archive, shows it is being prepared, then offers the download", async () => {
+    let state: "none" | "generating" | "ready" = "none";
+    server.use(
+      signedIn(),
+      http.get(EXPORT, () =>
+        state === "none"
+          ? problem(404, { code: "not_found" })
+          : HttpResponse.json({
+              state,
+              requested_at: "2026-12-21T10:00:00.000000Z",
+              expires_at: state === "ready" ? "2026-12-28T10:00:00.000000Z" : null,
+              size_bytes: state === "ready" ? 2048 : null,
+            }),
+      ),
+      http.post(EXPORT, () => {
+        state = "generating";
+        return HttpResponse.json(
+          {
+            state: "generating",
+            requested_at: "2026-12-21T10:00:00.000000Z",
+            expires_at: null,
+            size_bytes: null,
+          },
+          { status: 202 },
+        );
+      }),
+    );
+    renderPage("/account/profile");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Prepare my archive" }));
+
+    expect(await screen.findByText(/Your archive is being prepared/)).toBeInTheDocument();
+    state = "ready";
+    expect(await screen.findByText(/Your archive is ready/, {}, { timeout: 4000 })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Download my archive" })).toBeDisabled();
+  });
+
+  it("asks for the password again before the download and refuses a wrong one", async () => {
+    server.use(
+      signedIn(),
+      http.get(EXPORT, () =>
+        HttpResponse.json({
+          state: "ready",
+          requested_at: "2026-12-21T10:00:00.000000Z",
+          expires_at: "2026-12-28T10:00:00.000000Z",
+          size_bytes: 2048,
+        }),
+      ),
+      http.post("*/api/auth/reauthenticate", () => problem(403, { code: "incorrect_password" })),
+    );
+    renderPage("/account/profile");
+
+    await userEvent.type(
+      await screen.findByLabelText("Your password, to download the archive"),
+      PHRASE,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Download my archive" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The password is not right.");
+  });
+
+  it("says so when the archive could not be made", async () => {
+    let asked = false;
+    server.use(
+      signedIn(),
+      http.get(EXPORT, () => problem(404, { code: "not_found" })),
+      http.post(EXPORT, () => {
+        asked = true;
+        return HttpResponse.json(
+          {
+            state: "generating",
+            requested_at: "2026-12-21T10:00:00.000000Z",
+            expires_at: null,
+            size_bytes: null,
+          },
+          { status: 202 },
+        );
+      }),
+    );
+    renderPage("/account/profile");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Prepare my archive" }));
+
+    expect(
+      await screen.findByText("Your archive could not be made. You can ask for it again."),
+    ).toBeInTheDocument();
+    expect(asked).toBe(true);
   });
 });

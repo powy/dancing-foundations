@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
+from app.platform.email.backlog import OutboxBacklog, outbox_backlog
 from app.platform.email.deliverability import (
     HANDLED_EVENTS,
     UndeliverableMark,
@@ -36,11 +37,13 @@ __all__ = [
     "HANDLED_EVENTS",
     "EmailToSend",
     "Layout",
+    "OutboxBacklog",
     "UndeliverableMark",
     "apply_event",
     "delete_marks_of_account",
     "is_sendable_address",
     "layout_message",
+    "outbox_backlog",
     "queue_email",
     "undeliverable_mark",
 ]

@@ -65,7 +65,7 @@ def test_an_owner_reads_the_events_newest_first_with_only_the_declared_details(
     response = api.get(activity(organization_id))
 
     assert response.status_code == 200
-    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["cache-control"] == "private, no-store"
     body = response.json()
     assert [item["id"] for item in body["items"]] == [newer, older]
     assert body["items"][0]["details"] == {"role": "member"}

@@ -32,8 +32,29 @@ contract/auth-vectors.json:generic-api-key:18
 # The demo password of the seed command is published on purpose: it opens a development database and a demo environment.
 # expires 2027-03-31: published demo password of the seed command (C10), not a secret
 backend/src/app/seed.py:generic-password:46
+# expires 2027-03-31: the passphrase of a sign-in the process cases send to a disposable stack (a request that is refused), not a secret
+d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:conformance/process/shutdown.test.ts:generic-password:79
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), the one of `infra/e2e/docker-compose.yml`, not a secret
+d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:infra/e2e/conformance.yml:generic-password:145
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), the one of `infra/e2e/docker-compose.yml`, not a secret
+d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:infra/e2e/conformance.yml:generic-password:153
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), the one of `infra/e2e/docker-compose.yml`, not a secret
+d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:infra/e2e/conformance.yml:generic-password:158
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), the one of `infra/e2e/docker-compose.yml`, not a secret
+d57d04504881039b5e9b9968f97d18dc39f34241:infra/e2e/conformance.yml:generic-password:158
 # The vector of the Standard Webhooks scheme, published in the Svix documentation, and the fixed signing secret of the conformance suite (a made-up value, `contract/conformance.env`): neither opens anything.
 # expires 2027-03-31: published test vector of the webhook signature (ADR-0066), not a secret
 adb61f05196d1d139f8b6f237841d1f0ed848217:backend/tests/test_webhook_signature.py:generic-api-key:213
 # expires 2027-03-31: made-up signing secret of the conformance suite's provider events (ADR-0066), not a secret
 50b9ea487560b9f88335e8528708be72874b3ba6:contract/conformance.env:generic-api-key:45
+# The five entries below are values accepted above by commit, found again when a merge stages them: the hook reads the staged text, which has no commit.
+# expires 2027-03-31: the passphrase of a refused sign-in the process cases send to a disposable stack, not a secret
+conformance/process/shutdown.test.ts:generic-password:80
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:146
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:159
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:167
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:172

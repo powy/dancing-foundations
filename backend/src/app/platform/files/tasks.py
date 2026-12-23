@@ -14,6 +14,8 @@ from app.core.config import load_settings
 from app.core.database import create_database_engine, create_session_factory
 from app.platform.files.consistency import (
     cleanup_stale_uploads,
+    cleanup_unattached_files,
+    expire_exports,
     reconcile_storage,
     remove_marked_files,
 )
@@ -34,6 +36,7 @@ logger = logging.getLogger(__name__)
 CLEANUP_STALE_UPLOADS = "platform.files.cleanup_stale_uploads"
 DELETE_MARKED_FILES = "platform.files.delete_marked_files"
 RECONCILE_STORAGE = "platform.files.reconcile_storage"
+EXPIRE_EXPORTS = "platform.files.expire_exports"
 
 # Hourly, a few minutes off the hour so projects do not all start at once.
 CLEANUP_CRON = "7 * * * *"
@@ -41,6 +44,8 @@ CLEANUP_CRON = "7 * * * *"
 DELETE_CRON = "*/5 * * * *"
 # Daily, at a quiet hour: it lists the whole storage.
 RECONCILE_CRON = "27 4 * * *"
+# Hourly, off the hour: an export is refused at its expiry anyway, so the space is the only hurry.
+EXPIRE_EXPORTS_CRON = "17 * * * *"
 
 
 class TickArguments(BaseModel):
@@ -52,13 +57,16 @@ class TickArguments(BaseModel):
 
 
 async def cleanup(_: TickArguments, __: TaskRun) -> None:
-    """Mark the uploads left `pending` past their delay as `deleting`."""
+    """Mark the uploads left `pending`, and the files never attached, past their delay as `deleting`."""
     engine = create_database_engine(load_settings())
     try:
-        marked = await cleanup_stale_uploads(create_session_factory(engine), now=utc_now())
+        session_factory = create_session_factory(engine)
+        now = utc_now()
+        marked = await cleanup_stale_uploads(session_factory, now=now)
+        unattached = await cleanup_unattached_files(session_factory, now=now)
     finally:
         await engine.dispose()
-    logger.info("marked %d stale uploads for deletion", marked)
+    logger.info("marked %d stale uploads and %d unattached files for deletion", marked, unattached)
 
 
 async def delete_marked(_: TickArguments, __: TaskRun) -> None:
@@ -74,6 +82,16 @@ async def delete_marked(_: TickArguments, __: TaskRun) -> None:
     finally:
         await engine.dispose()
     logger.info("removed %d deleted files", removed)
+
+
+async def expire_export_files(_: TickArguments, __: TaskRun) -> None:
+    """Mark the data exports past their retention as `deleting`; the delete task removes them."""
+    engine = create_database_engine(load_settings())
+    try:
+        marked = await expire_exports(create_session_factory(engine), now=utc_now())
+    finally:
+        await engine.dispose()
+    logger.info("marked %d expired data exports for deletion", marked)
 
 
 async def reconcile(_: TickArguments, __: TaskRun) -> None:
@@ -147,4 +165,9 @@ register_task(
     TaskDefinition(name=RECONCILE_STORAGE, arguments=TickArguments),
     reconcile,
     periodic_cron=RECONCILE_CRON,
+)
+register_task(
+    TaskDefinition(name=EXPIRE_EXPORTS, arguments=TickArguments),
+    expire_export_files,
+    periodic_cron=EXPIRE_EXPORTS_CRON,
 )

@@ -8,7 +8,7 @@ organization's item is a `404`, never a `403`. Instants are written by the share
 """
 
 import uuid
-from typing import Annotated, Any, assert_never
+from typing import Annotated, Any
 
 from fastapi import Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -26,7 +26,6 @@ from app.core.pagination import (
 )
 from app.core.problem_codes import (
     FIELD_INVALID,
-    FIELD_INVALID_FORMAT,
     FORBIDDEN,
     IDEMPOTENCY_KEY_IN_PROGRESS,
     IDEMPOTENCY_KEY_REUSED,
@@ -40,7 +39,7 @@ from app.core.problem_model import NoParams
 from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
-from app.core.unit_of_work import engine_of, unit_of_work
+from app.core.unit_of_work import engine_of
 from app.features.items.attachments import delete_item_with_attachments
 from app.features.items.models import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from app.features.items.service import (
@@ -55,27 +54,23 @@ from app.features.items.service import (
     update_item,
 )
 from app.platform.idempotency.api import (
-    Claimed,
-    ClaimOutcome,
-    InProgress,
-    KeyReused,
-    Replay,
+    IdempotencyKeyHeader,
     StoredResponse,
-    claim,
+    claim_if_keyed,
     fingerprint_of,
-    store_response,
+    keep_if_keyed,
+    parse_key,
 )
 from app.platform.organizations.api import (
     Action,
+    Lock,
     OrganizationContext,
     can,
-    find_organization_context,
-    lock_role_for_write,
+    organization_unit_of_work,
     require_organization_context,
 )
 
-# No release flag: every route needs a session and a membership, and an account exists only through
-# sign-up, which is behind the flag `sign_up`. Only the routes that write lock the membership; the
+# Every route needs a session and a membership. Only the routes that write lock the membership; the
 # reads, like the activity page's, take the plain check.
 router = api_router()
 
@@ -207,7 +202,7 @@ def _next_cursor(items: list[StoredItem], limit: int, sort: ItemSort, binding: s
     return encode_cursor(position_of(items[limit - 1], sort), binding)
 
 
-_PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
+_PRIVATE = {"Cache-Control": {"description": "`private, no-store`.", "schema": {"type": "string"}}}
 _VERSIONED = {
     **_PRIVATE,
     "ETag": {
@@ -215,55 +210,6 @@ _VERSIONED = {
         "schema": {"type": "string"},
     },
 }
-IdempotencyKeyHeader = Annotated[
-    str | None,
-    Header(
-        description="One UUID per action, sent again unchanged when the request is retried: the "
-        "first response is returned and nothing is created twice. Optional; kept 24 hours.",
-        alias="Idempotency-Key",
-    ),
-]
-
-
-def _parse_key(raw: str | None) -> uuid.UUID | None | Response:
-    """The key as a UUID, nothing when none was sent, or the `422` for a value that is not one."""
-    if raw is None:
-        return None
-    try:
-        parsed = uuid.UUID(raw)
-    except ValueError:
-        parsed = None
-    # Only the canonical written form: no braces, no `urn:`, no missing hyphens.
-    if parsed is not None and str(parsed) == raw.lower():
-        return parsed
-    error = FieldError(
-        location=("header", "Idempotency-Key"), code=FIELD_INVALID_FORMAT.code, params={}
-    )
-    return build_problem_response(
-        VALIDATION_FAILED,
-        NoParams(),
-        errors=(error,),
-        request_id=current_request_id.get(),
-        headers=NO_STORE,
-    )
-
-
-def _refusal_or_replay(outcome: ClaimOutcome) -> Response | None:
-    """The response a claim that did not succeed ends the request with; nothing for a new key."""
-    match outcome:
-        case Claimed():
-            return None
-        case Replay():
-            stored = outcome.response
-            return JSONResponse(stored.body, status_code=stored.status_code, headers=stored.headers)
-        case KeyReused():
-            return problem(IDEMPOTENCY_KEY_REUSED, headers=NO_STORE)
-        case InProgress():
-            return problem(IDEMPOTENCY_KEY_IN_PROGRESS, headers=NO_STORE)
-        case _:
-            assert_never(outcome)
-
-
 IfMatch = Annotated[
     str | None,
     Header(
@@ -306,27 +252,21 @@ async def items_create(
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
     idempotency_key: IdempotencyKeyHeader = None,
 ) -> Response:
-    key = _parse_key(idempotency_key)
+    key = parse_key(idempotency_key)
     if isinstance(key, Response):
         return key
     now = utc_now()
     fingerprint = fingerprint_of(request.method, request.url.path, body.model_dump(mode="json"))
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization and the membership are locked, so a deletion or a removal cannot slip
-        # in between this check and the write (ADR-0054, ADR-0069).
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization and the membership are locked, so a deletion or a removal cannot slip in
+    # between the check and the write (ADR-0054, ADR-0069).
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_CREATE):
             return problem(FORBIDDEN, headers=NO_STORE)
         # After the permission, so a member removed since the first request cannot replay it. The
         # claim waits for a simultaneous request with the same key to commit (ADR-0068).
-        if key is not None:
-            claimed = _refusal_or_replay(
-                await claim(session, context.account_id, key, fingerprint, now)
-            )
-            if claimed is not None:
-                return claimed
+        claimed = await claim_if_keyed(session, context.account_id, key, fingerprint, now)
+        if claimed is not None:
+            return claimed
         stored = await create_item(
             session,
             NewItem(
@@ -344,9 +284,8 @@ async def items_create(
             **NO_STORE,
         }
         # The response is kept in the transaction of the creation: both stand or neither does.
-        if key is not None:
-            kept = StoredResponse(201, content, headers)
-            await store_response(session, context.account_id, key, kept)
+        kept = StoredResponse(201, content, headers)
+        await keep_if_keyed(session, context.account_id, key, kept)
     return JSONResponse(content, status_code=201, headers=headers)
 
 
@@ -372,13 +311,11 @@ async def items_list(
     # The sort is part of what a cursor is bound to (ADR-0061).
     binding = context_hash(LIST_ENDPOINT, str(context.organization_id), sort.value)
     size = clamp_page_size(query.limit)
-    async with unit_of_work(engine_of(request)) as session:
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_VIEW):
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.ITEM_VIEW):
             return problem(FORBIDDEN, headers=NO_STORE)
         # The cursor is read after the permission: a refused caller learns nothing, not even this.
         after = None if cursor is None else decode_cursor(cursor, binding)
@@ -417,13 +354,11 @@ async def items_get(
     response: Response,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
 ) -> ItemResponse | Response:
-    async with unit_of_work(engine_of(request)) as session:
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_VIEW):
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.ITEM_VIEW):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_item(session, context.organization_id, item_id)
     if stored is None:
@@ -456,12 +391,9 @@ async def items_delete(
     if_match: IfMatch = None,
 ) -> Response:
     tags = parse_if_match(if_match)
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization and the membership are locked, so a deletion or a removal cannot slip
-        # in between this check and the write (ADR-0054, ADR-0069).
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization and the membership are locked, so a deletion or a removal cannot slip in
+    # between the check and the write (ADR-0054, ADR-0069).
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_DELETE):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_item(session, context.organization_id, item_id)
@@ -506,10 +438,7 @@ async def items_update(
 ) -> ItemResponse | Response:
     tags = parse_if_match(if_match)
     change = body.named()
-    async with unit_of_work(engine_of(request)) as session:
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_UPDATE):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_item(session, context.organization_id, item_id)

@@ -14,10 +14,15 @@ task that is stopped or fails goes on from where it was when it runs again (ADR-
    which still holds the address the account had; then the mark of an undeliverable address,
    which names that address, is deleted.
 
+A task that gives up (its last attempt fails or is aborted) writes `account.deletion_failed`,
+linked to the request by its operation; the account stays blocked and the periodic task below
+queues the completion again.
+
 Every step can run again with no further effect. The objects are removed by their own tasks,
 queued in the same transactions as the rows they belong to (ADR-0059).
 """
 
+import asyncio
 import datetime as dt
 import logging
 import uuid
@@ -26,6 +31,7 @@ from dataclasses import dataclass
 from foundation_auth.account_deletion import (
     AccountAlreadyDeleted,
     AccountDeleted,
+    account_deletion_is_unfinished,
     account_is_being_deleted,
     accounts_to_resume,
     finalize_account_deletion,
@@ -49,6 +55,7 @@ from app.platform.accounts.api import (
 )
 from app.platform.audit.api import (
     ACCOUNT_DELETION_COMPLETED,
+    ACCOUNT_DELETION_FAILED,
     MEMBERSHIP_LEFT,
     MEMBERSHIP_ROLE_CHANGED,
     ORGANIZATION_DELETED,
@@ -90,15 +97,33 @@ class DeletionCounts:
     finalized: bool
 
 
-async def delete_account(arguments: DeleteAccountArguments, _: TaskRun) -> None:
-    """Complete the deletion of a blocked account; idempotent, resumable."""
+async def delete_account(arguments: DeleteAccountArguments, run: TaskRun) -> None:
+    """Complete the deletion of a blocked account; idempotent, resumable.
+
+    A failure or an abort is retried; when the last attempt fails or is aborted, it writes
+    `account.deletion_failed` before it raises, so the give-up is on record (ADR-0077).
+    """
     settings = load_settings()
-    if settings.public_url is None:
-        # Before anything is deleted: the confirmation needs it, and the task is retried.
-        raise RuntimeError("an account deletion needs APP_PUBLIC_URL to make its confirmation")
     engine = create_database_engine(settings)
     try:
-        counts = await complete_account_deletion(engine, settings, arguments)
+        try:
+            if settings.public_url is None:
+                # Before anything is deleted: the confirmation needs it, and the task is retried.
+                raise RuntimeError(
+                    "an account deletion needs APP_PUBLIC_URL to make its confirmation"
+                )
+            counts = await complete_account_deletion(engine, settings, arguments)
+        except asyncio.CancelledError:
+            # Aborted (ADR-0080): the library retries an aborted job like a failed one while
+            # attempts remain (ADR-0211), so only the last attempt gives up; its event is
+            # shielded from the cancellation that is under way.
+            if run.is_last_attempt:
+                await asyncio.shield(record_give_up_or_log(engine, arguments))
+            raise
+        except Exception:
+            if run.is_last_attempt:
+                await record_give_up_or_log(engine, arguments)
+            raise
     finally:
         await engine.dispose()
     logger.info(
@@ -107,6 +132,36 @@ async def delete_account(arguments: DeleteAccountArguments, _: TaskRun) -> None:
         counts.memberships_ended,
         counts.finalized,
     )
+
+
+async def record_give_up_or_log(engine: AsyncEngine, arguments: DeleteAccountArguments) -> None:
+    """Write the give-up event; if that fails too, log it, so the error that is raised stays the
+    original one, the one the worker records and the operator reads."""
+    try:
+        await record_give_up(engine, arguments)
+    except Exception:
+        logger.exception("the give-up of an account deletion could not be recorded")
+
+
+async def record_give_up(engine: AsyncEngine, arguments: DeleteAccountArguments) -> None:
+    """Write `account.deletion_failed`, linked to the request by its `operation_id`.
+
+    Only while the deletion is unfinished: one that is finished already, or was never blocked,
+    has nothing to give up.
+    """
+    async with unit_of_work(engine) as session:
+        if not await account_deletion_is_unfinished(session, arguments.account_id):
+            return
+        await record_event(
+            session,
+            ACCOUNT_DELETION_FAILED,
+            account_actor(arguments.account_id),
+            None,
+            Target("account", arguments.account_id),
+            NoDetails(),
+            utc_now(),
+            arguments.operation_id,
+        )
 
 
 async def complete_account_deletion(

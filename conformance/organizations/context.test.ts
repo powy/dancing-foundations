@@ -99,7 +99,7 @@ describe("the routes under /api/orgs/{organization_id}", () => {
     expect(wrong.map((found) => `${found.method} ${found.path}`)).toEqual([]);
   });
 
-  it("CONF-ORG-001: every operation answers 401 unauthenticated, no-store, with no session", async () => {
+  it("CONF-ORG-001: every operation answers 401 unauthenticated, private no-store, with no session", async () => {
     const answers = [];
     for (const found of operations) {
       const response = await plainFetch(found.path.replace("{organization_id}", someOrganization), {
@@ -117,7 +117,9 @@ describe("the routes under /api/orgs/{organization_id}", () => {
     }
 
     expect(
-      answers.filter((a) => a[2] !== 401 || a[3] !== "no-store" || a[4] !== "unauthenticated"),
+      answers.filter(
+        (a) => a[2] !== 401 || a[3] !== "private, no-store" || a[4] !== "unauthenticated",
+      ),
     ).toEqual([]);
   });
 });

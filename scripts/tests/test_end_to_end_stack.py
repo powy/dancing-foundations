@@ -64,6 +64,7 @@ def test_the_stack_runs_the_application_behind_a_proxy_with_a_database_and_the_s
         "migrate",
         "api",
         "worker",
+        "storage",
         "proxy",
         "playwright",
     }
@@ -77,17 +78,25 @@ def test_the_worker_is_the_image_of_the_api_run_after_the_migration_with_its_set
     assert worker["image"] == api["image"]
     assert worker["command"] == ["python", "-m", "app.worker"]
     # The application's role, the same URL as the API's, the public address (it writes the
-    # confirmation of an account's deletion) and no setting that changes the environment: the
-    # worker runs as production does (ADR-0034).
+    # confirmation of an account's deletion), the API's storage (it generates the data exports the
+    # API serves) and no setting that changes the environment: the worker runs as production does
+    # (ADR-0034).
     assert worker["environment"] == {
         "APP_DATABASE_URL": api["environment"]["APP_DATABASE_URL"],
         "APP_PUBLIC_URL": api["environment"]["APP_PUBLIC_URL"],
+        "APP_STORAGE_DIRECTORY": api["environment"]["APP_STORAGE_DIRECTORY"],
+        "APP_STORAGE_SIGNING_SECRET": api["environment"]["APP_STORAGE_SIGNING_SECRET"],
     }
-    assert worker["depends_on"] == {"migrate": {"condition": "service_completed_successfully"}}
+    assert worker["depends_on"] == {
+        "migrate": {"condition": "service_completed_successfully"},
+        "storage": {"condition": "service_completed_successfully"},
+    }
+    # One volume, the same folder, in both: the worker's archive is what the API downloads.
+    assert worker["volumes"] == api["volumes"]
     assert "ports" not in worker
 
 
-def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite_and_the_sign_up_flag(
+def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite(
     repository_root: Path,
 ) -> None:
     mail = yaml.safe_load((repository_root / MAIL_FILE).read_text(encoding="utf-8"))
@@ -100,12 +109,12 @@ def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite_and_the_sign_up
     assert services["mailpit"]["image"] == development["services"]["mailpit"]["image"]
     assert "ports" not in services["mailpit"]
     # Only the worker runs as development, since production refuses plain SMTP; the API keeps
-    # its production settings and gets the sign-up flag.
+    # its production settings and is not changed here.
     assert services["worker"]["environment"] == {
         "APP_ENVIRONMENT": "development",
         "APP_EMAIL_SMTP_HOST": "mailpit",
     }
-    assert services["api"]["environment"] == {"FLAG_SIGN_UP": "true"}
+    assert "api" not in services
     assert services["playwright"]["environment"]["MAILPIT_URL"] == "http://mailpit:8025"
     for name in ("worker", "playwright"):
         assert services[name]["depends_on"] == {"mailpit": {"condition": "service_healthy"}}
@@ -249,9 +258,11 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
         path.name for path in (repository_root / "e2e/tests").iterdir() if path.is_file()
     ) == [
         "account-deletion.spec.ts",
+        "data-export.spec.ts",
         "item-attachments.spec.ts",
         "items-concurrency.spec.ts",
         "items-pages.spec.ts",
+        "organization-members.spec.ts",
         "organization.spec.ts",
         "password-reset.spec.ts",
         "session-cookie.spec.ts",

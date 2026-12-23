@@ -9,7 +9,7 @@ received is never changed.
 account (ADR-0041). The application role may read, write and delete it.
 
 Revision ID: e3b7a1d94c26
-Revises: a4c8e1f6b039
+Revises: e1b7c3a95d28
 Create Date: 2026-12-23 04:00:00.000000
 """
 
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "e3b7a1d94c26"
-down_revision: str | Sequence[str] | None = "a4c8e1f6b039"
+down_revision: str | Sequence[str] | None = "e1b7c3a95d28"
 branch_labels: str | Sequence[str] | None = None
 # The package's revision that creates `accounts` (ADR-0072), which the foreign key refers to.
 depends_on: str | Sequence[str] | None = "a7d4e2c19b53"

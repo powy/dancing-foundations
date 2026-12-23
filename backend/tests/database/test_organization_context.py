@@ -14,16 +14,23 @@ import pytest
 from csrf_proof import CSRF_PROOF
 from database_access import owner_query
 from database_server import ClonedDatabase
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from foundation_auth.passwords import PasswordHashParameters, hash_password
 from pydantic import BaseModel, SecretStr
+from sqlalchemy import delete as sql_delete
 
 from app.core.config import Environment, Settings
 from app.core.contract_route import api_router
+from app.core.unit_of_work import engine_of, unit_of_work
 from app.main import create_app
-from app.platform.organizations.api import OrganizationContext, require_organization_context
+from app.platform.organizations.api import (
+    OrganizationContext,
+    organization_unit_of_work,
+    require_organization_context,
+)
+from app.platform.organizations.models import Membership
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -110,8 +117,23 @@ def create_organization(database: ClonedDatabase, members: dict[str, str]) -> st
     return organization_id
 
 
-@pytest.fixture
-def api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
+@probe.post(PREFIX + "two-blocks", operation_id="probe_two_blocks")
+async def two_blocks(request: Request, context: Context) -> dict[str, str]:
+    """Two blocks of one request; the caller's membership ends between them (CASE-ORG-046)."""
+    async with organization_unit_of_work(engine_of(request), context) as (_, first_role):
+        pass
+    async with unit_of_work(engine_of(request)) as session:
+        await session.execute(
+            sql_delete(Membership).where(
+                Membership.organization_id == context.organization_id,
+                Membership.account_id == context.account_id,
+            )
+        )
+    async with organization_unit_of_work(engine_of(request), context) as (_, second_role):
+        return {"first": first_role.value, "second": second_role.value}
+
+
+def make_client(cloned_database: ClonedDatabase, **overrides: Any) -> Iterator[TestClient]:
     settings = Settings(
         environment=Environment.TEST,
         database_url=SecretStr(cloned_database.application_url),
@@ -119,11 +141,27 @@ def api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
         argon2_time_cost=1,
         session_cookie_name="session",
         session_cookie_secure=False,
+        **overrides,
     )
     application = create_app(settings)
     application.include_router(probe)
     with TestClient(application, headers=CSRF_PROOF) as client:
         yield client
+
+
+@pytest.fixture
+def api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
+    yield from make_client(cloned_database)
+
+
+@pytest.fixture
+def unlimited_api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
+    yield from make_client(cloned_database, rate_limit_organization_refusal_max=10000)
+
+
+@pytest.fixture
+def limited_api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
+    yield from make_client(cloned_database, rate_limit_organization_refusal_max=3)
 
 
 def sign_in(api: TestClient, address: str) -> None:
@@ -166,7 +204,11 @@ def test_a_non_member_and_an_unknown_organization_get_the_same_404(
     assert not_a_member.status_code == unknown.status_code == 404
     assert body_without_request_id(not_a_member) == body_without_request_id(unknown)
     assert body_without_request_id(unknown)["code"] == "not_found"
-    assert not_a_member.headers["cache-control"] == unknown.headers["cache-control"] == "no-store"
+    assert (
+        not_a_member.headers["cache-control"]
+        == unknown.headers["cache-control"]
+        == "private, no-store"
+    )
     assert not_a_member.headers["content-type"] == unknown.headers["content-type"]
 
 
@@ -253,8 +295,10 @@ def valid_body(
 
 @pytest.mark.req("CASE-ORG-005")
 def test_every_organization_route_of_the_api_document_answers_404_to_a_non_member(
-    api: TestClient, cloned_database: ClonedDatabase
+    unlimited_api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
+    # One account is refused once per route: the limit on refusals must not end the walk early.
+    api = unlimited_api
     schema = api.app.openapi()  # type: ignore[attr-defined]
     operations = organization_operations(schema)
     # The walk is only a proof if it finds the routes: the probe stands for the real ones.
@@ -265,6 +309,7 @@ def test_every_organization_route_of_the_api_document_answers_404_to_a_non_membe
     sign_in(api, address)
 
     answers = []
+    headers = []
     for method, path, operation in operations:
         url = re.sub(
             r"\{[^}/]+\}", lambda _: new_id(), path.replace("{organization_id}", organization_id)
@@ -273,8 +318,11 @@ def test_every_organization_route_of_the_api_document_answers_404_to_a_non_membe
         body = valid_body(schema, operation)
         response = api.request(method.upper(), url, json=body)
         answers.append((method, path, response.status_code, code_of(response)))
+        # Every answer under an organization is private, whatever refused it (ADR-0054).
+        headers.append((method, path, response.headers.get("cache-control")))
 
     assert [answer for answer in answers if answer[2:] != (404, "not_found")] == []
+    assert [h for h in headers if h[2] != "private, no-store"] == []
 
 
 @pytest.mark.req("CASE-ORG-006")
@@ -295,3 +343,54 @@ def test_every_route_under_an_organization_goes_through_the_context_dependency(
 
     assert routes
     assert [route.path for route in routes if not depends_on_context(route.dependant)] == []
+
+
+@pytest.mark.req("CASE-ORG-046")
+def test_a_member_removed_between_two_blocks_of_one_request_is_refused_at_the_second(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    owner_id, _ = create_account(cloned_database)
+    organization_id = create_organization(cloned_database, {account_id: "admin", owner_id: "owner"})
+    sign_in(api, address)
+
+    response = api.post(f"/api/orgs/{organization_id}/two-blocks")
+
+    # The dependency saw a member and the first block found the role; the second block asks again
+    # under its own transaction and finds nothing, so its work never starts.
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
+    assert response.headers["cache-control"] == "private, no-store"
+    assert api.get(f"/api/orgs/{organization_id}/probe").status_code == 404
+
+
+@pytest.mark.req("CASE-ORG-047")
+def test_repeated_refusals_of_organizations_are_limited_by_account(
+    limited_api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    account_id, address = create_account(cloned_database)
+    owner_id, _ = create_account(cloned_database)
+    own = create_organization(cloned_database, {account_id: "member"})
+    foreign = create_organization(cloned_database, {owner_id: "owner"})
+    sign_in(limited_api, address)
+
+    # Requests to its own organization are not counted, before or after the refusals.
+    assert [limited_api.get(f"/api/orgs/{own}/probe").status_code for _ in range(4)] == [200] * 4
+    refusals = [limited_api.get(f"/api/orgs/{foreign}/probe") for _ in range(3)]
+    # An organization that does not exist counts against the same account, and is answered alike.
+    limited = limited_api.get(f"/api/orgs/{new_id()}/probe")
+    still_limited = limited_api.get(f"/api/orgs/{foreign}/probe")
+
+    assert [response.status_code for response in refusals] == [404, 404, 404]
+    assert limited.status_code == still_limited.status_code == 429
+    assert limited.json()["code"] == "too_many_requests"
+    assert body_without_request_id(limited) == body_without_request_id(still_limited)
+    assert int(limited.headers["retry-after"]) > 0
+    assert limited.headers["cache-control"] == "private, no-store"
+    # Only refusals are counted: a member still reaches its own organization.
+    assert limited_api.get(f"/api/orgs/{own}/probe").status_code == 200
+    # Another account's counter is its own.
+    _, other_address = create_account(cloned_database)
+    limited_api.post("/api/auth/sign-out")
+    sign_in(limited_api, other_address)
+    assert limited_api.get(f"/api/orgs/{foreign}/probe").status_code == 404

@@ -22,8 +22,6 @@ from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.accounts.models import Profile
 from app.platform.accounts.recent_authentication import NO_STORE, require_session
 
-# No release flag, like sign-in: these need a session, and only sign-up (behind `sign_up`)
-# makes an account.
 router = api_router()
 
 

@@ -1,5 +1,8 @@
 """The pure rules of sign-up: the stored form of an address and the policy of a new password."""
 
+import json
+from pathlib import Path
+
 import pytest
 from foundation_auth.emails import normalize_email
 from foundation_auth.password_policy import (
@@ -10,6 +13,8 @@ from foundation_auth.password_policy import (
     common_passwords,
     password_faults,
 )
+
+VECTORS = Path(__file__).parents[3] / "contract" / "auth-vectors.json"
 
 
 @pytest.mark.req("CASE-AUTH-003")
@@ -89,3 +94,12 @@ def test_the_shipped_list_is_lower_case_and_not_empty() -> None:
     assert len(listed) > 300
     assert all(entry == entry.lower() for entry in listed)
     assert "password123456" in listed
+
+
+@pytest.mark.req("CTR-R15")
+def test_every_address_vector_of_the_contract_is_normalized_as_written() -> None:
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))["addresses"]
+
+    assert vectors
+    for vector in vectors:
+        assert normalize_email(vector["submitted"]) == vector["normalized"], vector["submitted"]

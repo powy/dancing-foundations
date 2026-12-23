@@ -1,16 +1,24 @@
-"""Sign in, and re-authenticate, through an external OpenID Connect provider (ADR-0017, ADR-0070).
+"""Sign in, re-authenticate and link through an external OpenID Connect provider (ADR-0070).
+
+The generic adapter of ADR-0017.
 
 Off unless `APP_OIDC_ISSUER`, `APP_OIDC_CLIENT_ID` and `APP_OIDC_CLIENT_SECRET` are set: every
 route here then answers `404`, as a route that does not exist (the routes stay in the OpenAPI
 document, so the generated client does not depend on the configuration).
 
-- `POST /api/auth/oidc/sign-in` and `POST /api/auth/oidc/reauthenticate` start an exchange and
-  answer the address of the provider the browser goes to. They are `POST`s, so the CSRF check of
-  every unsafe request applies; the second needs a usable session.
+- `POST /api/auth/oidc/sign-in`, `POST /api/auth/oidc/reauthenticate` and `POST /api/auth/oidc/link`
+  start an exchange and answer the address of the provider the browser goes to. They are `POST`s,
+  so the CSRF check of every unsafe request applies; the second needs a usable session and the
+  third a session with a recent proof of identity (ADR-0070): linking a provider is explicit, and
+  both sides are proven.
 - `GET /api/auth/oidc/callback` is where the provider returns, the one `GET` that creates a
   session (ADR-0018). It always answers a redirect: to the main page when the person is signed in
   (or has re-authenticated), to the sign-in page otherwise. The reason of a refusal is logged and
-  never sent: the browser learns nothing an attacker could use.
+  never sent: the browser learns nothing an attacker could use. A sign-in whose subject no account
+  holds creates no account: when the provider says the announced address is verified, that address
+  gets one email with a single-use link (or the notice that it has an account), and the person is
+  sent to the sign-in page with the same message either way (`oidc_sign_up_routes.py` completes
+  it). A linking returns to the sign-in methods page.
 
 The code is exchanged at the provider with no transaction open (rule 4): the exchange is consumed
 and committed first, so a return that is replayed finds nothing, then the provider is called, then
@@ -24,6 +32,7 @@ from typing import Annotated, assert_never
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+from foundation_auth.emails import normalize_email
 from foundation_auth.oidc import (
     Expected,
     Identity,
@@ -34,18 +43,31 @@ from foundation_auth.oidc import (
     check_recent_authentication,
     validate_id_token,
 )
+from foundation_auth.oidc_sign_up import (
+    ProviderAddressNotUsable,
+    ProviderSignUpAnswered,
+    ProviderSignUpAsked,
+    request_provider_sign_up,
+)
 from foundation_auth.oidc_store import (
     Exchange,
+    OidcLinked,
+    OidcNotLinked,
     OidcNotSignedIn,
     OidcSignedIn,
     begin_exchange,
     consume_exchange,
+    record_oidc_link,
     record_oidc_reauthentication,
     record_oidc_refused,
     record_oidc_sign_in,
 )
 from foundation_auth.rate_limit import Limited, Operation
-from foundation_auth.reauthentication import ReauthenticationRefused, find_current_session
+from foundation_auth.reauthentication import (
+    CurrentSession,
+    ReauthenticationRefused,
+    find_current_session,
+)
 from foundation_auth.sessions import (
     SessionCookieSettings,
     clear_cookie_header,
@@ -53,24 +75,39 @@ from foundation_auth.sessions import (
     set_cookie_header,
 )
 from foundation_auth.sign_in import Occasion, OpenSession
+from foundation_auth.tokens import issue_token
 from pydantic import BaseModel, ConfigDict
 
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import session_token_of
-from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
+from app.core.current_session import require_recent_authentication, session_token_of
+from app.core.problem_codes import (
+    REAUTHENTICATION_REQUIRED,
+    SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
+    UNAUTHENTICATED,
+)
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.accounts.auth_emails import OutboxEmails
 from app.platform.accounts.oidc.adapter import OidcAdapter, ProviderError
 from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
+from app.platform.accounts.routes import email_context
 from app.platform.accounts.sign_in_routes import NO_STORE
+from app.platform.email.api import is_sendable_address
 
 logger = logging.getLogger(__name__)
 
 SIGN_IN_PAGE = "/sign-in?error=oidc"
+# A new person is told, in the same words whether or not the address has an account, to look in
+# the mailbox of the address their provider announced (ADR-0070 point 4).
+CHECK_EMAIL_PAGE = "/sign-in?oidc=check-email"
+SIGN_IN_METHODS_PAGE = "/account/sign-in-methods"
+LINKED_PAGE = f"{SIGN_IN_METHODS_PAGE}?linked=oidc"
+LINK_REFUSED_PAGE = f"{SIGN_IN_METHODS_PAGE}?error=oidc-link"
 HOME_PAGE = "/"
 # The longest `code` and `state` a return can carry: longer is not ours (a code is opaque and the
 # provider's, a `state` is 43 characters).
@@ -85,6 +122,15 @@ def binding_cookie(settings: Settings) -> SessionCookieSettings:
     """The binding cookie: `__Host-oidc` where the session cookie is `__Host-session`."""
     prefix = "__Host-" if settings.session_cookie_secure else ""
     return SessionCookieSettings(name=f"{prefix}oidc", secure=settings.session_cookie_secure)
+
+
+def sign_up_cookie(settings: Settings) -> SessionCookieSettings:
+    """The cookie that binds the link of a provider sign-up to the browser that signed in: it
+    lives as long as the link, and `__Host-oidc-sign-up` where the session cookie is `__Host-`."""
+    prefix = "__Host-" if settings.session_cookie_secure else ""
+    return SessionCookieSettings(
+        name=f"{prefix}oidc-sign-up", secure=settings.session_cookie_secure
+    )
 
 
 def require_oidc(request: Request) -> OidcAdapter:
@@ -147,6 +193,28 @@ async def start_reauthentication(
     return await _start(request, adapter, Purpose.REAUTHENTICATE, current.session_id)
 
 
+@router.post(
+    "/api/auth/oidc/link",
+    operation_id="auth_oidc_start_link",
+    response_model=OidcAuthorization,
+    responses=problem_responses(
+        UNAUTHENTICATED, REAUTHENTICATION_REQUIRED, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE
+    ),
+)
+async def start_link(
+    request: Request,
+    adapter: Annotated[OidcAdapter, Depends(require_oidc)],
+    current: Annotated[CurrentSession, Depends(require_recent_authentication)],
+) -> Response:
+    # Every start writes a row and calls the provider: counted like a sign-in's (ADR-0085).
+    decision = await count_attempt(request, Operation.SIGN_IN, None)
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        return too_many_requests(decision)
+    return await _start(request, adapter, Purpose.LINK, current.session_id)
+
+
 async def _start(
     request: Request, adapter: OidcAdapter, purpose: Purpose, session_id: uuid.UUID | None
 ) -> Response:
@@ -204,7 +272,9 @@ def _redirect(
         302: {
             "description": (
                 "Always a redirect: to the main page when the person is signed in or has "
-                "re-authenticated, to the sign-in page otherwise."
+                "re-authenticated, to the sign-in methods page after a linking that came back "
+                "in its session, to the sign-in page otherwise (with a notice when an email "
+                "was sent to the address the provider announced)."
             )
         }
     },
@@ -261,6 +331,8 @@ async def callback(
             return await _finish_sign_in(request, settings, identity, occasion)
         case Purpose.REAUTHENTICATE:
             return await _finish_reauthentication(request, settings, exchange, identity, occasion)
+        case Purpose.LINK:
+            return await _finish_link(request, settings, exchange, identity, occasion)
         case unreachable:
             assert_never(unreachable)
 
@@ -328,6 +400,8 @@ async def _finish_sign_in(
             return _redirect(settings, HOME_PAGE, cookie=cookie)
         case OidcNotSignedIn():
             logger.warning("an identity provider sign-in matched no account: %s", outcome.reason)
+            if outcome.reason == "unknown_subject":
+                return await _ask_for_sign_up(request, settings, issuer, identity)
             return _redirect(settings, SIGN_IN_PAGE)
         case unreachable:
             assert_never(unreachable)
@@ -365,3 +439,86 @@ async def _finish_reauthentication(
     if isinstance(outcome, ReauthenticationRefused):
         return _redirect(settings, SIGN_IN_PAGE)
     return _redirect(settings, HOME_PAGE)
+
+
+async def _ask_for_sign_up(
+    request: Request, settings: Settings, issuer: str, identity: Identity
+) -> Response:
+    """A subject no account holds: the announced address gets its one email, or nothing."""
+    if settings.public_url is None:
+        return _redirect(settings, SIGN_IN_PAGE)
+    address = None if identity.email is None else normalize_email(identity.email)
+    if address is None or not identity.email_verified or not is_sendable_address(address):
+        logger.warning("an identity provider announced no usable verified address: no email sent")
+        return _redirect(settings, SIGN_IN_PAGE)
+    # Like a password sign-up, every email is counted by its address (ADR-0085); over the limit
+    # nothing is sent and the answer is the same, so it tells nobody anything.
+    decision = await count_attempt(request, Operation.SIGN_UP, address)
+    if isinstance(decision, Response):
+        return _redirect(settings, SIGN_IN_PAGE)
+    if isinstance(decision, Limited):
+        return _redirect(settings, CHECK_EMAIL_PAGE)
+    # The link must be used in the browser that signed in: it holds the other half of the pair.
+    browser = issue_token()
+    lifetime = settings.sign_up_link_lifetime_seconds
+    async with unit_of_work(engine_of(request)) as session:
+        outcome = await request_provider_sign_up(
+            session,
+            OutboxEmails(email_context(settings, settings.public_url)),
+            ProviderSignUpAsked(
+                issuer=issuer,
+                identity=identity,
+                language=settings.enabled_locales[0],
+                browser_hash=browser.token_hash,
+            ),
+            utc_now(),
+            timedelta(seconds=lifetime),
+        )
+    match outcome:
+        case ProviderSignUpAnswered():
+            cookie = set_cookie_header(sign_up_cookie(settings), browser.value, lifetime)
+            return _redirect(settings, CHECK_EMAIL_PAGE, cookie=cookie)
+        case ProviderAddressNotUsable():
+            logger.warning("an identity provider announced no verified address: no email sent")
+            return _redirect(settings, SIGN_IN_PAGE)
+        case unreachable:
+            assert_never(unreachable)
+
+
+async def _finish_link(
+    request: Request,
+    settings: Settings,
+    exchange: Exchange,
+    identity: Identity,
+    occasion: Occasion,
+) -> Response:
+    issuer = settings.oidc_issuer
+    if issuer is None or exchange.session_id is None:  # pragma: no cover - checked by the table
+        return _redirect(settings, LINK_REFUSED_PAGE)
+    async with unit_of_work(engine_of(request)) as session:
+        # As for a re-authentication: the return must come back in the session it started from.
+        current = await find_current_session(
+            session,
+            session_token_of(request, settings),
+            occasion.now,
+            settings.session_lifetimes(),
+        )
+        if current is None or current.session_id != exchange.session_id:
+            await record_oidc_refused(session, Purpose.LINK, occasion)
+            return _redirect(settings, SIGN_IN_PAGE)
+        outcome = await record_oidc_link(
+            session,
+            session_id=exchange.session_id,
+            issuer=issuer,
+            identity=identity,
+            occasion=occasion,
+            max_age=timedelta(seconds=settings.reauthentication_max_age_seconds),
+        )
+    match outcome:
+        case OidcLinked():
+            return _redirect(settings, LINKED_PAGE)
+        case OidcNotLinked():
+            logger.warning("an identity provider link was refused: %s", outcome.reason)
+            return _redirect(settings, LINK_REFUSED_PAGE)
+        case unreachable:
+            assert_never(unreachable)

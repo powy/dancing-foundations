@@ -71,7 +71,7 @@ def test_the_worker_refuses_a_database_that_is_behind_the_code(
 def test_the_worker_refuses_a_database_where_only_the_package_series_is_behind(
     cloned_database: ClonedDatabase, tmp_path: Path
 ) -> None:
-    owner_query(cloned_database, "DELETE FROM alembic_version WHERE version_num = 'b6d1e8f20a37'")
+    owner_query(cloned_database, "DELETE FROM alembic_version WHERE version_num = 'd7f3b0a15e29'")
 
     outcome, log = run_to_the_end(cloned_database, tmp_path)
 

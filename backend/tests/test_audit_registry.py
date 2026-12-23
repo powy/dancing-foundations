@@ -42,27 +42,41 @@ def test_every_action_has_a_code_of_the_form_area_dot_name_and_a_label_key() -> 
 
 
 def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_declared() -> None:
-    assert set(AUDIT_ACTIONS) == {
+    customers_and_accounts = {code for code in AUDIT_ACTIONS if not code.startswith("ops.")}
+
+    assert customers_and_accounts == {
         "organization.created",
         "organization.renamed",
         "organization.deleted",
         "membership.invited",
+        "membership.invitation_resent",
+        "membership.invitation_revoked",
         "membership.invitation_accepted",
         "membership.role_changed",
         "membership.removed",
         "membership.left",
         "account.deletion_requested",
         "account.deletion_completed",
+        "account.deletion_failed",
+        "export.requested",
+        "export.completed",
+        "export.failed",
     }
 
 
 def test_only_what_no_one_organization_owns_is_hidden_from_customers() -> None:
-    hidden = {code for code, action in AUDIT_ACTIONS.items() if not action.customer_visible}
+    """The operations codes (`ops.*`) are hidden too: their test is in `test_operations.py`."""
+    hidden = {
+        code
+        for code, action in AUDIT_ACTIONS.items()
+        if not action.customer_visible and not code.startswith("ops.")
+    }
 
     assert hidden == {
         "organization.deleted",
         "account.deletion_requested",
         "account.deletion_completed",
+        "account.deletion_failed",
     }
 
 

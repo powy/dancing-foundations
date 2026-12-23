@@ -291,6 +291,61 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "AttachmentLimitReachedProblem": {
+        "properties": {
+          "code": {
+            "const": "attachment_limit_reached",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/attachment-limit-reached",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "AttachmentLimitReachedProblem",
+        "type": "object"
+      },
       "ConflictProblem": {
         "properties": {
           "code": {
@@ -400,6 +455,54 @@
           "email"
         ],
         "title": "EmailChangeRequest",
+        "type": "object"
+      },
+      "ExportResponse": {
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "state": {
+            "enum": [
+              "generating",
+              "ready"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "requested_at",
+          "expires_at",
+          "size_bytes"
+        ],
+        "title": "ExportResponse",
         "type": "object"
       },
       "FieldError": {
@@ -806,6 +909,87 @@
         "title": "InvitationLink",
         "type": "object"
       },
+      "InvitationListItem": {
+        "description": "A pending invitation: never its token.",
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expired": {
+            "title": "Expired",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invited_by": {
+            "format": "uuid",
+            "title": "Invited By",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "invited_by",
+          "created_at",
+          "expires_at",
+          "expired",
+          "can_manage"
+        ],
+        "title": "InvitationListItem",
+        "type": "object"
+      },
+      "InvitationPage": {
+        "description": "A page of pending invitations, newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvitationListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "InvitationPage",
+        "type": "object"
+      },
       "InvitationResponse": {
         "description": "An invitation as its senders see it: never its token.",
         "properties": {
@@ -872,7 +1056,7 @@
         "type": "object"
       },
       "ItemAttachmentList": {
-        "description": "The attachments of an item, oldest first.",
+        "description": "A page of the attachments of an item, oldest first, and the cursor of the next page if any.",
         "properties": {
           "attachments": {
             "items": {
@@ -880,10 +1064,22 @@
             },
             "title": "Attachments",
             "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           }
         },
         "required": [
-          "attachments"
+          "attachments",
+          "next_cursor"
         ],
         "title": "ItemAttachmentList",
         "type": "object"
@@ -1121,6 +1317,109 @@
         "title": "Liveness",
         "type": "object"
       },
+      "MemberListItem": {
+        "description": "One member and what the caller may do with them.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "can_change_role_to": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "title": "Can Change Role To",
+            "type": "array"
+          },
+          "can_remove": {
+            "title": "Can Remove",
+            "type": "boolean"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "account_id",
+          "display_name",
+          "email",
+          "role",
+          "joined_at",
+          "can_change_role_to",
+          "can_remove"
+        ],
+        "title": "MemberListItem",
+        "type": "object"
+      },
+      "MemberPage": {
+        "description": "A page of members, oldest first, with what the caller may do in the organization.",
+        "properties": {
+          "can_invite_roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "title": "Can Invite Roles",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MemberListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "role",
+          "can_invite_roles"
+        ],
+        "title": "MemberPage",
+        "type": "object"
+      },
       "MemberResponse": {
         "description": "A member: the account that holds the place and its role.",
         "properties": {
@@ -1299,6 +1598,77 @@
           "name"
         ],
         "title": "OrganizationDeletion",
+        "type": "object"
+      },
+      "OrganizationLeaving": {
+        "additionalProperties": false,
+        "description": "What the last member of an organization adds to leave it: the name, typed to confirm.",
+        "properties": {
+          "name": {
+            "maxLength": 400,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "OrganizationLeaving",
+        "type": "object"
+      },
+      "OrganizationLimitReachedProblem": {
+        "properties": {
+          "code": {
+            "const": "organization_limit_reached",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/organization-limit-reached",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "OrganizationLimitReachedProblem",
         "type": "object"
       },
       "OrganizationResponse": {
@@ -1566,6 +1936,27 @@
           "request_id"
         ],
         "title": "PreconditionRequiredProblem",
+        "type": "object"
+      },
+      "ProviderSignUpCompleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "terms_version": {
+            "maxLength": 64,
+            "title": "Terms Version",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 1024,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "terms_version"
+        ],
+        "title": "ProviderSignUpCompleteRequest",
         "type": "object"
       },
       "PublicConfig": {
@@ -2309,6 +2700,176 @@
         "summary": "Account Delete"
       }
     },
+    "/api/account/export": {
+      "get": {
+        "description": "The account's current export, or `404` when there is none to show.",
+        "operationId": "account_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResponse"
+                }
+              }
+            },
+            "description": "Where the export stands.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Account Export Get"
+      },
+      "post": {
+        "description": "Ask for the export of the account's data; one at a time, a ready one is replaced.",
+        "operationId": "account_export_request",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResponse"
+                }
+              }
+            },
+            "description": "The export is being generated.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Account Export Request"
+      }
+    },
+    "/api/account/export/download": {
+      "get": {
+        "description": "Send the archive of the account's own export, unless there is none ready or it expired.",
+        "operationId": "account_export_download",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The archive, always as an attachment.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Recent sign-in required"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Account Export Download"
+      }
+    },
     "/api/account/settings": {
       "get": {
         "operationId": "account_settings_get",
@@ -2664,7 +3225,7 @@
         ],
         "responses": {
           "302": {
-            "description": "Always a redirect: to the main page when the person is signed in or has re-authenticated, to the sign-in page otherwise."
+            "description": "Always a redirect: to the main page when the person is signed in or has re-authenticated, to the sign-in methods page after a linking that came back in its session, to the sign-in page otherwise (with a notice when an email was sent to the address the provider announced)."
           },
           "422": {
             "content": {
@@ -2678,6 +3239,64 @@
           }
         },
         "summary": "Callback"
+      }
+    },
+    "/api/auth/oidc/link": {
+      "post": {
+        "operationId": "auth_oidc_start_link",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcAuthorization"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Recent sign-in required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Start Link"
       }
     },
     "/api/auth/oidc/reauthenticate": {
@@ -2764,6 +3383,64 @@
           }
         },
         "summary": "Start Sign In"
+      }
+    },
+    "/api/auth/oidc/sign-up/complete": {
+      "post": {
+        "operationId": "auth_oidc_sign_up_complete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderSignUpCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidLinkProblem"
+                }
+              }
+            },
+            "description": "Invalid link"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Complete"
       }
     },
     "/api/auth/password-reset": {
@@ -3276,7 +3953,28 @@
     },
     "/api/orgs": {
       "post": {
+        "description": "Create an organization: `409` at the account's limit; a key sent again replays the answer.",
         "operationId": "organization_create",
+        "parameters": [
+          {
+            "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3299,7 +3997,7 @@
             "description": "The organization, with the caller as its owner.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3328,15 +4026,55 @@
             },
             "description": "Authentication required"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_in_progress": "#/components/schemas/IdempotencyKeyInProgressProblem",
+                      "organization_limit_reached": "#/components/schemas/OrganizationLimitReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OrganizationLimitReachedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                    }
+                  ],
+                  "title": "Response 409 Organization Create"
+                }
+              }
+            },
+            "description": "Organization limit reached, Request in progress"
+          },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_failed": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    }
+                  ],
+                  "title": "Response 422 Organization Create"
                 }
               }
             },
-            "description": "Validation failed"
+            "description": "Validation failed, Idempotency key reused"
           }
         },
         "summary": "Organization Create"
@@ -3369,7 +4107,7 @@
             "description": "The organization and its version.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3479,7 +4217,7 @@
             "description": "The organization after the change.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3630,7 +4368,7 @@
             "description": "A page of the organization's actions, newest first.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3817,7 +4555,7 @@
             "description": "The file is announced; send its bytes to `upload_url`.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -3935,7 +4673,7 @@
             "description": "The file.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4023,7 +4761,7 @@
             "description": "The file is ready.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4152,7 +4890,7 @@
             "description": "The file's bytes, always as an attachment.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4259,7 +4997,7 @@
             "description": "The content is stored and the file is ready.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4351,8 +5089,121 @@
       }
     },
     "/api/orgs/{organization_id}/invitations": {
+      "get": {
+        "operationId": "organization_invitation_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPage"
+                }
+              }
+            },
+            "description": "A page of the open invitations, newest first.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Organization Invitation List"
+      },
       "post": {
-        "description": "Invite an address: `403` beyond the caller's rights, `409` for a personal organization.",
+        "description": "Invite an address: `403` beyond the caller's rights, `409` for a personal organization.\n\nA key sent again returns the first answer and sends no second email (ADR-0068). It still\ncounts once more against the sending limit, which is counted before the transaction opens.",
         "operationId": "organization_invitation_create",
         "parameters": [
           {
@@ -4363,6 +5214,24 @@
               "format": "uuid",
               "title": "Organization Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -4421,21 +5290,51 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "idempotency_key_in_progress": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                    }
+                  ],
+                  "title": "Response 409 Organization Invitation Create"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Request in progress"
           },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_failed": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    }
+                  ],
+                  "title": "Response 422 Organization Invitation Create"
                 }
               }
             },
-            "description": "Validation failed"
+            "description": "Validation failed, Idempotency key reused"
           },
           "429": {
             "content": {
@@ -4537,7 +5436,7 @@
     },
     "/api/orgs/{organization_id}/invitations/{invitation_id}/resend": {
       "post": {
-        "description": "Send an open invitation again, with a new link and a new time.",
+        "description": "Send an open invitation again, with a new link and a new time.\n\nA key sent again returns the first answer and sends no further email (ADR-0068).",
         "operationId": "organization_invitation_resend",
         "parameters": [
           {
@@ -4558,6 +5457,24 @@
               "format": "uuid",
               "title": "Organization Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -4602,15 +5519,40 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                }
+              }
+            },
+            "description": "Request in progress"
+          },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_failed": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    }
+                  ],
+                  "title": "Response 422 Organization Invitation Resend"
                 }
               }
             },
-            "description": "Validation failed"
+            "description": "Validation failed, Idempotency key reused"
           },
           "429": {
             "content": {
@@ -4711,7 +5653,7 @@
             "description": "A page of the organization's items, in the order asked.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4815,7 +5757,7 @@
             "description": "The item, created by the caller.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4951,7 +5893,7 @@
             "description": "The item is deleted.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5057,7 +5999,7 @@
             "description": "The item.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5177,7 +6119,7 @@
             "description": "The item after the change.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5277,6 +6219,43 @@
               "title": "Organization Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+              "title": "Limit"
+            }
           }
         ],
         "responses": {
@@ -5291,7 +6270,7 @@
             "description": "The item's attachments.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5387,7 +6366,7 @@
             "description": "The file is attached.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5428,11 +6407,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "attachment_limit_reached": "#/components/schemas/AttachmentLimitReachedProblem",
+                      "conflict": "#/components/schemas/ConflictProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AttachmentLimitReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Items Attach File"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Attachment limit reached"
           },
           "422": {
             "content": {
@@ -5488,7 +6482,7 @@
             "description": "The attachment is deleted.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5587,7 +6581,7 @@
             "description": "The file's bytes, always as an attachment.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5650,7 +6644,7 @@
     },
     "/api/orgs/{organization_id}/leave": {
       "post": {
-        "description": "Leave the organization: any member may, except the last owner and from a personal one.",
+        "description": "Leave the organization: any member may, except the last owner and from a personal one.\n\nThe last member leaving deletes the organization, so they send its `name` as for a deletion:\nwithout it, or with another, the answer is `422` on `name` and nothing changes; a proof of identity\nolder than `APP_REAUTHENTICATION_MAX_AGE_SECONDS` is `403 reauthentication_required`.",
         "operationId": "organization_leave",
         "parameters": [
           {
@@ -5664,6 +6658,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OrganizationLeaving"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "The caller has no place in the organization any more."
@@ -5682,11 +6693,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "forbidden": "#/components/schemas/ForbiddenProblem",
+                      "reauthentication_required": "#/components/schemas/ReauthenticationRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Organization Leave"
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "Forbidden, Recent sign-in required"
           },
           "404": {
             "content": {
@@ -5720,6 +6746,121 @@
           }
         },
         "summary": "Organization Leave"
+      }
+    },
+    "/api/orgs/{organization_id}/members": {
+      "get": {
+        "operationId": "organization_member_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The page size: 50 by default, 100 at most; a larger one is capped.",
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPage"
+                }
+              }
+            },
+            "description": "A page of the members, oldest first, with what the caller may do.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Organization Member List"
       }
     },
     "/api/orgs/{organization_id}/members/{account_id}": {
@@ -5766,11 +6907,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "forbidden": "#/components/schemas/ForbiddenProblem",
+                      "reauthentication_required": "#/components/schemas/ReauthenticationRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Organization Member Remove"
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "Forbidden, Recent sign-in required"
           },
           "404": {
             "content": {

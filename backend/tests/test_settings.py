@@ -86,3 +86,57 @@ def test_the_secure_flag_reads_the_four_words_of_the_contract_and_nothing_else(
     monkeypatch.setenv("APP_SESSION_COOKIE_SECURE", "no")
     with pytest.raises(ValidationError):
         load_settings()
+
+
+@pytest.fixture(autouse=True)
+def no_development_storage_folder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`mise` sets the folder of development for every command; these tests choose their own storage."""
+    monkeypatch.delenv("APP_STORAGE_DIRECTORY", raising=False)
+
+
+S3_SETTINGS: dict[str, str | None] = {
+    "storage_s3_bucket": "files",
+    "storage_s3_access_key_id": "key-id",
+    "storage_s3_secret_access_key": "a-secret-key",
+}
+
+
+def test_the_s3_settings_choose_the_s3_storage() -> None:
+    settings = Settings.model_validate({"environment": "test", **S3_SETTINGS})
+
+    assert settings.storage_is_s3()
+    assert settings.storage_s3_region == "us-east-1"
+    assert "a-secret-key" not in repr(settings)
+
+
+def test_no_s3_setting_leaves_the_storage_to_the_folder() -> None:
+    assert not Settings(environment=Environment.TEST).storage_is_s3()
+
+
+@pytest.mark.parametrize(
+    ("values", "named"),
+    [
+        ({"storage_s3_bucket": "files"}, "APP_STORAGE_S3_ACCESS_KEY_ID"),
+        (
+            {**S3_SETTINGS, "storage_s3_secret_access_key": None},
+            "APP_STORAGE_S3_SECRET_ACCESS_KEY",
+        ),
+        ({**S3_SETTINGS, "storage_directory": "files"}, "APP_STORAGE_DIRECTORY"),
+        ({"storage_s3_access_key_id": "key-id"}, "APP_STORAGE_S3_BUCKET"),
+        ({**S3_SETTINGS, "storage_s3_endpoint": "ftp://store"}, "APP_STORAGE_S3_ENDPOINT"),
+        ({**S3_SETTINGS, "storage_s3_endpoint": "https://store/?a=b"}, "APP_STORAGE_S3_ENDPOINT"),
+        ({**S3_SETTINGS, "storage_s3_endpoint": "https://k:s@store"}, "APP_STORAGE_S3_ENDPOINT"),
+        ({**S3_SETTINGS, "storage_s3_endpoint": "https://store/bucket"}, "APP_STORAGE_S3_ENDPOINT"),
+        ({**S3_SETTINGS, "storage_s3_secret_access_key": ""}, "APP_STORAGE_S3_SECRET_ACCESS_KEY"),
+        ({"storage_s3_region": "eu-west-1"}, "APP_STORAGE_S3_BUCKET"),
+        (
+            {**S3_SETTINGS, "storage_s3_endpoint": "http://store", "environment": "production"},
+            "must be https",
+        ),
+    ],
+)
+def test_a_wrong_storage_setting_stops_the_start_naming_the_setting(
+    values: dict[str, str | None], named: str
+) -> None:
+    with pytest.raises(ValueError, match=named):
+        Settings.model_validate({"environment": "test", **values})

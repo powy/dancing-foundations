@@ -39,14 +39,14 @@ from app.core.problem_model import NoParams
 from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
-from app.core.unit_of_work import engine_of, unit_of_work
+from app.core.unit_of_work import engine_of
 from app.platform.audit.api import StoredEvent, list_visible_events
 from app.platform.organizations.context import (
     OrganizationContext,
-    find_organization_context,
     require_organization_context,
 )
 from app.platform.organizations.permissions import Action, can
+from app.platform.organizations.work import Lock, organization_unit_of_work
 
 router = api_router()
 
@@ -115,7 +115,10 @@ def _next_cursor(items: list[StoredEvent], limit: int, context: str) -> str | No
         200: {
             "description": "A page of the organization's actions, newest first.",
             "headers": {
-                "Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}
+                "Cache-Control": {
+                    "description": "`private, no-store`.",
+                    "schema": {"type": "string"},
+                }
             },
         },
         **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED),
@@ -137,14 +140,11 @@ async def organization_activity_list(
     binding = context_hash(ENDPOINT, str(context.organization_id))
     binding = context_hash(ENDPOINT, str(context.organization_id))
     size = clamp_page_size(limit)
-    async with unit_of_work(engine_of(request)) as session:
-        # The membership may have changed since the dependency read it: ask again.
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.AUDIT_READ):
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.AUDIT_READ):
             return problem(FORBIDDEN, headers=NO_STORE)
         # The cursor is read after the permission: a refused caller learns nothing, not even this.
         after = None if cursor is None else decode_cursor(cursor, binding)

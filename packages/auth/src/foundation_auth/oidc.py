@@ -50,6 +50,7 @@ ALGORITHMS: Final = [
 class Purpose(StrEnum):
     SIGN_IN = "sign_in"
     REAUTHENTICATE = "reauthenticate"
+    LINK = "link"
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ def authorization_url(
         "code_challenge": create_s256_code_challenge(started.code_verifier),
         "code_challenge_method": "S256",
     }
-    if purpose is Purpose.REAUTHENTICATE:
+    if purpose is not Purpose.SIGN_IN:
         parameters["prompt"] = "login"
         parameters["max_age"] = str(int(max_age.total_seconds()))
     separator = "&" if "?" in provider.authorization_endpoint else "?"
@@ -126,6 +127,8 @@ class Identity:
 
     subject: str
     email: str | None
+    # The provider's `email_verified` claim: true only for the boolean `true`. Still a claim.
+    email_verified: bool
     auth_time: dt.datetime | None
 
 
@@ -200,6 +203,7 @@ def validate_id_token(
     return Identity(
         subject=subject,
         email=email if isinstance(email, str) else None,
+        email_verified=claims.get("email_verified") is True,
         auth_time=_instant(claims.get("auth_time")),
     )
 
