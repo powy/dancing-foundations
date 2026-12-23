@@ -3,12 +3,13 @@
 It makes one call, `POST /emails`, and maps the answer to the transport's vocabulary:
 
 - `2xx`: `Delivered`.
-- `400` and `422`: the provider judged this message and refused it for good: `Refused`.
+- `400` and `422`: the provider judged this message and refused it for good: `Refused`, unless the
+  `422` names our own sender address (`invalid_from_address`), which raises.
 - `429`, `5xx`, a network failure, a timeout: transient, `EmailSendError`. The adapter itself retries
   a network failure and `500`, `502`, `503` and `504` a bounded number of times, inside one total
   deadline. A `429` is not retried here: the sending task's own backoff (5 seconds and more) is the
   wait, so the adapter never hammers a provider that asked for less.
-- `401`, `403` and any other answer: the key, the sender's domain or our request is wrong, which
+- `401`, `403`, `409` and any other answer: the key, the sender's domain or our request is wrong, which
   no retry fixes but a person can: `EmailSendError`, so the task retries, then fails loudly.
 
 Retrying a send is harmless: every call carries the email's identifier as its `Idempotency-Key`,
@@ -20,7 +21,6 @@ transaction (rule 4): the sending task reads, closes, calls, then writes.
 """
 
 import asyncio
-import logging
 from dataclasses import dataclass, field
 
 import httpx
@@ -28,19 +28,19 @@ import stamina
 
 from app.core.email_transport import Delivered, Email, EmailSendError, Refused
 
-logger = logging.getLogger(__name__)
-
 SEND_PATH = "/emails"
 ATTEMPTS = 3
 # Retried inside the adapter (ADR-0065 rule 4). Not 429: see the module's text.
 RETRIED_STATUSES = frozenset({500, 502, 503, 504})
-# Statuses where the provider judged the message itself: bad parameters, or a payload that does
-# not match an earlier one under the same key.
+# Statuses where the provider judged the message itself: bad parameters. A `409` (the same key
+# in use, or reused with another payload) is not a verdict: it raises and the task tries again.
 REFUSED_STATUSES = frozenset({400, 422})
+# A `422` that names our own configuration, not the message: it raises, so it is retried and then
+# fails loudly instead of ending every email as refused.
+CONFIGURATION_ERRORS = frozenset({"invalid_from_address"})
 # One call, every attempt and wait together, lasts at most this many times the timeout of one
 # request (ADR-0065 rule 3): a provider that drips bytes cannot hold the task.
 DEADLINE_FACTOR = 3
-MAX_CONNECTIONS = 10
 
 
 class _TransientError(Exception):
@@ -77,7 +77,6 @@ class ResendEmailSender:
         async with httpx.AsyncClient(
             base_url=self.base_url,
             timeout=httpx.Timeout(self.timeout_seconds),
-            limits=httpx.Limits(max_connections=MAX_CONNECTIONS),
             # A redirect would carry the key to an address we did not choose.
             follow_redirects=False,
             transport=self.transport,
@@ -89,7 +88,7 @@ class ResendEmailSender:
             except httpx.HTTPError as error:
                 # Only the type: a message can hold the address (ADR-0050).
                 raise EmailSendError(f"the email provider failed: {type(error).__name__}") from None
-        return self._outcome(response.status_code, email)
+        return _outcome(response)
 
     @stamina.retry(on=_is_transient, attempts=ATTEMPTS, timeout=None)
     async def _post(self, client: httpx.AsyncClient, email: Email) -> httpx.Response:
@@ -112,21 +111,28 @@ class ResendEmailSender:
             "to": [email.recipient],
             "subject": email.subject,
             "text": email.text,
-            # The same identifier on every attempt, as with SMTP's Message-ID (ADR-0052).
-            "headers": {
-                "Message-ID": f"<{email.identifier}@{self.from_address.rpartition('@')[2]}>"
-            },
         }
         if email.html is not None:
             body["html"] = email.html
         return body
 
-    def _outcome(self, status: int, email: Email) -> Delivered | Refused:
-        if 200 <= status < 300:  # noqa: PLR2004 - the HTTP success class
-            return Delivered()
-        if status in REFUSED_STATUSES:
-            logger.warning("the email provider refused email %s for good", email.identifier)
-            return Refused()
-        if status in {401, 403}:
-            logger.error("the email provider refused our key or our sender (%s)", status)
-        raise EmailSendError(f"the email provider answered {status}")
+
+def _outcome(response: httpx.Response) -> Delivered | Refused:
+    if response.is_success:
+        return Delivered()
+    if (
+        response.status_code in REFUSED_STATUSES
+        and _error_name(response) not in CONFIGURATION_ERRORS
+    ):
+        return Refused()
+    # Only the status: what the provider wrote can hold the address (ADR-0050, ADR-0083).
+    raise EmailSendError(f"the email provider answered {response.status_code}")
+
+
+def _error_name(response: httpx.Response) -> str | None:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    name = body.get("name") if isinstance(body, dict) else None
+    return name if isinstance(name, str) else None

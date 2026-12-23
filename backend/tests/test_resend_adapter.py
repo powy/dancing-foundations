@@ -41,7 +41,7 @@ EMAIL = Email(
 @pytest.fixture(autouse=True)
 def no_waiting_between_retries() -> Iterator[None]:
     # The retries happen, immediately: stamina's test mode keeps them and drops the backoff.
-    stamina.set_testing(True, attempts=ATTEMPTS)
+    stamina.set_testing(True, attempts=100, cap=True)
     yield
     stamina.set_testing(False)
 
@@ -81,7 +81,6 @@ def test_a_send_posts_the_message_with_the_key_and_an_idempotency_key() -> None:
         "subject": "Welcome",
         "text": "Hello",
         "html": "<p>Hello</p>",
-        "headers": {"Message-ID": f"<{EMAIL.identifier}@dancing.test>"},
     }
 
 
@@ -167,11 +166,24 @@ def test_a_network_failure_is_retried_and_names_only_its_type() -> None:
 
 
 def test_a_timeout_of_one_call_is_an_error() -> None:
+    calls: list[int] = []
+
     def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
         message = "slow"
         raise httpx.ReadTimeout(message)
 
     with pytest.raises(EmailSendError, match="ReadTimeout"):
+        send(sender_for(handle))
+
+    assert len(calls) == ATTEMPTS
+
+
+def test_a_422_about_our_own_sender_address_is_an_error_not_a_refusal() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"name": "invalid_from_address", "message": "x"})
+
+    with pytest.raises(EmailSendError, match="422"):
         send(sender_for(handle))
 
 

@@ -470,10 +470,11 @@ class Settings(BaseSettings):
             message = "APP_EMAIL_PROVIDER=resend needs APP_EMAIL_RESEND_API_KEY"
             raise ValueError(message)
         try:
-            scheme = urlsplit(self.email_resend_base_url).scheme
+            parts = urlsplit(self.email_resend_base_url)
         except ValueError:
-            scheme = ""
-        if scheme not in {"http", "https"}:
+            parts = urlsplit("")
+        scheme = parts.scheme
+        if scheme not in {"http", "https"} or not parts.netloc:
             message = "APP_EMAIL_RESEND_BASE_URL must be an http or https address"
             raise ValueError(message)
         # The key travels in every call: never in clear in production.

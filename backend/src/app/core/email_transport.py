@@ -55,7 +55,7 @@ class EmailSendError(Exception):
 
 
 class EmailNotConfiguredError(EmailSendError):
-    """No mail server is configured (`APP_EMAIL_SMTP_HOST`)."""
+    """No sender is configured: no SMTP host (`APP_EMAIL_SMTP_HOST`), or no Resend key."""
 
 
 class EmailSender(Protocol):
