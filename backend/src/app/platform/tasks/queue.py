@@ -5,11 +5,13 @@ written with the driver connection of the caller's session, so it is part of the
 transaction (ADR-0053). The worker is the one place that opens a pool: `run_worker`.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Any, cast
 
 from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
 from procrastinate.exceptions import AlreadyEnqueued
+from procrastinate.manager import JobManager
 from psycopg import AsyncConnection
 from psycopg.pq import TransactionStatus
 from sqlalchemy import make_url, text
@@ -84,6 +86,24 @@ async def run_worker(database_url: str, *, shutdown_graceful_timeout: float) -> 
     with app.replace_connector(connector) as worker_app:
         async with worker_app.open_async():
             await worker_app.run_worker_async(shutdown_graceful_timeout=shutdown_graceful_timeout)
+
+
+@asynccontextmanager
+async def open_job_manager(database_url: str) -> AsyncIterator[JobManager]:
+    """The engine's job manager on its own pool, for the operations commands; closed on exit.
+
+    Retrying or canceling a job goes through the engine's own functions, never its tables
+    (ADR-0074, point 4). The pool is small: a command does one thing and ends.
+    """
+    connector = PsycopgConnector(
+        conninfo=_worker_conninfo(database_url),
+        kwargs={"options": UTC_CONNECTION_OPTIONS},
+        min_size=1,
+        max_size=2,
+    )
+    with app.replace_connector(connector) as operations_app:
+        async with operations_app.open_async():
+            yield operations_app.job_manager
 
 
 def register_handler(
