@@ -64,6 +64,7 @@ def test_the_stack_runs_the_application_behind_a_proxy_with_a_database_and_the_s
         "migrate",
         "api",
         "worker",
+        "storage",
         "proxy",
         "playwright",
     }
@@ -77,13 +78,21 @@ def test_the_worker_is_the_image_of_the_api_run_after_the_migration_with_its_set
     assert worker["image"] == api["image"]
     assert worker["command"] == ["python", "-m", "app.worker"]
     # The application's role, the same URL as the API's, the public address (it writes the
-    # confirmation of an account's deletion) and no setting that changes the environment: the
-    # worker runs as production does (ADR-0034).
+    # confirmation of an account's deletion), the API's storage (it generates the data exports the
+    # API serves) and no setting that changes the environment: the worker runs as production does
+    # (ADR-0034).
     assert worker["environment"] == {
         "APP_DATABASE_URL": api["environment"]["APP_DATABASE_URL"],
         "APP_PUBLIC_URL": api["environment"]["APP_PUBLIC_URL"],
+        "APP_STORAGE_DIRECTORY": api["environment"]["APP_STORAGE_DIRECTORY"],
+        "APP_STORAGE_SIGNING_SECRET": api["environment"]["APP_STORAGE_SIGNING_SECRET"],
     }
-    assert worker["depends_on"] == {"migrate": {"condition": "service_completed_successfully"}}
+    assert worker["depends_on"] == {
+        "migrate": {"condition": "service_completed_successfully"},
+        "storage": {"condition": "service_completed_successfully"},
+    }
+    # One volume, the same folder, in both: the worker's archive is what the API downloads.
+    assert worker["volumes"] == api["volumes"]
     assert "ports" not in worker
 
 
@@ -249,6 +258,7 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
         path.name for path in (repository_root / "e2e/tests").iterdir() if path.is_file()
     ) == [
         "account-deletion.spec.ts",
+        "data-export.spec.ts",
         "item-attachments.spec.ts",
         "items-concurrency.spec.ts",
         "items-pages.spec.ts",

@@ -12,6 +12,7 @@ from typing import Final
 from sqlalchemy import delete, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from foundation_auth.activity import record_activity
 from foundation_auth.sessions import SessionLifetimes
 from foundation_auth.tables import sessions
 from foundation_auth.tokens import IssuedToken, hash_token, issue_token
@@ -48,6 +49,8 @@ async def start_session(
             expires_at=expires_at,
         )
     )
+    # A sign-in is activity: it also cancels a warning of inactivity (C08).
+    await record_activity(session, account_id, now)
     return StartedSession(token=token, expires_at=expires_at)
 
 
