@@ -153,12 +153,13 @@ def test_the_provider_is_built_with_the_settings_sampler() -> None:
         ("OTEL_TRACES_SAMPLER_ARG", "1.5"),
         ("OTEL_TRACES_SAMPLER_ARG", "-0.1"),
         ("OTEL_TRACES_SAMPLER_ARG", "lots"),
+        ("OTEL_TRACES_SAMPLER_ARG", "nan"),
     ],
 )
-def test_an_invalid_sampler_setting_stops_the_start(
+def test_an_invalid_sampler_setting_stops_the_start_naming_the_setting(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str
 ) -> None:
     monkeypatch.setenv(name, value)
 
-    with pytest.raises(ValidationError):
-        Settings()
+    with pytest.raises(ValidationError, match=rf"{name}\n"):
+        Settings(environment=Environment.TEST)

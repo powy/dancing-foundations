@@ -261,11 +261,10 @@ class Settings(BaseSettings):
         # As the OpenTelemetry specification: an empty value is unset, a name ignores case.
         if not isinstance(value, str):
             return value
-        defaults: dict[str | None, object] = {
-            "otel_traces_sampler": "parentbased_always_on",
-            "otel_traces_sampler_arg": 1.0,
-        }
-        return value.strip().lower() or defaults[info.field_name]
+        if info.field_name is None:
+            return value
+        default: object = cls.model_fields[info.field_name].default
+        return value.strip().lower() or default
 
     @field_validator("enabled_locales", mode="before")
     @classmethod
