@@ -188,6 +188,13 @@ def test_the_last_failed_attempt_is_reported_with_the_events_identifier_only(
     assert errors_of(TaskRun(attempt=1, is_last_attempt=False)) == []
     (message,) = errors_of(TaskRun(attempt=5, is_last_attempt=True))
     assert str(event_id) in message
+
+    async def failing(*_: object) -> bool:
+        raise RuntimeError(address)
+
+    # Nothing of the error is copied: it may hold what the event held.
+    monkeypatch.setattr("app.platform.webhooks.tasks.process_event", failing)
+    (message,) = errors_of(TaskRun(attempt=5, is_last_attempt=True))
     assert address not in message
 
     async def aborted(*_: object) -> bool:
@@ -381,9 +388,9 @@ def test_an_account_being_deleted_is_not_marked(
 def test_the_signature_is_checked_on_the_bytes_received_and_those_are_stored(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
-    # Compact separators and a `é` escape: `json.dumps(json.loads(body))` writes other bytes.
+    # Compact separators but one space, and a `é` escape: `json.dumps(json.loads(body))` writes other bytes.
     body = (
-        b'{"type":"email.bounced","created_at":"2026-12-21T10:00:00+00:00",'
+        b'{"type": "email.bounced","created_at":"2026-12-21T10:00:00+00:00",'
         b'"data":{"to":["caf\\u00e9@example.org"],"bounce":{"type":"Permanent"}}}'
     )
     assert json.dumps(json.loads(body)).encode() != body

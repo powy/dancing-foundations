@@ -279,9 +279,15 @@ def test_the_webhook_purge_takes_an_event_whose_processing_was_given_up(
 ) -> None:
     add_webhook_event(cloned_database, received=OLD, processed=None, job=job)
     add_webhook_event(cloned_database, received=RECENT, processed=None, job=job)
+    # Its own job decides, not another event's.
+    add_webhook_event(cloned_database, received="90 days", processed=None, job="todo")
 
     assert run_purge(cloned_database, "purge_webhook_events_in_batches") == 1
-    assert count(cloned_database, "webhook_events") == 1
+    assert count(cloned_database, "webhook_events") == 2
+    assert owner_query(
+        cloned_database,
+        "SELECT count(*) FROM webhook_events WHERE received_at < now() - interval '60 days'",
+    ) == [(1,)]
 
 
 def test_the_mark_purge_takes_only_a_mark_whose_address_the_account_no_longer_has(
@@ -299,6 +305,13 @@ def test_the_mark_purge_takes_only_a_mark_whose_address_the_account_no_longer_ha
     owner_query(
         cloned_database,
         f"UPDATE accounts SET email = 'x{new_id()}@example.org' WHERE id = '{moved}'",  # noqa: S608
+    )
+    # Another account has taken the former address: the mark is still not of its own account's.
+    taker, _ = create_account(cloned_database)
+    owner_query(
+        cloned_database,
+        "UPDATE accounts SET email = mark.address FROM email_deliverability AS mark"  # noqa: S608
+        f" WHERE mark.account_id = '{moved}' AND accounts.id = '{taker}'",
     )
 
     assert run_purge(cloned_database, "purge_stale_deliverability_marks_in_batches") == 1

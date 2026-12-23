@@ -175,6 +175,13 @@ def test_every_table_the_registry_purges_after_a_delay_has_its_scheduled_task() 
         }, table
 
 
+def test_the_registry_names_the_task_that_removes_the_marks_of_former_addresses() -> None:
+    entry = RETENTION_REGISTRY["email_deliverability"]
+
+    assert isinstance(entry, Permanent)
+    assert f"`{purges.PURGE_STALE_DELIVERABILITY_MARKS}`" in entry.lifecycle
+
+
 def test_the_registry_names_the_tasks_that_warn_and_delete_the_inactive_accounts() -> None:
     entry = RETENTION_REGISTRY["accounts"]
 
