@@ -55,6 +55,10 @@ def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_dec
         "membership.left",
         "account.deletion_requested",
         "account.deletion_completed",
+        "account.deletion_failed",
+        "export.requested",
+        "export.completed",
+        "export.failed",
     }
 
 
@@ -65,6 +69,7 @@ def test_only_what_no_one_organization_owns_is_hidden_from_customers() -> None:
         "organization.deleted",
         "account.deletion_requested",
         "account.deletion_completed",
+        "account.deletion_failed",
     }
 
 
