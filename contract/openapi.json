@@ -1533,6 +1533,77 @@
         "title": "OrganizationDeletion",
         "type": "object"
       },
+      "OrganizationLeaving": {
+        "additionalProperties": false,
+        "description": "What the last member of an organization adds to leave it: the name, typed to confirm.",
+        "properties": {
+          "name": {
+            "maxLength": 400,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "OrganizationLeaving",
+        "type": "object"
+      },
+      "OrganizationLimitReachedProblem": {
+        "properties": {
+          "code": {
+            "const": "organization_limit_reached",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/organization-limit-reached",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "OrganizationLimitReachedProblem",
+        "type": "object"
+      },
       "OrganizationResponse": {
         "description": "An organization as the caller sees it: its name is `null` for a personal one.",
         "properties": {
@@ -3666,7 +3737,28 @@
     },
     "/api/orgs": {
       "post": {
+        "description": "Create an organization: `409` at the account's limit; a key sent again replays the answer.",
         "operationId": "organization_create",
+        "parameters": [
+          {
+            "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3718,15 +3810,55 @@
             },
             "description": "Authentication required"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_in_progress": "#/components/schemas/IdempotencyKeyInProgressProblem",
+                      "organization_limit_reached": "#/components/schemas/OrganizationLimitReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OrganizationLimitReachedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                    }
+                  ],
+                  "title": "Response 409 Organization Create"
+                }
+              }
+            },
+            "description": "Organization limit reached, Request in progress"
+          },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_failed": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    }
+                  ],
+                  "title": "Response 422 Organization Create"
                 }
               }
             },
-            "description": "Validation failed"
+            "description": "Validation failed, Idempotency key reused"
           }
         },
         "summary": "Organization Create"
@@ -4855,7 +4987,7 @@
         "summary": "Organization Invitation List"
       },
       "post": {
-        "description": "Invite an address: `403` beyond the caller's rights, `409` for a personal organization.",
+        "description": "Invite an address: `403` beyond the caller's rights, `409` for a personal organization.\n\nA key sent again returns the first answer and sends no second email (ADR-0068). It still\ncounts once more against the sending limit, which is counted before the transaction opens.",
         "operationId": "organization_invitation_create",
         "parameters": [
           {
@@ -4866,6 +4998,24 @@
               "format": "uuid",
               "title": "Organization Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -4924,21 +5074,51 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "idempotency_key_in_progress": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                    }
+                  ],
+                  "title": "Response 409 Organization Invitation Create"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Request in progress"
           },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_failed": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    }
+                  ],
+                  "title": "Response 422 Organization Invitation Create"
                 }
               }
             },
-            "description": "Validation failed"
+            "description": "Validation failed, Idempotency key reused"
           },
           "429": {
             "content": {
@@ -5040,7 +5220,7 @@
     },
     "/api/orgs/{organization_id}/invitations/{invitation_id}/resend": {
       "post": {
-        "description": "Send an open invitation again, with a new link and a new time.",
+        "description": "Send an open invitation again, with a new link and a new time.\n\nA key sent again returns the first answer and sends no further email (ADR-0068).",
         "operationId": "organization_invitation_resend",
         "parameters": [
           {
@@ -5061,6 +5241,24 @@
               "format": "uuid",
               "title": "Organization Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -5105,15 +5303,40 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdempotencyKeyInProgressProblem"
+                }
+              }
+            },
+            "description": "Request in progress"
+          },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "idempotency_key_reused": "#/components/schemas/IdempotencyKeyReusedProblem",
+                      "validation_failed": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationFailedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedProblem"
+                    }
+                  ],
+                  "title": "Response 422 Organization Invitation Resend"
                 }
               }
             },
-            "description": "Validation failed"
+            "description": "Validation failed, Idempotency key reused"
           },
           "429": {
             "content": {
@@ -6153,7 +6376,7 @@
     },
     "/api/orgs/{organization_id}/leave": {
       "post": {
-        "description": "Leave the organization: any member may, except the last owner and from a personal one.",
+        "description": "Leave the organization: any member may, except the last owner and from a personal one.\n\nThe last member leaving deletes the organization, so they send its `name` as for a deletion:\nwithout it, or with another, the answer is `422` on `name` and nothing changes; a proof of identity\nolder than `APP_REAUTHENTICATION_MAX_AGE_SECONDS` is `403 reauthentication_required`.",
         "operationId": "organization_leave",
         "parameters": [
           {
@@ -6167,6 +6390,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OrganizationLeaving"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "The caller has no place in the organization any more."
@@ -6185,11 +6425,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "forbidden": "#/components/schemas/ForbiddenProblem",
+                      "reauthentication_required": "#/components/schemas/ReauthenticationRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Organization Leave"
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "Forbidden, Recent sign-in required"
           },
           "404": {
             "content": {
@@ -6384,11 +6639,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "forbidden": "#/components/schemas/ForbiddenProblem",
+                      "reauthentication_required": "#/components/schemas/ReauthenticationRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Organization Member Remove"
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "Forbidden, Recent sign-in required"
           },
           "404": {
             "content": {

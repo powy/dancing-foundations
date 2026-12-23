@@ -263,7 +263,10 @@ def test_a_refused_departure_records_nothing(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     owner_id, address = create_account(cloned_database)
-    organization_id = team_organization(cloned_database, [(owner_id, "owner")])
+    member_id, _ = create_account(cloned_database)
+    organization_id = team_organization(
+        cloned_database, [(owner_id, "owner"), (member_id, "member")]
+    )
     sign_in(api, address)
 
     assert api.post(f"{ORGANIZATIONS}/{organization_id}/leave").status_code == 409

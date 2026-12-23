@@ -168,6 +168,9 @@ class Settings(BaseSettings):
     email_change_link_lifetime_seconds: PositiveInt = 30 * 60
     # The link of an invitation to an organization (C11: for example 7 days). It needs `public_url`.
     invitation_lifetime_seconds: PositiveInt = 7 * 24 * 3600
+    # How many team organizations one account may belong to, the ones it created and the ones it
+    # joined (C11); the personal organization does not count.
+    max_organizations_per_account: Annotated[int, Field(ge=1, le=1000)] = 20
     # Kept out of the representation: a setting named for passwords never shows (ADR-0050).
     password_minimum_length: Annotated[int, Field(ge=8, le=128, repr=False)] = (
         DEFAULT_MINIMUM_LENGTH
