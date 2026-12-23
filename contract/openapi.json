@@ -6421,11 +6421,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "forbidden": "#/components/schemas/ForbiddenProblem",
+                      "reauthentication_required": "#/components/schemas/ReauthenticationRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReauthenticationRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Organization Member Remove"
                 }
               }
             },
-            "description": "Forbidden"
+            "description": "Forbidden, Recent sign-in required"
           },
           "404": {
             "content": {

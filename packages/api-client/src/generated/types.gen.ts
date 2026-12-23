@@ -3514,9 +3514,15 @@ export type OrganizationMemberRemoveErrors = {
      */
     401: UnauthenticatedProblem;
     /**
-     * Forbidden
+     * Response 403 Organization Member Remove
+     *
+     * Forbidden, Recent sign-in required
      */
-    403: ForbiddenProblem;
+    403: ({
+        code: 'forbidden';
+    } & ForbiddenProblem) | ({
+        code: 'reauthentication_required';
+    } & ReauthenticationRequiredProblem);
     /**
      * Not found
      */
