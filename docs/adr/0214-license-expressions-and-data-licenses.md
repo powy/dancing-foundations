@@ -1,4 +1,4 @@
-# ADR-0214: How the license expression with an exception and a data license are settled
+# ADR-0214: How the license expression with an exception, a data license and the psycopg pool are settled
 
 - **Status:** Proposed
 - **Date:** 2026-12-21
