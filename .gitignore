@@ -22,4 +22,6 @@ e2e/test-results/
 # The backend's test report, read by the case coverage check (CTR-R13)
 backend/junit-report.xml
 packages/auth/junit-report.xml
+
+# The fuzzing run's JUnit report, kept by its workflow on a failure (CTR-R32)
 fuzzing-reports/
