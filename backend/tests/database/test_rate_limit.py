@@ -71,7 +71,6 @@ def settings_for(database: ClonedDatabase, **changes: object) -> Settings:
             "environment": Environment.TEST,
             "database_url": SecretStr(database.application_url),
             "public_url": PUBLIC_URL,
-            "enabled_flags": frozenset({"sign_up"}),
             "argon2_memory_kib": 64,
             "argon2_time_cost": 1,
             "session_cookie_name": "session",

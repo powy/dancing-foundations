@@ -112,8 +112,6 @@ from app.platform.organizations.work import Lock, organization_unit_of_work
 
 MAX_NAME_LENGTH = 100
 
-# No release flag: creating an organization needs a session, and only sign-up (behind `sign_up`)
-# makes an account.
 router = api_router()
 
 # A name is what a person typed, without the spaces around it, and never empty.

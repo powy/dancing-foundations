@@ -70,8 +70,7 @@ from app.platform.organizations.api import (
     require_organization_context,
 )
 
-# No release flag: every route needs a session and a membership, and an account exists only through
-# sign-up, which is behind the flag `sign_up`. Only the routes that write lock the membership; the
+# Every route needs a session and a membership. Only the routes that write lock the membership; the
 # reads, like the activity page's, take the plain check.
 router = api_router()
 

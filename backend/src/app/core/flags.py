@@ -49,13 +49,7 @@ class FlagDefinition:
 
 
 # Append a definition here, never elsewhere.
-# FLAG-CLEANUP(sign_up): remove this flag when the pages of sign-up, sign-in and the personal organization are built.
-SIGN_UP = FlagDefinition(
-    name="sign_up",
-    description="Sign-up by email: its routes answer 404 until the pages and the personal organization exist",
-    reference="docs/default-content.md#c02--account-and-authentication-flows",
-)
-FLAGS: tuple[FlagDefinition, ...] = (SIGN_UP,)
+FLAGS: tuple[FlagDefinition, ...] = ()
 
 
 def variable_name(definition: FlagDefinition) -> str:
