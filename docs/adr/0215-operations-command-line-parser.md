@@ -1,4 +1,4 @@
-# ADR-0214: The operations commands are parsed with `argparse`
+# ADR-0215: The operations commands are parsed with `argparse`
 
 - **Status:** Proposed
 - **Date:** 2026-12-22
