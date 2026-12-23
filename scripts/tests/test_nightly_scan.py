@@ -48,6 +48,10 @@ def steps_running(job: dict[str, Any], command: str) -> list[dict[str, Any]]:
     return [step for step in job["steps"] if command in str(step.get("run", ""))]
 
 
+def steps_using(job: dict[str, Any], action: str) -> list[dict[str, Any]]:
+    return [step for step in job["steps"] if step.get("uses", "").startswith(f"{action}@")]
+
+
 def test_it_runs_each_night_and_by_hand_only(workflow: dict[Any, Any]) -> None:
     # PyYAML reads the key `on` as the boolean true.
     triggers = workflow[True]
@@ -70,10 +74,22 @@ def test_nothing_runs_until_the_repository_variable_turns_it_on(workflow: dict[A
     assert jobs["report"]["if"] == "${{ !cancelled() && needs.scan.result != 'skipped' }}"
 
 
-@pytest.mark.parametrize("scan", ["dependencies", "image"])
+SCAN_COMMANDS = {
+    "dependencies": "mise run scan:dependencies",
+    "image": "mise run scan:image",
+    # The image scanner does not read the dates of its exceptions: this check does.
+    "exceptions": "uv run --locked --no-dev --project scripts python -m repo_checks.exception_dates .",
+}
+
+
+def test_every_scan_is_in_the_issue(workflow: dict[Any, Any]) -> None:
+    assert set(SCANS) == set(SCAN_COMMANDS) == set(workflow["jobs"]["scan"]["outputs"])
+
+
+@pytest.mark.parametrize("scan", SCAN_COMMANDS)
 def test_each_scan_is_the_command_of_the_pull_requests(workflow: dict[Any, Any], scan: str) -> None:
     job = workflow["jobs"]["scan"]
-    steps = steps_running(job, f"mise run scan:{scan}")
+    steps = steps_running(job, SCAN_COMMANDS[scan])
 
     assert len(steps) == 1
     # Each scan runs even when another failed, and `bash` keeps the scanner's failure in a pipe.
@@ -83,19 +99,17 @@ def test_each_scan_is_the_command_of_the_pull_requests(workflow: dict[Any, Any],
     # The names the report reads: the file of the output, and the outcome of the step.
     assert steps[0]["run"].splitlines() == [
         "mkdir -p nightly-scan",
-        f"mise run scan:{scan} 2>&1 | tee nightly-scan/{scan}.txt",
+        f"{SCAN_COMMANDS[scan]} 2>&1 | tee nightly-scan/{scan}.txt",
     ]
     assert job["outputs"][scan] == f"${{{{ steps.{steps[0]['id']}.outcome }}}}"
-    assert scan in SCANS
 
 
 def test_the_image_is_built_before_it_is_scanned(workflow: dict[Any, Any]) -> None:
-    builds = steps_running(workflow["jobs"]["scan"], "mise run build:image")
-    commands = [str(step.get("run", "")) for step in workflow["jobs"]["scan"]["steps"]]
-    build = next(i for i, command in enumerate(commands) if "mise run build:image" in command)
-    scan = next(i for i, command in enumerate(commands) if "mise run scan:image" in command)
+    job = workflow["jobs"]["scan"]
+    builds = steps_running(job, "mise run build:image")
+    scans = steps_running(job, "mise run scan:image")
 
-    assert build < scan
+    assert job["steps"].index(builds[0]) < job["steps"].index(scans[0])
     # A finding in the dependencies must not hide those of the image.
     assert [step["if"] for step in builds] == ["${{ !cancelled() }}"]
 
@@ -114,8 +128,19 @@ def test_the_scanners_get_no_write_access_and_the_writing_job_runs_no_scanner(
     assert len(steps_running(jobs["report"], "python -m repo_checks.nightly_scan")) == 1
 
 
-def steps_using(job: dict[str, Any], action: str) -> list[dict[str, Any]]:
-    return [step for step in job["steps"] if step.get("uses", "").startswith(f"{action}@")]
+def test_a_scan_that_hangs_fails_alone_and_is_reported(workflow: dict[Any, Any]) -> None:
+    # A job that reaches its own limit is canceled, and what the scans printed is lost.
+    job = workflow["jobs"]["scan"]
+    limits = [step["timeout-minutes"] for step in job["steps"] if "run" in step]
+
+    assert sum(limits) < job["timeout-minutes"]
+
+
+def test_an_old_run_started_again_reads_the_current_main(workflow: dict[Any, Any]) -> None:
+    # Its own commit is the old one: scanning it would close or rewrite the current issue.
+    for job in workflow["jobs"].values():
+        checkouts = steps_using(job, "actions/checkout")
+        assert [checkout["with"]["ref"] for checkout in checkouts] == ["main"]
 
 
 def test_what_a_failed_scan_printed_reaches_the_issue(workflow: dict[Any, Any]) -> None:
@@ -226,6 +251,17 @@ def test_the_output_stays_inside_its_block() -> None:
     assert len(fences) == 2
 
 
+def test_a_long_run_of_backticks_does_not_make_the_issue_too_long() -> None:
+    hostile = ScanReport("Dependencies", has_passed=False, output="`" * 60_000 + "\nthe finding")
+
+    body = issue_body([hostile] * len(SCANS), RUN_URL)
+
+    assert len(body) <= ISSUE_BODY_LIMIT
+    assert body.count("the finding") == len(SCANS)
+    fences = [line for line in body.splitlines() if re.fullmatch(r"`{21}(text)?", line)]
+    assert len(fences) == 2 * len(SCANS)
+
+
 def test_the_colors_of_the_terminal_are_removed() -> None:
     colored = ScanReport("Dependencies", has_passed=False, output="\x1b[31mERROR\x1b[0m failed")
 
@@ -237,10 +273,10 @@ def test_a_long_output_keeps_its_end_and_fits_the_limit_of_github() -> None:
     long_output = "summary\n" + "row\n" * 60_000 + "the last finding"
     long_report = ScanReport("Dependencies", has_passed=False, output=long_output)
 
-    body = issue_body([long_report, long_report], RUN_URL)
+    body = issue_body([long_report] * len(SCANS), RUN_URL)
 
     assert len(body) <= ISSUE_BODY_LIMIT
-    assert body.count("the last finding") == 2
+    assert body.count("the last finding") == len(SCANS)
     assert "summary" not in body
     assert "cut" in body
 
@@ -277,29 +313,69 @@ def test_only_a_success_counts_as_passed(tmp_path: Path) -> None:
     assert [(report.has_passed, report.output) for report in reports] == [
         (False, None),
         (False, "CVE-2026-0001"),
+        (False, None),
     ]
     for outcome in ("", "skipped", "cancelled"):
-        reports = scan_reports({"dependencies": outcome, "image": outcome}, tmp_path)
+        reports = scan_reports(dict.fromkeys(SCANS, outcome), tmp_path)
         assert not any(report.has_passed for report in reports)
-    both_passed = {"dependencies": "success", "image": "success"}
-    assert all(report.has_passed for report in scan_reports(both_passed, tmp_path))
+    every_scan_passed = dict.fromkeys(SCANS, "success")
+    assert all(report.has_passed for report in scan_reports(every_scan_passed, tmp_path))
+
+
+class GitHub:
+    """Stands for the two functions that reach GitHub: the open issues it holds, what it is sent."""
+
+    def __init__(self, open_issues: list[dict[str, Any]]) -> None:
+        self.open_issues = open_issues
+        self.reads: list[list[str]] = []
+        self.sent: list[Call] = []
+
+    def pages(self, arguments: list[str], _field: str | None) -> list[dict[str, Any]]:
+        self.reads.append(arguments)
+        return self.open_issues
+
+
+def run_the_command(
+    monkeypatch: pytest.MonkeyPatch,
+    github: GitHub,
+    outputs_folder: Path,
+    outcomes: dict[str, str],
+) -> int:
+    monkeypatch.setattr(nightly_scan, "pages", github.pages)
+    monkeypatch.setattr(nightly_scan, "send", github.sent.append)
+    environment = {"NEEDS": needs_with(outcomes), "REPOSITORY": REPOSITORY, "RUN_URL": RUN_URL}
+    return main([str(outputs_folder)], environment)
 
 
 def test_the_command_sends_the_calls_for_what_the_scans_left(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sent: list[Call] = []
-    monkeypatch.setattr(nightly_scan, "pages", lambda _arguments, _field: [])
-    monkeypatch.setattr(nightly_scan, "send", sent.append)
+    github = GitHub(open_issues=[])
     (tmp_path / "image.txt").write_text("CVE-2026-0001", encoding="utf-8")
-    environment = {
-        "NEEDS": needs_with({"dependencies": "success", "image": "failure"}),
-        "REPOSITORY": REPOSITORY,
-        "RUN_URL": RUN_URL,
-    }
+    outcomes = dict.fromkeys(SCANS, "success") | {"image": "failure"}
 
-    assert main([str(tmp_path)], environment) == 0
+    assert run_the_command(monkeypatch, github, tmp_path, outcomes) == 0
 
-    assert [(call.method, call.path) for call in sent] == [("POST", "repos/owner/project/issues")]
-    assert sent[0].body is not None
-    assert "CVE-2026-0001" in sent[0].body["body"]
+    assert [(call.method, call.path) for call in github.sent] == [
+        ("POST", "repos/owner/project/issues")
+    ]
+    assert github.sent[0].body is not None
+    assert "CVE-2026-0001" in github.sent[0].body["body"]
+
+
+def test_the_command_reads_the_open_issues_only_and_closes_the_one_of_the_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = {"number": 12, "title": ISSUE_TITLE, "user": {"login": "github-actions[bot]"}}
+    github = GitHub(open_issues=[issue])
+
+    assert run_the_command(monkeypatch, github, tmp_path, dict.fromkeys(SCANS, "success")) == 0
+
+    assert github.reads == [
+        ["repos/owner/project/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100"]
+    ]
+    assert [(call.method, call.path) for call in github.sent] == [
+        ("PATCH", "repos/owner/project/issues/12")
+    ]
+    assert github.sent[0].body is not None
+    assert github.sent[0].body["state"] == "closed"

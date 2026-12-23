@@ -29,15 +29,21 @@ jobs:
     name: scan
     if: ${{ vars.NIGHTLY_SCAN == 'on' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # More than its steps' own limits together: a step that reaches its limit fails alone and is
+    # reported, while a job that reaches its limit is canceled with what it found.
+    timeout-minutes: 35
     # How each scan ended, for the job `report`: empty when the job stopped before the scan.
     outputs:
       dependencies: ${{ steps.dependencies.outcome }}
       image: ${{ steps.image.outcome }}
+      exceptions: ${{ steps.exceptions.outcome }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Not the run's own commit: an old run started again must scan today's `main`, or it
+          # would close or rewrite the issue for code that is no longer there.
+          ref: main
           persist-credentials: false
 
       - name: Install the pinned tools
@@ -51,6 +57,7 @@ jobs:
       - name: Scan the dependencies for known vulnerabilities and refused licenses
         id: dependencies
         if: ${{ !cancelled() }}
+        timeout-minutes: 5
         shell: bash
         run: |
           mkdir -p nightly-scan
@@ -58,16 +65,29 @@ jobs:
 
       - name: Build the image
         if: ${{ !cancelled() }}
+        timeout-minutes: 12
         run: mise run build:image
 
       # When the build failed there is no image, and the scan fails saying so.
       - name: Scan the image for known vulnerabilities and secrets
         id: image
         if: ${{ !cancelled() }}
+        timeout-minutes: 5
         shell: bash
         run: |
           mkdir -p nightly-scan
           mise run scan:image 2>&1 | tee nightly-scan/image.txt
+
+      # The image scanner does not read the dates of `.trivyignore`: past its date, an exception
+      # would still hide its finding.
+      - name: Every exception has a reason and a date not yet reached
+        id: exceptions
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          mkdir -p nightly-scan
+          uv run --locked --no-dev --project scripts python -m repo_checks.exception_dates . 2>&1 | tee nightly-scan/exceptions.txt
 
       - name: Keep what the scans printed
         if: ${{ !cancelled() }}
@@ -82,7 +102,7 @@ jobs:
   report:
     name: report
     needs: scan
-    # A failed or timed-out scan is what there is to report; one that is switched off is skipped.
+    # A failed scan is what there is to report; one that is switched off is skipped.
     if: ${{ !cancelled() && needs.scan.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -93,6 +113,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
 
       - name: Install the pinned uv

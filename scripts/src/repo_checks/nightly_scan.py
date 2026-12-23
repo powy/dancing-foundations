@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from repo_checks.repo_settings import Call, pages, send
 
@@ -25,15 +26,18 @@ ISSUE_TITLE = "Nightly security scan: current findings"
 ISSUE_AUTHOR = "github-actions[bot]"
 # GitHub refuses a longer body.
 ISSUE_BODY_LIMIT = 65_536
-# What the issue shows of each scan's output. Two of them and the text around fit the limit.
-OUTPUT_LIMIT = 30_000
+# What the issue shows of each scan's output. Three of them and the text around fit the limit.
+OUTPUT_LIMIT = 20_000
 # The scans of the workflow's job, by the name of their output and of their file.
 SCANS: Mapping[str, str] = {
     "dependencies": "Dependencies (`mise run scan:dependencies`)",
     "image": "Production image (`mise run scan:image`)",
+    "exceptions": "Expiry dates of the exceptions (`repo_checks.exception_dates`)",
 }
 TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 SHORTEST_FENCE = 3
+# A longer run of backticks is shortened, so the fence around the text stays short too.
+LONGEST_BACKTICK_RUN = 20
 
 
 @dataclass(frozen=True)
@@ -48,6 +52,7 @@ class ScanReport:
 def _output_block(output: str) -> str:
     """The end of the output, where the scanners print the findings or the error, as plain text."""
     text = TERMINAL_COLOR.sub("", output).strip()
+    text = re.sub(f"`{{{LONGEST_BACKTICK_RUN},}}", "`" * LONGEST_BACKTICK_RUN, text)
     note = ""
     if len(text) > OUTPUT_LIMIT:
         text = text[-OUTPUT_LIMIT:]
@@ -137,13 +142,13 @@ def scan_outcomes(needs_text: str) -> dict[str, str]:
     return {str(scan): str(outcome) for scan, outcome in outputs.items()}
 
 
-def scan_reports(outcomes: Mapping[str, str], reports_folder: Path) -> list[ScanReport]:
+def scan_reports(outcomes: Mapping[str, str], outputs_folder: Path) -> list[ScanReport]:
     """One report per scan; a scan with no outcome never ran, so it did not pass."""
     return [
         ScanReport(
             title=title,
             has_passed=outcomes.get(scan) == "success",
-            output=_kept_output(reports_folder / f"{scan}.txt"),
+            output=_kept_output(outputs_folder / f"{scan}.txt"),
         )
         for scan, title in SCANS.items()
     ]
@@ -167,7 +172,9 @@ def main(arguments: list[str], environment: Mapping[str, str]) -> int:
         return 2
     repository = environment["REPOSITORY"]
     reports = scan_reports(scan_outcomes(environment["NEEDS"]), Path(arguments[0]))
-    issues = pages([f"repos/{repository}/issues?state=open&per_page=100"], None)
+    issues = pages(
+        [f"repos/{repository}/issues?state=open&creator={quote(ISSUE_AUTHOR)}&per_page=100"], None
+    )
     calls = issue_calls(repository, open_scan_issues(issues), reports, environment["RUN_URL"])
     for call in calls:
         send(call)
