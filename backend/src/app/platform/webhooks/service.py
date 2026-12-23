@@ -7,6 +7,7 @@ the sender's event identifier deduplicates; a duplicate writes and queues nothin
 
 import uuid
 from dataclasses import dataclass
+from typing import assert_never
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,3 +58,5 @@ async def store_and_queue(
         case AlreadyQueued():
             # No queueing key is given, so this cannot happen: it would be a bug.
             raise RuntimeError("the event's job was refused for a queueing key it does not have")
+        case _:
+            assert_never(outcome)

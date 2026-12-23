@@ -8,12 +8,11 @@ processing job in one transaction and answered `200` at once; a duplicate and an
 is not processed are answered `200` too, or the provider would send them again for ever.
 """
 
-import json
 import logging
-from typing import Annotated
+from typing import Any
 
-from fastapi import Path, Request, Response
-from pydantic import BaseModel, ConfigDict
+from fastapi import Request, Response
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.core.clock import utc_now
 from app.core.contract_route import api_router
@@ -60,28 +59,50 @@ async def _raw_body(request: Request) -> bytes:
     return bytes(received)
 
 
-def _event_type(body: bytes) -> str | None:
-    """The `type` of a JSON object body, or `None` for anything else."""
+class _Envelope(BaseModel):
+    """The one member the route reads; the event's own model is its provider's (ADR-0047)."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    type: str
+
+
+def _event_type(payload: str) -> str | None:
+    """The `type` of a JSON object, or `None` for anything else."""
     try:
-        document = json.loads(body)
-    except ValueError:
+        return _Envelope.model_validate_json(payload).type
+    except ValidationError:
         return None
-    event_type = document.get("type") if isinstance(document, dict) else None
-    return event_type if isinstance(event_type, str) and event_type else None
+
+
+def _text(body: bytes) -> str | None:
+    """The body as UTF-8 text, the only encoding of JSON between systems (RFC 8259), or `None`."""
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+# The route reads the raw bytes itself, for the signature: the document has to be told of the body.
+_JSON_BODY: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "content": {"application/json": {"schema": {"type": "object"}}},
+    }
+}
 
 
 @router.post(
     WEBHOOK_PATH + "/{provider}",
     operation_id="webhooks_receive",
     response_model=WebhookReceipt,
+    openapi_extra=_JSON_BODY,
     responses={
         200: {"description": "The delivery was received."},
         **problem_responses(UNAUTHENTICATED, NOT_FOUND, PAYLOAD_TOO_LARGE),
     },
 )
-async def webhooks_receive(
-    request: Request, provider: Annotated[str, Path(max_length=64)]
-) -> WebhookReceipt | Response:
+async def webhooks_receive(request: Request, provider: str) -> WebhookReceipt | Response:
     known = PROVIDERS.get(provider)
     keys = () if known is None else known.keys(request.app.state.settings)
     if known is None or not keys:
@@ -95,14 +116,10 @@ async def webhooks_receive(
         # No detail, in the log or in the answer: it would tell a forger what to fix.
         logger.warning("a webhook was refused: its signature is not valid (%s)", provider)
         return problem(UNAUTHENTICATED, headers=NO_STORE)
-    event_type = _event_type(body)
-    if event_type is None or event_type not in known.handled_types:
+    payload = _text(body)
+    event_type = None if payload is None else _event_type(payload)
+    if payload is None or event_type is None or event_type not in known.handled_types:
         logger.info("a webhook event of a type that is not processed was ignored (%s)", provider)
-        return WebhookReceipt()
-    try:
-        payload = body.decode("utf-8")
-    except UnicodeDecodeError:
-        logger.info("a webhook event that is not UTF-8 was ignored (%s)", provider)
         return WebhookReceipt()
     async with unit_of_work(engine_of(request)) as session:
         await store_and_queue(

@@ -3870,7 +3870,9 @@ export type OrganizationMemberUpdateResponses = {
 export type OrganizationMemberUpdateResponse = OrganizationMemberUpdateResponses[keyof OrganizationMemberUpdateResponses];
 
 export type WebhooksReceiveData = {
-    body?: never;
+    body: {
+        [key: string]: unknown;
+    };
     path: {
         /**
          * Provider

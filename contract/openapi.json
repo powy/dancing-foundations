@@ -7070,12 +7070,21 @@
             "name": "provider",
             "required": true,
             "schema": {
-              "maxLength": 64,
               "title": "Provider",
               "type": "string"
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

@@ -613,23 +613,20 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _webhook_secrets_are_in_the_providers_format(self) -> Self:
         # A secret that cannot sign anything would make every event a `401` with no hint why.
-        if self.email_resend_webhook_secrets is not None:
-            try:
-                keys = self.email_resend_webhook_secret_keys()
-            except ValueError:
-                keys = ()
-            if not keys:
-                message = (
-                    "APP_EMAIL_RESEND_WEBHOOK_SECRETS must be one or more secrets of the form "
-                    "whsec_<base64>, separated by commas"
-                )
-                raise ValueError(message) from None
+        try:
+            self.email_resend_webhook_secret_keys()
+        except ValueError:
+            message = (
+                "APP_EMAIL_RESEND_WEBHOOK_SECRETS must be one or more secrets of the form "
+                "whsec_<base64>, separated by commas"
+            )
+            raise ValueError(message) from None
         return self
 
     def email_resend_webhook_secret_keys(self) -> tuple[bytes, ...]:
         """The keys of the signing secrets, decoded; empty when none is set.
 
-        Raises `ValueError` for a value that is not `whsec_` followed by base64.
+        Raises `ValueError` for a value that is not `whsec_` followed by base64, or holds none.
         """
         if self.email_resend_webhook_secrets is None:
             return ()
@@ -638,6 +635,8 @@ class Settings(BaseSettings):
             for part in self.email_resend_webhook_secrets.get_secret_value().split(",")
             if part.strip()
         ]
+        if not values:
+            raise ValueError("no secret between the commas")
         return tuple(decode_webhook_secret(value) for value in values)
 
     @model_validator(mode="after")

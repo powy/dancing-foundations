@@ -1284,8 +1284,10 @@ export const zOrganizationMemberUpdatePath = z.object({
  */
 export const zOrganizationMemberUpdateResponse = zMemberResponse;
 
+export const zWebhooksReceiveBody = z.record(z.string(), z.unknown());
+
 export const zWebhooksReceivePath = z.object({
-    provider: z.string().max(64)
+    provider: z.string()
 });
 
 /**

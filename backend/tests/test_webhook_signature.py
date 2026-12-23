@@ -173,7 +173,8 @@ def test_the_route_is_off_without_a_secret_and_for_an_unknown_provider() -> None
 
     assert post(webhook_client(None), BODY, signed) == 404
     on = webhook_client(SecretStr(secret_of(KEY)))
-    assert on.post("/api/webhooks/nobody", content=BODY, headers=signed).status_code == 404
+    for unknown in ("nobody", "n" * 200):
+        assert on.post(f"/api/webhooks/{unknown}", content=BODY, headers=signed).status_code == 404
 
 
 def test_a_bad_signature_is_a_401_without_a_reason() -> None:
