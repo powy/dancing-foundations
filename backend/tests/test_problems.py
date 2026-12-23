@@ -349,6 +349,7 @@ def test_the_schema_of_the_application_alone_documents_its_errors_as_problems() 
         "/api/orgs/{organization_id}/leave",
         "/api/orgs/{organization_id}/delete",
         "/api/orgs/{organization_id}/activity",
+        "/api/orgs/{organization_id}/members",
         "/api/orgs/{organization_id}/files",
         "/api/orgs/{organization_id}/files/{file_id}",
         "/api/orgs/{organization_id}/files/{file_id}/complete",

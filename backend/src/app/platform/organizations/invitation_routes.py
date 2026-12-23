@@ -50,6 +50,8 @@ from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.audit.api import (
     MEMBERSHIP_INVITATION_ACCEPTED,
+    MEMBERSHIP_INVITATION_RESENT,
+    MEMBERSHIP_INVITATION_REVOKED,
     MEMBERSHIP_INVITED,
     RoleDetails,
     Target,
@@ -373,6 +375,15 @@ async def organization_invitation_resend(
             ),
             _email_context(settings, settings.public_url),
         )
+        await record_event(
+            session,
+            MEMBERSHIP_INVITATION_RESENT,
+            account_actor(context.account_id),
+            context.organization_id,
+            Target("invitation", invitation.id),
+            RoleDetails(role=invitation.role.value),
+            now,
+        )
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return _answer(sent.invitation)
 
@@ -404,7 +415,17 @@ async def organization_invitation_revoke(
             return problem(NOT_FOUND, headers=NO_STORE)
         if not can(role, Action.INVITATION_MANAGE, target_role=invitation.role):
             return problem(FORBIDDEN, headers=NO_STORE)
-        await revoke_invitation(session, invitation, utc_now())
+        now = utc_now()
+        await revoke_invitation(session, invitation, now)
+        await record_event(
+            session,
+            MEMBERSHIP_INVITATION_REVOKED,
+            account_actor(context.account_id),
+            context.organization_id,
+            Target("invitation", invitation.id),
+            RoleDetails(role=invitation.role.value),
+            now,
+        )
     return Response(status_code=204, headers=NO_STORE)
 
 

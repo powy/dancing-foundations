@@ -146,6 +146,8 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `organization.renamed` | A name is changed (not when nothing changed) | `organization` | none |
 | `organization.deleted` | A team organization is deleted; not visible to customers | `organization` | none |
 | `membership.invited` | An invitation is sent | `invitation` | `role` |
+| `membership.invitation_resent` | An open invitation is sent again | `invitation` | `role` |
+| `membership.invitation_revoked` | An open invitation is revoked | `invitation` | `role` |
 | `membership.invitation_accepted` | An invitation is accepted | `invitation` | `role` |
 | `membership.role_changed` | A member's role changes (not when it is the role already held) | `account` | `previous_role`, `role` |
 | `membership.removed` | An owner or admin removes a member | `account`, the member removed | `role`, the one held |
