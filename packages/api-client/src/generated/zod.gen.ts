@@ -385,6 +385,28 @@ export const zOrganizationDeletion = z.object({
 });
 
 /**
+ * OrganizationLeaving
+ *
+ * What the last member of an organization adds to leave it: the name, typed to confirm.
+ */
+export const zOrganizationLeaving = z.object({
+    name: z.string().max(400)
+});
+
+/**
+ * OrganizationLimitReachedProblem
+ */
+export const zOrganizationLimitReachedProblem = z.object({
+    code: z.literal('organization_limit_reached'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/organization-limit-reached')
+});
+
+/**
  * PasswordResetCompleteRequest
  */
 export const zPasswordResetCompleteRequest = z.object({
@@ -886,6 +908,10 @@ export const zInvitationLookupResponse = zInvitationSeenResponse;
 
 export const zOrganizationCreateBody = zOrganizationCreation;
 
+export const zOrganizationCreateHeaders = z.object({
+    'Idempotency-Key': z.string().nullish()
+});
+
 /**
  * The organization, with the caller as its owner.
  */
@@ -1009,6 +1035,10 @@ export const zOrganizationInvitationListResponse = zInvitationPage;
 
 export const zOrganizationInvitationCreateBody = zInvitationCreation;
 
+export const zOrganizationInvitationCreateHeaders = z.object({
+    'Idempotency-Key': z.string().nullish()
+});
+
 export const zOrganizationInvitationCreatePath = z.object({
     organization_id: z.uuid()
 });
@@ -1027,6 +1057,10 @@ export const zOrganizationInvitationRevokePath = z.object({
  * The invitation is revoked: its link no longer works.
  */
 export const zOrganizationInvitationRevokeResponse = z.void();
+
+export const zOrganizationInvitationResendHeaders = z.object({
+    'Idempotency-Key': z.string().nullish()
+});
 
 export const zOrganizationInvitationResendPath = z.object({
     invitation_id: z.uuid(),
@@ -1151,6 +1185,11 @@ export const zItemsDownloadAttachmentPath = z.object({
  * The file's bytes, always as an attachment.
  */
 export const zItemsDownloadAttachmentResponse = z.string();
+
+/**
+ * Body
+ */
+export const zOrganizationLeaveBody = zOrganizationLeaving.nullable();
 
 export const zOrganizationLeavePath = z.object({
     organization_id: z.uuid()
