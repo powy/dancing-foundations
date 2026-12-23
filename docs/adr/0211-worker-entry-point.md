@@ -30,7 +30,7 @@ ADR-0035 shows `dev:worker` as `procrastinate --app=… worker`, the library's o
 
 - A deployment that migrates after the worker started keeps it running (as for the API); only a start is refused.
 - **Not built yet, left to the queue's operations:** the periodic task that retries jobs a killed worker left in `doing` (ADR-0080 point 7), a retention of finished jobs (the library keeps them), and a policy for a job still running when the shutdown timeout ends: the library records it as `aborted` and, without a retry strategy on its task, never runs it again.
-- The worker's pool takes the library's default size (4 connections, plus one for listening); ADR-0010's connection budget counts five per worker until a setting says otherwise.
+- The worker's pool takes the library's default size (4 connections, plus one for listening). Each task body also opens an application engine of its own for its run, so ADR-0010's connection budget counts six per worker until a setting says otherwise (`docs/connection-budget.md`).
 - ADR-0035's example is a sketch: this record is the command's source of truth.
 
 **Depends on:** ADR-0010, ADR-0035, ADR-0052, ADR-0053, ADR-0080, ADR-0087.
