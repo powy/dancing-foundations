@@ -13,7 +13,7 @@ task that is stopped or fails goes on from where it was when it runs again (ADR-
    the package deletes its own data, anonymizes the address, and writes the confirmation email,
    which still holds the address the account had.
 
-A task that gives up (its last attempt fails, or it is aborted) writes `account.deletion_failed`,
+A task that gives up (its last attempt fails or is aborted) writes `account.deletion_failed`,
 linked to the request by its operation; the account stays blocked and the periodic task below
 queues the completion again.
 
@@ -98,7 +98,7 @@ class DeletionCounts:
 async def delete_account(arguments: DeleteAccountArguments, run: TaskRun) -> None:
     """Complete the deletion of a blocked account; idempotent, resumable.
 
-    A failure is retried; the last attempt (or an abort, which is not retried) writes
+    A failure or an abort is retried; when the last attempt fails or is aborted, it writes
     `account.deletion_failed` before it raises, so the give-up is on record (ADR-0077).
     """
     settings = load_settings()
@@ -112,9 +112,11 @@ async def delete_account(arguments: DeleteAccountArguments, run: TaskRun) -> Non
                 )
             counts = await complete_account_deletion(engine, settings, arguments)
         except asyncio.CancelledError:
-            # Aborted (ADR-0080): not retried, so the give-up is recorded now, shielded from the
-            # cancellation that is under way.
-            await asyncio.shield(record_give_up_or_log(engine, arguments))
+            # Aborted (ADR-0080): the library retries an aborted job like a failed one while
+            # attempts remain (ADR-0211), so only the last attempt gives up; its event is
+            # shielded from the cancellation that is under way.
+            if run.is_last_attempt:
+                await asyncio.shield(record_give_up_or_log(engine, arguments))
             raise
         except Exception:
             if run.is_last_attempt:
