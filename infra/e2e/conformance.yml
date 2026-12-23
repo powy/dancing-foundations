@@ -7,9 +7,10 @@
 # The stack adds `mail.yml` (Mailpit, the worker's SMTP host): a signed-in case reads the link of an
 # email, as a person does. The suite is told its address, `MAILPIT_URL`.
 #
-# The suite is given addresses only (and, for `conformance/process/`, the container engine's socket). It shares the proxy's network namespace, so the
-# application is `https://localhost`, as for the end-to-end suite; the certificate comes from the
-# proxy's private authority, which nothing trusts, so the suite accepts it for its own process.
+# The suite is given addresses only (and, for `conformance/process/`, the container engine's
+# socket). It shares the proxy's network namespace, so the application is `https://localhost`, as
+# for the end-to-end suite; the certificate comes from the proxy's private authority, which nothing
+# trusts, so the suite accepts it for its own process.
 #
 # It also starts what two families of cases need beyond the application's one process (CTR-R28):
 # a second process of the same image on the same database, whose rate-limit counters the first
