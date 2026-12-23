@@ -69,6 +69,13 @@ ORGANIZATION_RENAMED = _action("organization.renamed", NoDetails, customer_visib
 # Not visible to customers: the organization no longer exists (ADR-0077, point 5).
 ORGANIZATION_DELETED = _action("organization.deleted", NoDetails, customer_visible=False)
 MEMBERSHIP_INVITED = _action("membership.invited", RoleDetails, customer_visible=True)
+# The invitation is the target and the role it offers the only detail: never the address.
+MEMBERSHIP_INVITATION_RESENT = _action(
+    "membership.invitation_resent", RoleDetails, customer_visible=True
+)
+MEMBERSHIP_INVITATION_REVOKED = _action(
+    "membership.invitation_revoked", RoleDetails, customer_visible=True
+)
 MEMBERSHIP_INVITATION_ACCEPTED = _action(
     "membership.invitation_accepted", RoleDetails, customer_visible=True
 )
@@ -103,6 +110,8 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         ORGANIZATION_RENAMED,
         ORGANIZATION_DELETED,
         MEMBERSHIP_INVITED,
+        MEMBERSHIP_INVITATION_RESENT,
+        MEMBERSHIP_INVITATION_REVOKED,
         MEMBERSHIP_INVITATION_ACCEPTED,
         MEMBERSHIP_ROLE_CHANGED,
         MEMBERSHIP_REMOVED,
