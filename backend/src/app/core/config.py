@@ -220,6 +220,14 @@ class Settings(BaseSettings):
     # derived from nothing, and development and tests use a fixed value of their own.
     storage_directory: Path | None = None
     storage_signing_secret: Annotated[SecretStr | None, Field(repr=False)] = None
+    # File storage in an S3 bucket (ADR-0056, ADR-0057), chosen instead of the local disk: on when
+    # the bucket is set, and then the two keys must be set too. The endpoint is left unset for
+    # Amazon's own, and set for another provider or an emulator.
+    storage_s3_bucket: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    storage_s3_endpoint: str | None = None
+    storage_s3_region: Annotated[str, Field(min_length=1, max_length=64)] = "us-east-1"
+    storage_s3_access_key_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    storage_s3_secret_access_key: Annotated[SecretStr | None, Field(repr=False)] = None
     # The most an account's data export may weigh, in bytes (C08): an export over it fails with a
     # reason instead of running for hours. One gibibyte by default; a project sets its own.
     export_max_size_bytes: PositiveInt = 1024 * 1024 * 1024
@@ -353,6 +361,76 @@ class Settings(BaseSettings):
             )
             raise ValueError(message)
         return value
+
+    @field_validator("storage_s3_secret_access_key", mode="after")
+    @classmethod
+    def _storage_s3_secret_is_not_empty(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not value.get_secret_value():
+            message = "APP_STORAGE_S3_SECRET_ACCESS_KEY must not be empty"
+            raise ValueError(message)
+        return value
+
+    @field_validator("storage_s3_endpoint", mode="after")
+    @classmethod
+    def _storage_s3_endpoint_is_an_origin(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        is_origin = (
+            parts.scheme in {"http", "https"}
+            and bool(parts.hostname)
+            and parts.username is None
+            and parts.password is None
+            and parts.path in {"", "/"}
+            and not parts.query
+            and not parts.fragment
+        )
+        if not is_origin:
+            message = (
+                "APP_STORAGE_S3_ENDPOINT must be an http or https origin, such as "
+                "https://store.example.org, with no credentials, path, query or fragment"
+            )
+            raise ValueError(message)
+        return value.rstrip("/")
+
+    def storage_is_s3(self) -> bool:
+        """Whether the settings choose the S3 implementation (the bucket is set)."""
+        return self.storage_s3_bucket is not None
+
+    @model_validator(mode="after")
+    def _storage_choice_is_complete_and_single(self) -> Self:
+        # One implementation at a time, and no half-set bucket: refused at start, naming the settings.
+        s3_values = (
+            self.storage_s3_endpoint,
+            self.storage_s3_access_key_id,
+            self.storage_s3_secret_access_key,
+        )
+        if not self.storage_is_s3():
+            if "storage_s3_region" in self.model_fields_set or any(
+                value is not None for value in s3_values
+            ):
+                message = (
+                    "APP_STORAGE_S3_BUCKET is required when another APP_STORAGE_S3_* setting is set"
+                )
+                raise ValueError(message)
+            return self
+        if self.storage_directory is not None:
+            message = (
+                "APP_STORAGE_DIRECTORY and APP_STORAGE_S3_BUCKET are two choices: set only one"
+            )
+            raise ValueError(message)
+        if self.storage_s3_access_key_id is None or self.storage_s3_secret_access_key is None:
+            message = (
+                "APP_STORAGE_S3_ACCESS_KEY_ID and APP_STORAGE_S3_SECRET_ACCESS_KEY are required "
+                "with APP_STORAGE_S3_BUCKET"
+            )
+            raise ValueError(message)
+        if self.environment is Environment.PRODUCTION and (
+            self.storage_s3_endpoint or ""
+        ).startswith("http://"):
+            message = "in production APP_STORAGE_S3_ENDPOINT must be https: files and signed addresses would travel in clear"
+            raise ValueError(message)
+        return self
 
     def storage_signing_secret_bytes(self) -> bytes | None:
         """The key that signs direct upload URLs, or `None` when production has none set."""
