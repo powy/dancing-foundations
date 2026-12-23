@@ -8,7 +8,7 @@ name: Fuzzing
 # It is reported and never required: it is not a job of `ci.yml`, so the one check the merge
 # rules ask for (`checks`) does not read it, and a failure here stops no merge. It is slow and its
 # findings are sometimes noise, so it runs every night on `main`, on a pull request that changes
-# `contract/`, and by hand. A failed run keeps its JUnit report as an artifact.
+# `contract/` or the run's own files, and by hand. A failed run keeps its JUnit report as an artifact.
 
 on:
   schedule:
@@ -18,6 +18,7 @@ on:
       - "contract/**"
       - "infra/e2e/fuzzing.yml"
       - ".github/workflows/fuzzing.yml"
+      - "scripts/tests/test_fuzzing_stack.py"
   workflow_dispatch:
 
 permissions:

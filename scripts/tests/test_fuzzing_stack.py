@@ -94,7 +94,13 @@ def test_the_workflow_runs_nightly_and_on_a_change_to_the_contract(repository_ro
     triggers = workflow[True]
 
     assert triggers["schedule"]
-    assert "contract/**" in triggers["pull_request"]["paths"]
+    # The contract, and the files that make the run: the stack, the workflow and the test.
+    assert {
+        "contract/**",
+        OVERRIDE_FILE,
+        WORKFLOW_FILE,
+        "scripts/tests/test_fuzzing_stack.py",
+    } <= set(triggers["pull_request"]["paths"])
     assert "workflow_dispatch" in triggers
     steps = workflow["jobs"]["fuzzing"]["steps"]
     assert [step["run"] for step in steps if "run" in step] == ["mise run fuzz:api"]
