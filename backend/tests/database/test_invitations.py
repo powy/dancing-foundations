@@ -21,7 +21,10 @@ from fastapi.testclient import TestClient
 from foundation_auth.passwords import PasswordHashParameters, hash_password
 from pydantic import SecretStr
 
+from app.core.clock import utc_now
 from app.core.config import Environment, Settings
+from app.core.operator import OperatorContext
+from app.platform.accounts.api import Done, block_account
 from app.platform.organizations.service import lock_organization
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
@@ -610,6 +613,32 @@ def test_an_invitation_whose_sender_is_not_active_is_neither_read_nor_accepted(
     assert [answer.json()["code"] for answer in answers] == ["invalid_link", "invalid_link"]
     assert roles_of(cloned_database, organization_id) == {owner_id: "owner"}
     assert [(row[3], row[4]) for row in invitation_rows(cloned_database)] == [(False, False)]
+
+
+@pytest.mark.req("CASE-ORG-048")
+def test_an_acceptance_waits_for_a_block_of_the_sender_and_is_then_refused(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    organization_id, owner_id, address, token = owner_with_pending_invitation(api, cloned_database)
+    create_account(cloned_database, address)
+    operator = OperatorContext("ana.martin", Environment.TEST, "a user asked for it")
+
+    async def scenario(guest: TestClient) -> tuple[bool, int]:
+        async with business_session(cloned_database) as session, session.begin():
+            # The block has revoked the invitation and has not ended.
+            blocked = await block_account(session, uuid.UUID(owner_id), operator, utc_now())
+            assert isinstance(blocked, Done)
+            request = asyncio.create_task(asyncio.to_thread(accept, guest, token))
+            await asyncio.sleep(1.0)
+            waited = not request.done()
+        return waited, (await request).status_code
+
+    with build_api(cloned_database) as guest:
+        sign_in(guest, address)
+        waited, status = asyncio.run(scenario(guest))
+
+    assert (waited, status) == (True, 400)
+    assert roles_of(cloned_database, organization_id) == {owner_id: "owner"}
 
 
 @pytest.mark.req("CASE-ORG-023")
