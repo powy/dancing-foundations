@@ -187,6 +187,7 @@
   "items_attachment_added": "The file was attached.",
   "items_attachment_too_large": "This file is too large to attach.",
   "items_attachment_type_refused": "This type of file cannot be attached. Use a PDF, an image or a text file.",
+  "items_attachment_limit_reached": "This item already has as many files as it can hold. Remove one to attach another.",
   "items_attachment_download": "Download",
   "items_attachment_download_label": "Download {name}",
   "items_attachment_remove": "Remove",

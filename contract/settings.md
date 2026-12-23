@@ -77,6 +77,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_STORAGE_S3_REGION` | text | `us-east-1` | The region of the bucket; 1 to 64 characters. Set without the bucket, it stops the process at start. |
 | `APP_STORAGE_S3_ACCESS_KEY_ID` | text | `none` | The identifier of the access key; required with the bucket. |
 | `APP_STORAGE_S3_SECRET_ACCESS_KEY` | text | `none` | The secret of the access key; required with the bucket, not empty. Never logged. |
+| `APP_ITEM_ATTACHMENTS_MAX` | integer | `20` | How many files one item may carry; from 1 to 50, the size of a default page of the list. Attaching one more is refused with `409` and the code `attachment_limit_reached`. |
 | `APP_EXPORT_MAX_SIZE_BYTES` | integer | `1073741824` | The most the archive of an account's data export may weigh, in bytes; above 0. An export that would weigh more fails, and the person is told it could not be made. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
 | `OTEL_SERVICE_NAME` | text | `app` | The service name on traces and metrics. |

@@ -32,6 +32,7 @@ class MinLength(ProblemParams):
     min_length: int
 
 
+ATTACHMENT_LIMIT_REACHED = ProblemCode("attachment_limit_reached", 409, "Attachment limit reached")
 BAD_REQUEST = ProblemCode("bad_request", 400, "Bad request")
 CONFLICT = ProblemCode("conflict", 409, "Conflict")
 CSRF_FAILED = ProblemCode("csrf_failed", 403, "Request refused")
@@ -60,6 +61,7 @@ UNSUPPORTED_MEDIA_TYPE = ProblemCode("unsupported_media_type", 415, "Unsupported
 VALIDATION_FAILED = ProblemCode("validation_failed", 422, "Validation failed")
 
 PROBLEM_CODES: tuple[ProblemCode, ...] = (
+    ATTACHMENT_LIMIT_REACHED,
     BAD_REQUEST,
     CONFLICT,
     CSRF_FAILED,
