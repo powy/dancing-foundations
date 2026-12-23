@@ -94,18 +94,20 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     "email_deliverability": Permanent(
         lifecycle=(
             "One row per account, kept while the account lives: it names an address, and counts "
-            "only while the account's address is still that one, so changing the address clears "
-            "it when read (the row keeps the old address until a new event replaces it or the account is deleted); deleted by the application in the last step of the account's deletion "
+            "only while the account's address is still that one; a mark of a former address is "
+            "ignored when read and removed by `platform.tasks.purge_stale_deliverability_marks`; "
+            "deleted by the application in the last step of the account's deletion "
             "(`platform.accounts.delete_account`)"
         ),
-        origin="ADR-0041, ADR-0066, C08",
+        origin="ADR-0041, ADR-0066, ADR-0079, C08",
     ),
     "webhook_events": Delay(
         days=WEBHOOK_EVENT_RETENTION_DAYS,
         starts_at="Reception of the event",
         purge_condition=(
-            "The event is processed; one not yet processed is never purged "
-            "(`platform.tasks.purge_webhook_events`)"
+            "The event is processed, or no job can still process it (failed for good, which the "
+            "diagnostics report and the log names, canceled, aborted or removed); one whose job "
+            "can still run is never purged (`platform.tasks.purge_webhook_events`)"
         ),
         origin="ADR-0066, ADR-0079",
     ),

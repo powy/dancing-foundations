@@ -61,11 +61,18 @@ async def process_event(engine: AsyncEngine, event_id: uuid.UUID) -> bool:
     return True
 
 
-async def run_process_event(arguments: ProcessWebhookEventArguments, _: TaskRun) -> None:
+async def run_process_event(arguments: ProcessWebhookEventArguments, run: TaskRun) -> None:
     """The task body: its own engine for the run, closed before it ends."""
     engine = create_database_engine(load_settings())
     try:
         applied = await process_event(engine, arguments.event_id)
+    except Exception:
+        # Nothing retries the event after this: say which one, which the list of failed jobs does
+        # not (ADR-0079). The worker logs the raised error itself, with its traceback.
+        if run.is_last_attempt:
+            message = "webhook event %s was given up: every attempt failed"
+            logger.error(message, arguments.event_id)  # noqa: TRY400 - logged by the worker
+        raise
     finally:
         await engine.dispose()
     logger.info("webhook event processed: %s", applied)

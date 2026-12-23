@@ -2,8 +2,8 @@
 
 Each task deletes in batches, one short transaction per batch, and only what its condition allows:
 a row still needed is never in the selection (an email still queued, an invitation that may still
-be accepted, a session or a token that may still be used, a webhook event not yet processed). A run stops after `MAX_PURGE_BATCHES`
-batches and the next day's run goes on, so a run is bounded and a task that is interrupted loses
+be accepted, a session or a token that may still be used, a webhook event whose job can still
+run). A run stops after `MAX_PURGE_BATCHES` batches and the next day's run goes on, so a run is bounded and a task that is interrupted loses
 nothing. Expiry is checked when the data is read, whatever these tasks do: a purge that runs late
 only keeps rows longer. Every task has a queueing lock, so no second run waits behind a pending one.
 
@@ -40,6 +40,7 @@ PURGE_EXPIRED_AUTH_TOKENS = "platform.tasks.purge_expired_auth_tokens"
 PURGE_AUTH_EVENTS = "platform.tasks.purge_auth_events"
 PURGE_AUDIT_EVENTS = "platform.tasks.purge_audit_events"
 PURGE_WEBHOOK_EVENTS = "platform.tasks.purge_webhook_events"
+PURGE_STALE_DELIVERABILITY_MARKS = "platform.tasks.purge_stale_deliverability_marks"
 
 # Daily, at quiet hours, a few minutes apart and off the hour so projects do not all start at once.
 PURGE_EMAIL_OUTBOX_CRON = "7 2 * * *"
@@ -49,6 +50,7 @@ PURGE_EXPIRED_AUTH_TOKENS_CRON = "37 2 * * *"
 PURGE_AUTH_EVENTS_CRON = "47 2 * * *"
 PURGE_AUDIT_EVENTS_CRON = "57 2 * * *"
 PURGE_WEBHOOK_EVENTS_CRON = "7 3 * * *"
+PURGE_STALE_DELIVERABILITY_MARKS_CRON = "27 3 * * *"
 
 # Through a database function: the application role cannot delete from the outbox, and the function
 # deletes only the rows sent or failed (a queued email still has to leave), ADR-0081.
@@ -88,12 +90,29 @@ AUTH_TOKENS_DOOMED = text(
     f" ORDER BY {EXPIRY_OR_CONSUMPTION} LIMIT :size)"
 )
 
-# The delay starts at the reception; an event not yet processed can still be, so it stays.
+# The delay starts at the reception. An event is done with once processed, or once no job can still
+# process it: its job failed for good, was canceled or aborted, or is gone. The final statuses are
+# the ones listed, so a status this code does not know keeps the event.
 WEBHOOK_EVENTS_DOOMED = text(
     "DELETE FROM webhook_events WHERE id IN ("
-    "SELECT id FROM webhook_events WHERE processed_at IS NOT NULL"
-    " AND received_at < clock_timestamp() - make_interval(days => :days)"
-    " ORDER BY received_at LIMIT :size)"
+    "SELECT event.id FROM webhook_events AS event"
+    " WHERE event.received_at < clock_timestamp() - make_interval(days => :days)"
+    " AND (event.processed_at IS NOT NULL OR NOT EXISTS ("
+    "SELECT FROM procrastinate_jobs AS job"
+    " WHERE job.task_name = 'platform.webhooks.process_event'"
+    " AND job.args->>'event_id' = CAST(event.id AS text)"
+    " AND job.status NOT IN ('succeeded', 'failed', 'cancelled', 'aborted')))"
+    " ORDER BY event.received_at LIMIT :size)"
+)
+
+# The addresses are compared again by the outer statement: a mark rewritten for the account's
+# current address after the selection stays.
+STALE_MARKS_DOOMED = text(
+    "DELETE FROM email_deliverability AS mark USING accounts"
+    " WHERE accounts.id = mark.account_id AND accounts.email IS DISTINCT FROM mark.address"
+    " AND mark.account_id IN (SELECT stale.account_id FROM email_deliverability AS stale"
+    " JOIN accounts AS owner ON owner.id = stale.account_id"
+    " WHERE owner.email IS DISTINCT FROM stale.address LIMIT :size)"
 )
 
 PURGE_AUTH_EVENTS_CALL = text("SELECT purge_auth_events(:size)")
@@ -191,8 +210,15 @@ async def purge_webhook_events_in_batches(
     *,
     days: int = WEBHOOK_EVENT_RETENTION_DAYS,
 ) -> int:
-    """Remove the processed events received more than `days` ago; an unprocessed one is kept."""
+    """Remove the events received more than `days` ago; one whose job can still run is kept."""
     return await purge_in_batches(session_factory, WEBHOOK_EVENTS_DOOMED, {"days": days})
+
+
+async def purge_stale_deliverability_marks_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> int:
+    """Remove the undeliverable marks that name an address their account no longer has."""
+    return await purge_in_batches(session_factory, STALE_MARKS_DOOMED)
 
 
 def register_purge(
@@ -250,4 +276,10 @@ register_purge(
     PURGE_WEBHOOK_EVENTS_CRON,
     purge_webhook_events_in_batches,
     "webhook events",
+)
+register_purge(
+    PURGE_STALE_DELIVERABILITY_MARKS,
+    PURGE_STALE_DELIVERABILITY_MARKS_CRON,
+    purge_stale_deliverability_marks_in_batches,
+    "undeliverable marks of former addresses",
 )

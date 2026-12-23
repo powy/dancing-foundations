@@ -19,7 +19,7 @@ from foundation_auth.emails import normalize_email
 from foundation_auth.sign_up import ACTIVE
 from foundation_auth.tables import accounts
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +35,7 @@ COMPLAINT_EVENT = "email.complained"
 SUPPRESSION_EVENT = "email.suppressed"
 # The only events that change something; the provider's others (sent, delivered, delayed, opened)
 # are answered and ignored (ADR-0066 rule 6).
-HANDLED_EVENTS = frozenset({BOUNCE_EVENT, COMPLAINT_EVENT, SUPPRESSION_EVENT})
+HANDLED_DELIVERY_EVENTS = frozenset({BOUNCE_EVENT, COMPLAINT_EVENT, SUPPRESSION_EVENT})
 PERMANENT_BOUNCE = "Permanent"
 MAX_RECIPIENTS = 50
 
@@ -96,7 +96,7 @@ def reason_of(event: DeliveryEvent) -> str | None:
             return None
 
 
-async def apply_event(session: AsyncSession, payload: str) -> None:
+async def apply_delivery_event(session: AsyncSession, payload: str) -> None:
     """Mark the accounts the event names; idempotent, and a stale event changes nothing.
 
     A payload that does not have the shape of a delivery event is ignored: the provider signed
@@ -129,7 +129,8 @@ async def apply_event(session: AsyncSession, payload: str) -> None:
         statement = insert(EmailDeliverability).values(
             account_id=account_id, address=address, reason=reason, marked_at=event.created_at
         )
-        # Atomic and ordered by the event's own instant, not by the order of arrival (rule 5).
+        # Atomic and ordered by the event's own instant, not by the order of arrival (rule 5). A
+        # row that names another address is of a former one: it gives way whatever its instant.
         await session.execute(
             statement.on_conflict_do_update(
                 index_elements=[EmailDeliverability.account_id],
@@ -138,7 +139,10 @@ async def apply_event(session: AsyncSession, payload: str) -> None:
                     "reason": statement.excluded.reason,
                     "marked_at": statement.excluded.marked_at,
                 },
-                where=EmailDeliverability.marked_at <= statement.excluded.marked_at,
+                where=or_(
+                    EmailDeliverability.address != statement.excluded.address,
+                    EmailDeliverability.marked_at <= statement.excluded.marked_at,
+                ),
             )
         )
 

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.platform.email.api import HANDLED_EVENTS, apply_event
+from app.platform.email.api import HANDLED_DELIVERY_EVENTS, apply_delivery_event
 
 RESEND = "resend"
 
@@ -27,7 +27,7 @@ class Provider:
 PROVIDERS: dict[str, Provider] = {
     RESEND: Provider(
         keys=lambda settings: settings.email_resend_webhook_secret_keys(),
-        handled_types=HANDLED_EVENTS,
-        apply=apply_event,
+        handled_types=HANDLED_DELIVERY_EVENTS,
+        apply=apply_delivery_event,
     ),
 }

@@ -26,8 +26,15 @@ from app.core.unit_of_work import unit_of_work
 from app.core.webhook_signature import sign
 from app.main import create_app
 from app.platform.email.api import undeliverable_mark
+from app.platform.tasks.api import TaskRun
+from app.platform.tasks.queue import app as queue_app
 from app.platform.webhooks.service import Duplicate, Stored, store_and_queue
-from app.platform.webhooks.tasks import process_event
+from app.platform.webhooks.tasks import (
+    PROCESS_WEBHOOK_EVENT,
+    ProcessWebhookEventArguments,
+    process_event,
+    run_process_event,
+)
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -132,6 +139,60 @@ def test_an_event_is_stored_once_with_one_job_and_a_replay_writes_nothing(
     )
     assert (provider, delivery_id, event_type) == ("resend", "msg_one", "email.bounced")
     assert payload == body.decode()
+    ((event_id, task_name, arguments),) = owner_query(
+        cloned_database,
+        "SELECT event.id, job.task_name, job.args FROM webhook_events AS event, procrastinate_jobs AS job",
+    )
+    assert task_name == "platform.webhooks.process_event"
+    assert arguments == {"event_id": str(event_id)}
+
+
+@pytest.mark.req("CASE-HOOKS-004")
+def test_the_task_body_applies_the_event_its_job_names(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address = new_address()
+    create_account(cloned_database, address)
+    deliver(api, event("email.complained", address, LATER))
+    monkeypatch.setenv("APP_DATABASE_URL", cloned_database.application_url)
+    ((arguments,),) = owner_query(cloned_database, "SELECT args FROM procrastinate_jobs")
+
+    task = queue_app.tasks["platform.webhooks.process_event"]
+    asyncio.run(
+        run_process_event(
+            ProcessWebhookEventArguments.model_validate(arguments),
+            TaskRun(attempt=1, is_last_attempt=False),
+        )
+    )
+
+    assert task.name == PROCESS_WEBHOOK_EVENT.name
+    assert marks(cloned_database) == [(address, "complained", LATER)]
+
+
+def test_the_last_failed_attempt_is_reported_with_the_events_identifier_only(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    address = new_address()
+    deliver(api, event("email.complained", address, LATER))
+    # An event of a provider removed since: its processing can only fail.
+    owner_query(cloned_database, "UPDATE webhook_events SET provider = 'removed'")
+    ((event_id,),) = owner_query(cloned_database, "SELECT id FROM webhook_events")
+    monkeypatch.setenv("APP_DATABASE_URL", cloned_database.application_url)
+    arguments = ProcessWebhookEventArguments(event_id=uuid.UUID(str(event_id)))
+
+    def errors_of(run: TaskRun) -> list[str]:
+        caplog.clear()
+        with pytest.raises(RuntimeError):
+            asyncio.run(run_process_event(arguments, run))
+        return [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+
+    assert errors_of(TaskRun(attempt=1, is_last_attempt=False)) == []
+    (message,) = errors_of(TaskRun(attempt=5, is_last_attempt=True))
+    assert str(event_id) in message
+    assert address not in message
 
 
 @pytest.mark.req("CASE-HOOKS-004")
@@ -242,6 +303,25 @@ def test_an_older_event_never_overwrites_a_newer_mark_and_a_newer_one_does(
 
 
 @pytest.mark.req("CASE-HOOKS-008")
+def test_a_newer_mark_of_a_former_address_never_blocks_the_mark_of_the_current_one(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    former, current = new_address(), new_address()
+    account_id = create_account(cloned_database, former)
+    deliver(api, event("email.complained", former, LATER))
+    process_all(cloned_database)
+    owner_query(
+        cloned_database,
+        f"UPDATE accounts SET email = '{current}' WHERE id = '{account_id}'",  # noqa: S608
+    )
+
+    deliver(api, event("email.bounced", current, EARLIER, bounce="Permanent"))
+    process_all(cloned_database)
+
+    assert marks(cloned_database) == [(current, "bounced", EARLIER)]
+
+
+@pytest.mark.req("CASE-HOOKS-008")
 def test_an_event_for_an_address_no_account_uses_marks_nothing_and_is_still_processed(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -290,8 +370,7 @@ def test_an_account_being_deleted_is_not_marked(
     assert marks(cloned_database) == []
 
 
-@pytest.mark.req("CASE-HOOKS-008")
-def test_a_bounce_event_with_a_body_re_serialized_would_not_verify(
+def test_the_signature_is_checked_on_the_bytes_received_and_those_are_stored(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     # Compact separators and a `é` escape: `json.dumps(json.loads(body))` writes other bytes.
@@ -302,7 +381,16 @@ def test_a_bounce_event_with_a_body_re_serialized_would_not_verify(
     assert json.dumps(json.loads(body)).encode() != body
 
     assert deliver(api, body) == 200
-    assert count(cloned_database, "webhook_events") == 1
+    assert owner_query(cloned_database, "SELECT payload FROM webhook_events") == [(body.decode(),)]
+
+
+def test_a_signed_body_in_another_encoding_is_answered_and_not_stored(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    body = event("email.bounced", new_address(), LATER, bounce="Permanent").decode()
+
+    assert deliver(api, body.encode("utf-16")) == 200
+    assert count(cloned_database, "webhook_events") == 0
 
 
 def test_a_signed_event_that_is_not_the_providers_shape_is_stored_and_ignored(
