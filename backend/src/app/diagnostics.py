@@ -91,7 +91,7 @@ async def check_migrations(engine: AsyncEngine) -> Check:
     decision = decide_start(series, state, PROJECT_NAME)
     match decision:
         case Start():
-            return Check("migrations", "ok", "the database is at the code's heads")
+            return Check("migrations", "ok", "the database is at the code's latest revisions")
         case StartWithWarning(reason=reason):
             return Check("migrations", "warning", reason)
         case Refuse(reason=reason):
