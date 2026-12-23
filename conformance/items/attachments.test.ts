@@ -94,7 +94,7 @@ describe("the attachments of an item", () => {
     });
 
     expect(created.response?.status).toBe(201);
-    expect(created.response?.headers.get("cache-control")).toBe("no-store");
+    expect(created.response?.headers.get("cache-control")).toBe("private, no-store");
     expect(created.data).toMatchObject({
       file_id: fileId,
       name: "picture.png",

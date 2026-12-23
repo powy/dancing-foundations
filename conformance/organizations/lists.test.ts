@@ -22,7 +22,7 @@ describe("GET /api/orgs/{organization_id}/members", () => {
     });
 
     expect(response?.status).toBe(200);
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
     expect(data?.next_cursor).toBeNull();
     expect(data?.role).toBe("owner");
     expect(data?.can_invite_roles).toEqual(["owner", "admin", "member"]);
@@ -113,7 +113,7 @@ describe("GET /api/orgs/{organization_id}/invitations", () => {
     });
 
     expect(listed.response?.status).toBe(200);
-    expect(listed.response?.headers.get("cache-control")).toBe("no-store");
+    expect(listed.response?.headers.get("cache-control")).toBe("private, no-store");
     expect(listed.data?.next_cursor).toBeNull();
     expect(listed.data?.items.map((item) => item.id)).toEqual([second.data?.id, first.data?.id]);
     expect(listed.data?.items[0]).toMatchObject({

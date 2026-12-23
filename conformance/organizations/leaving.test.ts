@@ -37,7 +37,7 @@ describe("leaving an organization and removing a member", () => {
     }
     expect(stillThere.response?.status).toBe(200);
     expect(left.response?.status).toBe(204);
-    expect(left.response?.headers.get("cache-control")).toBe("no-store");
+    expect(left.response?.headers.get("cache-control")).toBe("private, no-store");
     expect(after.response?.status).toBe(404);
     expect((after.error as { code: string }).code).toBe("not_found");
   });

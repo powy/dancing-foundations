@@ -23,7 +23,7 @@ describe("POST /api/orgs", () => {
     expect(data).toMatchObject({ name: "Acme", is_personal: false, role: "owner", version: 1 });
     expect(response?.headers.get("etag")).toBe(`"${data?.version}"`);
     expect(response?.headers.get("location")).toBe(`/api/orgs/${data?.id}`);
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("CONF-ORG-002: answers 401 unauthenticated with no session", async () => {
@@ -73,7 +73,7 @@ describe("GET /api/orgs/{organization_id}", () => {
     expect(response?.status).toBe(200);
     expect(data).toEqual(created);
     expect(response?.headers.get("etag")).toBe(`"${created.version}"`);
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("CONF-ORG-003: another account and an unknown organization are answered alike, 404 not_found", async () => {

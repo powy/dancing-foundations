@@ -39,7 +39,7 @@ from app.core.problem_model import NoParams
 from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
-from app.core.unit_of_work import engine_of, unit_of_work
+from app.core.unit_of_work import engine_of
 from app.features.items.attachments import delete_item_with_attachments
 from app.features.items.models import DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH
 from app.features.items.service import (
@@ -63,10 +63,10 @@ from app.platform.idempotency.api import (
 )
 from app.platform.organizations.api import (
     Action,
+    Lock,
     OrganizationContext,
     can,
-    find_organization_context,
-    lock_role_for_write,
+    organization_unit_of_work,
     require_organization_context,
 )
 
@@ -203,7 +203,7 @@ def _next_cursor(items: list[StoredItem], limit: int, sort: ItemSort, binding: s
     return encode_cursor(position_of(items[limit - 1], sort), binding)
 
 
-_PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
+_PRIVATE = {"Cache-Control": {"description": "`private, no-store`.", "schema": {"type": "string"}}}
 _VERSIONED = {
     **_PRIVATE,
     "ETag": {
@@ -258,12 +258,9 @@ async def items_create(
         return key
     now = utc_now()
     fingerprint = fingerprint_of(request.method, request.url.path, body.model_dump(mode="json"))
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization and the membership are locked, so a deletion or a removal cannot slip
-        # in between this check and the write (ADR-0054, ADR-0069).
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization and the membership are locked, so a deletion or a removal cannot slip in
+    # between the check and the write (ADR-0054, ADR-0069).
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_CREATE):
             return problem(FORBIDDEN, headers=NO_STORE)
         # After the permission, so a member removed since the first request cannot replay it. The
@@ -315,13 +312,11 @@ async def items_list(
     # The sort is part of what a cursor is bound to (ADR-0061).
     binding = context_hash(LIST_ENDPOINT, str(context.organization_id), sort.value)
     size = clamp_page_size(query.limit)
-    async with unit_of_work(engine_of(request)) as session:
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_VIEW):
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.ITEM_VIEW):
             return problem(FORBIDDEN, headers=NO_STORE)
         # The cursor is read after the permission: a refused caller learns nothing, not even this.
         after = None if cursor is None else decode_cursor(cursor, binding)
@@ -360,13 +355,11 @@ async def items_get(
     response: Response,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
 ) -> ItemResponse | Response:
-    async with unit_of_work(engine_of(request)) as session:
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_VIEW):
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.ITEM_VIEW):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_item(session, context.organization_id, item_id)
     if stored is None:
@@ -399,12 +392,9 @@ async def items_delete(
     if_match: IfMatch = None,
 ) -> Response:
     tags = parse_if_match(if_match)
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization and the membership are locked, so a deletion or a removal cannot slip
-        # in between this check and the write (ADR-0054, ADR-0069).
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization and the membership are locked, so a deletion or a removal cannot slip in
+    # between the check and the write (ADR-0054, ADR-0069).
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_DELETE):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_item(session, context.organization_id, item_id)
@@ -449,10 +439,7 @@ async def items_update(
 ) -> ItemResponse | Response:
     tags = parse_if_match(if_match)
     change = body.named()
-    async with unit_of_work(engine_of(request)) as session:
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_UPDATE):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_item(session, context.organization_id, item_id)
