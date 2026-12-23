@@ -155,3 +155,19 @@ msgstr "To create a new account, open this link:"
 #. Account deletion confirmation, last paragraph.
 msgid "If you did not ask for this, contact us now."
 msgstr "If you did not ask for this, contact us now."
+
+#. Inactivity warning, subject.
+msgid "Your account at %(application)s will be deleted if you do not sign in"
+msgstr "Your account at %(application)s will be deleted if you do not sign in"
+
+#. Inactivity warning, first paragraph.
+msgid "You have not used your account for a long time. It will be deleted on %(date)s, with the data tied to it, unless you sign in before then. To keep it, open this link and sign in:"
+msgstr "You have not used your account for a long time. It will be deleted on %(date)s, with the data tied to it, unless you sign in before then. To keep it, open this link and sign in:"
+
+#. Inactivity warning, second paragraph.
+msgid "Signing in before that date cancels the deletion."
+msgstr "Signing in before that date cancels the deletion."
+
+#. Inactivity warning, last paragraph.
+msgid "If you no longer need your account, you do not have to do anything."
+msgstr "If you no longer need your account, you do not have to do anything."

@@ -1,6 +1,7 @@
 """What the rest of the application uses of accounts: the sign-up, sign-in, password reset and re-authentication routes (ADR-0003, ADR-0072)."""
 
 from app.platform.accounts.account_routes import router as account_router
+from app.platform.accounts.account_settings import read_settings
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
 from app.platform.accounts.data_export import (
     ARCHIVE_TYPE,
@@ -20,6 +21,10 @@ from app.platform.accounts.export_data import (
     read_account_for_export,
 )
 from app.platform.accounts.export_routes import router as export_router
+from app.platform.accounts.inactivity_emails import (
+    InactivityWarningEmail,
+    queue_inactivity_warning,
+)
 from app.platform.accounts.oidc.adapter import OidcAdapter
 from app.platform.accounts.oidc.adapter import create_adapter as create_oidc_adapter
 from app.platform.accounts.oidc_routes import router as oidc_router
@@ -42,6 +47,7 @@ __all__ = [
     "DELETE_ACCOUNT",
     "DeleteAccountArguments",
     "GENERATE_DATA_EXPORT",
+    "InactivityWarningEmail",
     "GenerateDataExportArguments",
     "EmailContext",
     "OutboxEmails",
@@ -52,7 +58,9 @@ __all__ = [
     "OidcAdapter",
     "create_oidc_adapter",
     "create_profile",
+    "queue_inactivity_warning",
     "read_account_for_export",
+    "read_settings",
     "record_acceptance",
     "email_change_router",
     "export_router",
