@@ -158,3 +158,12 @@ def _names_cookie(cookie_header: str | None, settings: SessionCookieSettings) ->
     return cookie_header is not None and any(
         piece.strip().partition("=")[0] == settings.name for piece in cookie_header.split(";")
     )
+
+
+# The account's `last_active_at` is written by the use of a session at most this often (C08).
+ACTIVITY_INTERVAL: Final = timedelta(days=1)
+
+
+def activity_is_due(now: datetime, last_active_at: datetime | None) -> bool:
+    """Whether the use of a session should write the account's activity again (never written: yes)."""
+    return last_active_at is None or now - last_active_at >= ACTIVITY_INTERVAL
