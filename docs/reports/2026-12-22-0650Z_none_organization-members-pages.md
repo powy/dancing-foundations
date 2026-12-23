@@ -10,7 +10,7 @@
 The frontend now has the pages C11 asks for. `/o/{id}/settings/members` lists the members and the pending invitations, each with its cursor, and shows only what the API says the caller may do: the role select offers `can_change_role_to`, removal needs `can_remove`, the invitation form needs a non-empty `can_invite_roles` and offers those roles, and sending again or revoking needs `can_manage`. `/invite#token=…` reads the token from the fragment, removes it from the address bar, shows what the link offers and accepts it with the signed-in account. The general page of a team organization links to the members page and ends with leaving (a first try without confirmation; the form of the name and the password appears only when the API asks for them, as for the last member) and, for an owner, deleting with a recent proof and the name typed. Messages are in English with a French draft; the end-to-end suite invites, accepts, changes a role and removes a member through the pages.
 
 ## Decisions made during the work
-- To confirm: an invitation or a resend carries no `Idempotency-Key` from the pages, although the API accepts one. A retried invitation therefore answers `409`, told as "an invitation is already waiting". Alternative: send a key renewed on each field change, as the new item page does.
+- An invitation, a resend and the creation of an organization carry an `Idempotency-Key` (added at review, decision D08.1 of the parent's review): the invitation form's and the creation form's key is renewed when a field changes (and after an invitation was sent), as on the new item page; a row's resend key is renewed once a resend succeeded, so a retry after a failure replays and a deliberate second resend sends again. A `409 idempotency_key_in_progress` is told as the generic failure. The creation page also tells `409 organization_limit_reached` in its own sentence.
 - To confirm: a signed-out visitor on the invitation page is offered sign in only, with the instruction to open the link again afterwards; the fragment is removed from the address bar at once, as on the other token pages, so the link is not kept across the sign-in. Sign-up stays behind the `sign_up` flag. Alternative: keep the token in session storage and offer sign-up.
 - To confirm: leaving and deleting prove identity by password only (`authReauthenticate`), as the profile page does; an account with no password cannot pass them until re-authentication by an email code exists.
 - To confirm: the delete action is shown to the role `owner` (the general page has no `can_*` fields); the API stays the judge.
@@ -25,7 +25,6 @@ The first invitation form defaulted to the first role the API lists, which is ow
 
 ## Open points
 - No end-to-end case for leaving as the last member, deleting, sending again or revoking; the unit tests cover them against mocks.
-- A resend or an invitation retried after a dropped connection is not idempotent from the pages (above).
 
 ## How to check
 - `mise run test:web` (the cases are in `frontend/src/features/organizations/members-pages.test.tsx`), `mise run lint`, `mise run typecheck`.

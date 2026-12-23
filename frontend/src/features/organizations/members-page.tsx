@@ -231,14 +231,27 @@ function InvitationRow({
   invitation: InvitationListItem;
   onChanged: () => Promise<void>;
 }) {
+  // The same key until a sending succeeds: a resend retried after a dropped connection gets the
+  // first answer and sends no second email (ADR-0068); the next deliberate resend has a new key.
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const resend = useMutation({
     mutationFn: async (): Promise<Done> => {
       const { response } = await organizationInvitationResend({
         path: { organization_id: organizationId, invitation_id: invitation.id },
+        headers: { "Idempotency-Key": key },
       });
+      // A resend knows no last owner: its only `409` is the same key still being answered.
+      if (response?.status === 409) {
+        throw new Error("unexpected answer");
+      }
       return outcome(response?.status);
     },
-    onSuccess: onChanged,
+    onSuccess: async (result) => {
+      if (result.kind === "done") {
+        setKey(crypto.randomUUID());
+      }
+      await onChanged();
+    },
   });
   const revoke = useMutation({
     mutationFn: async (): Promise<Done> => {
@@ -311,11 +324,18 @@ function InvitationRow({
 
 type Invited = "sent" | "invalid_email" | "not_allowed" | "already_invited" | "too_many";
 
-async function invite(organizationId: string, email: string, role: Role): Promise<Invited> {
+// A request sent again with its key gets the first answer and sends no second email (ADR-0068).
+async function invite(
+  organizationId: string,
+  key: string,
+  email: string,
+  role: Role,
+): Promise<Invited> {
   const language = emailLanguage();
-  const { response } = await organizationInvitationCreate({
+  const { error, response } = await organizationInvitationCreate({
     path: { organization_id: organizationId },
     body: { email, role, ...(language === undefined ? {} : { language }) },
+    headers: { "Idempotency-Key": key },
   });
   switch (response?.status) {
     case 201:
@@ -325,7 +345,11 @@ async function invite(organizationId: string, email: string, role: Role): Promis
     case 403:
       return "not_allowed";
     case 409:
-      return "already_invited";
+      // The other `409` is the same key still being answered: not an invitation's refusal.
+      if (error?.code === "conflict") {
+        return "already_invited";
+      }
+      throw new Error("unexpected answer");
     case 429:
       return "too_many";
     default:
@@ -346,12 +370,17 @@ function InviteForm({
   const [role, setRole] = useState<Role>(
     roles.includes("member") ? "member" : (roles.at(-1) ?? "member"),
   );
+  // One key per invitation: the same one when the form is sent again unchanged, a new one once a
+  // field changed or the invitation was sent, since the key of another body is refused.
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  const renewKey = () => setKey(crypto.randomUUID());
   const sending = useMutation({
     mutationFn: (input: { email: string; role: Role }) =>
-      invite(organizationId, input.email, input.role),
+      invite(organizationId, key, input.email, input.role),
     onSuccess: async (result) => {
       if (result === "sent") {
         setEmail("");
+        renewKey();
         await onSent();
       }
     },
@@ -372,7 +401,10 @@ function InviteForm({
         required
         label={m.members_invite_email_label()}
         value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        onChange={(event) => {
+          setEmail(event.target.value);
+          renewKey();
+        }}
       />
       <div className="mt-4 flex flex-col gap-1">
         <label htmlFor="invite-role" className="text-sm font-medium">
@@ -382,7 +414,10 @@ function InviteForm({
           id="invite-role"
           className="h-9 rounded-md border border-neutral-300 px-2"
           value={role}
-          onChange={(event) => setRole(event.target.value as Role)}
+          onChange={(event) => {
+            setRole(event.target.value as Role);
+            renewKey();
+          }}
         >
           {roles.map((choice) => (
             <option key={choice} value={choice}>

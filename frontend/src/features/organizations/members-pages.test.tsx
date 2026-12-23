@@ -271,6 +271,66 @@ describe("the members page", () => {
     expect(invited).toMatchObject({ role: "member" });
   });
 
+  it("sends an invitation retried unchanged with the same key, and the next one with a new key", async () => {
+    const keys: Array<string | null> = [];
+    server.use(
+      signedIn(),
+      membersPage([ada]),
+      invitationsPage([]),
+      http.post(INVITATIONS_URL, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        // The first answer is lost on the way back; the second arrives.
+        return keys.length === 1
+          ? HttpResponse.error()
+          : HttpResponse.json({ ...invitation, id: "x" }, { status: 201 });
+      }),
+    );
+    renderPage(`/o/${ORGANIZATION}/settings/members`);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email address"), "new@example.com");
+    await user.click(screen.getByRole("button", { name: "Send the invitation" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send the invitation" }));
+    expect(await screen.findByText("The invitation was sent.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Email address"), "other@example.com");
+    await user.click(screen.getByRole("button", { name: "Send the invitation" }));
+    await waitFor(() => expect(keys).toHaveLength(3));
+
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("sends a resend retried after a failure with the same key, and a new key once it was sent", async () => {
+    const keys: Array<string | null> = [];
+    server.use(
+      signedIn(),
+      membersPage([ada]),
+      invitationsPage([invitation]),
+      http.post(`${INVITATIONS_URL}/${invitation.id}/resend`, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        return keys.length === 1 ? HttpResponse.error() : HttpResponse.json(invitation);
+      }),
+    );
+    renderPage(`/o/${ORGANIZATION}/settings/members`);
+    const user = userEvent.setup();
+    const resend = await screen.findByRole("button", {
+      name: "Send the invitation to eve@example.com again",
+    });
+
+    await user.click(resend);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(resend);
+    expect(await screen.findByText("The invitation was sent again.")).toBeInTheDocument();
+    await user.click(resend);
+    await waitFor(() => expect(keys).toHaveLength(3));
+
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
   it("pages the members with the cursor", async () => {
     const cursors: Array<string | null> = [];
     server.use(
