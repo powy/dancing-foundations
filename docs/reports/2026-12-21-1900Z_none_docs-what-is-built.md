@@ -30,6 +30,7 @@ Each remaining "not built" was checked by a search of the code, on 2026-12-21:
 ## Open points
 Other stale sentences of `backend/AGENTS.md` that the review found and this change leaves: "`httpx` is not instrumented yet" (the OIDC adapter uses it), "no retry policy exists yet" (line 46), the `platform/files/` entry that omits its routes and tasks, and `CONF-ITEMS-007` used twice in `conformance/items/items.test.ts`.
 Minor gaps left: the root `AGENTS.md` says the authentication package has seven tables where its "Where things are" entry counts nine; that entry still says "So far it holds"; `platform/idempotency/` has no entry of its own in `backend/AGENTS.md`; the gaps of `platform/email` (provider adapter, webhooks, purge) are only in `backend/AGENTS.md`.
+Fixed by the branch review (2026-12-23): the nine tables of the authentication package in both places of the root `AGENTS.md`, its "So far it holds" entry, and the `httpx` sentence of `backend/AGENTS.md`.
 `frontend/AGENTS.md` was checked and its not-built statements (leaving, deleting, members and the main page) still hold.
 
 ## How to check
