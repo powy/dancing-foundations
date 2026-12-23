@@ -22,9 +22,23 @@ IDEMPOTENCY_WINDOW = dt.timedelta(hours=24)
 # How long an upload may stay `pending` before the cleanup marks it for deletion (ADR-0059): an
 # upload that finishes after this finds its row gone and removes what it wrote.
 PENDING_UPLOAD_DELAY = dt.timedelta(hours=24)
+# How long a data export stays downloadable (C08): the download is refused after it, whatever the
+# purge does (ADR-0079); the purge marks the file `deleting` to reclaim the space.
+EXPORT_RETENTION = dt.timedelta(days=7)
 # An object with no row is not counted as an orphan before it is this old: an upload in progress
 # has its row, but the reconciliation reads the storage and the table at two instants (ADR-0059).
 ORPHAN_OBJECT_GRACE = dt.timedelta(hours=24)
+# How long an expired or revoked session and an expired or consumed token are kept before the purge
+# removes them: expiry is checked when they are read, so this only limits retention (ADR-0079).
+EXPIRED_CREDENTIAL_RETENTION_DAYS = 7
+# How long an invitation that expired, was accepted or was revoked is kept (C11); its history stays
+# in the audit log.
+INVITATION_RETENTION_DAYS = 30
+# An account with no sign-in and no use for this long is warned, then deleted `INACTIVITY_WARNING_DELAY`
+# later if it still shows none (C08, ADR-0079). Two years is the CNIL's recommendation for customer
+# accounts, not a legal limit; a project that wants another delay changes it here.
+INACTIVE_ACCOUNT_DELAY = dt.timedelta(days=730)
+INACTIVITY_WARNING_DELAY = dt.timedelta(days=30)
 
 
 @dataclass(frozen=True)
@@ -65,14 +79,19 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     "email_outbox": Delay(
         days=EMAIL_OUTBOX_RETENTION_DAYS,
         starts_at="End of sending (sent or failed)",
-        purge_condition="The row is sent or failed; a queued row is never purged",
+        purge_condition=(
+            "The row is sent or failed; a queued row is never purged "
+            "(`platform.tasks.purge_email_outbox`)"
+        ),
         origin="ADR-0041, ADR-0079",
     ),
     "accounts": Permanent(
         lifecycle=(
             "Kept for good: a deleted account is anonymized, not removed, so references to it "
-            "stay valid; an inactive one is deleted 2 years after its last use, 30 days after "
-            "a warning"
+            "stay valid; an inactive one is warned 2 years after its last use (`INACTIVE_ACCOUNT_DELAY`) and "
+            "deleted 30 days after the warning (`INACTIVITY_WARNING_DELAY`) as on request, by the tasks "
+            "`platform.accounts.warn_inactive_accounts` and `platform.accounts.delete_inactive_accounts`; "
+            "never the only owner of an organization that has other members"
         ),
         origin="ADR-0072, ADR-0079, C08",
     ),
@@ -117,7 +136,9 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "reconciliation counts the objects with no row and older than `ORPHAN_OBJECT_GRACE` "
             "and deletes nothing. An organization's deletion removes its rows and queues "
             "`platform.files.delete_organization_objects`, which removes everything stored under "
-            "it; an account's deletion deletes its own files' rows and queues "
+            "it; a data export (purpose `export`) expires 7 days after its generation "
+            "(`EXPORT_RETENTION`): the download is refused from then, and the task "
+            "`platform.files.expire_exports` marks it `deleting`; an account's deletion deletes its own files' rows and queues "
             "`platform.files.delete_account_objects`, which removes everything stored under "
             "`account/{id}/`, and its personal organization's deletion does the rest"
         ),
@@ -147,12 +168,13 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         origin="ADR-0068, ADR-0079",
     ),
     "invitations": Delay(
-        days=30,
+        days=INVITATION_RETENTION_DAYS,
         starts_at="Expiry, acceptance or revocation, whichever comes first",
         purge_condition=(
             "The invitation is expired, accepted or revoked; an open one that has not expired is "
             "never purged, but it goes with its organization's deletion (C11) and is revoked when "
-            "the account that sent it is deleted (`platform.accounts.delete_account`)"
+            "the account that sent it is deleted (`platform.accounts.delete_account`); "
+            "the task is `platform.tasks.purge_invitations`"
         ),
         origin="ADR-0079, C11",
     ),
@@ -177,27 +199,39 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         origin="ADR-0017, ADR-0072",
     ),
     "sessions": Delay(
-        days=7,
+        days=EXPIRED_CREDENTIAL_RETENTION_DAYS,
         starts_at="Expiry (absolute, or idle: last use plus the idle delay) or revocation, whichever comes first",
-        purge_condition="The session is expired or revoked; a live session is never purged",
+        purge_condition=(
+            "The session is expired or revoked; a live session is never purged "
+            "(`platform.tasks.purge_expired_sessions`)"
+        ),
         origin="ADR-0018, ADR-0079",
     ),
     "auth_tokens": Delay(
-        days=7,
+        days=EXPIRED_CREDENTIAL_RETENTION_DAYS,
         starts_at="Expiry or consumption, whichever comes first",
-        purge_condition="The token is expired or consumed; a pending one is never purged",
+        purge_condition=(
+            "The token is expired or consumed; a pending one is never purged "
+            "(`platform.tasks.purge_expired_auth_tokens`)"
+        ),
         origin="ADR-0017, ADR-0079",
     ),
     "auth_events": Delay(
         days=365,  # the function counts 12 calendar months
         starts_at="Recording date",
-        purge_condition="Only through purge_auth_events, which fixes the 12 months itself",
+        purge_condition=(
+            "Only through purge_auth_events, which fixes the 12 months itself "
+            "(`platform.tasks.purge_auth_events`)"
+        ),
         origin="ADR-0072, ADR-0079, ADR-0081",
     ),
     "audit_events": Delay(
         days=365,  # the function counts 12 calendar months
         starts_at="Recording date",
-        purge_condition="Only through purge_audit_events, which fixes the 12 months itself",
+        purge_condition=(
+            "Only through purge_audit_events, which fixes the 12 months itself "
+            "(`platform.tasks.purge_audit_events`)"
+        ),
         origin="ADR-0077, ADR-0079, ADR-0081",
     ),
     "rate_limit_counters": Delay(

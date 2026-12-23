@@ -1,0 +1,39 @@
+# The proxy of the conformance stack (ADR-0124). The application's own site is the end-to-end
+# stack's; the others are more instances of the same image on their own ports, since a case that
+# needs a second process (a rate limit counted across two) or a provider (one process holds one
+# provider) needs the process and not a mock of it. Caddy makes a certificate for each site.
+{
+	auto_https disable_redirects
+}
+
+localhost {
+	tls internal
+	reverse_proxy api:8000
+}
+
+# The second process of the application, on the same database.
+localhost:8444 {
+	tls internal
+	reverse_proxy api-second:8000
+}
+
+# The processes configured with an identity provider, one per issuer of `infra/oidc/config.json`.
+localhost:8445 {
+	tls internal
+	reverse_proxy api-oidc:8000
+}
+
+localhost:8446 {
+	tls internal
+	reverse_proxy api-oidc-wrong-audience:8000
+}
+
+localhost:8447 {
+	tls internal
+	reverse_proxy api-oidc-wrong-issuer:8000
+}
+
+localhost:8448 {
+	tls internal
+	reverse_proxy api-oidc-expired:8000
+}
