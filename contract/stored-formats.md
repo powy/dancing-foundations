@@ -29,7 +29,7 @@ Every email goes to the stored normalized address, never to the submitted text. 
 | `ÉLISE@exemple.fr` (precomposed or `E` plus U+0301) | `élise@exemple.fr` (precomposed) |
 | `ada@@example.org`, `@example.org`, `ada.example.org` | refused |
 
-`contract/auth-vectors.json` holds these as `addresses`: each has the `submitted` text and its `normalized` form (`null` when refused), and a vector that is accepted says whether the application can send an email to it (`sendable`: its normalized form is a plain ASCII address). The package's own test reads every vector; the conformance suite sends those it can observe (`CONF-AUTH-030`).
+`contract/auth-vectors.json` holds these as `addresses`: each has the `submitted` text and its `normalized` form (`null` when refused), and a vector that is accepted says whether the application can send an email to it (`sendable`: its normalized form is a plain ASCII address). The package's own test reads every vector; the conformance suite sends those it can observe (`CONF-AUTH-040`).
 
 The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth_tokens_email_is_normalized`: trimmed, lowercase, an `@` after the first character, at most 254 bytes); the unique constraint `uq_accounts_email` makes an address belong to at most one account. An anonymized account (ADR-0072) has the address `deleted-<account id>@invalid`, which is unique and cannot receive mail.
 
