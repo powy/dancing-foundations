@@ -279,6 +279,8 @@ describe("the attachments of an item", () => {
     const extra = await uploaded(owner.cookie, organization.id, png(131));
 
     const refused = await attached(owner.cookie, organization.id, item.id, extra);
+    // A file the full item already carries is a conflict, told before the limit.
+    const again = await attached(owner.cookie, organization.id, item.id, first.data?.file_id ?? "");
     await itemsDeleteAttachment({
       path: {
         organization_id: organization.id,
@@ -297,6 +299,8 @@ describe("the attachments of an item", () => {
     expect(refused.response?.status).toBe(409);
     expect(refused.response?.headers.get("content-type")).toContain("application/problem+json");
     expect((refused.error as { code: string }).code).toBe("attachment_limit_reached");
+    expect(again.response?.status).toBe(409);
+    expect((again.error as { code: string }).code).toBe("conflict");
     expect(accepted.response?.status).toBe(201);
   });
 
