@@ -14,6 +14,7 @@ from app.core.config import load_settings
 from app.core.database import create_database_engine, create_session_factory
 from app.platform.files.consistency import (
     cleanup_stale_uploads,
+    cleanup_unattached_files,
     expire_exports,
     reconcile_storage,
     remove_marked_files,
@@ -56,13 +57,16 @@ class TickArguments(BaseModel):
 
 
 async def cleanup(_: TickArguments, __: TaskRun) -> None:
-    """Mark the uploads left `pending` past their delay as `deleting`."""
+    """Mark the uploads left `pending`, and the files never attached, past their delay as `deleting`."""
     engine = create_database_engine(load_settings())
     try:
-        marked = await cleanup_stale_uploads(create_session_factory(engine), now=utc_now())
+        session_factory = create_session_factory(engine)
+        now = utc_now()
+        marked = await cleanup_stale_uploads(session_factory, now=now)
+        unattached = await cleanup_unattached_files(session_factory, now=now)
     finally:
         await engine.dispose()
-    logger.info("marked %d stale uploads for deletion", marked)
+    logger.info("marked %d stale uploads and %d unattached files for deletion", marked, unattached)
 
 
 async def delete_marked(_: TickArguments, __: TaskRun) -> None:
