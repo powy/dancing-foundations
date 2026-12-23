@@ -6,6 +6,8 @@ import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { type OrganizationResponse, organizationGet, organizationUpdate } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
+import { DeleteOrganization, LeaveOrganization } from "./leave-and-delete";
+import { organizationKey } from "./organization-keys";
 
 // What reading the organization came to: not being a member is a value, a failure is thrown
 // (ADR-0091).
@@ -23,7 +25,7 @@ async function read(organizationId: string): Promise<Read> {
 }
 
 const organizationOptions = (organizationId: string) =>
-  queryOptions({ queryKey: ["organization", organizationId], queryFn: () => read(organizationId) });
+  queryOptions({ queryKey: organizationKey(organizationId), queryFn: () => read(organizationId) });
 
 type Renamed =
   | { kind: "renamed"; organization: OrganizationResponse }
@@ -177,18 +179,27 @@ function General({ organizationId }: { organizationId: string }) {
       {organization.is_personal ? (
         <p className="mt-4">{m.organization_personal_notice()}</p>
       ) : (
-        // Keyed by the number of reloads, so the field shows the name the page was reloaded with
-        // and a saved name keeps its confirmation.
-        <RenameForm
-          key={reloads}
-          organization={organization}
-          onReload={async () => {
-            await queryClient.refetchQueries({
-              queryKey: organizationOptions(organizationId).queryKey,
-            });
-            setReloads((count) => count + 1);
-          }}
-        />
+        <>
+          <p className="mt-2">
+            <Link to="/o/$organizationId/settings/members" params={{ organizationId }}>
+              {m.organization_members_link()}
+            </Link>
+          </p>
+          {/* Keyed by the number of reloads, so the field shows the name the page was reloaded
+              with and a saved name keeps its confirmation. */}
+          <RenameForm
+            key={reloads}
+            organization={organization}
+            onReload={async () => {
+              await queryClient.refetchQueries({
+                queryKey: organizationOptions(organizationId).queryKey,
+              });
+              setReloads((count) => count + 1);
+            }}
+          />
+          <LeaveOrganization organizationId={organizationId} />
+          {organization.role === "owner" && <DeleteOrganization organizationId={organizationId} />}
+        </>
       )}
     </>
   );

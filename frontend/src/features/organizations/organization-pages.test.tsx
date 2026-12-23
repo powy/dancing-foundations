@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -106,6 +106,49 @@ describe("the page that creates an organization", () => {
 
     expect(await screen.findByText(/Enter a name of 1 to 100/)).toBeInTheDocument();
     expect(screen.getByLabelText("Organization name")).toBeInTheDocument();
+  });
+
+  it("says when the account belongs to as many organizations as it may", async () => {
+    server.use(
+      signedIn(),
+      http.post("*/api/orgs", () => problem(409, { code: "organization_limit_reached" })),
+    );
+    renderPage("/o/new");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Organization name"), "Acme");
+    await user.click(screen.getByRole("button", { name: "Create the organization" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You already belong to as many organizations as an account may.",
+    );
+    expect(screen.getByLabelText("Organization name")).toHaveValue("Acme");
+  });
+
+  it("sends the same key again for the same name, and a new one once the name changed", async () => {
+    const keys: Array<string | null> = [];
+    server.use(
+      signedIn(),
+      http.post("*/api/orgs", ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        return HttpResponse.error();
+      }),
+    );
+    renderPage("/o/new");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Organization name"), "Acme");
+    await user.click(screen.getByRole("button", { name: "Create the organization" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Create the organization" }));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    await user.type(screen.getByLabelText("Organization name"), "!");
+    await user.click(screen.getByRole("button", { name: "Create the organization" }));
+    await waitFor(() => expect(keys).toHaveLength(3));
+
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
   });
 
   it("does not send an empty name", async () => {
