@@ -780,7 +780,7 @@ async def aborted_completion(*_arguments: object) -> None:
 
 
 @pytest.mark.req("CASE-AUTH-038")
-def test_an_aborted_task_writes_its_failure_event_and_stays_aborted(
+def test_an_aborted_last_attempt_writes_its_failure_event_and_stays_aborted(
     cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     account_id, _ = create_account(cloned_database)
@@ -794,6 +794,26 @@ def test_an_aborted_task_writes_its_failure_event_and_stays_aborted(
     operation_id = new_id()
 
     with pytest.raises(asyncio.CancelledError):
-        run_handler(arguments_for(account_id, operation_id), last=False)
+        run_handler(arguments_for(account_id, operation_id), last=True)
 
     assert len(failed_events(cloned_database, operation_id)) == 1
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_an_aborted_attempt_that_will_be_retried_writes_nothing(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The queue retries an aborted job while attempts remain (ADR-0211), so it has not given up.
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.complete_account_deletion", aborted_completion
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        run_handler(arguments_for(account_id), last=False)
+
+    assert count(cloned_database, "audit_events", "action = 'account.deletion_failed'") == 0

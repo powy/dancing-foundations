@@ -15,7 +15,9 @@ its access, the archive is over the size limit) ends at once: the file is given 
 carries the reason, and nothing is delivered. Any other failure is retried, and the last attempt
 gives up the same way before the error is raised. The task is idempotent: a run that finds the
 file no longer `pending` does nothing. A task asked to abort is cancelled at its next await, between
-two files at the latest (ADR-0080), and its temporary folder goes with it.
+two files at the latest (ADR-0080), and its temporary folder goes with it; the queue retries it
+like a failed one while attempts remain, and an aborted last attempt gives the export up as
+`interrupted`.
 """
 
 import asyncio
@@ -212,9 +214,11 @@ async def generate_data_export(arguments: GenerateDataExportArguments, run: Task
         try:
             outcome = await produce_export(engine, storage, settings, arguments)
         except asyncio.CancelledError:
-            # Aborted (ADR-0080): an aborted job is not retried, so the export is given up now,
+            # Aborted (ADR-0080): the library retries an aborted job like a failed one while
+            # attempts remain (ADR-0211), so only the last attempt gives the export up; that is
             # shielded from the cancellation that is under way.
-            await asyncio.shield(give_up(engine, arguments, "interrupted"))
+            if run.is_last_attempt:
+                await asyncio.shield(give_up(engine, arguments, "interrupted"))
             raise
         except Exception:
             # Retried; the last attempt gives the export up, so the person is not left waiting.
