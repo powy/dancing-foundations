@@ -77,6 +77,7 @@ async def claim_upload(
         .where(
             File.id == file_id,
             File.organization_id == organization_id,
+            File.purpose == ATTACHMENT,
             File.state == PENDING,
             File.upload_started_at.is_(None),
         )
@@ -99,7 +100,12 @@ async def read_file(
 ) -> File | None:
     """The file of this organization with this identifier, in any state, or `None`."""
     return await session.scalar(
-        select(File).where(File.id == file_id, File.organization_id == organization_id)
+        select(File).where(
+            File.id == file_id,
+            File.organization_id == organization_id,
+            # An account file (a data export) is reached only through its account's routes.
+            File.purpose == ATTACHMENT,
+        )
     )
 
 
@@ -358,3 +364,73 @@ async def postpone_marked(session: AsyncSession, *, file_id: uuid.UUID, now: dt.
     await session.execute(
         update(File).where(File.id == file_id, File.state == DELETING).values(updated_at=now)
     )
+
+
+async def read_latest_account_file(
+    session: AsyncSession, *, account_id: uuid.UUID, purpose: str, states: tuple[str, ...]
+) -> File | None:
+    """The newest file of the account with this purpose in one of `states`, or `None`.
+
+    Looked up by account, never by organization: an account file is the person's alone, whoever
+    owns the organization it is filed in (ADR-0055).
+    """
+    return await session.scalar(
+        select(File)
+        .where(File.account_id == account_id, File.purpose == purpose, File.state.in_(states))
+        .order_by(File.created_at.desc(), File.id)
+        .limit(1)
+    )
+
+
+async def mark_account_files_deleting(
+    session: AsyncSession, *, account_id: uuid.UUID, purpose: str, now: dt.datetime
+) -> None:
+    """`ready` to `deleting` for every file of the account with this purpose, in one statement."""
+    await session.execute(
+        update(File)
+        .where(File.account_id == account_id, File.purpose == purpose, File.state == READY)
+        .values(state=DELETING, updated_at=now)
+    )
+
+
+async def abandon_account_file(
+    session: AsyncSession, *, file_id: uuid.UUID, account_id: uuid.UUID, now: dt.datetime
+) -> uuid.UUID | None:
+    """`pending` to `deleting` for this account's file; its organization, or `None` when it is not `pending`.
+
+    A `ready` file is never given up this way: it was delivered, and only its expiry or a new
+    request removes it.
+    """
+    result = await session.execute(
+        update(File)
+        .where(File.id == file_id, File.account_id == account_id, File.state == PENDING)
+        .values(state=DELETING, updated_at=now)
+        .returning(File.organization_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def expire_ready_account_files(
+    session: AsyncSession, *, purpose: str, ready_before: dt.datetime, now: dt.datetime, limit: int
+) -> int:
+    """`ready` to `deleting` for the files of this purpose made ready before `ready_before`; return how many.
+
+    One atomic statement (ADR-0069). Expiry is checked when a file is read, whatever this does:
+    it only lets the object be removed (ADR-0079).
+    """
+    result = await session.execute(
+        update(File)
+        .where(
+            File.id.in_(
+                select(File.id)
+                .where(File.purpose == purpose, File.state == READY, File.updated_at < ready_before)
+                .order_by(File.updated_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            ),
+            File.state == READY,
+        )
+        .values(state=DELETING, updated_at=now)
+        .returning(File.id)
+    )
+    return len(result.all())

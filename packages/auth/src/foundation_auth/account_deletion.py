@@ -108,6 +108,18 @@ async def account_is_being_deleted(session: AsyncSession, account_id: uuid.UUID)
     return bool(status == BEING_DELETED)
 
 
+async def account_deletion_is_unfinished(session: AsyncSession, account_id: uuid.UUID) -> bool:
+    """Whether the account is blocked for its deletion and the deletion has not finished."""
+    unfinished = await session.scalar(
+        select(accounts.c.id).where(
+            accounts.c.id == account_id,
+            accounts.c.status == BEING_DELETED,
+            accounts.c.deleted_at.is_(None),
+        )
+    )
+    return unfinished is not None
+
+
 @dataclass(frozen=True)
 class AccountDeleted:
     """The package's data of the account is deleted and its address anonymized."""

@@ -341,6 +341,8 @@ def test_the_schema_of_the_application_alone_documents_its_errors_as_problems() 
         "/api/account",
         "/api/account/sign-in-methods",
         "/api/account/delete",
+        "/api/account/export",
+        "/api/account/export/download",
         "/api/orgs",
         "/api/orgs/{organization_id}",
         "/api/orgs/{organization_id}/members/{account_id}",

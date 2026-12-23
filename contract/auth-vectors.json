@@ -22,5 +22,103 @@
       "token": "__________________________________________8",
       "sha256_hex": "af9613760f72635fbdb44a5a0a63c39f12af30f950a6ee5c971be188e89c4051"
     }
+  ],
+  "addresses": [
+    {
+      "submitted": "Ada@Example.ORG",
+      "normalized": "ada@example.org",
+      "sendable": true
+    },
+    {
+      "submitted": "  ada@example.org ",
+      "normalized": "ada@example.org",
+      "sendable": true
+    },
+    {
+      "submitted": "\u3000ada@example.org\u0085",
+      "normalized": "ada@example.org",
+      "sendable": true
+    },
+    {
+      "submitted": "\u00a0\tada@example.org\n",
+      "normalized": "ada@example.org",
+      "sendable": true
+    },
+    {
+      "submitted": "Ada.Lovelace+news@Example.org",
+      "normalized": "ada.lovelace+news@example.org",
+      "sendable": true
+    },
+    {
+      "submitted": "\u00c9LISE@exemple.fr",
+      "normalized": "\u00e9lise@exemple.fr",
+      "sendable": false
+    },
+    {
+      "submitted": "E\u0301LISE@exemple.fr",
+      "normalized": "\u00e9lise@exemple.fr",
+      "sendable": false
+    },
+    {
+      "submitted": "\u0130@example.org",
+      "normalized": "i\u0307@example.org",
+      "sendable": false
+    },
+    {
+      "submitted": "\u1e9e@example.org",
+      "normalized": "\u00df@example.org",
+      "sendable": false
+    },
+    {
+      "submitted": "\u0391\u03a3@example.org",
+      "normalized": "\u03b1\u03c2@example.org",
+      "sendable": false
+    },
+    {
+      "submitted": "\u200bada@example.org",
+      "normalized": "\u200bada@example.org",
+      "sendable": false
+    },
+    {
+      "submitted": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org",
+      "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org",
+      "sendable": true
+    },
+    {
+      "submitted": "ada@@example.org",
+      "normalized": null
+    },
+    {
+      "submitted": "@example.org",
+      "normalized": null
+    },
+    {
+      "submitted": "ada@",
+      "normalized": null
+    },
+    {
+      "submitted": "ada.example.org",
+      "normalized": null
+    },
+    {
+      "submitted": "a@b@c.org",
+      "normalized": null
+    },
+    {
+      "submitted": "",
+      "normalized": null
+    },
+    {
+      "submitted": "   ",
+      "normalized": null
+    },
+    {
+      "submitted": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org",
+      "normalized": null
+    },
+    {
+      "submitted": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.org",
+      "normalized": null
+    }
   ]
 }

@@ -255,6 +255,28 @@ export type EmailChangeRequest = {
 };
 
 /**
+ * ExportResponse
+ */
+export type ExportResponse = {
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number | null;
+    /**
+     * State
+     */
+    state: 'generating' | 'ready';
+};
+
+/**
  * FieldError
  *
  * One field in error, as the body lists it.
@@ -1409,6 +1431,105 @@ export type AccountDeleteResponses = {
      */
     202: unknown;
 };
+
+export type AccountExportGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/export';
+};
+
+export type AccountExportGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+};
+
+export type AccountExportGetError = AccountExportGetErrors[keyof AccountExportGetErrors];
+
+export type AccountExportGetResponses = {
+    /**
+     * Where the export stands.
+     */
+    200: ExportResponse;
+};
+
+export type AccountExportGetResponse = AccountExportGetResponses[keyof AccountExportGetResponses];
+
+export type AccountExportRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/export';
+};
+
+export type AccountExportRequestErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AccountExportRequestError = AccountExportRequestErrors[keyof AccountExportRequestErrors];
+
+export type AccountExportRequestResponses = {
+    /**
+     * The export is being generated.
+     */
+    202: ExportResponse;
+};
+
+export type AccountExportRequestResponse = AccountExportRequestResponses[keyof AccountExportRequestResponses];
+
+export type AccountExportDownloadData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/export/download';
+};
+
+export type AccountExportDownloadErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Recent sign-in required
+     */
+    403: ReauthenticationRequiredProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AccountExportDownloadError = AccountExportDownloadErrors[keyof AccountExportDownloadErrors];
+
+export type AccountExportDownloadResponses = {
+    /**
+     * The archive, always as an attachment.
+     */
+    200: Blob | File;
+};
+
+export type AccountExportDownloadResponse = AccountExportDownloadResponses[keyof AccountExportDownloadResponses];
 
 export type AccountSettingsGetData = {
     body?: never;
