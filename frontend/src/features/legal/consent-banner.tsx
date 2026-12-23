@@ -13,7 +13,7 @@ export function ConsentBanner({ enabled = NON_ESSENTIAL_COOKIES }: Props) {
     return null;
   }
   const choose = (choice: Choice) => () => {
-    saveChoice(window.localStorage, choice, Date.now());
+    keepChoice(choice);
     setAsked(false);
   };
   return (
@@ -43,5 +43,15 @@ function hasChoice(): boolean {
     return readChoice(window.localStorage, Date.now()) !== null;
   } catch {
     return false;
+  }
+}
+
+// When storage is blocked or full, the choice is not kept: the banner still closes, the gate stays
+// closed (nothing reads an acceptance), and the visitor is asked again on the next visit.
+function keepChoice(choice: Choice): void {
+  try {
+    saveChoice(window.localStorage, choice, Date.now());
+  } catch {
+    // Nothing to do: see above.
   }
 }

@@ -9,7 +9,7 @@ import {
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SiteFooter } from "@/components/site-footer";
 import { overwriteGetLocale } from "@/lib/paraglide/runtime";
 import { CONSENT_LIFETIME_MS, mayUseOptionalCookies, readChoice, saveChoice } from "./consent";
@@ -141,6 +141,22 @@ describe("consent", () => {
 
     expect(mayUseOptionalCookies(window.localStorage, Date.now(), true)).toBe(true);
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+  });
+
+  it("closes on a choice even when the browser blocks storage, and keeps the gate closed", async () => {
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    try {
+      render(<ConsentBanner enabled />);
+
+      await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+
+      expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+      expect(mayUseOptionalCookies(window.localStorage, Date.now(), true)).toBe(false);
+    } finally {
+      blocked.mockRestore();
+    }
   });
 
   it("does not ask again while a remembered choice is valid", () => {
