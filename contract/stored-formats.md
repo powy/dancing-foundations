@@ -148,7 +148,7 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `membership.role_changed` | A member's role changes (not when it is the role already held) | `account` | `previous_role`, `role` |
 | `membership.removed` | An owner or admin removes a member | `account`, the member removed | `role`, the one held |
 | `membership.left` | A member leaves, or an account being deleted is taken out of an organization | `account`, the member | `role`, the one held |
-| `account.deletion_requested` | A person asked to delete the account and it was blocked; no organization; not visible to customers | `account` | none |
+| `account.deletion_requested` | A person asked to delete the account, or the inactivity task did (actor type `system`, no actor: the account was warned and stayed inactive, C08), and it was blocked; no organization; not visible to customers | `account` | none |
 | `account.deletion_completed` | The task that completes the deletion finished; no organization; not visible to customers; same `operation_id` as the request | `account` | none |
 | `account.deletion_failed` | The task that completes the deletion gave up (its last attempt failed or was aborted); no organization; not visible to customers; same `operation_id` as the request, or as the resumption that gave up; the account stays blocked and is resumed | `account` | none |
 | `export.requested` | A person asked for the export of their data; the organization is their personal one | `account` | none |
