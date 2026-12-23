@@ -390,7 +390,7 @@ def test_a_change_to_the_end_to_end_stack_runs_the_tests_that_read_its_files_and
     assert jobs_for_changed_paths([changed_path]) == {"unit", "conformance", "security"}
 
 
-def test_a_change_to_the_mock_identity_provider_runs_the_services_and_the_conformance_suite() -> None:
+def test_a_change_to_the_mock_identity_provider_runs_the_conformance_suite_too() -> None:
     # The conformance stack mounts the provider's issuers for its provider cases (CTR-R28).
     jobs = jobs_for_changed_paths(["infra/oidc/config.json"])
 
