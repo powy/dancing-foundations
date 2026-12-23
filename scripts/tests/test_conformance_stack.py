@@ -33,7 +33,7 @@ ALLOWED_PACKAGES = {"vitest", "vitest/config", "ajv/dist/2020.js", "@app/api-cli
 
 
 class ConformanceStack(Stack):
-    files = (COMPOSE_FILE, MAIL_FILE, OVERRIDE_FILE)
+    files: tuple[str, ...] = (COMPOSE_FILE, MAIL_FILE, OVERRIDE_FILE)
 
     def __init__(self, repository_root: Path) -> None:
         super().__init__(repository_root)

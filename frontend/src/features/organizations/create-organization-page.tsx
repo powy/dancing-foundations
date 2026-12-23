@@ -8,28 +8,41 @@ import { organizationCreate } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 
 // What creating came to; a refusal is a value, a failure is thrown (ADR-0091).
-type Created = { kind: "created"; organizationId: string } | { kind: "invalid_name" };
+type Created =
+  | { kind: "created"; organizationId: string }
+  | { kind: "invalid_name" }
+  | { kind: "limit_reached" };
 
-async function create(name: string): Promise<Created> {
+// A request sent again with its key gets the first answer and creates nothing twice (ADR-0068).
+async function create(name: string, key: string): Promise<Created> {
   // The generated client refuses an empty name before sending it; the server decides the rest.
   if (name === "") {
     return { kind: "invalid_name" };
   }
-  const { data, response } = await organizationCreate({ body: { name } });
+  const { data, error, response } = await organizationCreate({
+    body: { name },
+    headers: { "Idempotency-Key": key },
+  });
   if (data !== undefined) {
     return { kind: "created", organizationId: data.id };
   }
-  if (response?.status === 422) {
+  if (response?.status === 422 && error?.code === "validation_failed") {
     return { kind: "invalid_name" };
+  }
+  if (response?.status === 409 && error?.code === "organization_limit_reached") {
+    return { kind: "limit_reached" };
   }
   throw new Error("unexpected answer");
 }
 
 function CreateOrganizationForm() {
   const [name, setName] = useState("");
+  // One key per action: the same one when the submission is sent again unchanged, a new one once
+  // the name changed, since the key of another body is refused.
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const navigate = useNavigate();
   const creation = useMutation({
-    mutationFn: create,
+    mutationFn: (submitted: string) => create(submitted, key),
     onSuccess: (created) => {
       if (created.kind === "created") {
         // The organization's general page is the first page it has.
@@ -56,11 +69,19 @@ function CreateOrganizationForm() {
         maxLength={100}
         label={m.organization_name_label()}
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => {
+          setName(event.target.value);
+          setKey(crypto.randomUUID());
+        }}
       />
       {creation.data?.kind === "invalid_name" && (
         <p role="alert" className="mt-2">
           {m.organization_name_invalid()}
+        </p>
+      )}
+      {creation.data?.kind === "limit_reached" && (
+        <p role="alert" className="mt-2">
+          {m.organization_limit_reached()}
         </p>
       )}
       {creation.isError && (

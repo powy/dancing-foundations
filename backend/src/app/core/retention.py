@@ -123,8 +123,9 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     ),
     "organizations": Permanent(
         lifecycle=(
-            "Kept while it has a member; a team one is deleted by an owner, with its memberships "
-            "and invitations, in one transaction (C11); the personal one, and a team one the account "
+            "Kept while it has a member; a team one is deleted by an owner, or by its last member "
+            "leaving, with its memberships and invitations, in one transaction (C11); the personal "
+            "one, and a team one the account "
             "alone belongs to, go in the account's deletion, each in its own transaction "
             "(`platform.accounts.delete_account`)"
         ),

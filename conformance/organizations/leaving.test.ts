@@ -7,33 +7,55 @@ import { createdBy } from "./support.js";
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 
 // Leaving and removing (C11, ADR-0044, ADR-0069). What needs a second member, which needs an
-// invitation, is in `CASE-ORG-025` to `CASE-ORG-028`: here the creator is the only member.
+// invitation, is in `CASE-ORG-025` to `CASE-ORG-028`: here the creator is the only member, whose leaving deletes the organization.
 describe("leaving an organization and removing a member", () => {
-  it("CONF-ORG-011: the only owner cannot leave or remove themselves, and keeps the organization", async () => {
+  it("CONF-ORG-011: the last member leaves with the organization's name typed, and it is deleted", async () => {
+    const owner = await signUpAccount();
+    const created = await createdBy(owner.cookie, "Acme");
+    const path = { organization_id: created.id };
+
+    const unconfirmed = await organizationLeave({ path, headers: withSession(owner.cookie) });
+    const wrong = await organizationLeave({
+      path,
+      body: { name: "Other" },
+      headers: withSession(owner.cookie),
+    });
+    const stillThere = await organizationGet({ path, headers: { Cookie: owner.cookie } });
+    const left = await organizationLeave({
+      path,
+      body: { name: "Acme" },
+      headers: withSession(owner.cookie),
+    });
+    const after = await organizationGet({ path, headers: { Cookie: owner.cookie } });
+
+    for (const refused of [unconfirmed, wrong]) {
+      expect(refused.response?.status).toBe(422);
+      expect(refused.error).toMatchObject({
+        code: "validation_failed",
+        errors: [{ location: ["body", "name"] }],
+      });
+    }
+    expect(stillThere.response?.status).toBe(200);
+    expect(left.response?.status).toBe(204);
+    expect(left.response?.headers.get("cache-control")).toBe("no-store");
+    expect(after.response?.status).toBe(404);
+    expect((after.error as { code: string }).code).toBe("not_found");
+  });
+
+  it("CONF-ORG-011: removing oneself as the last member is refused, as there is no name to type", async () => {
     const owner = await signUpAccount();
     const created = await createdBy(owner.cookie, "Acme");
 
-    const left = await organizationLeave({
-      path: { organization_id: created.id },
-      headers: withSession(owner.cookie),
-    });
     const removed = await organizationMemberRemove({
       path: { organization_id: created.id, account_id: owner.accountId },
       headers: withSession(owner.cookie),
     });
-
-    expect([left.response?.status, (left.error as { code: string }).code]).toEqual([
-      409,
-      "conflict",
-    ]);
-    expect([removed.response?.status, (removed.error as { code: string }).code]).toEqual([
-      409,
-      "conflict",
-    ]);
     const after = await organizationGet({
       path: { organization_id: created.id },
       headers: { Cookie: owner.cookie },
     });
+
+    expect(removed.response?.status).toBe(422);
     expect(after.data?.role).toBe("owner");
   });
 

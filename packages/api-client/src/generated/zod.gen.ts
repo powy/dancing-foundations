@@ -399,6 +399,28 @@ export const zOrganizationDeletion = z.object({
 });
 
 /**
+ * OrganizationLeaving
+ *
+ * What the last member of an organization adds to leave it: the name, typed to confirm.
+ */
+export const zOrganizationLeaving = z.object({
+    name: z.string().max(400)
+});
+
+/**
+ * OrganizationLimitReachedProblem
+ */
+export const zOrganizationLimitReachedProblem = z.object({
+    code: z.literal('organization_limit_reached'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/organization-limit-reached')
+});
+
+/**
  * PasswordResetCompleteRequest
  */
 export const zPasswordResetCompleteRequest = z.object({
@@ -512,6 +534,32 @@ export const zInvitationCreation = z.object({
 });
 
 /**
+ * InvitationListItem
+ *
+ * A pending invitation: never its token.
+ */
+export const zInvitationListItem = z.object({
+    can_manage: z.boolean(),
+    created_at: z.iso.datetime(),
+    email: z.string(),
+    expired: z.boolean(),
+    expires_at: z.iso.datetime(),
+    id: z.uuid(),
+    invited_by: z.uuid(),
+    role: zRole
+});
+
+/**
+ * InvitationPage
+ *
+ * A page of pending invitations, newest first.
+ */
+export const zInvitationPage = z.object({
+    items: z.array(zInvitationListItem),
+    next_cursor: z.string().nullable()
+});
+
+/**
  * InvitationResponse
  *
  * An invitation as its senders see it: never its token.
@@ -533,6 +581,33 @@ export const zInvitationSeenResponse = z.object({
     email: z.string(),
     expires_at: z.iso.datetime(),
     organization_name: z.string(),
+    role: zRole
+});
+
+/**
+ * MemberListItem
+ *
+ * One member and what the caller may do with them.
+ */
+export const zMemberListItem = z.object({
+    account_id: z.uuid(),
+    can_change_role_to: z.array(zRole),
+    can_remove: z.boolean(),
+    display_name: z.string().nullable(),
+    email: z.string().nullable(),
+    joined_at: z.iso.datetime(),
+    role: zRole
+});
+
+/**
+ * MemberPage
+ *
+ * A page of members, oldest first, with what the caller may do in the organization.
+ */
+export const zMemberPage = z.object({
+    can_invite_roles: z.array(zRole),
+    items: z.array(zMemberListItem),
+    next_cursor: z.string().nullable(),
     role: zRole
 });
 
@@ -847,6 +922,10 @@ export const zInvitationLookupResponse = zInvitationSeenResponse;
 
 export const zOrganizationCreateBody = zOrganizationCreation;
 
+export const zOrganizationCreateHeaders = z.object({
+    'Idempotency-Key': z.string().nullish()
+});
+
 /**
  * The organization, with the caller as its owner.
  */
@@ -954,7 +1033,25 @@ export const zFilesUploadContentPath = z.object({
  */
 export const zFilesUploadContentResponse = zFileResponse;
 
+export const zOrganizationInvitationListPath = z.object({
+    organization_id: z.uuid()
+});
+
+export const zOrganizationInvitationListQuery = z.object({
+    cursor: z.string().max(512).nullish(),
+    limit: z.int().nullish()
+});
+
+/**
+ * A page of the open invitations, newest first.
+ */
+export const zOrganizationInvitationListResponse = zInvitationPage;
+
 export const zOrganizationInvitationCreateBody = zInvitationCreation;
+
+export const zOrganizationInvitationCreateHeaders = z.object({
+    'Idempotency-Key': z.string().nullish()
+});
 
 export const zOrganizationInvitationCreatePath = z.object({
     organization_id: z.uuid()
@@ -974,6 +1071,10 @@ export const zOrganizationInvitationRevokePath = z.object({
  * The invitation is revoked: its link no longer works.
  */
 export const zOrganizationInvitationRevokeResponse = z.void();
+
+export const zOrganizationInvitationResendHeaders = z.object({
+    'Idempotency-Key': z.string().nullish()
+});
 
 export const zOrganizationInvitationResendPath = z.object({
     invitation_id: z.uuid(),
@@ -1104,6 +1205,11 @@ export const zItemsDownloadAttachmentPath = z.object({
  */
 export const zItemsDownloadAttachmentResponse = z.string();
 
+/**
+ * Body
+ */
+export const zOrganizationLeaveBody = zOrganizationLeaving.nullable();
+
 export const zOrganizationLeavePath = z.object({
     organization_id: z.uuid()
 });
@@ -1112,6 +1218,20 @@ export const zOrganizationLeavePath = z.object({
  * The caller has no place in the organization any more.
  */
 export const zOrganizationLeaveResponse = z.void();
+
+export const zOrganizationMemberListPath = z.object({
+    organization_id: z.uuid()
+});
+
+export const zOrganizationMemberListQuery = z.object({
+    cursor: z.string().max(512).nullish(),
+    limit: z.int().nullish()
+});
+
+/**
+ * A page of the members, oldest first, with what the caller may do.
+ */
+export const zOrganizationMemberListResponse = zMemberPage;
 
 export const zOrganizationMemberRemovePath = z.object({
     account_id: z.uuid(),
