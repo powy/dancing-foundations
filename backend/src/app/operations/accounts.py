@@ -70,6 +70,20 @@ async def find(
     )
 
 
+def _counts_text(done: Done, *, dry_run: bool) -> str:
+    """What the action ended, for the line a person reads: ` (…)`, or nothing when it ended none."""
+    would_be = "would be " if dry_run else ""
+    parts = [
+        f"{count} {what}"
+        for count, what in (
+            (done.count, f"sessions {would_be}removed"),
+            (done.invitations_revoked, f"invitations {would_be}revoked"),
+        )
+        if count
+    ]
+    return f" ({', '.join(parts)})" if parts else ""
+
+
 def _describe(
     outcome: Done | NoSuchAccount | WrongStatus | OwnsTeamOrganizations | NoPublicUrl,
     *,
@@ -78,10 +92,9 @@ def _describe(
 ) -> CommandResult:
     """The result of one account action, from the service's outcome."""
     match outcome:
-        case Done(account_id=account_id, operation_id=operation_id, count=count):
+        case Done(account_id=account_id, operation_id=operation_id):
             prefix = "would " if dry_run else ""
-            suffix = f" ({count} sessions {'would be ' if dry_run else ''}removed)" if count else ""
-            line = f"{prefix}{verb} {account_id}{suffix}"
+            line = f"{prefix}{verb} {account_id}{_counts_text(outcome, dry_run=dry_run)}"
             return CommandResult(
                 DONE_EXIT_CODE,
                 {
@@ -89,7 +102,12 @@ def _describe(
                     "dry_run": dry_run,
                     "account_id": account_id,
                     **({} if dry_run else {"operation_id": operation_id}),
-                    "sessions_removed": count,
+                    "sessions_removed": outcome.count,
+                    **(
+                        {}
+                        if outcome.invitations_revoked is None
+                        else {"invitations_revoked": outcome.invitations_revoked}
+                    ),
                 },
                 (line,),
             )

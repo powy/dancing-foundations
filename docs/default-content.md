@@ -224,7 +224,7 @@ Organizations, memberships and roles are defined in ADR-0044 and ADR-0045; how a
 4. Only a signed-in account whose email matches the invited address can accept; an account's email is always verified (C02). A forwarded or intercepted link grants nothing. An account signed in with another address is told which address the invitation is for. A person without an account signs up with that address, then accepts.
 5. An existing account is never added without accepting.
 6. Owners and admins can list, resend and revoke pending invitations. Sending is rate-limited (ADR-0085).
-7. An invitation is valid only while its sender still has the right to invite in that organization; this is checked when it is accepted (ADR-0047). A sender who is removed or demoted cannot leave a way in behind them. The cost is accepted: after an ordinary departure, the pending invitations of that person are sent again by someone else. Keeping them valid until revoked or expired was the alternative.
+7. An invitation is valid only while its sender still has the right to invite in that organization; this is checked when it is accepted (ADR-0047). A sender who is removed or demoted cannot leave a way in behind them. Nor can an account that is blocked or being deleted: the invitations it sent are revoked, none can be read or accepted while the account is not active, and unblocking brings none back. The cost is accepted: after an ordinary departure, the pending invitations of that person are sent again by someone else. Keeping them valid until revoked or expired was the alternative.
 
 *Optional per project, disabled by default:* a reusable invitation link (anyone with the link can join). It has an expiry date, can be disabled, and is capped at the member role.
 

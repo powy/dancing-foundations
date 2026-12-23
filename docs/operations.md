@@ -37,8 +37,8 @@ Every command of `python -m app.operations` has the same exit codes: `0` when it
 | Jobs | `jobs retry ID` | Runs a failed job again, or a running job whose worker is gone |
 | Jobs | `jobs cancel ID` | Cancels a job that has not started |
 | Accounts | `accounts find (--id ID \| --email ADDRESS)` | One account's identifier, status and masked address |
-| Accounts | `accounts block ID` | Makes an active account unusable at once: status `blocked`, its sessions deleted |
-| Accounts | `accounts unblock ID` | Gives a blocked account its sign-in back (never an account being deleted) |
+| Accounts | `accounts block ID` | Makes an active account unusable at once: status `blocked`, its sessions deleted, the open invitations it sent revoked; answers how many of each |
+| Accounts | `accounts unblock ID` | Gives a blocked account its sign-in back (never an account being deleted); no revoked invitation comes back |
 | Accounts | `accounts revoke-sessions ID` | Deletes every session of the account; it can sign in again |
 | Accounts | `accounts start-deletion ID [--language L]` | Does what the account's own request does (C08): blocks the account, queues the task that completes the deletion |
 | Organizations | `organizations members ID` | Members and owners with their roles and statuses, owners first: useful when nobody can reach an organization any more |
@@ -60,7 +60,7 @@ The queue's tables belong to the engine, so the audit event cannot be in their t
 
 ### Accounts
 
-A blocked account is refused by every service that reads an account (sign-in, session reading, password reset, email change, a provider's return), so blocking needs nothing else. Blocking deletes the account's sessions and its pending links (a reset or email-change link asked for before), and does not delete its data or its organizations. `accounts start-deletion` is refused, before anything is written, when the account is not active (a blocked account is unblocked first, a deliberate step; deleting it without giving its sign-in back needs a change of the authentication package, not built), when it is the only owner of an organization that has other members (C11: make another member an owner first), or when `APP_PUBLIC_URL` is not set (the confirmation email needs it). Its audit event carries the operation identifier that the task's completion event carries too.
+A blocked account is refused by every service that reads an account (sign-in, session reading, password reset, email change, a provider's return). Blocking deletes the account's sessions and its pending links (a reset or email-change link asked for before), revokes the open invitations it sent in every organization, and does not delete its data or its organizations. An invitation is refused, when read and when accepted, while the account that sent it is not active. Unblocking restores none of this: an invitation still open is revoked at that moment, and someone with the right to invite sends it again. With `--json`, `accounts block` and `accounts unblock` answer the number in `invitations_revoked`, apart from `sessions_removed`. `accounts start-deletion` is refused, before anything is written, when the account is not active (a blocked account is unblocked first, a deliberate step; deleting it without giving its sign-in back needs a change of the authentication package, not built), when it is the only owner of an organization that has other members (C11: make another member an owner first), or when `APP_PUBLIC_URL` is not set (the confirmation email needs it). Its audit event carries the operation identifier that the task's completion event carries too.
 
 ## What to run when
 
@@ -68,7 +68,7 @@ A blocked account is refused by every service that reads an account (sign-in, se
 
 **A job fails in a loop.** `jobs list --failed`, then `jobs show ID` for the task and its attempts. A job is retried automatically a bounded number of times and then ends as `failed` (ADR-0052): it is not looping when it is in this list, it has stopped. Find the cause in the logs, using the trace identifier of the failing request or task, then fix and `jobs retry ID --dry-run`, then `jobs retry ID`. If the job should never run, `jobs cancel ID` works only before it starts: a failed job stays in the list until the queue's retention removes it.
 
-**An account is compromised.** `accounts find --email ADDRESS` to get its identifier; `accounts block ID --operator … --reason "ticket 123"` ends its sessions and refuses its sign-in; the person recovers through the support procedure of the project, which changes the password before `accounts unblock ID` gives the sign-in back (the command does not change a password: whoever knows it can sign in again). To end sessions without refusing the sign-in (a lost device), `accounts revoke-sessions ID`; the person's own "sign out everywhere" does the same.
+**An account is compromised.** `accounts find --email ADDRESS` to get its identifier; `accounts block ID --operator … --reason "ticket 123"` ends its sessions, revokes the invitations it sent and refuses its sign-in; the person recovers through the support procedure of the project, which changes the password before `accounts unblock ID` gives the sign-in back (the command does not change a password: whoever knows it can sign in again). To end sessions without refusing the sign-in (a lost device), `accounts revoke-sessions ID`; the person's own "sign out everywhere" does the same.
 
 **Nobody can reach an organization.** `organizations members ID` shows its owners and their account statuses. Making a member an owner needs a role change by an owner: when there is none left, this is a repair procedure for the project's maintainers, not a command yet (see below).
 

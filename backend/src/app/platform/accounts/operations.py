@@ -5,7 +5,8 @@ first write, and writes its audit event in the same transaction, so an action ne
 without its trace (ADR-0077, rule 16). A business outcome is returned, never raised (ADR-0091).
 The statuses are the package's: `active`, `blocked` (by an operator only) and `being_deleted`.
 Every service of the package refuses a status other than `active`, so a blocked account can
-sign in nowhere, which is why blocking needs no other change.
+sign in nowhere. What the account left behind that others can use, the invitations it sent, is
+revoked with the block (C11).
 """
 
 import datetime as dt
@@ -39,6 +40,7 @@ from app.platform.audit.api import (
     operator_actor,
     record_event,
 )
+from app.platform.organizations.api import revoke_invitations_sent_by
 
 BLOCKED = "blocked"
 
@@ -56,11 +58,16 @@ class AccountSummary:
 
 @dataclass(frozen=True)
 class Done:
-    """The action was done, as the operation `operation_id`; `count` is the sessions it removed."""
+    """The action was done, as the operation `operation_id`.
+
+    `count` is the sessions it removed; `invitations_revoked` the invitations the account sent
+    that it revoked, `None` for an action that does not report them.
+    """
 
     account_id: uuid.UUID
     operation_id: uuid.UUID
     count: int = 0
+    invitations_revoked: int | None = None
 
 
 @dataclass(frozen=True)
@@ -157,10 +164,12 @@ async def _change_status(
 async def block_account(
     session: AsyncSession, account_id: uuid.UUID, context: OperatorContext, now: dt.datetime
 ) -> Outcome:
-    """Make an active account unusable at once: status `blocked`, its sessions and links deleted.
+    """Make an active account unusable at once: its sessions and links deleted, its invitations revoked.
 
     The links go too (a sign-up, reset or email-change link that was asked for before), so
     unblocking later does not bring a link an attacker asked for back to life.
+    So do the open invitations the account sent, in every organization: whoever held its session
+    could have invited an address of their own (C11).
     """
     changed = await _change_status(
         session, account_id, from_status=ACTIVE, to_status=BLOCKED, now=now
@@ -169,23 +178,29 @@ async def block_account(
         return changed
     removed = await end_all_sessions(session, account_id)
     await session.execute(delete(auth_tokens).where(auth_tokens.c.account_id == account_id))
+    revoked = await revoke_invitations_sent_by(session, account_id, now)
     operation_id = new_identifier()
     await _record(session, OPS_ACCOUNT_BLOCKED, context, account_id, now, operation_id)
-    return Done(account_id, operation_id, removed)
+    return Done(account_id, operation_id, removed, revoked)
 
 
 async def unblock_account(
     session: AsyncSession, account_id: uuid.UUID, context: OperatorContext, now: dt.datetime
 ) -> Outcome:
-    """Give a blocked account its sign-in back; an account being deleted is never given back."""
+    """Give a blocked account its sign-in back; an account being deleted is never given back.
+
+    No invitation comes back with it: one still open (sent while the block was being written, or
+    by an account blocked before a block revoked them) is revoked here.
+    """
     changed = await _change_status(
         session, account_id, from_status=BLOCKED, to_status=ACTIVE, now=now
     )
     if not isinstance(changed, StatusChanged):
         return changed
+    revoked = await revoke_invitations_sent_by(session, account_id, now)
     operation_id = new_identifier()
     await _record(session, OPS_ACCOUNT_UNBLOCKED, context, account_id, now, operation_id)
-    return Done(account_id, operation_id)
+    return Done(account_id, operation_id, invitations_revoked=revoked)
 
 
 async def revoke_sessions(
