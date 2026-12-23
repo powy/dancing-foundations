@@ -4,8 +4,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountDelete, accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, filesCompleteUpload, filesDownload, filesGet, filesStartUpload, filesUploadContent, healthLiveness, healthReadiness, invitationAccept, invitationLookup, itemsAttachFile, itemsCreate, itemsDelete, itemsDeleteAttachment, itemsDownloadAttachment, itemsGet, itemsList, itemsListAttachments, itemsUpdate, type Options, organizationActivityList, organizationCreate, organizationDelete, organizationGet, organizationInvitationCreate, organizationInvitationList, organizationInvitationResend, organizationInvitationRevoke, organizationLeave, organizationMemberList, organizationMemberRemove, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
-import type { AccountDeleteData, AccountDeleteError, AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, FilesCompleteUploadData, FilesCompleteUploadError, FilesCompleteUploadResponse, FilesDownloadData, FilesDownloadError, FilesDownloadResponse, FilesGetData, FilesGetError, FilesGetResponse, FilesStartUploadData, FilesStartUploadError, FilesStartUploadResponse, FilesUploadContentData, FilesUploadContentError, FilesUploadContentResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, InvitationAcceptData, InvitationAcceptError, InvitationAcceptResponse, InvitationLookupData, InvitationLookupError, InvitationLookupResponse, ItemsAttachFileData, ItemsAttachFileError, ItemsAttachFileResponse, ItemsCreateData, ItemsCreateError, ItemsCreateResponse, ItemsDeleteAttachmentData, ItemsDeleteAttachmentError, ItemsDeleteAttachmentResponse, ItemsDeleteData, ItemsDeleteError, ItemsDeleteResponse, ItemsDownloadAttachmentData, ItemsDownloadAttachmentError, ItemsDownloadAttachmentResponse, ItemsGetData, ItemsGetError, ItemsGetResponse, ItemsListAttachmentsData, ItemsListAttachmentsError, ItemsListAttachmentsResponse, ItemsListData, ItemsListError, ItemsListResponse, ItemsUpdateData, ItemsUpdateError, ItemsUpdateResponse, OrganizationActivityListData, OrganizationActivityListError, OrganizationActivityListResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationDeleteData, OrganizationDeleteError, OrganizationDeleteResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationInvitationCreateData, OrganizationInvitationCreateError, OrganizationInvitationCreateResponse, OrganizationInvitationListData, OrganizationInvitationListError, OrganizationInvitationListResponse, OrganizationInvitationResendData, OrganizationInvitationResendError, OrganizationInvitationResendResponse, OrganizationInvitationRevokeData, OrganizationInvitationRevokeError, OrganizationInvitationRevokeResponse, OrganizationLeaveData, OrganizationLeaveError, OrganizationLeaveResponse, OrganizationMemberListData, OrganizationMemberListError, OrganizationMemberListResponse, OrganizationMemberRemoveData, OrganizationMemberRemoveError, OrganizationMemberRemoveResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
+import { accountDelete, accountExportDownload, accountExportGet, accountExportRequest, accountGet, accountSettingsGet, accountSettingsUpdate, accountSignInMethodsList, authEmailChange, authEmailChangeComplete, authOidcCallback, authOidcStartReauthentication, authOidcStartSignIn, authPasswordReset, authPasswordResetComplete, authReauthenticate, authSignIn, authSignOut, authSignOutEverywhere, authSignUp, authSignUpComplete, configGet, filesCompleteUpload, filesDownload, filesGet, filesStartUpload, filesUploadContent, healthLiveness, healthReadiness, invitationAccept, invitationLookup, itemsAttachFile, itemsCreate, itemsDelete, itemsDeleteAttachment, itemsDownloadAttachment, itemsGet, itemsList, itemsListAttachments, itemsUpdate, type Options, organizationActivityList, organizationCreate, organizationDelete, organizationGet, organizationInvitationCreate, organizationInvitationList, organizationInvitationResend, organizationInvitationRevoke, organizationLeave, organizationMemberList, organizationMemberRemove, organizationMemberUpdate, organizationUpdate } from '../sdk.gen';
+import type { AccountDeleteData, AccountDeleteError, AccountExportDownloadData, AccountExportDownloadError, AccountExportDownloadResponse, AccountExportGetData, AccountExportGetError, AccountExportGetResponse, AccountExportRequestData, AccountExportRequestError, AccountExportRequestResponse, AccountGetData, AccountGetError, AccountGetResponse, AccountSettingsGetData, AccountSettingsGetError, AccountSettingsGetResponse, AccountSettingsUpdateData, AccountSettingsUpdateError, AccountSettingsUpdateResponse, AccountSignInMethodsListData, AccountSignInMethodsListError, AccountSignInMethodsListResponse, AuthEmailChangeCompleteData, AuthEmailChangeCompleteError, AuthEmailChangeCompleteResponse, AuthEmailChangeData, AuthEmailChangeError, AuthOidcCallbackData, AuthOidcCallbackError, AuthOidcStartReauthenticationData, AuthOidcStartReauthenticationError, AuthOidcStartReauthenticationResponse, AuthOidcStartSignInData, AuthOidcStartSignInError, AuthOidcStartSignInResponse, AuthPasswordResetCompleteData, AuthPasswordResetCompleteError, AuthPasswordResetCompleteResponse, AuthPasswordResetData, AuthPasswordResetError, AuthReauthenticateData, AuthReauthenticateError, AuthReauthenticateResponse, AuthSignInData, AuthSignInError, AuthSignInResponse, AuthSignOutData, AuthSignOutEverywhereData, AuthSignOutEverywhereError, AuthSignOutEverywhereResponse, AuthSignOutResponse, AuthSignUpCompleteData, AuthSignUpCompleteError, AuthSignUpCompleteResponse, AuthSignUpData, AuthSignUpError, ConfigGetData, ConfigGetResponse, FilesCompleteUploadData, FilesCompleteUploadError, FilesCompleteUploadResponse, FilesDownloadData, FilesDownloadError, FilesDownloadResponse, FilesGetData, FilesGetError, FilesGetResponse, FilesStartUploadData, FilesStartUploadError, FilesStartUploadResponse, FilesUploadContentData, FilesUploadContentError, FilesUploadContentResponse, HealthLivenessData, HealthLivenessResponse, HealthReadinessData, HealthReadinessError, HealthReadinessResponse, InvitationAcceptData, InvitationAcceptError, InvitationAcceptResponse, InvitationLookupData, InvitationLookupError, InvitationLookupResponse, ItemsAttachFileData, ItemsAttachFileError, ItemsAttachFileResponse, ItemsCreateData, ItemsCreateError, ItemsCreateResponse, ItemsDeleteAttachmentData, ItemsDeleteAttachmentError, ItemsDeleteAttachmentResponse, ItemsDeleteData, ItemsDeleteError, ItemsDeleteResponse, ItemsDownloadAttachmentData, ItemsDownloadAttachmentError, ItemsDownloadAttachmentResponse, ItemsGetData, ItemsGetError, ItemsGetResponse, ItemsListAttachmentsData, ItemsListAttachmentsError, ItemsListAttachmentsResponse, ItemsListData, ItemsListError, ItemsListResponse, ItemsUpdateData, ItemsUpdateError, ItemsUpdateResponse, OrganizationActivityListData, OrganizationActivityListError, OrganizationActivityListResponse, OrganizationCreateData, OrganizationCreateError, OrganizationCreateResponse, OrganizationDeleteData, OrganizationDeleteError, OrganizationDeleteResponse, OrganizationGetData, OrganizationGetError, OrganizationGetResponse, OrganizationInvitationCreateData, OrganizationInvitationCreateError, OrganizationInvitationCreateResponse, OrganizationInvitationListData, OrganizationInvitationListError, OrganizationInvitationListResponse, OrganizationInvitationResendData, OrganizationInvitationResendError, OrganizationInvitationResendResponse, OrganizationInvitationRevokeData, OrganizationInvitationRevokeError, OrganizationInvitationRevokeResponse, OrganizationLeaveData, OrganizationLeaveError, OrganizationLeaveResponse, OrganizationMemberListData, OrganizationMemberListError, OrganizationMemberListResponse, OrganizationMemberRemoveData, OrganizationMemberRemoveError, OrganizationMemberRemoveResponse, OrganizationMemberUpdateData, OrganizationMemberUpdateError, OrganizationMemberUpdateResponse, OrganizationUpdateData, OrganizationUpdateError, OrganizationUpdateResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -76,6 +76,65 @@ export const accountDeleteMutation = (options?: Partial<Options<AccountDeleteDat
     };
     return mutationOptions;
 };
+
+export const accountExportGetQueryKey = (options?: Options<AccountExportGetData>) => createQueryKey('accountExportGet', options);
+
+/**
+ * Account Export Get
+ *
+ * The account's current export, or `404` when there is none to show.
+ */
+export const accountExportGetOptions = (options?: Options<AccountExportGetData>) => queryOptions<AccountExportGetResponse, AccountExportGetError, AccountExportGetResponse, ReturnType<typeof accountExportGetQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await accountExportGet({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: accountExportGetQueryKey(options)
+});
+
+/**
+ * Account Export Request
+ *
+ * Ask for the export of the account's data; one at a time, a ready one is replaced.
+ */
+export const accountExportRequestMutation = (options?: Partial<Options<AccountExportRequestData>>): UseMutationOptions<AccountExportRequestResponse, AccountExportRequestError, Options<AccountExportRequestData>> => {
+    const mutationOptions: UseMutationOptions<AccountExportRequestResponse, AccountExportRequestError, Options<AccountExportRequestData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await accountExportRequest({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const accountExportDownloadQueryKey = (options?: Options<AccountExportDownloadData>) => createQueryKey('accountExportDownload', options);
+
+/**
+ * Account Export Download
+ *
+ * Send the archive of the account's own export, unless there is none ready or it expired.
+ */
+export const accountExportDownloadOptions = (options?: Options<AccountExportDownloadData>) => queryOptions<AccountExportDownloadResponse, AccountExportDownloadError, AccountExportDownloadResponse, ReturnType<typeof accountExportDownloadQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await accountExportDownload({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: accountExportDownloadQueryKey(options)
+});
 
 export const accountSettingsGetQueryKey = (options?: Options<AccountSettingsGetData>) => createQueryKey('accountSettingsGet', options);
 
