@@ -47,6 +47,8 @@ def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_dec
         "organization.renamed",
         "organization.deleted",
         "membership.invited",
+        "membership.invitation_resent",
+        "membership.invitation_revoked",
         "membership.invitation_accepted",
         "membership.role_changed",
         "membership.removed",
