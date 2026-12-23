@@ -438,12 +438,13 @@ def test_a_reauthentication_of_an_account_with_no_password_is_limited_before_the
 ) -> None:
     signed_in(api, cloned_database)
     owner_query(cloned_database, "DELETE FROM credentials")
+    assert [reauthenticate(api).status_code for _ in range(3)] == [403, 403, 403]
     spy = HashSpy(monkeypatch)
 
-    answers = [reauthenticate(api).status_code for _ in range(4)]
+    refused = reauthenticate(api)
 
-    assert answers == [403, 403, 403, 429]
-    assert spy.checks == 3
+    assert refused.status_code == 429
+    assert spy.checks == 0
 
 
 @pytest.mark.req("CASE-AUTH-039")
