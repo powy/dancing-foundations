@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthRouteImport } from './routes/health'
+import { Route as InviteRouteImport } from './routes/invite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
@@ -30,6 +31,7 @@ import { Route as OOrganizationIdItemsIndexRouteImport } from './routes/o/$organ
 import { Route as OOrganizationIdItemsItemIdRouteImport } from './routes/o/$organizationId/items/$itemId'
 import { Route as OOrganizationIdItemsNewRouteImport } from './routes/o/$organizationId/items/new'
 import { Route as OOrganizationIdSettingsActivityRouteImport } from './routes/o/$organizationId/settings_.activity'
+import { Route as OOrganizationIdSettingsMembersRouteImport } from './routes/o/$organizationId/settings_.members'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -44,6 +46,11 @@ const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
 const HealthRoute = HealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteRoute = InviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -139,11 +146,18 @@ const OOrganizationIdSettingsActivityRoute =
     path: '/o/$organizationId/settings/activity',
     getParentRoute: () => rootRouteImport,
   } as any)
+const OOrganizationIdSettingsMembersRoute =
+  OOrganizationIdSettingsMembersRouteImport.update({
+    id: '/o/$organizationId/settings_/members',
+    path: '/o/$organizationId/settings/members',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
@@ -161,12 +175,14 @@ export interface FileRoutesByFullPath {
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
+  '/o/$organizationId/settings/members': typeof OOrganizationIdSettingsMembersRoute
   '/o/$organizationId/items/': typeof OOrganizationIdItemsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
@@ -184,6 +200,7 @@ export interface FileRoutesByTo {
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
+  '/o/$organizationId/settings/members': typeof OOrganizationIdSettingsMembersRoute
   '/o/$organizationId/items': typeof OOrganizationIdItemsIndexRoute
 }
 export interface FileRoutesById {
@@ -191,6 +208,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
@@ -208,6 +226,7 @@ export interface FileRoutesById {
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings_/activity': typeof OOrganizationIdSettingsActivityRoute
+  '/o/$organizationId/settings_/members': typeof OOrganizationIdSettingsMembersRoute
   '/o/$organizationId/items/': typeof OOrganizationIdItemsIndexRoute
 }
 export interface FileRouteTypes {
@@ -216,6 +235,7 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/invite'
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
@@ -233,12 +253,14 @@ export interface FileRouteTypes {
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
+    | '/o/$organizationId/settings/members'
     | '/o/$organizationId/items/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/invite'
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
@@ -256,12 +278,14 @@ export interface FileRouteTypes {
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
+    | '/o/$organizationId/settings/members'
     | '/o/$organizationId/items'
   id:
     | '__root__'
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/invite'
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
@@ -279,6 +303,7 @@ export interface FileRouteTypes {
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings_/activity'
+    | '/o/$organizationId/settings_/members'
     | '/o/$organizationId/items/'
   fileRoutesById: FileRoutesById
 }
@@ -286,6 +311,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HealthRoute: typeof HealthRoute
+  InviteRoute: typeof InviteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignOutRoute: typeof SignOutRoute
@@ -303,6 +329,7 @@ export interface RootRouteChildren {
   OOrganizationIdItemsItemIdRoute: typeof OOrganizationIdItemsItemIdRoute
   OOrganizationIdItemsNewRoute: typeof OOrganizationIdItemsNewRoute
   OOrganizationIdSettingsActivityRoute: typeof OOrganizationIdSettingsActivityRoute
+  OOrganizationIdSettingsMembersRoute: typeof OOrganizationIdSettingsMembersRoute
   OOrganizationIdItemsIndexRoute: typeof OOrganizationIdItemsIndexRoute
 }
 
@@ -327,6 +354,13 @@ declare module '@tanstack/react-router' {
       path: '/health'
       fullPath: '/health'
       preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite': {
+      id: '/invite'
+      path: '/invite'
+      fullPath: '/invite'
+      preLoaderRoute: typeof InviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -455,6 +489,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OOrganizationIdSettingsActivityRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/o/$organizationId/settings_/members': {
+      id: '/o/$organizationId/settings_/members'
+      path: '/o/$organizationId/settings/members'
+      fullPath: '/o/$organizationId/settings/members'
+      preLoaderRoute: typeof OOrganizationIdSettingsMembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -462,6 +503,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   HealthRoute: HealthRoute,
+  InviteRoute: InviteRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignOutRoute: SignOutRoute,
@@ -479,6 +521,7 @@ const rootRouteChildren: RootRouteChildren = {
   OOrganizationIdItemsItemIdRoute: OOrganizationIdItemsItemIdRoute,
   OOrganizationIdItemsNewRoute: OOrganizationIdItemsNewRoute,
   OOrganizationIdSettingsActivityRoute: OOrganizationIdSettingsActivityRoute,
+  OOrganizationIdSettingsMembersRoute: OOrganizationIdSettingsMembersRoute,
   OOrganizationIdItemsIndexRoute: OOrganizationIdItemsIndexRoute,
 }
 export const routeTree = rootRouteImport

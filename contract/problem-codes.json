@@ -1,5 +1,15 @@
 {
   "codes": {
+    "attachment_limit_reached": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 409,
+      "title": "Attachment limit reached",
+      "type": "/problems/attachment-limit-reached"
+    },
     "bad_request": {
       "params": {
         "additionalProperties": false,
@@ -119,6 +129,16 @@
       "status": 404,
       "title": "Not found",
       "type": "/problems/not-found"
+    },
+    "organization_limit_reached": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 409,
+      "title": "Organization limit reached",
+      "type": "/problems/organization-limit-reached"
     },
     "payload_too_large": {
       "params": {

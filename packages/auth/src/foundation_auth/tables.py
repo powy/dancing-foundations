@@ -29,6 +29,8 @@ accounts = Table(
     Column("created_at", DateTime(timezone=True)),
     Column("updated_at", DateTime(timezone=True)),
     Column("deleted_at", DateTime(timezone=True)),
+    Column("last_active_at", DateTime(timezone=True)),
+    Column("inactivity_warned_at", DateTime(timezone=True)),
 )
 
 sign_in_methods = Table(

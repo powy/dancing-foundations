@@ -269,6 +269,26 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION public.purge_email_outbox(batch_size integer, retention_days integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    removed integer;
+BEGIN
+    WITH doomed AS (
+        SELECT id FROM public.email_outbox
+        WHERE status IN ('sent', 'failed')
+          AND finished_at < clock_timestamp() - make_interval(days => greatest(retention_days, 1))
+        ORDER BY finished_at
+        LIMIT least(greatest(batch_size, 1), 10000)
+    )
+    DELETE FROM public.email_outbox AS e USING doomed AS d WHERE e.id = d.id;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RETURN removed;
+END
+$$;
+
 CREATE FUNCTION public.purge_rate_limit_counters(batch_size integer) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -719,6 +739,9 @@ GRANT ALL ON FUNCTION public.purge_audit_events(batch_size integer) TO app_user;
 
 REVOKE ALL ON FUNCTION public.purge_auth_events(batch_size integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.purge_auth_events(batch_size integer) TO app_user;
+
+REVOKE ALL ON FUNCTION public.purge_email_outbox(batch_size integer, retention_days integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.purge_email_outbox(batch_size integer, retention_days integer) TO app_user;
 
 REVOKE ALL ON FUNCTION public.purge_rate_limit_counters(batch_size integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.purge_rate_limit_counters(batch_size integer) TO app_user;

@@ -47,12 +47,18 @@ def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_dec
         "organization.renamed",
         "organization.deleted",
         "membership.invited",
+        "membership.invitation_resent",
+        "membership.invitation_revoked",
         "membership.invitation_accepted",
         "membership.role_changed",
         "membership.removed",
         "membership.left",
         "account.deletion_requested",
         "account.deletion_completed",
+        "account.deletion_failed",
+        "export.requested",
+        "export.completed",
+        "export.failed",
     }
 
 
@@ -63,6 +69,7 @@ def test_only_what_no_one_organization_owns_is_hidden_from_customers() -> None:
         "organization.deleted",
         "account.deletion_requested",
         "account.deletion_completed",
+        "account.deletion_failed",
     }
 
 

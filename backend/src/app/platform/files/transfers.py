@@ -35,6 +35,7 @@ from app.platform.files.service import (
     create_pending,
     mark_ready,
     read_file,
+    read_latest_account_file,
 )
 from app.platform.files.upload_stream import (
     TOO_LARGE,
@@ -439,6 +440,37 @@ async def open_download(
         first = await anext(stream, b"")
     except FileNotFoundInStorage:
         logger.error("a ready file has no object", extra={"file_id": str(file_id)})  # noqa: TRY400
+        return NotFound()
+    return Download(view, _prefixed(first, stream))
+
+
+async def open_account_download(  # noqa: PLR0913 - what one request needs, each part given
+    engine: AsyncEngine,
+    storage: FileStorage,
+    *,
+    account_id: uuid.UUID,
+    purpose: str,
+    valid_for: dt.timedelta,
+    now: dt.datetime,
+) -> Download | NotFound:
+    """The account's own `ready` file of this purpose, unless it expired; read with no transaction open.
+
+    The file is looked up by account, never through an organization, so only the account it
+    belongs to can reach it, whoever owns the organization it is filed in (ADR-0055). Expiry is
+    decided here, from the instant the file became ready, whatever the purge does (ADR-0079).
+    """
+    async with unit_of_work(engine) as session:
+        stored = await read_latest_account_file(
+            session, account_id=account_id, purpose=purpose, states=(READY,)
+        )
+        if stored is None or stored.updated_at + valid_for <= now:
+            return NotFound()
+        view, key = view_of(stored), stored.storage_key
+    stream = storage.read(key)
+    try:
+        first = await anext(stream, b"")
+    except FileNotFoundInStorage:
+        logger.error("a ready file has no object", extra={"file_id": str(view.id)})  # noqa: TRY400
         return NotFound()
     return Download(view, _prefixed(first, stream))
 

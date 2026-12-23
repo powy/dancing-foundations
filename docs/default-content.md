@@ -206,7 +206,7 @@ Organizations, memberships and roles are defined in ADR-0044 and ADR-0045; how a
 
 *Planned evolution, not in the baseline:* converting the personal organization into a team organization. The organization keeps its data, receives a real name and loses its personal flag; the account stays its owner and a new, empty personal organization is created. Account files (ADR-0055) are reassigned to the new personal organization in the same transaction, so they never sit in an organization others can join. No data moves, and the rule above still holds. It is added when a project needs it. Moving data between organizations is not offered: with composite foreign keys (ADR-0044) it means moving a whole graph of rows, specific to each data type.
 
-**Creating an organization.** Any account can create one (every account has a verified email, C02); a name is required. The creator becomes its owner.
+**Creating an organization.** Any account can create one (every account has a verified email, C02); a name is required. The creator becomes its owner. The number of team organizations one account belongs to, created or joined, is limited by a setting (20 by default), so an account cannot fill the database; the personal organization does not count. Creating an organization, inviting and sending an invitation again accept an `Idempotency-Key` (ADR-0068), so a request sent twice by a dropped connection creates once.
 
 **Roles.** Owner, admin, member (ADR-0044).
 
