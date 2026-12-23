@@ -74,8 +74,8 @@ def add_file(  # noqa: PLR0913 - the columns of one row, each optional
     owner_query(
         database,
         "INSERT INTO files (id, organization_id, purpose, storage_key, display_name, state, "
-        f"created_at, upload_started_at, upload_policy{content[0]}) VALUES ('{identifier}', "
-        f"'{organization}', 'attachment', '{key}', 'a.png', '{state}', {created}, "
+        f"created_at, updated_at, upload_started_at, upload_policy{content[0]}) VALUES ('{identifier}', "
+        f"'{organization}', 'attachment', '{key}', 'a.png', '{state}', {created}, {created}, "
         f"{started or 'NULL'}, {'NULL' if policy is None else repr(policy)}{content[1]})",
     )
     return str(identifier), key

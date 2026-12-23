@@ -22,6 +22,9 @@ IDEMPOTENCY_WINDOW = dt.timedelta(hours=24)
 # How long an upload may stay `pending` before the cleanup marks it for deletion (ADR-0059): an
 # upload that finishes after this finds its row gone and removes what it wrote.
 PENDING_UPLOAD_DELAY = dt.timedelta(hours=24)
+# How long a `ready` file sent for a use that links it to something (an item's attachment) may
+# stay unlinked before the cleanup marks it for deletion (ADR-0059): time enough to attach it.
+UNATTACHED_FILE_DELAY = dt.timedelta(hours=24)
 # How long a data export stays downloadable (C08): the download is refused after it, whatever the
 # purge does (ADR-0079); the purge marks the file `deleting` to reclaim the space.
 EXPORT_RETENTION = dt.timedelta(days=7)
@@ -132,7 +135,9 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         lifecycle=(
             "A `pending` row that never became `ready` is marked `deleting` after 24 hours "
             "(`PENDING_UPLOAD_DELAY`, the cleanup task `platform.files.cleanup_stale_uploads`); a "
-            "`ready` one is kept until it is deleted, which marks it `deleting`; the task "
+            "`ready` one that its use never linked to anything is marked `deleting` after 24 hours "
+            "(`UNATTACHED_FILE_DELAY`, the same cleanup task); a "
+            "linked one is kept until it is deleted, which marks it `deleting`; the task "
             "`platform.files.delete_marked_files` removes the object, then the row. The "
             "reconciliation counts the objects with no row and older than `ORPHAN_OBJECT_GRACE` "
             "and deletes nothing. An organization's deletion removes its rows and queues "
