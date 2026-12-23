@@ -468,9 +468,10 @@ function Members({ organizationId }: { organizationId: string }) {
   const members = useInfiniteQuery(membersOptions(organizationId));
   const first = members.data?.pages[0];
   // The list of invitations is the API's to refuse: an account that may not see it is not asked.
+  const mayInvite = first?.kind === "page" && first.page.can_invite_roles.length > 0;
   const invitations = useInfiniteQuery({
     ...invitationsOptions(organizationId),
-    enabled: first?.kind === "page" && first.page.can_invite_roles.length > 0,
+    enabled: mayInvite,
   });
   // The caller's own role may have changed: the general page is read again as well.
   const refresh = async () => {
@@ -535,12 +536,13 @@ function Members({ organizationId }: { organizationId: string }) {
           />
         </>
       )}
-      {invitations.isError && (
+      {mayInvite && invitations.isError && (
         <p role="alert" className="mt-4">
           {m.accounts_failed()}
         </p>
       )}
-      {invitations.data?.pages[0]?.kind === "page" && (
+      {/* A disabled query keeps its data: a caller who demoted themselves no longer sees it. */}
+      {mayInvite && invitations.data?.pages[0]?.kind === "page" && (
         <>
           <h2 className="mt-8 text-lg font-semibold">{m.members_invitations_heading()}</h2>
           {invited.length === 0 && <p className="mt-2">{m.members_invitations_empty()}</p>}

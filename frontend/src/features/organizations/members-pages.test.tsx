@@ -196,6 +196,39 @@ describe("the members page", () => {
     expect(removed).toBe(true);
   });
 
+  it("hides the invitations once the caller demoted themselves", async () => {
+    let demoted = false;
+    server.use(
+      signedIn(),
+      http.get(MEMBERS_URL, () =>
+        HttpResponse.json({
+          items: [
+            demoted
+              ? { ...ada, role: "member", can_change_role_to: [] }
+              : { ...ada, can_change_role_to: ["owner", "admin", "member"] },
+            { ...bob, role: "owner" },
+          ],
+          next_cursor: null,
+          role: demoted ? "member" : "owner",
+          can_invite_roles: demoted ? [] : ["owner", "admin", "member"],
+        }),
+      ),
+      invitationsPage([invitation]),
+      http.patch(`${MEMBERS_URL}/${ADA}`, () => {
+        demoted = true;
+        return HttpResponse.json({ account_id: ADA, role: "member" });
+      }),
+    );
+    renderPage(`/o/${ORGANIZATION}/settings/members`);
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("eve@example.com")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Role of Ada"), "member");
+
+    await waitFor(() => expect(screen.queryByText("eve@example.com")).not.toBeInTheDocument());
+    expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
+  });
+
   it("says when removing the last owner is refused", async () => {
     server.use(
       signedIn(),
