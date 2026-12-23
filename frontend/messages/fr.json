@@ -95,6 +95,7 @@
   "organization_create_intro": "Une organisation réunit le travail que vous partagez avec d’autres personnes. Vous en devenez le propriétaire.",
   "organization_name_label": "Nom de l’organisation",
   "organization_name_invalid": "Saisissez un nom de 1 à 100 caractères.",
+  "organization_limit_reached": "Vous appartenez déjà au nombre maximal d’organisations permis pour un compte. Quittez-en une avant d’en créer une autre.",
   "organization_create_submit": "Créer l’organisation",
   "organization_settings_title": "Paramètres de l’organisation",
   "organization_general_heading": "Général",

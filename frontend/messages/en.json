@@ -95,6 +95,7 @@
   "organization_create_intro": "An organization holds the work you share with other people. You become its owner.",
   "organization_name_label": "Organization name",
   "organization_name_invalid": "Enter a name of 1 to 100 characters.",
+  "organization_limit_reached": "You already belong to as many organizations as an account may. Leave one before you create another.",
   "organization_create_submit": "Create the organization",
   "organization_settings_title": "Organization settings",
   "organization_general_heading": "General",
