@@ -38,20 +38,31 @@ def _summary_document(summary: AccountSummary) -> dict[str, object]:
         "email": summary.masked_email,
         "created_at": summary.created_at,
         "deleted_at": summary.deleted_at,
+        "sign_in_methods": [
+            {
+                "kind": "password" if method.is_password else "provider",
+                "issuer": None if method.is_password else method.issuer,
+            }
+            for method in summary.sign_in_methods
+        ],
     }
 
 
-def _summary_line(summary: AccountSummary) -> str:
+def _summary_lines(summary: AccountSummary) -> tuple[str, str]:
+    methods = ", ".join(
+        "password" if method.is_password else method.issuer for method in summary.sign_in_methods
+    )
     return (
         f"{summary.id}  {summary.status}  {summary.masked_email}  "
-        f"created {instant_text(summary.created_at)}"
+        f"created {instant_text(summary.created_at)}",
+        f"  sign-in methods: {methods or 'none'}",
     )
 
 
 async def find(
     engine: AsyncEngine, *, account_id: uuid.UUID | None, address: str | None
 ) -> CommandResult:
-    """Show one account by identifier or by address; the address is masked in the answer."""
+    """Show one account by identifier or by address, with its sign-in methods; the address is masked."""
     async with unit_of_work(engine) as session:
         if account_id is not None and address is not None:
             return refused("give --id or --email, not both")
@@ -66,7 +77,7 @@ async def find(
     return CommandResult(
         DONE_EXIT_CODE,
         {"ok": True, "account": _summary_document(found)},
-        (_summary_line(found),),
+        _summary_lines(found),
     )
 
 
