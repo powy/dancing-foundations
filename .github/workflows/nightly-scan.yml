@@ -1,0 +1,119 @@
+name: Nightly scan
+
+# The nightly security scan of `main` (ADR-0078, point 4): the dependencies and the production
+# image, with the commands and the exception files of the pull requests' checks. An advisory
+# published after the last merge shows here, when no pull request is open to show it. What it finds
+# is in one GitHub issue, opened, updated and closed by the job `report`.
+#
+# It is built switched off: every run is skipped until the repository variable `NIGHTLY_SCAN` holds
+# `on`, which is set at the first deployment (docs/operations.md, "The nightly security scan").
+#
+# It is never required: it is not a job of `ci.yml`, so it stops no merge.
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-scan
+  # A run that is stopped between its two jobs would leave the issue out of date.
+  cancel-in-progress: false
+
+jobs:
+  # No secret and no write access: the scanners are an attack surface of their own.
+  scan:
+    name: scan
+    if: ${{ vars.NIGHTLY_SCAN == 'on' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    # How each scan ended, for the job `report`: empty when the job stopped before the scan.
+    outputs:
+      dependencies: ${{ steps.dependencies.outcome }}
+      image: ${{ steps.image.outcome }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+
+      # `!cancelled()`: each scan runs even when another step failed, so one run shows every
+      # finding. `shell: bash` sets `pipefail`: a failed scan fails its step through the pipe.
+      - name: Scan the dependencies for known vulnerabilities and refused licenses
+        id: dependencies
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir -p nightly-scan
+          mise run scan:dependencies 2>&1 | tee nightly-scan/dependencies.txt
+
+      - name: Build the image
+        if: ${{ !cancelled() }}
+        run: mise run build:image
+
+      # When the build failed there is no image, and the scan fails saying so.
+      - name: Scan the image for known vulnerabilities and secrets
+        id: image
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir -p nightly-scan
+          mise run scan:image 2>&1 | tee nightly-scan/image.txt
+
+      - name: Keep what the scans printed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-scan
+          path: nightly-scan
+          if-no-files-found: warn
+
+  # The one job of this workflow that may write: it keeps the issue. It runs no scanner, and reads
+  # what they printed as text.
+  report:
+    name: report
+    needs: scan
+    # A failed or timed-out scan is what there is to report; one that is switched off is skipped.
+    if: ${{ !cancelled() && needs.scan.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # to open, update and close the issue of the scan
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned uv
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install_args: uv
+          cache: false
+
+      # Without the text, the issue still says which scan failed and links to the run.
+      - name: Fetch what the scans printed
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-scan
+          path: nightly-scan
+
+      - name: Open, update or close the issue of the scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: uv run --locked --no-dev --project scripts python -m repo_checks.nightly_scan nightly-scan
