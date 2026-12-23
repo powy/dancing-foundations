@@ -347,7 +347,7 @@ def test_owners_and_admins_read_the_pending_invitations_and_a_member_is_refused(
         assert response.json()["code"] == "forbidden"
         assert invitation_id not in response.text
     else:
-        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["cache-control"] == "private, no-store"
         (item,) = response.json()["items"]
         assert set(item) == {
             "id",

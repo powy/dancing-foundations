@@ -93,11 +93,8 @@ from app.platform.organizations.invitations import (
     send_invitation,
 )
 from app.platform.organizations.permissions import Action, Role, can
-from app.platform.organizations.service import (
-    lock_organization,
-    lock_role,
-    read_organization,
-)
+from app.platform.organizations.service import lock_organization, read_organization
+from app.platform.organizations.work import Lock, organization_unit_of_work
 
 logger = logging.getLogger(__name__)
 
@@ -267,13 +264,11 @@ async def _write_invitation(
     address, language = parsed
     now = utc_now()
     fingerprint = fingerprint_of(request.method, request.url.path, body.model_dump(mode="json"))
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization's lock first, then the caller's membership (ADR-0069, lock order).
-        if not await lock_organization(session, context.organization_id):
-            return problem(NOT_FOUND, headers=NO_STORE)
-        role = await lock_role(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization's lock first, then the caller's membership (ADR-0069, lock order).
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.EXCLUSIVE) as (
+        session,
+        role,
+    ):
         if not can(role, Action.INVITATION_MANAGE, target_role=body.role):
             return problem(FORBIDDEN, headers=NO_STORE)
         organization = await read_organization(session, context.organization_id)
@@ -417,12 +412,10 @@ async def organization_invitation_resend(
         return refused
     now = utc_now()
     fingerprint = fingerprint_of(request.method, request.url.path, None)
-    async with unit_of_work(engine_of(request)) as session:
-        if not await lock_organization(session, context.organization_id):
-            return problem(NOT_FOUND, headers=NO_STORE)
-        role = await lock_role(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.EXCLUSIVE) as (
+        session,
+        role,
+    ):
         invitation = await lock_open_invitation(session, context.organization_id, invitation_id)
         if invitation is None:
             return problem(NOT_FOUND, headers=NO_STORE)
@@ -479,12 +472,10 @@ async def organization_invitation_revoke(
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
 ) -> Response:
     """Revoke an open invitation; one already used, revoked or unknown is a `404`."""
-    async with unit_of_work(engine_of(request)) as session:
-        if not await lock_organization(session, context.organization_id):
-            return problem(NOT_FOUND, headers=NO_STORE)
-        role = await lock_role(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.EXCLUSIVE) as (
+        session,
+        role,
+    ):
         invitation = await lock_open_invitation(session, context.organization_id, invitation_id)
         if invitation is None:
             return problem(NOT_FOUND, headers=NO_STORE)

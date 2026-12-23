@@ -44,7 +44,7 @@ describe("PATCH /api/orgs/{organization_id}/members/{account_id}", () => {
 
     expect(response?.status).toBe(200);
     expect(data).toEqual({ account_id: owner.accountId, role: "owner" });
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("CONF-ORG-005: refuses a role that does not exist and a field it does not know", async () => {

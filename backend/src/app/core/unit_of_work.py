@@ -5,7 +5,7 @@ so a commit the database refuses is an error response, never an apparent success
 is made inside it: read, close, call, then open a second block to write.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import Request
@@ -24,16 +24,28 @@ def engine_of(request: Request) -> AsyncEngine:
     return engine
 
 
+Guard = Callable[[AsyncSession], Awaitable[None]]
+
+
 @asynccontextmanager
-async def unit_of_work(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+async def unit_of_work(
+    engine: AsyncEngine, *, guard: Guard | None = None
+) -> AsyncIterator[AsyncSession]:
     """Open a session and its transaction; commit at the end, roll back on any exception.
 
     `RollBack` ends the block with a rollback and no error: an outcome the caller returned on
     purpose (a refusal that must leave nothing behind), not a failure.
+
+    A `guard` runs first, in the new transaction, before the caller's work: the check a block that
+    works for an organization makes again, under a lock, so what it allowed still holds when the
+    block commits (ADR-0054). It refuses by raising, which rolls the block back and starts none of
+    the caller's work. `core` knows no organization: `platform/organizations/` builds the guard.
     """
     async with create_session_factory(engine)() as session:
         try:
             async with session.begin():
+                if guard is not None:
+                    await guard(session)
                 yield session
         except RollBack:
             return
