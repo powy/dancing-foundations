@@ -492,6 +492,7 @@ def test_with_the_store_failing_a_reauthentication_answers_503_and_hashes_nothin
     assert refused.json()["code"] == "service_unavailable"
     assert spy.checks == 0
     assert count(cloned_database, "auth_events", "action = 'auth.reauthenticated'") == 0
+    assert count(cloned_database, "auth_events", "action = 'auth.reauthentication_failed'") == 0
 
 
 @pytest.mark.req("CASE-AUTH-018")
