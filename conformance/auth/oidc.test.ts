@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { plainFetch } from "../src/http.js";
 import { applicationAddress } from "../src/wrapper.js";
 
-// Sign-in through an external identity provider is off unless configured (ADR-0017). The stack
-// configures none, so what is proved here is what a client sees of a deployment with no provider:
-// the routes do not exist. The provider's side is in `CASE-AUTH-019` to `CASE-AUTH-022`, which
-// need a provider that signs tokens.
+// Sign-in through an external identity provider is off unless configured (ADR-0017). The
+// application's own process is given none, so what is proved here is what a client sees of a
+// deployment with no provider: the routes do not exist. The processes that have one are in
+// `oidc-provider.test.ts`; what only an account that holds a provider's subject would show is in
+// `CASE-AUTH-019` to `CASE-AUTH-022`.
 const origin = new URL(applicationAddress()).origin;
 const proof = { Origin: origin, "X-CSRF-Protection": "1" };
 

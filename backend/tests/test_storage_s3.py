@@ -13,8 +13,10 @@ from collections.abc import AsyncIterator, Iterator
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from storage_contract import CHECKS, KEY, Interrupted, failing_stream, read_all, stream
 
+from app.core.config import Environment, Settings
 from app.core.storage import (
     FileNotFoundInStorage,
     FileStorage,
@@ -22,6 +24,7 @@ from app.core.storage import (
     StoredObject,
     make_s3_store,
 )
+from app.platform.files.api import create_storage
 
 pytestmark = pytest.mark.storage_s3
 
@@ -150,3 +153,27 @@ def test_the_contract_fails_on_a_faulty_s3_implementation(
 def test_a_signed_url_over_seven_days_is_refused(storage: S3FileStorage) -> None:
     with pytest.raises(ValueError, match="7 days"):
         asyncio.run(storage.signed_url(KEY, "GET", dt.timedelta(days=8)))
+
+
+def test_the_settings_choose_a_storage_that_stores_and_serves_through_the_emulator() -> None:
+    settings = Settings(
+        environment=Environment.TEST,
+        storage_directory=None,  # `mise` sets the folder of development for every command
+        storage_s3_bucket=bucket(),
+        storage_s3_endpoint=endpoint(),
+        storage_s3_access_key_id=ACCESS_KEY,
+        storage_s3_secret_access_key=SecretStr(SECRET_KEY),
+    )
+    chosen = create_storage(settings)
+    assert isinstance(chosen, S3FileStorage)
+
+    async def scenario() -> None:
+        await empty(chosen)
+        await chosen.write(KEY, stream(b"chosen by settings"))
+        assert await read_all(chosen, KEY) == b"chosen by settings"
+        url = await chosen.signed_url(KEY, "GET", dt.timedelta(minutes=5))
+        async with httpx.AsyncClient() as client:
+            assert (await client.get(url)).content == b"chosen by settings"
+        await empty(chosen)
+
+    asyncio.run(scenario())

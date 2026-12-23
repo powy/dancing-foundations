@@ -13,7 +13,10 @@ from typing import Annotated, Any
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.tasks import operations  # noqa: F401 - registers the queue's upkeep tasks
+from app.platform.tasks import (
+    operations,  # noqa: F401 - registers the queue's upkeep tasks
+    purges,  # noqa: F401 - registers the purges of the retention registry
+)
 from app.platform.tasks.administration import (
     JobCanceled,
     JobDetail,

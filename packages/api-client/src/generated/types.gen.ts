@@ -224,6 +224,28 @@ export type EmailChangeRequest = {
 };
 
 /**
+ * ExportResponse
+ */
+export type ExportResponse = {
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number | null;
+    /**
+     * State
+     */
+    state: 'generating' | 'ready';
+};
+
+/**
  * FieldError
  *
  * One field in error, as the body lists it.
@@ -458,6 +480,59 @@ export type InvitationLink = {
 };
 
 /**
+ * InvitationListItem
+ *
+ * A pending invitation: never its token.
+ */
+export type InvitationListItem = {
+    /**
+     * Can Manage
+     */
+    can_manage: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Expired
+     */
+    expired: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Invited By
+     */
+    invited_by: string;
+    role: Role;
+};
+
+/**
+ * InvitationPage
+ *
+ * A page of pending invitations, newest first.
+ */
+export type InvitationPage = {
+    /**
+     * Items
+     */
+    items: Array<InvitationListItem>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+};
+
+/**
  * InvitationResponse
  *
  * An invitation as its senders see it: never its token.
@@ -668,6 +743,60 @@ export type Liveness = {
 };
 
 /**
+ * MemberListItem
+ *
+ * One member and what the caller may do with them.
+ */
+export type MemberListItem = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Can Change Role To
+     */
+    can_change_role_to: Array<Role>;
+    /**
+     * Can Remove
+     */
+    can_remove: boolean;
+    /**
+     * Display Name
+     */
+    display_name: string | null;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Joined At
+     */
+    joined_at: string;
+    role: Role;
+};
+
+/**
+ * MemberPage
+ *
+ * A page of members, oldest first, with what the caller may do in the organization.
+ */
+export type MemberPage = {
+    /**
+     * Can Invite Roles
+     */
+    can_invite_roles: Array<Role>;
+    /**
+     * Items
+     */
+    items: Array<MemberListItem>;
+    /**
+     * Next Cursor
+     */
+    next_cursor: string | null;
+    role: Role;
+};
+
+/**
  * MemberResponse
  *
  * A member: the account that holds the place and its role.
@@ -786,6 +915,49 @@ export type OrganizationDeletion = {
      * Name
      */
     name: string;
+};
+
+/**
+ * OrganizationLeaving
+ *
+ * What the last member of an organization adds to leave it: the name, typed to confirm.
+ */
+export type OrganizationLeaving = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * OrganizationLimitReachedProblem
+ */
+export type OrganizationLimitReachedProblem = {
+    /**
+     * Code
+     */
+    code: 'organization_limit_reached';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/organization-limit-reached';
 };
 
 /**
@@ -1375,6 +1547,105 @@ export type AccountDeleteResponses = {
     202: unknown;
 };
 
+export type AccountExportGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/export';
+};
+
+export type AccountExportGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+};
+
+export type AccountExportGetError = AccountExportGetErrors[keyof AccountExportGetErrors];
+
+export type AccountExportGetResponses = {
+    /**
+     * Where the export stands.
+     */
+    200: ExportResponse;
+};
+
+export type AccountExportGetResponse = AccountExportGetResponses[keyof AccountExportGetResponses];
+
+export type AccountExportRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/export';
+};
+
+export type AccountExportRequestErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Conflict
+     */
+    409: ConflictProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AccountExportRequestError = AccountExportRequestErrors[keyof AccountExportRequestErrors];
+
+export type AccountExportRequestResponses = {
+    /**
+     * The export is being generated.
+     */
+    202: ExportResponse;
+};
+
+export type AccountExportRequestResponse = AccountExportRequestResponses[keyof AccountExportRequestResponses];
+
+export type AccountExportDownloadData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/export/download';
+};
+
+export type AccountExportDownloadErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Recent sign-in required
+     */
+    403: ReauthenticationRequiredProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AccountExportDownloadError = AccountExportDownloadErrors[keyof AccountExportDownloadErrors];
+
+export type AccountExportDownloadResponses = {
+    /**
+     * The archive, always as an attachment.
+     */
+    200: Blob | File;
+};
+
+export type AccountExportDownloadResponse = AccountExportDownloadResponses[keyof AccountExportDownloadResponses];
+
 export type AccountSettingsGetData = {
     body?: never;
     path?: never;
@@ -1960,6 +2231,14 @@ export type InvitationLookupResponse = InvitationLookupResponses[keyof Invitatio
 
 export type OrganizationCreateData = {
     body: OrganizationCreation;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.
+         */
+        'Idempotency-Key'?: string | null;
+    };
     path?: never;
     query?: never;
     url: '/api/orgs';
@@ -1971,9 +2250,25 @@ export type OrganizationCreateErrors = {
      */
     401: UnauthenticatedProblem;
     /**
-     * Validation failed
+     * Response 409 Organization Create
+     *
+     * Organization limit reached, Request in progress
      */
-    422: ValidationFailedProblem;
+    409: ({
+        code: 'organization_limit_reached';
+    } & OrganizationLimitReachedProblem) | ({
+        code: 'idempotency_key_in_progress';
+    } & IdempotencyKeyInProgressProblem);
+    /**
+     * Response 422 Organization Create
+     *
+     * Validation failed, Idempotency key reused
+     */
+    422: ({
+        code: 'validation_failed';
+    } & ValidationFailedProblem) | ({
+        code: 'idempotency_key_reused';
+    } & IdempotencyKeyReusedProblem);
 };
 
 export type OrganizationCreateError = OrganizationCreateErrors[keyof OrganizationCreateErrors];
@@ -2472,8 +2767,71 @@ export type FilesUploadContentResponses = {
 
 export type FilesUploadContentResponse = FilesUploadContentResponses[keyof FilesUploadContentResponses];
 
+export type OrganizationInvitationListData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * The page size: 50 by default, 100 at most; a larger one is capped.
+         */
+        limit?: number | null;
+    };
+    url: '/api/orgs/{organization_id}/invitations';
+};
+
+export type OrganizationInvitationListErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationInvitationListError = OrganizationInvitationListErrors[keyof OrganizationInvitationListErrors];
+
+export type OrganizationInvitationListResponses = {
+    /**
+     * A page of the open invitations, newest first.
+     */
+    200: InvitationPage;
+};
+
+export type OrganizationInvitationListResponse = OrganizationInvitationListResponses[keyof OrganizationInvitationListResponses];
+
 export type OrganizationInvitationCreateData = {
     body: InvitationCreation;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.
+         */
+        'Idempotency-Key'?: string | null;
+    };
     path: {
         /**
          * Organization Id
@@ -2498,13 +2856,25 @@ export type OrganizationInvitationCreateErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Organization Invitation Create
+     *
+     * Conflict, Request in progress
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'idempotency_key_in_progress';
+    } & IdempotencyKeyInProgressProblem);
     /**
-     * Validation failed
+     * Response 422 Organization Invitation Create
+     *
+     * Validation failed, Idempotency key reused
      */
-    422: ValidationFailedProblem;
+    422: ({
+        code: 'validation_failed';
+    } & ValidationFailedProblem) | ({
+        code: 'idempotency_key_reused';
+    } & IdempotencyKeyReusedProblem);
     /**
      * Too many requests
      */
@@ -2574,6 +2944,14 @@ export type OrganizationInvitationRevokeResponse = OrganizationInvitationRevokeR
 
 export type OrganizationInvitationResendData = {
     body?: never;
+    headers?: {
+        /**
+         * Idempotency-Key
+         *
+         * One UUID per action, sent again unchanged when the request is retried: the first response is returned and nothing is created twice. Optional; kept 24 hours.
+         */
+        'Idempotency-Key'?: string | null;
+    };
     path: {
         /**
          * Invitation Id
@@ -2602,9 +2980,19 @@ export type OrganizationInvitationResendErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Validation failed
+     * Request in progress
      */
-    422: ValidationFailedProblem;
+    409: IdempotencyKeyInProgressProblem;
+    /**
+     * Response 422 Organization Invitation Resend
+     *
+     * Validation failed, Idempotency key reused
+     */
+    422: ({
+        code: 'validation_failed';
+    } & ValidationFailedProblem) | ({
+        code: 'idempotency_key_reused';
+    } & IdempotencyKeyReusedProblem);
     /**
      * Too many requests
      */
@@ -3116,7 +3504,10 @@ export type ItemsDownloadAttachmentResponses = {
 export type ItemsDownloadAttachmentResponse = ItemsDownloadAttachmentResponses[keyof ItemsDownloadAttachmentResponses];
 
 export type OrganizationLeaveData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: OrganizationLeaving | null;
     path: {
         /**
          * Organization Id
@@ -3133,9 +3524,15 @@ export type OrganizationLeaveErrors = {
      */
     401: UnauthenticatedProblem;
     /**
-     * Forbidden
+     * Response 403 Organization Leave
+     *
+     * Forbidden, Recent sign-in required
      */
-    403: ForbiddenProblem;
+    403: ({
+        code: 'forbidden';
+    } & ForbiddenProblem) | ({
+        code: 'reauthentication_required';
+    } & ReauthenticationRequiredProblem);
     /**
      * Not found
      */
@@ -3161,6 +3558,61 @@ export type OrganizationLeaveResponses = {
 
 export type OrganizationLeaveResponse = OrganizationLeaveResponses[keyof OrganizationLeaveResponses];
 
+export type OrganizationMemberListData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: {
+        /**
+         * Cursor
+         *
+         * The `next_cursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Limit
+         *
+         * The page size: 50 by default, 100 at most; a larger one is capped.
+         */
+        limit?: number | null;
+    };
+    url: '/api/orgs/{organization_id}/members';
+};
+
+export type OrganizationMemberListErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Forbidden
+     */
+    403: ForbiddenProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type OrganizationMemberListError = OrganizationMemberListErrors[keyof OrganizationMemberListErrors];
+
+export type OrganizationMemberListResponses = {
+    /**
+     * A page of the members, oldest first, with what the caller may do.
+     */
+    200: MemberPage;
+};
+
+export type OrganizationMemberListResponse = OrganizationMemberListResponses[keyof OrganizationMemberListResponses];
+
 export type OrganizationMemberRemoveData = {
     body?: never;
     path: {
@@ -3183,9 +3635,15 @@ export type OrganizationMemberRemoveErrors = {
      */
     401: UnauthenticatedProblem;
     /**
-     * Forbidden
+     * Response 403 Organization Member Remove
+     *
+     * Forbidden, Recent sign-in required
      */
-    403: ForbiddenProblem;
+    403: ({
+        code: 'forbidden';
+    } & ForbiddenProblem) | ({
+        code: 'reauthentication_required';
+    } & ReauthenticationRequiredProblem);
     /**
      * Not found
      */

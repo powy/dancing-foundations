@@ -22,6 +22,7 @@ from test_audit_events import create_account, new_id, team_organization
 from app.core.clock import utc_now
 from app.core.database import create_session_factory
 from app.core.storage import LocalFileStorage
+from app.health_report import Check, check_orphan_objects
 from app.platform.files.api import UPLOAD_POLICIES, delete_files_of_organization, storage_key_of
 from app.platform.files.consistency import (
     OrphanReport,
@@ -341,3 +342,26 @@ def test_deleting_an_organization_queues_the_removal_of_its_objects(
     ) == [(0,)]
     assert asyncio.run(storage.exists(kept_key))
     assert not asyncio.run(storage.exists(key))
+
+
+def test_the_health_report_carries_the_count_of_orphan_objects(
+    cloned_database: ClonedDatabase, tmp_path: Path
+) -> None:
+    organization = organization_of(cloned_database)
+    _, ready_key = add_file(cloned_database, organization, state="ready")
+    storage = storage_in(tmp_path)
+
+    async def scenario() -> Check:
+        old = (utc_now() - dt.timedelta(days=3)).timestamp()
+        for key in (ready_key, f"org/{new_id()}/{uuid.uuid7()}"):
+            await storage.write(key, one(b"x"))
+            os.utime(tmp_path / key, (old, old))
+        engine = create_async_engine(cloned_database.application_url, poolclass=NullPool)
+        try:
+            return await check_orphan_objects(engine, storage)
+        finally:
+            await engine.dispose()
+
+    check = asyncio.run(scenario())
+
+    assert (check.ok, check.value) == (True, 1)
