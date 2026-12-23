@@ -306,7 +306,7 @@ def test_the_members_of_an_organization_come_owners_first_with_masked_addresses(
 
     roles = [member["role"] for member in result.document["organization"]["members"]]
     assert roles == ["owner", "member"]
-    assert "example.org" in result.lines[1]
+    assert "a***@example.org" in result.lines[1]
     assert "alice-" not in " ".join(result.lines)
     assert unknown.exit_code == 1
 
