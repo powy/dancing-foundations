@@ -40,7 +40,12 @@ from app.core.clock import utc_now
 from app.core.conditional import NoIfMatch, etag_of, parse_if_match
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import NO_STORE, require_recent_authentication, require_session
+from app.core.current_session import (
+    NO_STORE,
+    is_recently_authenticated,
+    require_recent_authentication,
+    require_session,
+)
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
@@ -460,14 +465,20 @@ async def _last_member_refusal(  # noqa: PLR0913 - what the check needs, each us
     stored: StoredOrganization,
     *,
     leaving: bool,
+    current: CurrentSession,
     confirmation: str | None,
 ) -> Response | None:
     """The refusal for a last member who leaves without what a deletion asks: a recent proof of
-    identity (`403`, raised) and the organization's name typed (`422`). Nothing for anyone else.
+    identity (`403`) and the organization's name typed (`422`). Nothing for anyone else.
+
+    The proof is read from the session the dependency already read: no second connection is taken
+    while the organization's lock is held, and the refusal is returned, not raised (ADR-0091).
     """
     if not leaving or await member_count(session, context.organization_id) != 1:
         return None
-    await require_recent_authentication(request)
+    settings: Settings = request.app.state.settings
+    if not is_recently_authenticated(settings, current, utc_now()):
+        return problem(REAUTHENTICATION_REQUIRED, headers=NO_STORE)
     if confirmation is None or confirmation.strip() != stored.name:
         return _name_refusal()
     return None
@@ -544,6 +555,7 @@ async def _end_membership(
     request: Request,
     context: OrganizationContext,
     account_id: uuid.UUID,
+    current: CurrentSession,
     confirmation: str | None = None,
 ) -> Response:
     """Delete `account_id`'s membership for the caller: leaving when it is their own, else removal.
@@ -571,7 +583,13 @@ async def _end_membership(
         # The last member leaving deletes everything: as for a deletion, a recent proof of
         # identity and the name typed (C11).
         refusal = await _last_member_refusal(
-            request, session, context, stored, leaving=leaving, confirmation=confirmation
+            request,
+            session,
+            context,
+            stored,
+            leaving=leaving,
+            current=current,
+            confirmation=confirmation,
         )
         if refusal is not None:
             return refusal
@@ -592,16 +610,26 @@ async def _end_membership(
     response_class=Response,
     responses={
         204: {"description": "The member has no place in the organization any more."},
-        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, CONFLICT),
+        # 403 `reauthentication_required` and 422 on `name`: removing oneself as the last member,
+        # which is leaving and would delete the organization (CONF-ORG-011).
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            CONFLICT,
+            REAUTHENTICATION_REQUIRED,
+            VALIDATION_FAILED,
+        ),
     },
 )
 async def organization_member_remove(
     account_id: uuid.UUID,
     request: Request,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    current: Annotated[CurrentSession, Depends(require_session)],
 ) -> Response:
     """Remove a member: an owner any, an admin a member or an admin; the last owner stays (C11)."""
-    return await _end_membership(request, context, account_id)
+    return await _end_membership(request, context, account_id, current)
 
 
 class OrganizationLeaving(BaseModel):
@@ -632,6 +660,7 @@ class OrganizationLeaving(BaseModel):
 async def organization_leave(
     request: Request,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
+    current: Annotated[CurrentSession, Depends(require_session)],
     body: OrganizationLeaving | None = None,
 ) -> Response:
     """Leave the organization: any member may, except the last owner and from a personal one.
@@ -641,7 +670,7 @@ async def organization_leave(
     older than `APP_REAUTHENTICATION_MAX_AGE_SECONDS` is `403 reauthentication_required`.
     """
     confirmation = None if body is None else body.name
-    return await _end_membership(request, context, context.account_id, confirmation)
+    return await _end_membership(request, context, context.account_id, current, confirmation)
 
 
 class OrganizationDeletion(BaseModel):
