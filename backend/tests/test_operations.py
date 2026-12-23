@@ -4,8 +4,12 @@ import asyncio
 import datetime as dt
 import json
 import uuid
+from typing import cast
 
 import pytest
+from procrastinate.exceptions import ConnectorException
+from psycopg import OperationalError
+from psycopg.errors import RaiseException
 from pydantic import SecretStr, ValidationError
 
 from app.check_configuration import configuration_findings
@@ -23,7 +27,14 @@ from app.operations.cli import (
 )
 from app.operations.result import CommandResult, refused, render
 from app.platform.audit.api import AUDIT_ACTIONS, OperationDetails, operation_details
-from app.platform.tasks.administration import JobDetail, may_cancel, may_retry
+from app.platform.tasks.administration import (
+    JobDetail,
+    JobNotAllowed,
+    QueueManager,
+    may_cancel,
+    may_retry,
+    retry_job,
+)
 from app.platform.tasks.status import JobStatus, JobView
 
 NOW = dt.datetime(2026, 12, 22, 12, 0, tzinfo=dt.UTC)
@@ -167,6 +178,27 @@ def test_a_retry_is_allowed_for_a_failed_or_stalled_job_and_a_cancel_for_a_waiti
     assert not any(
         may_cancel(job(status)) for status in JobStatus if status is not JobStatus.PENDING
     )
+
+
+class RaisingManager:
+    """A stand-in for the engine's manager whose retry fails as the connector reports it."""
+
+    def __init__(self, cause: Exception) -> None:
+        self.cause = cause
+
+    async def retry_job_by_id_async(self, _job_id: int, _retry_at: dt.datetime) -> None:
+        raise ConnectorException from self.cause
+
+
+def test_a_retry_the_engine_refuses_is_returned_and_an_outage_is_raised() -> None:
+    refusing = cast("QueueManager", RaisingManager(RaiseException("invalid status to retry")))
+    unreachable = cast("QueueManager", RaisingManager(OperationalError("connection lost")))
+
+    refusal = asyncio.run(retry_job(refusing, job(JobStatus.FAILED), NOW))
+
+    assert isinstance(refusal, JobNotAllowed)
+    with pytest.raises(ConnectorException):
+        asyncio.run(retry_job(unreachable, job(JobStatus.FAILED), NOW))
 
 
 def test_a_result_is_written_as_lines_or_as_one_json_object_with_the_contract_instants() -> None:

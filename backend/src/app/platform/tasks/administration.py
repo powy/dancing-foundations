@@ -21,6 +21,7 @@ from typing import Any
 
 from procrastinate.exceptions import ConnectorException, UniqueViolation
 from procrastinate.manager import JobManager
+from psycopg.errors import RaiseException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -205,7 +206,11 @@ async def retry_job(
         await manager.retry_job_by_id_async(job.job_id, now)
     except UniqueViolation:
         return JobNotAllowed("a newer job holds the queueing key of this one")
-    except ConnectorException:
+    except ConnectorException as error:
+        # The connector wraps every driver error the same way: only the function's own `RAISE`
+        # (the job is gone or in another status) is a refusal; anything else is an outage.
+        if not isinstance(error.__cause__, RaiseException):
+            raise
         return JobNotAllowed("the engine refused: the job changed state meanwhile")
     return JobRetried()
 
