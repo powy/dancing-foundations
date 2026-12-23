@@ -21,10 +21,18 @@ async function signIn(input: { email: string; password: string }): Promise<Signe
   throw new Error("unexpected answer");
 }
 
+// What the return from an identity provider says in the address: an email is on its way
+// (`oidc=check-email`) or the sign-in did not work (`error=oidc`), never why (ADR-0070).
+function returnOfProvider(search: string): { oidc: boolean; error: boolean } {
+  const asked = new URLSearchParams(search);
+  return { oidc: asked.get("oidc") === "check-email", error: asked.get("error") === "oidc" };
+}
+
 export function SignInPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const attempt = useMutation({ mutationFn: signIn });
+  const [returned] = useState(() => returnOfProvider(window.location.search));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -35,6 +43,16 @@ export function SignInPage() {
   return (
     <main className="mx-auto max-w-md p-6">
       <h1 className="text-xl font-semibold">{m.signin_title()}</h1>
+      {returned.oidc && (
+        <p role="status" className="mt-4">
+          {m.signin_check_email()}
+        </p>
+      )}
+      {returned.error && (
+        <p role="alert" className="mt-4">
+          {m.signin_provider_refused()}
+        </p>
+      )}
       {result?.kind === "signed_in" ? (
         <p role="status" className="mt-4">
           <ParaglideMessage

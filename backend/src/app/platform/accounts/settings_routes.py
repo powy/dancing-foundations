@@ -41,8 +41,6 @@ from app.platform.accounts.account_settings import (
 from app.platform.accounts.recent_authentication import NO_STORE, require_session
 from app.platform.accounts.routes import invalid_field, refuse_fields
 
-# No release flag, like sign-in: settings need a session, and only sign-up (behind `sign_up`)
-# makes an account.
 router = api_router()
 
 

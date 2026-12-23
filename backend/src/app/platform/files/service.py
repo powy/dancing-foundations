@@ -11,7 +11,9 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import column as sa_column
+from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import table as sa_table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.files.deletion import (
@@ -75,6 +77,7 @@ async def claim_upload(
         .where(
             File.id == file_id,
             File.organization_id == organization_id,
+            File.purpose == ATTACHMENT,
             File.state == PENDING,
             File.upload_started_at.is_(None),
         )
@@ -96,10 +99,32 @@ async def read_file(
     session: AsyncSession, *, file_id: uuid.UUID, organization_id: uuid.UUID
 ) -> File | None:
     """The file of this organization with this identifier, in any state, or `None`."""
-    found = await session.scalar(
-        select(File).where(File.id == file_id, File.organization_id == organization_id)
+    return await session.scalar(
+        select(File).where(
+            File.id == file_id,
+            File.organization_id == organization_id,
+            # An account file (a data export) is reached only through its account's routes.
+            File.purpose == ATTACHMENT,
+        )
     )
-    return found
+
+
+async def touch_ready_file(
+    session: AsyncSession, *, file_id: uuid.UUID, organization_id: uuid.UUID, now: dt.datetime
+) -> bool:
+    """Write `updated_at` of a `ready` file; `False` when it is not `ready` any more.
+
+    A feature calls it once it has linked the file: the cleanup of the files never attached
+    counts from `updated_at`, and a row written meanwhile is read again by it, so a file whose
+    link is committed is never marked `deleting`. One atomic statement (ADR-0069).
+    """
+    result = await session.execute(
+        update(File)
+        .where(File.id == file_id, File.organization_id == organization_id, File.state == READY)
+        .values(updated_at=now)
+        .returning(File.id)
+    )
+    return result.first() is not None
 
 
 async def read_ready_files(
@@ -261,6 +286,50 @@ async def expire_stale_pending(
     return len(result.all())
 
 
+async def expire_unattached(  # noqa: PLR0913 - the use, its link and the age, each needed
+    session: AsyncSession,
+    *,
+    policy: str,
+    link_table: str,
+    link_column: str,
+    ready_before: dt.datetime,
+    now: dt.datetime,
+    limit: int,
+) -> int:
+    """`ready` to `deleting` for the files of `policy` that no row of the link table refers to and
+    that have not been written since `ready_before` (they became `ready` then); return how many.
+
+    One atomic statement (ADR-0069). A feature writes the file's row (`touch_ready_file`) when it
+    links it, so of an attachment and this cleanup one wins: a row written after this statement
+    read it is read again and left alone, and one moved here is no longer `ready` for the
+    attachment, which refuses it. Rows locked by another transaction are skipped; the next run
+    takes them.
+    """
+    link = sa_table(link_table, sa_column(link_column))
+    result = await session.execute(
+        update(File)
+        .where(
+            File.id.in_(
+                select(File.id)
+                .where(
+                    File.state == READY,
+                    File.purpose == ATTACHMENT,
+                    File.upload_policy == policy,
+                    File.updated_at < ready_before,
+                    ~exists().where(link.c[link_column] == File.id),
+                )
+                .order_by(File.created_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            ),
+            File.state == READY,
+        )
+        .values(state=DELETING, updated_at=now)
+        .returning(File.id)
+    )
+    return len(result.all())
+
+
 async def read_marked(session: AsyncSession, *, limit: int) -> list[MarkedFile]:
     """The oldest `deleting` rows, which wait for their objects to be removed."""
     result = await session.execute(
@@ -295,3 +364,73 @@ async def postpone_marked(session: AsyncSession, *, file_id: uuid.UUID, now: dt.
     await session.execute(
         update(File).where(File.id == file_id, File.state == DELETING).values(updated_at=now)
     )
+
+
+async def read_latest_account_file(
+    session: AsyncSession, *, account_id: uuid.UUID, purpose: str, states: tuple[str, ...]
+) -> File | None:
+    """The newest file of the account with this purpose in one of `states`, or `None`.
+
+    Looked up by account, never by organization: an account file is the person's alone, whoever
+    owns the organization it is filed in (ADR-0055).
+    """
+    return await session.scalar(
+        select(File)
+        .where(File.account_id == account_id, File.purpose == purpose, File.state.in_(states))
+        .order_by(File.created_at.desc(), File.id)
+        .limit(1)
+    )
+
+
+async def mark_account_files_deleting(
+    session: AsyncSession, *, account_id: uuid.UUID, purpose: str, now: dt.datetime
+) -> None:
+    """`ready` to `deleting` for every file of the account with this purpose, in one statement."""
+    await session.execute(
+        update(File)
+        .where(File.account_id == account_id, File.purpose == purpose, File.state == READY)
+        .values(state=DELETING, updated_at=now)
+    )
+
+
+async def abandon_account_file(
+    session: AsyncSession, *, file_id: uuid.UUID, account_id: uuid.UUID, now: dt.datetime
+) -> uuid.UUID | None:
+    """`pending` to `deleting` for this account's file; its organization, or `None` when it is not `pending`.
+
+    A `ready` file is never given up this way: it was delivered, and only its expiry or a new
+    request removes it.
+    """
+    result = await session.execute(
+        update(File)
+        .where(File.id == file_id, File.account_id == account_id, File.state == PENDING)
+        .values(state=DELETING, updated_at=now)
+        .returning(File.organization_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def expire_ready_account_files(
+    session: AsyncSession, *, purpose: str, ready_before: dt.datetime, now: dt.datetime, limit: int
+) -> int:
+    """`ready` to `deleting` for the files of this purpose made ready before `ready_before`; return how many.
+
+    One atomic statement (ADR-0069). Expiry is checked when a file is read, whatever this does:
+    it only lets the object be removed (ADR-0079).
+    """
+    result = await session.execute(
+        update(File)
+        .where(
+            File.id.in_(
+                select(File.id)
+                .where(File.purpose == purpose, File.state == READY, File.updated_at < ready_before)
+                .order_by(File.updated_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            ),
+            File.state == READY,
+        )
+        .values(state=DELETING, updated_at=now)
+        .returning(File.id)
+    )
+    return len(result.all())

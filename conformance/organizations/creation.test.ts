@@ -23,7 +23,7 @@ describe("POST /api/orgs", () => {
     expect(data).toMatchObject({ name: "Acme", is_personal: false, role: "owner", version: 1 });
     expect(response?.headers.get("etag")).toBe(`"${data?.version}"`);
     expect(response?.headers.get("location")).toBe(`/api/orgs/${data?.id}`);
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("CONF-ORG-002: answers 401 unauthenticated with no session", async () => {
@@ -73,7 +73,7 @@ describe("GET /api/orgs/{organization_id}", () => {
     expect(response?.status).toBe(200);
     expect(data).toEqual(created);
     expect(response?.headers.get("etag")).toBe(`"${created.version}"`);
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("CONF-ORG-003: another account and an unknown organization are answered alike, 404 not_found", async () => {
@@ -189,5 +189,89 @@ describe("PATCH /api/orgs/{organization_id}", () => {
     expect((cleared.error as { code: string }).code).toBe("validation_failed");
     expect(weak.response?.status).toBe(200);
     expect(weak.data).toMatchObject({ name: "Weak", version: 2 });
+  });
+});
+
+describe("POST /api/orgs with an Idempotency-Key", () => {
+  const keyed = (cookie: string, key: string) => ({
+    ...withSession(cookie),
+    "Idempotency-Key": key,
+  });
+
+  it("CONF-ORG-016: returns the first response to a request sent again, whose organization is the same one", async () => {
+    const account = await signUpAccount();
+    const key = crypto.randomUUID();
+    const send = () =>
+      organizationCreate({ body: { name: "Acme" }, headers: keyed(account.cookie, key) });
+
+    const first = await send();
+    const again = await send();
+    const unkeyed = await createdBy(account.cookie, "Acme");
+
+    expect(first.response?.status).toBe(201);
+    expect(again.response?.status).toBe(201);
+    expect(again.data).toEqual(first.data);
+    for (const name of ["location", "etag", "cache-control"]) {
+      expect(again.response?.headers.get(name)).toBe(first.response?.headers.get(name));
+    }
+    expect(unkeyed.id).not.toBe(first.data?.id);
+  });
+
+  it("CONF-ORG-016: refuses a key used with another name, and a value that is not a UUID", async () => {
+    const account = await signUpAccount();
+    const key = crypto.randomUUID();
+    const first = await organizationCreate({
+      body: { name: "Acme" },
+      headers: keyed(account.cookie, key),
+    });
+
+    const otherName = await organizationCreate({
+      body: { name: "Beta" },
+      headers: keyed(account.cookie, key),
+    });
+    const malformed = await organizationCreate({
+      body: { name: "Acme" },
+      headers: keyed(account.cookie, "not-a-key"),
+    });
+
+    expect(otherName.response?.status).toBe(422);
+    expect(otherName.error).toMatchObject({ code: "idempotency_key_reused" });
+    expect(JSON.stringify(otherName.error)).not.toContain(first.data?.id ?? "?");
+    expect(malformed.response?.status).toBe(422);
+    expect(malformed.error).toMatchObject({
+      code: "validation_failed",
+      errors: [{ location: ["header", "Idempotency-Key"], code: "invalid_format" }],
+    });
+  });
+});
+
+describe("the limit of organizations per account", () => {
+  // `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` of `contract/conformance.env`.
+  const limit = 3;
+
+  it("CONF-ORG-018: refuses the creation beyond the limit, and still replays an earlier one", async () => {
+    const account = await signUpAccount();
+    const key = crypto.randomUUID();
+    const first = await organizationCreate({
+      body: { name: "Org 1" },
+      headers: { ...withSession(account.cookie), "Idempotency-Key": key },
+    });
+    for (let index = 2; index <= limit; index += 1) {
+      await createdBy(account.cookie, `Org ${index}`);
+    }
+
+    const beyond = await organizationCreate({
+      body: { name: "One too many" },
+      headers: withSession(account.cookie),
+    });
+    const replay = await organizationCreate({
+      body: { name: "Org 1" },
+      headers: { ...withSession(account.cookie), "Idempotency-Key": key },
+    });
+
+    expect(beyond.response?.status).toBe(409);
+    expect(beyond.error).toMatchObject({ code: "organization_limit_reached" });
+    expect(replay.response?.status).toBe(201);
+    expect(replay.data).toEqual(first.data);
   });
 });

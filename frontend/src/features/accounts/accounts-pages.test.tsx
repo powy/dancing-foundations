@@ -14,6 +14,7 @@ import { client } from "@/lib/api";
 import { server } from "../../../tests/server";
 import { CompleteSignUpPage, tokenOfFragment } from "./complete-sign-up-page";
 import { ForgotPasswordPage } from "./forgot-password-page";
+import { ProviderSignUpPage } from "./provider-sign-up-page";
 import { ResetPasswordPage } from "./reset-password-page";
 import { SignInPage } from "./sign-in-page";
 import { SignOutPage } from "./sign-out-page";
@@ -30,6 +31,7 @@ beforeEach(() => {
 const PAGES = {
   "/signup": SignUpPage,
   "/signup/complete": CompleteSignUpPage,
+  "/signup/provider": ProviderSignUpPage,
   "/sign-in": SignInPage,
   "/sign-out": SignOutPage,
   "/forgot-password": ForgotPasswordPage,
@@ -165,6 +167,45 @@ describe("the completion page", () => {
   });
 });
 
+describe("the page of a person who comes through a provider", () => {
+  it("reads the token of the fragment, asks for the terms and creates the account", async () => {
+    window.history.replaceState(null, "", "/signup/provider#token=abc123");
+    const bodies: unknown[] = [];
+    server.use(
+      http.post("*/api/auth/oidc/sign-up/complete", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ account_id: "1", email: "ada@example.com" }, { status: 201 });
+      }),
+    );
+    renderPage("/signup/provider");
+
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    await userEvent.click(await screen.findByLabelText("I accept the terms of use"));
+    await userEvent.click(screen.getByRole("button", { name: "Create my account" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("signed in as ada@example.com");
+    expect(bodies).toEqual([{ token: "abc123", terms_version: "1" }]);
+    expect(window.location.hash).toBe("");
+  });
+
+  it("says a used or expired link is not valid", async () => {
+    window.history.replaceState(null, "", "/signup/provider#token=old");
+    server.use(http.post("*/api/auth/oidc/sign-up/complete", () => problem(400)));
+    renderPage("/signup/provider");
+
+    await userEvent.click(await screen.findByLabelText("I accept the terms of use"));
+    await userEvent.click(screen.getByRole("button", { name: "Create my account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("not valid any more");
+  });
+
+  it("asks for the link when the address holds none", async () => {
+    renderPage("/signup/provider");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("needs the link from your email");
+  });
+});
+
 describe("the sign-in page", () => {
   it("signs in and offers to sign out", async () => {
     server.use(
@@ -180,6 +221,22 @@ describe("the sign-in page", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("signed in as ada@example.com");
     expect(screen.getByRole("link", { name: "sign out" })).toBeInTheDocument();
+  });
+
+  it("says an email is on its way after the return from a provider, and never why a return failed", async () => {
+    window.history.replaceState(null, "", "/sign-in?oidc=check-email");
+    renderPage("/sign-in");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("an email is on its way");
+  });
+
+  it("says a sign-in through a provider did not work", async () => {
+    window.history.replaceState(null, "", "/sign-in?error=oidc");
+    renderPage("/sign-in");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "through your provider did not work",
+    );
   });
 
   it("shows one refusal for every reason", async () => {

@@ -61,7 +61,7 @@ describe("the upload of a file", () => {
     const started = await announce(owner.cookie, organization.id, bytes.length);
 
     expect(started.response?.status).toBe(201);
-    expect(started.response?.headers.get("cache-control")).toBe("no-store");
+    expect(started.response?.headers.get("cache-control")).toBe("private, no-store");
     expect(started.data?.method).toBe("PUT");
     const sent = await send(owner.cookie, started.data?.upload_url ?? "", bytes);
     expect(sent.status).toBe(200);

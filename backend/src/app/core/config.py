@@ -36,12 +36,15 @@ from pydantic import (
     PositiveFloat,
     PositiveInt,
     SecretStr,
+    ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.flags import FLAGS, resolve_enabled_flags
+from app.core.pagination import DEFAULT_PAGE_SIZE
 
 MIN_RATE_LIMIT_SECRET_LENGTH = 16
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
@@ -167,6 +170,9 @@ class Settings(BaseSettings):
     email_change_link_lifetime_seconds: PositiveInt = 30 * 60
     # The link of an invitation to an organization (C11: for example 7 days). It needs `public_url`.
     invitation_lifetime_seconds: PositiveInt = 7 * 24 * 3600
+    # How many team organizations one account may belong to, the ones it created and the ones it
+    # joined (C11); the personal organization does not count.
+    max_organizations_per_account: Annotated[int, Field(ge=1, le=1000)] = 20
     # Kept out of the representation: a setting named for passwords never shows (ADR-0050).
     password_minimum_length: Annotated[int, Field(ge=8, le=128, repr=False)] = (
         DEFAULT_MINIMUM_LENGTH
@@ -201,6 +207,10 @@ class Settings(BaseSettings):
     rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
     # The same, for one member across every organization they send from.
     rate_limit_invitation_sender_max: Annotated[int, Field(ge=1, le=10000)] = 60
+    # Repeated refusals of an organization the account is not in (ADR-0054, ADR-0085): only the
+    # refusals are counted, so a member's own requests are never limited.
+    rate_limit_organization_refusal_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
+    rate_limit_organization_refusal_max: Annotated[int, Field(ge=1, le=10000)] = 30
 
     # Sign-in through an external OpenID Connect provider (ADR-0017). Off unless the three are set,
     # together; the provider then returns to `APP_PUBLIC_URL`. The secret is never logged.
@@ -219,12 +229,26 @@ class Settings(BaseSettings):
     # derived from nothing, and development and tests use a fixed value of their own.
     storage_directory: Path | None = None
     storage_signing_secret: Annotated[SecretStr | None, Field(repr=False)] = None
+    # File storage in an S3 bucket (ADR-0056, ADR-0057), chosen instead of the local disk: on when
+    # the bucket is set, and then the two keys must be set too. The endpoint is left unset for
+    # Amazon's own, and set for another provider or an emulator.
+    storage_s3_bucket: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    storage_s3_endpoint: str | None = None
+    storage_s3_region: Annotated[str, Field(min_length=1, max_length=64)] = "us-east-1"
+    storage_s3_access_key_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    storage_s3_secret_access_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    # How many files one item may carry (C03): the next one is refused with `attachment_limit_reached`.
+    item_attachments_max: Annotated[int, Field(ge=1, le=DEFAULT_PAGE_SIZE)] = 20
+    # The most an account's data export may weigh, in bytes (C08): an export over it fails with a
+    # reason instead of running for hours. One gibibyte by default; a project sets its own.
+    export_max_size_bytes: PositiveInt = 1024 * 1024 * 1024
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
-    # OpenTelemetry (ADR-0050). The SDK reads `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER` and
-    # the exporters' other variables itself; these three are read here only to decide whether
-    # anything is exported: with none of them, no exporter exists and nothing leaves the process.
+    # OpenTelemetry (ADR-0050). The exporters read their other variables (headers, timeouts)
+    # themselves; the endpoints decide whether anything is exported (with none of them, no
+    # exporter exists and nothing leaves the process), the service name goes on the resource
+    # and the sampler pair chooses which traces are recorded.
     otel_service_name: str = Field(default="app", validation_alias="OTEL_SERVICE_NAME")
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
@@ -235,6 +259,34 @@ class Settings(BaseSettings):
     otel_exporter_otlp_metrics_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
     )
+    # Which traces are recorded: the standard sampler names, checked at start. The default
+    # records every trace unless the caller's `traceparent` says not to; a busy production
+    # sets a ratio. `traceidratio` ignores the caller's flag, `parentbased_traceidratio`
+    # follows it (a caller can then force a trace). A case-insensitive name; empty is unset.
+    otel_traces_sampler: Literal[
+        "always_on",
+        "always_off",
+        "traceidratio",
+        "parentbased_always_on",
+        "parentbased_always_off",
+        "parentbased_traceidratio",
+    ] = Field(default="parentbased_always_on", validation_alias="OTEL_TRACES_SAMPLER")
+    otel_traces_sampler_arg: Annotated[float, Field(ge=0.0, le=1.0)] = Field(
+        default=1.0, validation_alias="OTEL_TRACES_SAMPLER_ARG"
+    )
+
+    @field_validator("otel_traces_sampler", "otel_traces_sampler_arg", mode="before")
+    @classmethod
+    def _sampler_setting_as_the_specification_reads_it(
+        cls, value: object, info: ValidationInfo
+    ) -> object:
+        # As the OpenTelemetry specification: an empty value is unset, a name ignores case.
+        if not isinstance(value, str):
+            return value
+        if info.field_name is None:
+            return value
+        default: object = cls.model_fields[info.field_name].default
+        return value.strip().lower() or default
 
     @field_validator("enabled_locales", mode="before")
     @classmethod
@@ -320,6 +372,76 @@ class Settings(BaseSettings):
             )
             raise ValueError(message)
         return value
+
+    @field_validator("storage_s3_secret_access_key", mode="after")
+    @classmethod
+    def _storage_s3_secret_is_not_empty(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not value.get_secret_value():
+            message = "APP_STORAGE_S3_SECRET_ACCESS_KEY must not be empty"
+            raise ValueError(message)
+        return value
+
+    @field_validator("storage_s3_endpoint", mode="after")
+    @classmethod
+    def _storage_s3_endpoint_is_an_origin(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        is_origin = (
+            parts.scheme in {"http", "https"}
+            and bool(parts.hostname)
+            and parts.username is None
+            and parts.password is None
+            and parts.path in {"", "/"}
+            and not parts.query
+            and not parts.fragment
+        )
+        if not is_origin:
+            message = (
+                "APP_STORAGE_S3_ENDPOINT must be an http or https origin, such as "
+                "https://store.example.org, with no credentials, path, query or fragment"
+            )
+            raise ValueError(message)
+        return value.rstrip("/")
+
+    def storage_is_s3(self) -> bool:
+        """Whether the settings choose the S3 implementation (the bucket is set)."""
+        return self.storage_s3_bucket is not None
+
+    @model_validator(mode="after")
+    def _storage_choice_is_complete_and_single(self) -> Self:
+        # One implementation at a time, and no half-set bucket: refused at start, naming the settings.
+        s3_values = (
+            self.storage_s3_endpoint,
+            self.storage_s3_access_key_id,
+            self.storage_s3_secret_access_key,
+        )
+        if not self.storage_is_s3():
+            if "storage_s3_region" in self.model_fields_set or any(
+                value is not None for value in s3_values
+            ):
+                message = (
+                    "APP_STORAGE_S3_BUCKET is required when another APP_STORAGE_S3_* setting is set"
+                )
+                raise ValueError(message)
+            return self
+        if self.storage_directory is not None:
+            message = (
+                "APP_STORAGE_DIRECTORY and APP_STORAGE_S3_BUCKET are two choices: set only one"
+            )
+            raise ValueError(message)
+        if self.storage_s3_access_key_id is None or self.storage_s3_secret_access_key is None:
+            message = (
+                "APP_STORAGE_S3_ACCESS_KEY_ID and APP_STORAGE_S3_SECRET_ACCESS_KEY are required "
+                "with APP_STORAGE_S3_BUCKET"
+            )
+            raise ValueError(message)
+        if self.environment is Environment.PRODUCTION and (
+            self.storage_s3_endpoint or ""
+        ).startswith("http://"):
+            message = "in production APP_STORAGE_S3_ENDPOINT must be https: files and signed addresses would travel in clear"
+            raise ValueError(message)
+        return self
 
     def storage_signing_secret_bytes(self) -> bytes | None:
         """The key that signs direct upload URLs, or `None` when production has none set."""
@@ -477,3 +599,8 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
     settings = Settings()
     flags = resolve_enabled_flags(FLAGS, variables, all_on=settings.environment is Environment.TEST)
     return settings.model_copy(update={"enabled_flags": flags})
+
+
+def invalid_setting_names(error: ValidationError) -> list[str]:
+    """The names of the settings that were refused, never their values or the error's text."""
+    return sorted({str(problem["loc"][0]) for problem in error.errors() if problem["loc"]})

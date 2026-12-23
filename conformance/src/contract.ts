@@ -19,7 +19,7 @@ export type ProblemCodes = {
   field_codes: { [code: string]: { params: JsonObject } };
 };
 
-function readContractFile<T>(name: string): T {
+export function readContractFile<T>(name: string): T {
   return JSON.parse(readFileSync(new URL(`../../contract/${name}`, import.meta.url), "utf-8")) as T;
 }
 

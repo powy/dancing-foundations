@@ -32,6 +32,7 @@ class MinLength(ProblemParams):
     min_length: int
 
 
+ATTACHMENT_LIMIT_REACHED = ProblemCode("attachment_limit_reached", 409, "Attachment limit reached")
 BAD_REQUEST = ProblemCode("bad_request", 400, "Bad request")
 CONFLICT = ProblemCode("conflict", 409, "Conflict")
 CSRF_FAILED = ProblemCode("csrf_failed", 403, "Request refused")
@@ -44,6 +45,11 @@ INVALID_LINK = ProblemCode("invalid_link", 400, "Invalid link")
 MALFORMED_JSON = ProblemCode("malformed_json", 400, "Malformed JSON")
 METHOD_NOT_ALLOWED = ProblemCode("method_not_allowed", 405, "Method not allowed")
 NOT_FOUND = ProblemCode("not_found", 404, "Not found")
+ORGANIZATION_LIMIT_REACHED = ProblemCode(
+    "organization_limit_reached",
+    409,
+    "Organization limit reached",
+)
 PAYLOAD_TOO_LARGE = ProblemCode("payload_too_large", 413, "Payload too large")
 PRECONDITION_FAILED = ProblemCode("precondition_failed", 412, "Precondition failed")
 PRECONDITION_REQUIRED = ProblemCode("precondition_required", 428, "Precondition required")
@@ -55,6 +61,7 @@ UNSUPPORTED_MEDIA_TYPE = ProblemCode("unsupported_media_type", 415, "Unsupported
 VALIDATION_FAILED = ProblemCode("validation_failed", 422, "Validation failed")
 
 PROBLEM_CODES: tuple[ProblemCode, ...] = (
+    ATTACHMENT_LIMIT_REACHED,
     BAD_REQUEST,
     CONFLICT,
     CSRF_FAILED,
@@ -67,6 +74,7 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     MALFORMED_JSON,
     METHOD_NOT_ALLOWED,
     NOT_FOUND,
+    ORGANIZATION_LIMIT_REACHED,
     PAYLOAD_TOO_LARGE,
     PRECONDITION_FAILED,
     PRECONDITION_REQUIRED,

@@ -29,6 +29,8 @@ accounts = Table(
     Column("created_at", DateTime(timezone=True)),
     Column("updated_at", DateTime(timezone=True)),
     Column("deleted_at", DateTime(timezone=True)),
+    Column("last_active_at", DateTime(timezone=True)),
+    Column("inactivity_warned_at", DateTime(timezone=True)),
 )
 
 sign_in_methods = Table(
@@ -71,6 +73,9 @@ auth_tokens = Table(
     Column("account_id", UUID(as_uuid=True)),
     Column("email", Text),
     Column("language", Text),
+    Column("issuer", Text),
+    Column("subject", Text),
+    Column("browser_hash", LargeBinary),
     Column("created_at", DateTime(timezone=True)),
     Column("expires_at", DateTime(timezone=True)),
     Column("consumed_at", DateTime(timezone=True)),

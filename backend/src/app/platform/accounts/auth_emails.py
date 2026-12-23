@@ -23,7 +23,12 @@ from foundation_auth.password_reset import (
     PasswordResetLinkEmail,
     ResetEmail,
 )
-from foundation_auth.sign_up import AccountExistsEmail, AuthEmail, SignUpLinkEmail
+from foundation_auth.sign_up import (
+    AccountExistsEmail,
+    AuthEmail,
+    ProviderSignUpLinkEmail,
+    SignUpLinkEmail,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.email_catalogs import load_catalog
@@ -46,6 +51,11 @@ class EmailContext:
 def sign_up_link(public_url: str, token: str) -> str:
     # The token is in the fragment, which a browser never sends to a server or a proxy (ADR-0050).
     return f"{public_url}/signup/complete#token={token}"
+
+
+def provider_sign_up_link(public_url: str, token: str) -> str:
+    # In the fragment too (ADR-0050); the page asks for the terms before it consumes the link.
+    return f"{public_url}/signup/provider#token={token}"
 
 
 def password_reset_link(public_url: str, token: str) -> str:
@@ -89,6 +99,31 @@ def render(
                         "Open this link to choose a password and finish creating your account:"
                     ),
                     sign_up_link(context.public_url, email.token),
+                    (
+                        catalog.text(
+                            "The link can be used once and expires in %(hours)d hours.", hours=hours
+                        ),
+                        catalog.text(
+                            "If you did not ask for this, ignore this email: no account is created "
+                            "without the link."
+                        ),
+                    ),
+                    footer,
+                ),
+            )
+        case ProviderSignUpLinkEmail():
+            hours = max(1, math.ceil(context.link_lifetime_seconds / SECONDS_PER_HOUR))
+            return _message(
+                email.recipient,
+                Layout(
+                    catalog.text(
+                        "Confirm your email address for %(application)s",
+                        application=context.application,
+                    ),
+                    catalog.text(
+                        "Open this link to finish creating your account with your sign-in provider:"
+                    ),
+                    provider_sign_up_link(context.public_url, email.token),
                     (
                         catalog.text(
                             "The link can be used once and expires in %(hours)d hours.", hours=hours

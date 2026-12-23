@@ -39,7 +39,7 @@ describe("POST /api/orgs/{organization_id}/items", () => {
       created_by: owner.accountId,
       version: 1,
     });
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
     expect(response?.headers.get("location")).toBe(
       `/api/orgs/${organization.id}/items/${data?.id}`,
     );
@@ -201,7 +201,7 @@ describe("the item of an organization", () => {
     });
 
     expect(deleted.response?.status).toBe(204);
-    expect(deleted.response?.headers.get("cache-control")).toBe("no-store");
+    expect(deleted.response?.headers.get("cache-control")).toBe("private, no-store");
     expect(read.response?.status).toBe(404);
     expect(again.response?.status).toBe(404);
     expect(listed.data?.items).toEqual([]);
@@ -231,7 +231,7 @@ describe("GET /api/orgs/{organization_id}/items", () => {
     });
 
     expect(page.response?.status).toBe(200);
-    expect(page.response?.headers.get("cache-control")).toBe("no-store");
+    expect(page.response?.headers.get("cache-control")).toBe("private, no-store");
     expect(page.data?.items.map((item) => item.id)).toEqual([third.id, second.id]);
     expect(next.data?.items.map((item) => item.id)).toEqual([first.id]);
     expect(next.data?.next_cursor).toBeNull();
@@ -356,7 +356,7 @@ describe("PATCH and DELETE /api/orgs/{organization_id}/items/{item_id}", () => {
 
     expect(renamed.response?.status).toBe(200);
     expect(renamed.response?.headers.get("etag")).toBe('"2"');
-    expect(renamed.response?.headers.get("cache-control")).toBe("no-store");
+    expect(renamed.response?.headers.get("cache-control")).toBe("private, no-store");
     expect(renamed.data).toMatchObject({ title: "Stool", description: "Oak", version: 2 });
     expect(renamed.data?.created_at).toBe(item.created_at);
     expect(cleared.data).toMatchObject({ title: "Stool", description: null, version: 3 });
