@@ -30,9 +30,10 @@ async def count_attempt(
 ) -> Decision | Response:
     """Count one attempt of `operation`; a decision, or the `503` of a limiter that is down.
 
-    `identifier` is the submitted email, normalized, or `None` when it cannot be normalized. Nothing
-    is decided from a failure: with the store failing, or with no secret in production, the
-    attempt is refused before anything is hashed or sent, and the failure is logged (rule 9).
+    `identifier` is the submitted email, normalized, or `None` when it cannot be normalized; for a
+    re-authentication, the identifier of the session's account. Nothing is decided from a failure:
+    with the store failing, or with no secret in production, the attempt is refused before anything
+    is hashed or sent, and the failure is logged (rule 9).
     """
     settings: Settings = request.app.state.settings
     secret = settings.rate_limit_secret_bytes()
