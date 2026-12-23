@@ -1,7 +1,8 @@
 """Personal data stays out of the logs and the spans (ADR-0050, "Proof").
 
-A unique marker is sent as the personal data of four requests: an address and a name in a
-password reset, an invitation, an upload and a request that fails validation. Every log line
+A unique marker is sent as the personal data of several requests: the address of an account in a
+password reset, an address in an invitation, a name in an upload, and a wrong value in requests that fail
+validation or sign-in. Every log line
 and every span of the whole run is then searched for it. A control reads the marker back from
 the database, so the search is known to look for something that did travel.
 """
@@ -9,7 +10,6 @@ the database, so the search is known to look for something that did travel.
 import io
 import json
 import logging
-import uuid
 from collections.abc import Iterator
 
 import pytest
@@ -20,7 +20,8 @@ from fastapi.testclient import TestClient
 from opentelemetry import trace
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import SecretStr
-from test_audit_events import PASSPHRASE, create_account, sign_in, team_organization
+from test_audit_events import PASSPHRASE, create_account, new_id, sign_in, team_organization
+from test_invitations import create_account as create_account_with_address
 
 from app.core.config import Environment, Settings
 from app.core.logs import configure_logging
@@ -31,7 +32,7 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 def new_marker() -> str:
     """A string no code of the application can produce by itself."""
-    return f"marker{uuid.uuid4().hex}"  # noqa: TID251 - a test's own unique value
+    return f"marker{new_id()}"
 
 
 @pytest.fixture
@@ -55,10 +56,13 @@ def api(
 
 @pytest.fixture
 def log_output(api: TestClient) -> Iterator[io.StringIO]:
-    """Every log line of the process, as the application writes it, from the app's start-up on."""
+    """Every log line of the process, as the application writes it, once it is up."""
     stream = io.StringIO()
+    levels = {name: logging.getLogger(name).level for name in ("", "httpx", "httpcore")}
     configure_logging("DEBUG", stream)
     yield stream
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
     for handler in list(logging.getLogger().handlers):
         if handler.get_name() == "app-json":
             logging.getLogger().removeHandler(handler)
@@ -87,7 +91,7 @@ def test_the_search_finds_a_marker_that_was_logged_and_one_that_was_traced(
     assert other in everything_recorded(log_output, spans)
 
 
-def test_a_marker_sent_through_four_requests_is_in_no_log_and_no_span(
+def test_a_marker_sent_through_several_requests_is_in_no_log_and_no_span(
     api: TestClient,
     cloned_database: ClonedDatabase,
     log_output: io.StringIO,
@@ -98,9 +102,12 @@ def test_a_marker_sent_through_four_requests_is_in_no_log_and_no_span(
     organization_id = team_organization(cloned_database, [(owner_id, "owner")])
     _, member_address = create_account(cloned_database)
     reset_address = f"{marker}-reset@example.org"
+    create_account_with_address(cloned_database, reset_address)
     invited_address = f"{marker}-invited@example.org"
+    # The setup above wrote the marker in an SQL literal of its own: only the requests count.
+    spans.clear()
 
-    # A password reset for an address the marker is in (an unknown one, then a known one).
+    # A password reset for an account whose address holds the marker: it queues the email.
     assert api.post("/api/auth/password-reset", json={"email": reset_address}).status_code < 300
     # A failing validation: the marker is the submitted value that is wrong.
     assert (
@@ -111,7 +118,7 @@ def test_a_marker_sent_through_four_requests_is_in_no_log_and_no_span(
         api.post(
             "/api/auth/sign-in", json={"email": member_address, "password": f"wrong {marker}"}
         ).status_code
-        >= 400
+        == 401
     )
 
     sign_in(api, owner_address)
@@ -127,7 +134,7 @@ def test_a_marker_sent_through_four_requests_is_in_no_log_and_no_span(
     assert refused.status_code == 422
 
     # An upload whose name holds the marker, in a type the policy refuses, then in one it accepts.
-    for kind in ("text/html", "image/png"):
+    for kind, status in (("text/html", 415), ("image/png", 201)):
         announced = api.post(
             f"/api/orgs/{organization_id}/files",
             json={
@@ -137,7 +144,7 @@ def test_a_marker_sent_through_four_requests_is_in_no_log_and_no_span(
                 "type": kind,
             },
         )
-        assert announced.status_code in (201, 415)
+        assert announced.status_code == status
 
     # Read before the control below, whose own query carries the marker in a span.
     recorded = everything_recorded(log_output, spans)
@@ -151,4 +158,14 @@ def test_a_marker_sent_through_four_requests_is_in_no_log_and_no_span(
         cloned_database,
         f"SELECT recipient FROM email_outbox WHERE recipient LIKE '%{marker}%'",  # noqa: S608
     )
-    assert queued, "the marker never reached the outbox: the requests did not carry it"
+    assert queued, "the invitation's marker never reached the outbox: the requests did not carry it"
+    reset_mail = owner_query(
+        cloned_database,
+        f"SELECT recipient FROM email_outbox WHERE recipient = '{reset_address}'",  # noqa: S608
+    )
+    assert reset_mail, "no reset email for the marked account: the reset did not do its work"
+    stored_names = owner_query(
+        cloned_database,
+        f"SELECT display_name FROM files WHERE display_name LIKE '%{marker}%'",  # noqa: S608
+    )
+    assert stored_names, "the marked file name was not stored: the upload did not do its work"
