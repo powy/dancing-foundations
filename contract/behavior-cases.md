@@ -47,6 +47,14 @@ The codes themselves are in `problem-codes.json` (CTR-R8). These lines are the r
 - `CONF-CONFIG-002`: `GET /api/config` carries nothing of the settings but those two lists: no secret, address or setting name is in the body. Source: ADR-0082.
 - `CONF-PROC-001`: `GET /healthz` answers `200` with `{"status": "ok"}`. Source: ADR-0080.
 - `CONF-PROC-002`: `GET /readyz` answers `200` with `{"status": "ready"}` while the database answers and the process is not stopping. Source: ADR-0080.
+- `CONF-PROC-003`: After the stop signal (`SIGTERM`), `GET /readyz` answers `503` before the process refuses connections, and keeps answering `503` until it does. Source: ADR-0080.
+- `CONF-PROC-004`: After the stop signal the process keeps accepting connections for the draining delay (`APP_SHUTDOWN_DRAIN_SECONDS`) before it refuses them. Source: ADR-0080, `contract/settings.md`.
+- `CONF-PROC-005`: A request in progress when the stop signal arrives is still answered, completely, after the process has begun to refuse new connections. Source: ADR-0080.
+- `CONF-PROC-006`: The process exits once the shutdown is done, with code `0` or the one of the signal re-raised (`143`). Source: ADR-0080.
+- `CONF-PROC-007`: A process started on a database that was never migrated, and so holds no project identity, exits with a failure and does not keep running. Source: ADR-0080.
+- `CONF-PROC-008`: A process started on a database that is behind the code (its schema is not at the version the code expects) exits with a failure and does not keep running. Source: ADR-0080.
+- `CONF-PROC-009`: A process started on a database that belongs to another project exits with a failure and does not keep running. Source: ADR-0080.
+- `CONF-PROC-010`: The control of the three refusals above: a process started on a database that is right, on the same server with the same roles, becomes healthy. Source: ADR-0080.
 
 ## Serving and security headers
 
