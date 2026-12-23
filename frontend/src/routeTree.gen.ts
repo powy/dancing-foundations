@@ -17,6 +17,10 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
 import { Route as AccountProfileRouteImport } from './routes/account/profile'
 import { Route as AccountSignInMethodsRouteImport } from './routes/account/sign-in-methods'
+import { Route as LegalCookiesRouteImport } from './routes/legal/cookies'
+import { Route as LegalNoticeRouteImport } from './routes/legal/notice'
+import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
+import { Route as LegalTermsRouteImport } from './routes/legal/terms'
 import { Route as ONewRouteImport } from './routes/o/new'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
@@ -65,6 +69,26 @@ const AccountProfileRoute = AccountProfileRouteImport.update({
 const AccountSignInMethodsRoute = AccountSignInMethodsRouteImport.update({
   id: '/account/sign-in-methods',
   path: '/account/sign-in-methods',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalCookiesRoute = LegalCookiesRouteImport.update({
+  id: '/legal/cookies',
+  path: '/legal/cookies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalNoticeRoute = LegalNoticeRouteImport.update({
+  id: '/legal/notice',
+  path: '/legal/notice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
+  id: '/legal/privacy',
+  path: '/legal/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalTermsRoute = LegalTermsRouteImport.update({
+  id: '/legal/terms',
+  path: '/legal/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ONewRoute = ONewRouteImport.update({
@@ -125,6 +149,10 @@ export interface FileRoutesByFullPath {
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/notice': typeof LegalNoticeRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/provider': typeof SignupProviderRoute
@@ -144,6 +172,10 @@ export interface FileRoutesByTo {
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/notice': typeof LegalNoticeRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/provider': typeof SignupProviderRoute
@@ -164,6 +196,10 @@ export interface FileRoutesById {
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/notice': typeof LegalNoticeRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
   '/signup/provider': typeof SignupProviderRoute
@@ -185,6 +221,10 @@ export interface FileRouteTypes {
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/legal/cookies'
+    | '/legal/notice'
+    | '/legal/privacy'
+    | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
     | '/signup/provider'
@@ -204,6 +244,10 @@ export interface FileRouteTypes {
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/legal/cookies'
+    | '/legal/notice'
+    | '/legal/privacy'
+    | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
     | '/signup/provider'
@@ -223,6 +267,10 @@ export interface FileRouteTypes {
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/legal/cookies'
+    | '/legal/notice'
+    | '/legal/privacy'
+    | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
     | '/signup/provider'
@@ -243,6 +291,10 @@ export interface RootRouteChildren {
   SignOutRoute: typeof SignOutRoute
   AccountProfileRoute: typeof AccountProfileRoute
   AccountSignInMethodsRoute: typeof AccountSignInMethodsRoute
+  LegalCookiesRoute: typeof LegalCookiesRoute
+  LegalNoticeRoute: typeof LegalNoticeRoute
+  LegalPrivacyRoute: typeof LegalPrivacyRoute
+  LegalTermsRoute: typeof LegalTermsRoute
   ONewRoute: typeof ONewRoute
   SignupCompleteRoute: typeof SignupCompleteRoute
   SignupProviderRoute: typeof SignupProviderRoute
@@ -310,6 +362,34 @@ declare module '@tanstack/react-router' {
       path: '/account/sign-in-methods'
       fullPath: '/account/sign-in-methods'
       preLoaderRoute: typeof AccountSignInMethodsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/cookies': {
+      id: '/legal/cookies'
+      path: '/legal/cookies'
+      fullPath: '/legal/cookies'
+      preLoaderRoute: typeof LegalCookiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/notice': {
+      id: '/legal/notice'
+      path: '/legal/notice'
+      fullPath: '/legal/notice'
+      preLoaderRoute: typeof LegalNoticeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/privacy': {
+      id: '/legal/privacy'
+      path: '/legal/privacy'
+      fullPath: '/legal/privacy'
+      preLoaderRoute: typeof LegalPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/terms': {
+      id: '/legal/terms'
+      path: '/legal/terms'
+      fullPath: '/legal/terms'
+      preLoaderRoute: typeof LegalTermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/o/new': {
@@ -387,6 +467,10 @@ const rootRouteChildren: RootRouteChildren = {
   SignOutRoute: SignOutRoute,
   AccountProfileRoute: AccountProfileRoute,
   AccountSignInMethodsRoute: AccountSignInMethodsRoute,
+  LegalCookiesRoute: LegalCookiesRoute,
+  LegalNoticeRoute: LegalNoticeRoute,
+  LegalPrivacyRoute: LegalPrivacyRoute,
+  LegalTermsRoute: LegalTermsRoute,
   ONewRoute: ONewRoute,
   SignupCompleteRoute: SignupCompleteRoute,
   SignupProviderRoute: SignupProviderRoute,
