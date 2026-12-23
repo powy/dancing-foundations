@@ -10,7 +10,7 @@ The technology and architecture choices of this project, one decision per file: 
 - **Numbers are permanent** and never reused. Retired: 0002 (project generation, dropped) and 0015 (example entity, moved to Default Content). Reserved: 0051 (telemetry backend, deferred to each project; see ADR-0050).
 - **Changing a decision.** An accepted record is not rewritten: a change of mind is a new record that supersedes it and links to it, and the old record's status becomes *Superseded by ADR-NNNN*. Corrections that change no decision (a typo, a broken link, a clarified sentence) are allowed.
 - **Numbers held by proposed work.** The records proposed for several applications and several backends use 0102 to 0104, 0113 to 0125, 0190 and 0191, listed in the last three sections of this index. The records of the mobile application (0105 to 0112, 0130 to 0138), of the Nest.js backend (0151 to 0159) and of the Rust backend (0171 to 0181) are proposed separately and are not in the repository yet: their numbers are held. A record that cites one of them names it without a link.
-- **Adding a decision.** Take the next free number (**0215**), copy `_template.md` to `NNNN-<slug>.md`, and add a row to this index in its topic, in the same pull request as the change it records (ADR-0005). If two branches take the same number, the second to merge renumbers; a CI check refuses duplicate numbers.
+- **Adding a decision.** Take the next free number (**0218**), copy `_template.md` to `NNNN-<slug>.md`, and add a row to this index in its topic, in the same pull request as the change it records (ADR-0005). If two branches take the same number, the second to merge renumbers; a CI check refuses duplicate numbers.
 - **Order.** Records are grouped by topic below, not by number.
 - **History.** The [changelog](changelog.md) lists the changes to this register up to its conversion to one file per decision; after it, git history and superseding records carry the history.
 
@@ -132,7 +132,8 @@ Calls the application makes to third-party services (ADR-0065), and calls third-
 | ID | Decision | Choice | Why | Status |
 | --- | --- | --- | --- | --- |
 | [ADR-0065](0065-calling-external-services.md) | Calling external services | One adapter and shared client per service; explicit timeouts; bounded retries with stamina; concurrency limit; errors translated | Third-party services are eventually slow or down; one adapter with timeouts and bounded retries keeps failures contained and testable. | Accepted |
-| [ADR-0066](0066-receiving-webhooks.md) | Receiving webhooks | Signature checked on the raw body; event stored and task enqueued, 200 at once; deduplicated; order not trusted; the provider's signature scheme; shipped with the email provider's delivery events as first use | A webhook is untrusted input that may arrive twice or out of order; verify, store, then process in a task. | Accepted |
+| [ADR-0066](0066-receiving-webhooks.md) | Receiving webhooks | Signature checked on the raw body; event stored and task enqueued, 200 at once; deduplicated; order not trusted; the provider's signature scheme (written with the standard library, ADR-0217); shipped with the email provider's delivery events as first use | A webhook is untrusted input that may arrive twice or out of order; verify, store, then process in a task. | Accepted |
+| [ADR-0217](0217-webhook-signature-with-the-standard-library.md) | The Standard Webhooks signature is checked with the standard library | A pure module of `core/`, held by the published vector; the Svix library, preferred by ADR-0066 rule 2, would be a new runtime dependency | The scheme is a few lines of HMAC, one check serves every provider that follows it, and the clock and the keys stay arguments. | Proposed |
 
 ## Operations
 

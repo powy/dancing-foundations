@@ -5,8 +5,7 @@ headers (an identifier, a timestamp in seconds, and one or more `v1,<base64>` si
 HMAC-SHA256 of `<id>.<timestamp>.<raw body>` under a secret written `whsec_<base64>`. The scheme
 is small and written out in full by its specification, so it is implemented here with the
 standard library instead of adding the provider's library as a dependency; a known-answer test
-of the specification's own vector keeps it honest (ADR-0066 rule 2 prefers the provider's library:
-this departure is a decision to confirm).
+of the specification's own vector keeps it honest (ADR-0217, which amends ADR-0066 rule 2).
 
 Every function is pure: the clock and the secrets are arguments. The check runs on the raw bytes
 of the body, before anything decodes it, compares in constant time, refuses a timestamp outside
