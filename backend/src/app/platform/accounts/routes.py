@@ -17,7 +17,7 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, Request, Response
+from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from foundation_auth.emails import normalize_email
 from foundation_auth.password_policy import (
@@ -47,7 +47,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.flags import SIGN_UP, require_flag
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
@@ -74,8 +73,7 @@ from app.platform.organizations.api import create_personal_organization
 
 logger = logging.getLogger(__name__)
 
-# FLAG-CLEANUP(sign_up): drop the dependency, and the flag, once sign-up is complete.
-router = api_router(dependencies=[Depends(require_flag(SIGN_UP))])
+router = api_router()
 
 MAX_EMAIL_LENGTH = 320
 LANGUAGE_FORMAT = r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"

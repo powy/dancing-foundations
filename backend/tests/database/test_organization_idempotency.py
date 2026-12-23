@@ -178,7 +178,7 @@ def test_the_last_member_leaving_deletes_the_organization_and_records_it(
     left = leave(api, made, "Acme")
 
     assert left.status_code == 204
-    assert left.headers["cache-control"] == "no-store"
+    assert left.headers["cache-control"] == "private, no-store"
     assert count(cloned_database, "organizations", f"id = '{made}'") == 0
     assert count(cloned_database, "memberships", f"organization_id = '{made}'") == 0
     assert count(cloned_database, "invitations", f"organization_id = '{made}'") == 0

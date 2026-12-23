@@ -159,8 +159,16 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `export.requested` | A person asked for the export of their data; the organization is their personal one | `account` | none |
 | `export.completed` | The archive was stored and can be downloaded; same `operation_id` as the request | `account` | none |
 | `export.failed` | The archive was not delivered; same `operation_id` as the request, except when the new request that replaces a lost one writes it (`interrupted`), which has none | `account` | `reason`: `too_large`, `access_revoked`, `interrupted` (the task's last attempt was aborted, or it never finished and a new request replaced it) or `error` |
+| `ops.account_blocked` | An operator blocked an active account: its sessions and links were deleted; no organization; not visible to customers | `account` | the operation details |
+| `ops.account_unblocked` | An operator gave a blocked account its sign-in back | `account` | the operation details |
+| `ops.sessions_revoked` | An operator deleted every session of an account | `account` | the operation details |
+| `ops.account_deletion_started` | An operator started an account's deletion (the account is blocked, the task queued); same `operation_id` as the task's completion | `account` | the operation details |
+| `ops.job_retry_requested` | An operator asked the queue to run a failed or stalled job again; written before the engine acts | none | the operation details, `job_id` (a number), `task` |
+| `ops.job_cancel_requested` | An operator asked the queue to cancel a job that had not started; written before the engine acts | none | the operation details, `job_id`, `task` |
 
 `role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
+
+The `ops.*` codes (ADR-0074) are written by the operations command line, with the actor type `operator` and no `actor_id`: who acted is only what the operator declared. The operation details are `operator` (a handle: lowercase letters, digits, dots, dashes and underscores, 1 to 64 characters), `identity` (always `declared`), `environment` (`development`, `test` or `production`) and `reason` (3 to 500 characters, written by the operator, who is told to put no personal data in it). Every `ops.*` event carries an `operation_id`.
 
 ## Authentication events
 

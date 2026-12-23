@@ -3985,7 +3985,7 @@
             "description": "The organization, with the caller as its owner.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4095,7 +4095,7 @@
             "description": "The organization and its version.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4205,7 +4205,7 @@
             "description": "The organization after the change.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4356,7 +4356,7 @@
             "description": "A page of the organization's actions, newest first.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4543,7 +4543,7 @@
             "description": "The file is announced; send its bytes to `upload_url`.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4661,7 +4661,7 @@
             "description": "The file.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4749,7 +4749,7 @@
             "description": "The file is ready.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4878,7 +4878,7 @@
             "description": "The file's bytes, always as an attachment.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -4985,7 +4985,7 @@
             "description": "The content is stored and the file is ready.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5641,7 +5641,7 @@
             "description": "A page of the organization's items, in the order asked.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5745,7 +5745,7 @@
             "description": "The item, created by the caller.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5881,7 +5881,7 @@
             "description": "The item is deleted.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -5987,7 +5987,7 @@
             "description": "The item.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6107,7 +6107,7 @@
             "description": "The item after the change.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6258,7 +6258,7 @@
             "description": "The item's attachments.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6354,7 +6354,7 @@
             "description": "The file is attached.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6470,7 +6470,7 @@
             "description": "The attachment is deleted.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }
@@ -6569,7 +6569,7 @@
             "description": "The file's bytes, always as an attachment.",
             "headers": {
               "Cache-Control": {
-                "description": "`no-store`.",
+                "description": "`private, no-store`.",
                 "schema": {
                   "type": "string"
                 }

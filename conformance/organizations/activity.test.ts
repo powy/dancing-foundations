@@ -22,7 +22,7 @@ describe("GET /api/orgs/{organization_id}/activity", () => {
     });
 
     expect(response?.status).toBe(200);
-    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
     expect(data?.next_cursor).toBeNull();
     expect(data?.items.map((item) => item.action)).toEqual([
       "organization.renamed",

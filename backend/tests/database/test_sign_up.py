@@ -47,7 +47,6 @@ def application(database: ClonedDatabase, **settings: object) -> TestClient:
                 environment=Environment.TEST,
                 database_url=SecretStr(database.application_url),
                 public_url=PUBLIC_URL,
-                enabled_flags=frozenset({"sign_up"}),
                 enabled_locales=("en", "fr"),
                 **settings,  # type: ignore[arg-type]
             )
@@ -256,7 +255,6 @@ def test_without_a_public_address_sign_up_is_unavailable(cloned_database: Cloned
         environment=Environment.TEST,
         database_url=SecretStr(cloned_database.application_url),
         public_url=None,
-        enabled_flags=frozenset({"sign_up"}),
     )
     with TestClient(create_app(settings), headers=CSRF_PROOF) as client:
         response = client.post(SIGN_UP, json={"email": new_address()})
@@ -383,25 +381,6 @@ def test_a_second_link_for_an_address_that_has_an_account_is_refused_before_the_
     assert hashed == []
     assert count(cloned_database, "accounts") == 1
     assert count(cloned_database, "auth_tokens", "consumed_at IS NULL") == 1
-
-
-def test_while_the_flag_is_off_the_sign_up_routes_do_not_exist(
-    cloned_database: ClonedDatabase,
-) -> None:
-    settings = Settings(
-        environment=Environment.TEST,
-        database_url=SecretStr(cloned_database.application_url),
-        public_url=PUBLIC_URL,
-        enabled_flags=frozenset(),
-    )
-    with TestClient(create_app(settings), headers=CSRF_PROOF) as client:
-        asked = client.post(SIGN_UP, json={"email": new_address()})
-        completed = client.post(
-            COMPLETE, json={"token": "A" * 43, "password": "x", "terms_version": "1"}
-        )
-
-    assert asked.status_code == completed.status_code == 404
-    assert count(cloned_database, "auth_tokens") == 0
 
 
 def sign_up_completely(api: TestClient, database: ClonedDatabase) -> str:

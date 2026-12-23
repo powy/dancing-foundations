@@ -103,19 +103,15 @@ from app.platform.organizations.service import (
     create_organization_within_limit,
     delete_organization,
     lock_member,
-    lock_organization,
-    lock_organization_and_role,
-    lock_role,
     member_count,
     read_organization,
     remove_member,
     rename_organization,
 )
+from app.platform.organizations.work import Lock, organization_unit_of_work
 
 MAX_NAME_LENGTH = 100
 
-# No release flag: creating an organization needs a session, and only sign-up (behind `sign_up`)
-# makes an account.
 router = api_router()
 
 # A name is what a person typed, without the spaces around it, and never empty.
@@ -176,7 +172,7 @@ _VERSION_HEADERS = {
         "description": "The version of the organization, a quoted tag; sent back in `If-Match`.",
         "schema": {"type": "string"},
     },
-    "Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}},
+    "Cache-Control": {"description": "`private, no-store`.", "schema": {"type": "string"}},
 }
 
 
@@ -282,13 +278,16 @@ async def organization_get(
     response: Response,
     context: Annotated[OrganizationContext, Depends(require_organization_context)],
 ) -> OrganizationResponse | Response:
-    if not can(context.role, Action.ORGANIZATION_VIEW):
-        return problem(FORBIDDEN, headers=NO_STORE)
-    async with unit_of_work(engine_of(request)) as session:
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.ORGANIZATION_VIEW):
+            return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_organization(session, context.organization_id)
     if stored is None:
         return problem(NOT_FOUND, headers=NO_STORE)
-    return _answer(response, stored, context.role)
+    return _answer(response, stored, role)
 
 
 async def _rename_and_record(
@@ -345,14 +344,13 @@ async def organization_update(
     tags = parse_if_match(if_match)
     if isinstance(tags, NoIfMatch):
         return problem(PRECONDITION_REQUIRED, headers=NO_STORE)
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization's lock first, as every route that can end a membership takes it
-        # (ADR-0069): a rename waiting for the row while holding a membership lock could meet a
-        # removal that holds the row and waits for that membership.
-        # The membership may have changed since the dependency read it: ask again, under a lock.
-        role = await lock_organization_and_role(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization's lock first, as every route that can end a membership takes it (ADR-0069):
+    # a rename waiting for the row while holding a membership lock could meet a removal that holds
+    # the row and waits for that membership.
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.EXCLUSIVE) as (
+        session,
+        role,
+    ):
         if not can(role, Action.ORGANIZATION_RENAME):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_organization(session, context.organization_id)
@@ -413,13 +411,11 @@ async def organization_member_update(
 ) -> MemberResponse | Response:
     """Change a member's role: `403` beyond the caller's rights, `409` for the last owner (C11)."""
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization's lock first, then the caller's membership (ADR-0069, lock order).
-        if not await lock_organization(session, context.organization_id):
-            return problem(NOT_FOUND, headers=NO_STORE)
-        role = await lock_role(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization's lock first, then the caller's membership (ADR-0069, lock order).
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.EXCLUSIVE) as (
+        session,
+        role,
+    ):
         member = await lock_member(session, context.organization_id, account_id)
         if member is None:
             return problem(NOT_FOUND, headers=NO_STORE)
@@ -563,12 +559,10 @@ async def _end_membership(
     The organization's lock first, then the caller's membership, then the target's (ADR-0069).
     """
     leaving = account_id == context.account_id
-    async with unit_of_work(engine_of(request)) as session:
-        if not await lock_organization(session, context.organization_id):
-            return problem(NOT_FOUND, headers=NO_STORE)
-        role = await lock_role(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.EXCLUSIVE) as (
+        session,
+        role,
+    ):
         member = await lock_member(session, context.organization_id, account_id)
         if member is None:
             return problem(NOT_FOUND, headers=NO_STORE)
@@ -710,12 +704,12 @@ async def organization_delete(
     The personal organization goes with its account, never alone: `409`. A name that is not the
     organization's is a `422` on the field `name`, and nothing is deleted (C11).
     """
-    async with unit_of_work(engine_of(request)) as session:
-        # The organization's lock first, as every route that ends memberships takes it (ADR-0069):
-        # an invitation accepted at the same moment waits, then finds no organization.
-        role = await lock_organization_and_role(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    # The organization's lock first, as every route that ends memberships takes it (ADR-0069): an
+    # invitation accepted at the same moment waits, then finds no organization.
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.EXCLUSIVE) as (
+        session,
+        role,
+    ):
         if not can(role, Action.ORGANIZATION_DELETE):
             return problem(FORBIDDEN, headers=NO_STORE)
         stored = await read_organization(session, context.organization_id)

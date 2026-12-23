@@ -11,6 +11,7 @@ from app.platform.accounts.data_export import (
 from app.platform.accounts.deletion import (
     DELETE_ACCOUNT,
     DeleteAccountArguments,
+    OwnsTeamOrganizations,
     delete_account_data,
 )
 from app.platform.accounts.deletion_routes import router as deletion_router
@@ -29,6 +30,19 @@ from app.platform.accounts.oidc.adapter import OidcAdapter
 from app.platform.accounts.oidc.adapter import create_adapter as create_oidc_adapter
 from app.platform.accounts.oidc_routes import router as oidc_router
 from app.platform.accounts.oidc_sign_up_routes import router as oidc_sign_up_router
+from app.platform.accounts.operations import (
+    AccountSummary,
+    Done,
+    NoPublicUrl,
+    NoSuchAccount,
+    WrongStatus,
+    block_account,
+    find_account_by_email,
+    find_account_by_id,
+    revoke_sessions,
+    start_account_deletion,
+    unblock_account,
+)
 from app.platform.accounts.profiles import create_profile
 from app.platform.accounts.reauthentication_routes import router as reauthentication_router
 from app.platform.accounts.recent_authentication import (
@@ -46,14 +60,26 @@ __all__ = [
     "ARCHIVE_TYPE",
     "AccountExport",
     "DELETE_ACCOUNT",
+    "AccountSummary",
     "DeleteAccountArguments",
+    "Done",
     "GENERATE_DATA_EXPORT",
     "InactivityWarningEmail",
     "GenerateDataExportArguments",
     "EmailContext",
+    "NoPublicUrl",
+    "NoSuchAccount",
     "OutboxEmails",
+    "OwnsTeamOrganizations",
+    "WrongStatus",
     "account_may_be_exported",
     "account_router",
+    "block_account",
+    "find_account_by_email",
+    "find_account_by_id",
+    "revoke_sessions",
+    "start_account_deletion",
+    "unblock_account",
     "delete_account_data",
     "deletion_router",
     "OidcAdapter",

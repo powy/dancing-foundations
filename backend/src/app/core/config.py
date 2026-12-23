@@ -36,6 +36,7 @@ from pydantic import (
     PositiveFloat,
     PositiveInt,
     SecretStr,
+    ValidationError,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -206,6 +207,10 @@ class Settings(BaseSettings):
     rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
     # The same, for one member across every organization they send from.
     rate_limit_invitation_sender_max: Annotated[int, Field(ge=1, le=10000)] = 60
+    # Repeated refusals of an organization the account is not in (ADR-0054, ADR-0085): only the
+    # refusals are counted, so a member's own requests are never limited.
+    rate_limit_organization_refusal_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
+    rate_limit_organization_refusal_max: Annotated[int, Field(ge=1, le=10000)] = 30
 
     # Sign-in through an external OpenID Connect provider (ADR-0017). Off unless the three are set,
     # together; the provider then returns to `APP_PUBLIC_URL`. The secret is never logged.
@@ -594,3 +599,8 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
     settings = Settings()
     flags = resolve_enabled_flags(FLAGS, variables, all_on=settings.environment is Environment.TEST)
     return settings.model_copy(update={"enabled_flags": flags})
+
+
+def invalid_setting_names(error: ValidationError) -> list[str]:
+    """The names of the settings that were refused, never their values or the error's text."""
+    return sorted({str(problem["loc"][0]) for problem in error.errors() if problem["loc"]})

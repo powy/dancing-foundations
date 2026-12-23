@@ -29,7 +29,7 @@ describe("deleting an organization", () => {
       headers: withSession(owner.cookie),
     });
     expect(deleted.response?.status).toBe(204);
-    expect(deleted.response?.headers.get("cache-control")).toBe("no-store");
+    expect(deleted.response?.headers.get("cache-control")).toBe("private, no-store");
     const gone = await organizationGet({
       path: { organization_id: created.id },
       headers: { Cookie: owner.cookie },
