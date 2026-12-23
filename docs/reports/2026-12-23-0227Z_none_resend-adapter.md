@@ -11,9 +11,9 @@ The production email provider of ADR-0041, Resend, now sits behind the existing 
 
 ## Decisions made during the work
 - To confirm: one httpx client per send, not one shared per process (ADR-0065 rule 2).
-  The sending task builds its sender on every run and has no lifespan to close a shared client. The cost is a new connection per email. Alternative: a module-level client closed by the worker's shutdown. Logged in the agent-log.
+  The sending task builds its sender on every run and has no lifespan to close a shared client. The cost is a new connection per email, and no `httpx.Limits` of the kind the OIDC adapter sets: the only bound on simultaneous calls (rule 5) is the worker's own concurrency. Alternative: a module-level client closed by the worker's shutdown. Logged in the agent-log.
 - To confirm: a `429` is not retried inside the adapter and `Retry-After` is not read (ADR-0065 rule 4).
-  The task's own backoff (5 seconds and more) spaces the retry. Alternative: a custom wait that honors a capped `Retry-After`.
+  The task's own backoff (5 seconds and more, without jitter, so a burst of `429` answers retries together and each uses one of the row's four retries) spaces the retry. Alternative: a custom wait that honors a capped `Retry-After`.
 - To confirm: `401`, `403` and `409` raise instead of being `Refused`.
   They are not a verdict on the message: the key, the domain or a key in use, which a person fixes, so the task retries and then fails loudly.
 - To confirm: the `Message-ID` header is not sent to Resend, only the `Idempotency-Key`.
