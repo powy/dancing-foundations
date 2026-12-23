@@ -98,8 +98,6 @@ from app.platform.organizations.work import Lock, organization_unit_of_work
 
 logger = logging.getLogger(__name__)
 
-# No release flag, like the other organization routes: they need a session, and only sign-up
-# (behind `sign_up`) makes an account.
 router = api_router()
 
 MAX_EMAIL_LENGTH = 254

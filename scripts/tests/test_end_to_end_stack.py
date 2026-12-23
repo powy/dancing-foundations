@@ -96,7 +96,7 @@ def test_the_worker_is_the_image_of_the_api_run_after_the_migration_with_its_set
     assert "ports" not in worker
 
 
-def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite_and_the_sign_up_flag(
+def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite(
     repository_root: Path,
 ) -> None:
     mail = yaml.safe_load((repository_root / MAIL_FILE).read_text(encoding="utf-8"))
@@ -109,12 +109,12 @@ def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite_and_the_sign_up
     assert services["mailpit"]["image"] == development["services"]["mailpit"]["image"]
     assert "ports" not in services["mailpit"]
     # Only the worker runs as development, since production refuses plain SMTP; the API keeps
-    # its production settings and gets the sign-up flag.
+    # its production settings and is not changed here.
     assert services["worker"]["environment"] == {
         "APP_ENVIRONMENT": "development",
         "APP_EMAIL_SMTP_HOST": "mailpit",
     }
-    assert services["api"]["environment"] == {"FLAG_SIGN_UP": "true"}
+    assert "api" not in services
     assert services["playwright"]["environment"]["MAILPIT_URL"] == "http://mailpit:8025"
     for name in ("worker", "playwright"):
         assert services[name]["depends_on"] == {"mailpit": {"condition": "service_healthy"}}

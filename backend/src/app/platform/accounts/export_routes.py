@@ -72,8 +72,7 @@ from app.platform.files.api import (
 from app.platform.organizations.api import read_personal_organization_id
 from app.platform.tasks.api import AlreadyQueued, enqueue
 
-# No release flag, like sign-in: these need a session, and only sign-up (behind `sign_up`)
-# makes an account.
+# No release flag, like sign-in: these need a session.
 router = api_router()
 
 Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]

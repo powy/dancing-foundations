@@ -58,8 +58,6 @@ from app.platform.email.api import is_sendable_address
 
 logger = logging.getLogger(__name__)
 
-# No release flag, like sign-in: resetting needs an account, and only sign-up (behind `sign_up`)
-# makes one.
 router = api_router()
 
 NO_STORE = {"Cache-Control": "no-store"}

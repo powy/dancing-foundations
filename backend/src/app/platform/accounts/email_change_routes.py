@@ -56,8 +56,6 @@ from app.platform.email.api import is_sendable_address
 
 logger = logging.getLogger(__name__)
 
-# No release flag, like sign-in: an email change needs a session, and only sign-up (behind
-# `sign_up`) makes an account.
 router = api_router()
 
 NO_STORE = {"Cache-Control": "no-store"}
