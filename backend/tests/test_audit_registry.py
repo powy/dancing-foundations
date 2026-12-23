@@ -53,6 +53,9 @@ def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_dec
         "membership.left",
         "account.deletion_requested",
         "account.deletion_completed",
+        "export.requested",
+        "export.completed",
+        "export.failed",
     }
 
 

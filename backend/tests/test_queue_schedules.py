@@ -30,6 +30,7 @@ FILE_TASKS = (
     file_tasks.CLEANUP_STALE_UPLOADS,
     file_tasks.DELETE_MARKED_FILES,
     file_tasks.RECONCILE_STORAGE,
+    file_tasks.EXPIRE_EXPORTS,
 )
 ACCOUNT_TASKS = (account_deletion.RESUME_DELETIONS,)
 
