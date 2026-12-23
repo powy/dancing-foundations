@@ -22,7 +22,7 @@ from app.core.operator import OperatorContext
 from app.diagnostics import build_report
 from app.operations import accounts, jobs, organizations
 from app.operations.cli import main
-from app.operations.result import CommandResult
+from app.operations.result import CommandResult, render
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -42,6 +42,25 @@ def create_account(database: ClonedDatabase, status: str = "active") -> str:
         f" ('{account_id}', '{status}', 'alice-{account_id}@example.org', now())",
     )
     return account_id
+
+
+def add_sign_in_method(
+    database: ClonedDatabase, account_id: str, issuer: str, password_hash: str | None = None
+) -> None:
+    """A way to sign in; the `local` one can be used only once it has a `password_hash`."""
+    method_id = new_id()
+    subject = account_id if issuer == "local" else f"subject-secret-{method_id}"
+    owner_query(
+        database,
+        "INSERT INTO sign_in_methods (id, account_id, issuer, subject) VALUES"
+        f" ('{method_id}', '{account_id}', '{issuer}', '{subject}')",
+    )
+    if password_hash is not None:
+        owner_query(
+            database,
+            "INSERT INTO credentials (sign_in_method_id, password_hash) VALUES"
+            f" ('{method_id}', '{password_hash}')",
+        )
 
 
 def create_session(database: ClonedDatabase, account_id: str) -> None:
@@ -317,6 +336,68 @@ def test_finding_an_account_masks_its_address(cloned_database: ClonedDatabase) -
     assert "alice-" not in json.dumps(by_id.document, default=str)
 
 
+def test_finding_an_account_with_a_password_names_the_password_and_never_its_hash(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    add_sign_in_method(cloned_database, account_id, "local", "$argon2id$hash-secret")
+
+    found = run(
+        cloned_database,
+        lambda engine: accounts.find(engine, account_id=uuid.UUID(account_id), address=None),
+    )
+
+    assert found.document["account"]["sign_in_methods"] == [{"kind": "password", "issuer": None}]
+    assert found.lines[1] == "  sign-in methods: password"
+    assert "hash-secret" not in render(found, as_json=True) + render(found, as_json=False)
+
+
+def test_finding_a_blocked_account_names_each_provider_linked_to_it_and_never_a_subject(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database, "blocked")
+    other_id = create_account(cloned_database)
+    # The same provider twice: the person's own account there, and one an attacker linked.
+    for issuer in ("https://idp.example.org", "https://idp.example.org", "https://other.example"):
+        add_sign_in_method(cloned_database, account_id, issuer)
+    add_sign_in_method(cloned_database, account_id, "local", "$argon2id$hash-secret")
+    add_sign_in_method(cloned_database, other_id, "https://not-theirs.example")
+
+    found = run(
+        cloned_database,
+        lambda engine: accounts.find(
+            engine, account_id=None, address=f"alice-{account_id}@example.org"
+        ),
+    )
+
+    assert found.document["account"]["sign_in_methods"] == [
+        {"kind": "provider", "issuer": "https://idp.example.org"},
+        {"kind": "provider", "issuer": "https://idp.example.org"},
+        {"kind": "provider", "issuer": "https://other.example"},
+        {"kind": "password", "issuer": None},
+    ]
+    assert found.lines[1] == (
+        "  sign-in methods: https://idp.example.org, https://idp.example.org,"
+        " https://other.example, password"
+    )
+    assert "subject-secret" not in render(found, as_json=True) + render(found, as_json=False)
+
+
+def test_finding_an_account_with_no_usable_sign_in_method_says_none(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    add_sign_in_method(cloned_database, account_id, "local")
+
+    found = run(
+        cloned_database,
+        lambda engine: accounts.find(engine, account_id=uuid.UUID(account_id), address=None),
+    )
+
+    assert found.document["account"]["sign_in_methods"] == []
+    assert found.lines[1] == "  sign-in methods: none"
+
+
 def test_the_members_of_an_organization_come_owners_first_with_masked_addresses(
     cloned_database: ClonedDatabase,
 ) -> None:
@@ -380,6 +461,8 @@ def test_a_failed_job_is_listed_shown_without_its_values_and_retried_with_its_re
     assert shown.document["job"]["argument_names"] == ["email_id"]
     assert '"x"' not in json.dumps(shown.document, default=str)
     assert retried.exit_code == 0
+    assert retried.document["result"] == "queued again"
+    assert retried.lines[0].startswith(f"job {job_id} queued again, not done yet")
     assert "second email" in json.dumps(retried.document, default=str)
     ((status,),) = owner_query(
         cloned_database,
@@ -420,6 +503,7 @@ def test_a_waiting_job_is_canceled_and_a_failed_one_is_not(cloned_database: Clon
     )
 
     assert (canceled.exit_code, refused.exit_code) == (0, 1)
+    assert canceled.document["result"] == "cancel done"
     ((status,),) = owner_query(
         cloned_database,
         f"SELECT status::text FROM procrastinate_jobs WHERE id = {waiting_id}",
