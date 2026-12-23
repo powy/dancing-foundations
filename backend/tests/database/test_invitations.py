@@ -589,6 +589,29 @@ def test_two_acceptances_at_once_add_the_member_once(
     assert list(roles_of(cloned_database, organization_id)).count(guest_id) == 1
 
 
+@pytest.mark.req("CASE-ORG-048")
+@pytest.mark.parametrize("status", ["blocked", "being_deleted"])
+def test_an_invitation_whose_sender_is_not_active_is_neither_read_nor_accepted(
+    api: TestClient, cloned_database: ClonedDatabase, status: str
+) -> None:
+    organization_id, owner_id, address, token = owner_with_pending_invitation(api, cloned_database)
+    create_account(cloned_database, address)
+    # The status alone, with the invitation left open: what refuses is the check, not a revocation.
+    owner_query(
+        cloned_database,
+        f"UPDATE accounts SET status = '{status}' WHERE id = '{owner_id}'",  # noqa: S608
+    )
+
+    with build_api(cloned_database) as guest:
+        sign_in(guest, address)
+        answers = [lookup(guest, token), accept(guest, token)]
+
+    assert [answer.status_code for answer in answers] == [400, 400]
+    assert [answer.json()["code"] for answer in answers] == ["invalid_link", "invalid_link"]
+    assert roles_of(cloned_database, organization_id) == {owner_id: "owner"}
+    assert [(row[3], row[4]) for row in invitation_rows(cloned_database)] == [(False, False)]
+
+
 @pytest.mark.req("CASE-ORG-023")
 def test_sending_again_kills_the_old_link_and_the_new_one_works(
     api: TestClient, cloned_database: ClonedDatabase
