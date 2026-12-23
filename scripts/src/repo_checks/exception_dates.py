@@ -2,7 +2,8 @@
 
 Three files hold exceptions: the ignore files of the secret scanner and of the image scanner,
 plain lists where the date goes in a comment of a fixed form, and the dependency scanner's
-configuration, which has fields for both. An exception whose date is reached, or that has no date, fails the check.
+configuration, which has fields for both. An exception whose date is reached, or that has no date, fails the check;
+the one standing exception is the license of the packages of `LASTING_LICENSE_EXCEPTIONS` (ADR-0097).
 """
 
 import re
@@ -23,7 +24,8 @@ DEPENDENCY_EXCEPTION_FILE = "osv-scanner.toml"
 
 DATED_COMMENT = re.compile(r"# expires (?P<expiry>[0-9]{4}-[0-9]{2}-[0-9]{2}): \S.*")
 # The keys by which an override ignores something, instead of stating a license.
-IGNORING_KEYS = (("ignore",), ("vulnerability", "ignore"), ("license", "ignore"))
+NON_LICENSE_IGNORING_KEYS = (("ignore",), ("vulnerability", "ignore"))
+IGNORING_KEYS = (*NON_LICENSE_IGNORING_KEYS, ("license", "ignore"))
 # The names the scanner's configuration uses, in their exact spelling.
 TABLE_KEYS = ("IgnoredVulns", "PackageOverrides")
 ENTRY_KEYS = (
@@ -40,6 +42,13 @@ ENTRY_KEYS = (
     "ignoreUntil",
 )
 SUB_TABLE_KEYS = ("ignore", "override")
+# The packages whose license an accepted decision record keeps out of the scan for good (ADR-0097):
+# for these, and only for the license, an exception needs a reason and no date. Adding a package
+# here takes the record that accepts it; a test reads each record's status.
+LASTING_LICENSE_EXCEPTIONS = {
+    "psycopg": "ADR-0097",
+    "psycopg-binary": "ADR-0097",
+}
 
 
 def problems_in_leak_exceptions(ignore_file_text: str, today: date) -> list[str]:
@@ -83,7 +92,8 @@ def problems_in_dependency_exceptions(configuration_text: str, today: date) -> l
     """Return what is wrong with the exceptions of the dependency scanner; none when all hold.
 
     An ignored vulnerability, and an override that ignores a package, its vulnerabilities
-    or its license, need `reason` and `effectiveUntil`. An override that only states a
+    or its license, need `reason` and `effectiveUntil`, except the license of the packages of
+    `LASTING_LICENSE_EXCEPTIONS`, which needs a reason only. An override that only states a
     package's real license is a correction of data, not an exception: it needs a reason.
     Every override names its package.
     """
@@ -122,9 +132,27 @@ def _problems_in_entry(table_name: str, entry: dict[str, Any], today: date) -> l
     # Anything but an absent or false value counts: a doubt must not drop the date.
     ignores_something = any(_value_at(entry, keys) not in (None, False) for keys in IGNORING_KEYS)
     problems.extend(
-        _problems_in_reason_and_date(name, entry, today, needs_a_date=ignores_something)
+        _problems_in_reason_and_date(
+            name,
+            entry,
+            today,
+            needs_a_date=ignores_something and not _is_a_lasting_license_exception(entry),
+        )
     )
     return problems
+
+
+def _is_a_lasting_license_exception(entry: dict[str, Any]) -> bool:
+    """Tell whether an accepted record keeps this package's license out of the scan.
+
+    It holds only when the entry ignores nothing but the license, of a listed PyPI package.
+    """
+    return (
+        entry.get("name") in LASTING_LICENSE_EXCEPTIONS
+        and entry.get("ecosystem") == "PyPI"
+        and _value_at(entry, ("license", "ignore")) is True
+        and all(_value_at(entry, keys) in (None, False) for keys in NON_LICENSE_IGNORING_KEYS)
+    )
 
 
 def _misspelled_keys(name: str, table: dict[str, Any], known_keys: tuple[str, ...]) -> list[str]:
