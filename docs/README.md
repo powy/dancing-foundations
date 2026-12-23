@@ -10,6 +10,7 @@ One line per document. How to work in the repository (commands, structure, rules
 | [conventions.md](conventions.md) | Coding conventions; read before writing code |
 | [default-content.md](default-content.md) | What the project ships by default: pages, flows, example code, legal pages |
 | [glossary.md](glossary.md) | One name per concept, used in code, database, API, interface and documents |
+| [operations.md](operations.md) | The operations command line: where it runs, what each command guarantees, its exit codes, and what to run in common situations |
 | [implementation-checklist.md](implementation-checklist.md) | Points that are decided and easy to get wrong in code; read the part that matches the work in hand |
 | [reports/](reports/README.md) | Optional pull-request reports, and their template |
 | [specs/](specs/_template.md) | Optional feature specs, and their template |

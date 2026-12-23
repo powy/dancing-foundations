@@ -14,9 +14,15 @@ from opentelemetry import trace
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
+from app.core.operator import OperatorContext
 from app.core.request_id import current_request_id
 from app.platform.audit.models import AuditEvent
-from app.platform.audit.registry import AuditAction, Details
+from app.platform.audit.registry import (
+    AuditAction,
+    Details,
+    JobOperationDetails,
+    OperationDetails,
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +35,33 @@ class Actor:
 
 def account_actor(account_id: uuid.UUID) -> Actor:
     return Actor("account", account_id)
+
+
+def operator_actor() -> Actor:
+    """An operator; who it is, as declared, is in the event's details, not in a column (ADR-0074)."""
+    return Actor("operator", None)
+
+
+def operation_details(context: OperatorContext) -> OperationDetails:
+    """The details every operations event carries, from the context of the command."""
+    return OperationDetails(
+        operator=context.operator,
+        identity="declared",
+        environment=context.environment.value,
+        reason=context.reason,
+    )
+
+
+def job_operation_details(context: OperatorContext, job_id: int, task: str) -> JobOperationDetails:
+    """The details of an operation on a job: the common ones, the job and its task's name."""
+    return JobOperationDetails(
+        operator=context.operator,
+        identity="declared",
+        environment=context.environment.value,
+        reason=context.reason,
+        job_id=job_id,
+        task=task,
+    )
 
 
 @dataclass(frozen=True)

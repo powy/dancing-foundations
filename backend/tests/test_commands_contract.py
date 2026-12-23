@@ -65,12 +65,19 @@ def test_the_process_commands_are_serve_and_worker_and_run_their_modules(
 
 
 @pytest.mark.req("CTR-R21")
-def test_the_required_commands_so_far_are_migrate_the_benchmark_seed_and_storage_check_and_migrate_runs(
+def test_the_required_commands_so_far_are_migrate_the_benchmark_seed_the_checks_and_the_report_and_migrate_runs(
     commands_text: str,
 ) -> None:
     required = commands_in(commands_text, "Required commands")
 
-    assert set(required) == {"migrate", "argon2_benchmark", "seed", "storage_check"}
+    assert set(required) == {
+        "migrate",
+        "argon2_benchmark",
+        "seed",
+        "storage_check",
+        "check_configuration",
+        "diagnostics",
+    }
     assert required["migrate"] == ["-m", "alembic", "upgrade", "heads"]
     completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
         [sys.executable, *required["migrate"][:2], "--help"],
@@ -91,7 +98,7 @@ def test_every_row_of_the_tables_says_what_exit_codes_it_has(commands_text: str)
         if line.startswith("| `")
     ]
 
-    assert len(rows) == 6
+    assert len(rows) == 8
     assert all("`0`" in row for row in rows)
 
 
@@ -140,3 +147,57 @@ def test_the_benchmark_refuses_no_round_with_a_usage_error(commands_text: str) -
 
     assert completed.returncode == 2
     assert "Traceback" not in completed.stderr
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_configuration_check_prints_the_json_shape_of_the_file_and_fails_a_bare_production(
+    commands_text: str,
+) -> None:
+    arguments = commands_in(commands_text, "Required commands")["check_configuration"]
+    env = {key: value for key, value in os.environ.items() if not key.startswith("APP_")}  # noqa: TID251 - the child process needs the environment, minus the application's own settings
+    completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
+        [sys.executable, *arguments, "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        env=env,
+    )
+
+    assert completed.returncode == 1, completed.stderr
+    document = json.loads(completed.stdout)
+    assert set(document) == {"ok", "environment", "checks"}
+    assert document["ok"] is False
+    assert document["environment"] == "production"
+    assert {"name", "status", "detail"} == set(document["checks"][0])
+    assert {check["status"] for check in document["checks"]} <= {"ok", "warning", "failed"}
+
+
+@pytest.mark.req("CTR-R21")
+def test_diagnostics_with_no_database_prints_the_json_shape_of_the_file_and_fails(
+    commands_text: str,
+) -> None:
+    arguments = commands_in(commands_text, "Required commands")["diagnostics"]
+    env = {key: value for key, value in os.environ.items() if not key.startswith("APP_")}  # noqa: TID251 - the child process needs the environment, minus the application's own settings
+    completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
+        [sys.executable, *arguments, "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        env=env,
+    )
+
+    assert completed.returncode == 1, completed.stderr
+    document = json.loads(completed.stdout)
+    assert set(document) == {"ok", "environment", "checks"}
+    assert document["ok"] is False
+    assert {"name", "status", "detail", "data"} <= set(document["checks"][0])
+    assert {check["name"] for check in document["checks"]} <= {
+        "database",
+        "migrations",
+        "queue",
+        "email_outbox",
+        "orphan_objects",
+        "recent_failures",
+    }
