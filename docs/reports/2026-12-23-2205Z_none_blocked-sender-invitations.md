@@ -29,5 +29,5 @@ An operator's block ended the sessions and the links of an account but left the 
 - The test of a block and an acceptance at the same time passes with the invitation's lock removed, since the statement that closes the invitation checks again that it is open; it fails when both are removed (the database's constraint then refuses the row).
 - Review: no blocking finding from the behavior, code quality and security reviews. The arbiter ruled the general review's P1 and P2 minor and for later. Six minor findings were corrected: the name of the sessions' count, the test of a block and an acceptance at the same time, and four on wording.
 - General review: done, findings in .agent-review/round-1/general-review.md (its two findings are the first two open points)
-- `mise run lint` and `mise run typecheck` pass; the two test files pass (61 tests).
+- Lint, types, the unit, frontend and database tests, the schema, conformance and the end-to-end smoke test pass (1352 tests in the database job). Last line of the check, run on the branch before this line was added: "every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)".
 - Size: 11 files, 233 lines added and 30 removed, without this report.
