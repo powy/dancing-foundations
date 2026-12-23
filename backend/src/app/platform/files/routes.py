@@ -39,7 +39,7 @@ from app.core.problem_model import NoParams
 from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, ProblemError, build_problem_response, problem
 from app.core.request_id import current_request_id
-from app.core.storage import FileStorage, verify_signed_url
+from app.core.storage import FileStorage, LocalFileStorage, verify_signed_url
 from app.core.unit_of_work import engine_of
 from app.platform.files import transfers
 from app.platform.files.models import DISPLAY_NAME_MAX_LENGTH
@@ -389,12 +389,16 @@ async def storage_signed_upload(  # noqa: PLR0913 - the parts of a signed URL, e
     """The address a direct upload on local disk points to: the signature is the only proof.
 
     The key names the policy, so the size limit still cuts the stream; the type is checked when
-    the upload is completed, as in every direct upload.
+    the upload is completed, as in every direct upload. With another storage, a direct upload
+    goes to that storage's own signed address and this one does not exist: the signing secret
+    has a published value outside production, so it must never write into a bucket.
     """
     secret = request.app.state.settings.storage_signing_secret_bytes()
     storage: FileStorage | None = getattr(request.app.state, "storage", None)
     if storage is None or secret is None:
         return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
+    if not isinstance(storage, LocalFileStorage):
+        return problem(NOT_FOUND, headers=NO_STORE)
     if not verify_signed_url(secret, key, "PUT", expires, signature, utc_now()):
         return problem(NOT_FOUND, headers=NO_STORE)
     policy_name = transfers.policy_of_staging_key(key)

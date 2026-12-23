@@ -33,6 +33,8 @@ DELETING = "deleting"
 # (the data export of C08; a project may add `avatar`), stored under the account's personal
 # organization with `account_id` set (ADR-0055).
 ATTACHMENT = "attachment"
+# The data export of an account (C08): an account file, `pending` while it is generated.
+EXPORT = "export"
 
 DISPLAY_NAME_MAX_LENGTH = 255
 

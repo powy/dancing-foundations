@@ -5,10 +5,14 @@ import sys
 from pathlib import Path
 
 import pytest
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from pydantic import ValidationError
 
 from app.core.config import Environment, Settings
 from app.core.telemetry import (
+    build_sampler,
+    build_tracer_provider,
     exports_metrics,
     exports_traces,
     metric_readers,
@@ -83,3 +87,79 @@ def test_importing_the_application_installs_no_provider(backend_root: Path) -> N
 
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.split() == ["ProxyTracerProvider", "_ProxyMeterProvider"]
+
+
+def test_the_default_sampler_records_every_trace_unless_a_parent_says_no() -> None:
+    sampler = build_sampler(Settings(environment=Environment.TEST))
+
+    description = sampler.get_description()
+    assert description.startswith("ParentBased{root:AlwaysOnSampler")
+
+
+def test_a_ratio_setting_changes_the_sampler(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", "parentbased_traceidratio")
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER_ARG", "0.25")
+
+    sampler = build_sampler(Settings())
+
+    assert "TraceIdRatioBased{0.25}" in sampler.get_description()
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("always_on", "AlwaysOnSampler"),
+        ("always_off", "AlwaysOffSampler"),
+        ("traceidratio", "TraceIdRatioBased{0.5}"),
+        ("parentbased_always_on", "ParentBased{root:AlwaysOnSampler"),
+        ("parentbased_always_off", "ParentBased{root:AlwaysOffSampler"),
+        ("parentbased_traceidratio", "ParentBased{root:TraceIdRatioBased{0.5}"),
+    ],
+)
+def test_each_sampler_name_builds_its_sampler(
+    monkeypatch: pytest.MonkeyPatch, name: str, expected: str
+) -> None:
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", name)
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER_ARG", "0.5")
+    settings = Settings(environment=Environment.TEST)
+
+    assert build_sampler(settings).get_description().startswith(expected)
+
+
+def test_the_name_ignores_case_and_an_empty_value_is_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", " ParentBased_Always_Off ")
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER_ARG", "")
+
+    settings = Settings()
+
+    assert settings.otel_traces_sampler == "parentbased_always_off"
+    assert settings.otel_traces_sampler_arg == 1.0
+
+
+def test_the_provider_is_built_with_the_settings_sampler() -> None:
+    settings = Settings(environment=Environment.TEST, otel_traces_sampler="always_off")
+
+    provider = build_tracer_provider(settings, Resource.create({}))
+
+    assert provider.sampler.get_description() == "AlwaysOffSampler"
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("OTEL_TRACES_SAMPLER", "sometimes"),
+        ("OTEL_TRACES_SAMPLER_ARG", "1.5"),
+        ("OTEL_TRACES_SAMPLER_ARG", "-0.1"),
+        ("OTEL_TRACES_SAMPLER_ARG", "lots"),
+        ("OTEL_TRACES_SAMPLER_ARG", "nan"),
+    ],
+)
+def test_an_invalid_sampler_setting_stops_the_start_naming_the_setting(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=rf"{name}\n"):
+        Settings(environment=Environment.TEST)

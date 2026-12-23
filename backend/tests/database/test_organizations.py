@@ -716,8 +716,9 @@ def remove(api: TestClient, organization_id: str, account_id: str) -> httpx.Resp
     return response
 
 
-def leave(api: TestClient, organization_id: str) -> httpx.Response:
-    response: httpx.Response = api.post(f"{ORGANIZATIONS}/{organization_id}/leave")
+def leave(api: TestClient, organization_id: str, name: str | None = None) -> httpx.Response:
+    body = None if name is None else {"name": name}
+    response: httpx.Response = api.post(f"{ORGANIZATIONS}/{organization_id}/leave", json=body)
     return response
 
 
@@ -813,7 +814,7 @@ def test_the_last_owner_cannot_leave_or_be_removed_even_with_other_members(
 
 
 @pytest.mark.req("CASE-ORG-026")
-def test_an_owner_removes_another_owner_while_a_third_remains_but_not_the_last(
+def test_an_owner_removes_another_owner_and_the_last_one_leaving_deletes_the_organization(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     first_id, address = create_account(cloned_database)
@@ -824,8 +825,11 @@ def test_an_owner_removes_another_owner_while_a_third_remains_but_not_the_last(
     sign_in(api, address)
 
     assert remove(api, organization_id, second_id).status_code == 204
-    assert leave(api, organization_id).status_code == 409
     assert roles_of(cloned_database, organization_id) == {first_id: "owner"}
+    # Alone now, the last owner leaving deletes the organization, once its name is typed (C11).
+    assert leave(api, organization_id).status_code == 422
+    assert leave(api, organization_id, "Acme").status_code == 204
+    assert counts_for(cloned_database, organization_id) == (0, 0, 0)
 
 
 @pytest.mark.req("CASE-ORG-026")
@@ -886,7 +890,7 @@ def test_an_account_with_no_place_and_a_stranger_get_the_same_404(
 
 @pytest.mark.req("CASE-ORG-028")
 @pytest.mark.parametrize("attempt", range(3))
-def test_two_owners_who_leave_at_once_leave_one_owner(
+def test_two_owners_who_leave_at_once_leave_one_owner_and_delete_nothing(
     cloned_database: ClonedDatabase, attempt: int
 ) -> None:
     first_id, first_address = create_account(cloned_database)
@@ -919,8 +923,9 @@ def test_two_owners_who_leave_at_once_leave_one_owner(
         ]
         statuses = sorted(result.result().status_code for result in results)
 
-    assert statuses == [204, 409]
-    assert list(roles_of(cloned_database, organization_id).values()) == ["owner"]
+    # The first leaves; the second is then the last member and typed no name: nothing is deleted.
+    assert statuses == [204, 422]
+    assert len(roles_of(cloned_database, organization_id)) == 1
 
 
 @pytest.mark.req("CASE-ORG-028")
@@ -951,7 +956,9 @@ def test_a_departure_waits_for_the_organization_lock_and_checks_the_state_it_lea
         waited, status = asyncio.run(scenario(client))
 
     assert waited
-    assert status == 409
+    # Alone once the other change committed, the owner is the last member: without the name typed
+    # the departure deletes nothing.
+    assert status == 422
     assert roles_of(cloned_database, organization_id) == {first_id: "owner"}
 
 

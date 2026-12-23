@@ -119,7 +119,7 @@ def create_organization(database: ClonedDatabase, members: dict[str, str]) -> st
 
 @probe.post(PREFIX + "two-blocks", operation_id="probe_two_blocks")
 async def two_blocks(request: Request, context: Context) -> dict[str, str]:
-    """Two blocks of one request; the caller's membership ends between them (CASE-ORG-038)."""
+    """Two blocks of one request; the caller's membership ends between them (CASE-ORG-046)."""
     async with organization_unit_of_work(engine_of(request), context) as (_, first_role):
         pass
     async with unit_of_work(engine_of(request)) as session:
@@ -345,7 +345,7 @@ def test_every_route_under_an_organization_goes_through_the_context_dependency(
     assert [route.path for route in routes if not depends_on_context(route.dependant)] == []
 
 
-@pytest.mark.req("CASE-ORG-038")
+@pytest.mark.req("CASE-ORG-046")
 def test_a_member_removed_between_two_blocks_of_one_request_is_refused_at_the_second(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -364,7 +364,7 @@ def test_a_member_removed_between_two_blocks_of_one_request_is_refused_at_the_se
     assert api.get(f"/api/orgs/{organization_id}/probe").status_code == 404
 
 
-@pytest.mark.req("CASE-ORG-039")
+@pytest.mark.req("CASE-ORG-047")
 def test_repeated_refusals_of_organizations_are_limited_by_account(
     limited_api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
