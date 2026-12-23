@@ -103,7 +103,10 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     "webhook_events": Delay(
         days=WEBHOOK_EVENT_RETENTION_DAYS,
         starts_at="Reception of the event",
-        purge_condition="The event is processed; one not yet processed is never purged",
+        purge_condition=(
+            "The event is processed; one not yet processed is never purged "
+            "(`platform.tasks.purge_webhook_events`)"
+        ),
         origin="ADR-0066, ADR-0079",
     ),
     "accounts": Permanent(

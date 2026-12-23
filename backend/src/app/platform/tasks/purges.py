@@ -2,7 +2,7 @@
 
 Each task deletes in batches, one short transaction per batch, and only what its condition allows:
 a row still needed is never in the selection (an email still queued, an invitation that may still
-be accepted, a session or a token that may still be used). A run stops after `MAX_PURGE_BATCHES`
+be accepted, a session or a token that may still be used, a webhook event not yet processed). A run stops after `MAX_PURGE_BATCHES`
 batches and the next day's run goes on, so a run is bounded and a task that is interrupted loses
 nothing. Expiry is checked when the data is read, whatever these tasks do: a purge that runs late
 only keeps rows longer. Every task has a queueing lock, so no second run waits behind a pending one.
@@ -26,6 +26,7 @@ from app.core.retention import (
     EMAIL_OUTBOX_RETENTION_DAYS,
     EXPIRED_CREDENTIAL_RETENTION_DAYS,
     INVITATION_RETENTION_DAYS,
+    WEBHOOK_EVENT_RETENTION_DAYS,
 )
 from app.platform.tasks.operations import MAX_PURGE_BATCHES, PURGE_BATCH_SIZE
 from app.platform.tasks.queue import app
@@ -38,6 +39,7 @@ PURGE_EXPIRED_SESSIONS = "platform.tasks.purge_expired_sessions"
 PURGE_EXPIRED_AUTH_TOKENS = "platform.tasks.purge_expired_auth_tokens"
 PURGE_AUTH_EVENTS = "platform.tasks.purge_auth_events"
 PURGE_AUDIT_EVENTS = "platform.tasks.purge_audit_events"
+PURGE_WEBHOOK_EVENTS = "platform.tasks.purge_webhook_events"
 
 # Daily, at quiet hours, a few minutes apart and off the hour so projects do not all start at once.
 PURGE_EMAIL_OUTBOX_CRON = "7 2 * * *"
@@ -46,6 +48,7 @@ PURGE_EXPIRED_SESSIONS_CRON = "27 2 * * *"
 PURGE_EXPIRED_AUTH_TOKENS_CRON = "37 2 * * *"
 PURGE_AUTH_EVENTS_CRON = "47 2 * * *"
 PURGE_AUDIT_EVENTS_CRON = "57 2 * * *"
+PURGE_WEBHOOK_EVENTS_CRON = "7 3 * * *"
 
 # Through a database function: the application role cannot delete from the outbox, and the function
 # deletes only the rows sent or failed (a queued email still has to leave), ADR-0081.
@@ -83,6 +86,14 @@ AUTH_TOKENS_DOOMED = text(
     f"SELECT id FROM auth_tokens WHERE {EXPIRY_OR_CONSUMPTION}"
     " < clock_timestamp() - make_interval(days => :days)"
     f" ORDER BY {EXPIRY_OR_CONSUMPTION} LIMIT :size)"
+)
+
+# The delay starts at the reception; an event not yet processed can still be, so it stays.
+WEBHOOK_EVENTS_DOOMED = text(
+    "DELETE FROM webhook_events WHERE id IN ("
+    "SELECT id FROM webhook_events WHERE processed_at IS NOT NULL"
+    " AND received_at < clock_timestamp() - make_interval(days => :days)"
+    " ORDER BY received_at LIMIT :size)"
 )
 
 PURGE_AUTH_EVENTS_CALL = text("SELECT purge_auth_events(:size)")
@@ -175,6 +186,15 @@ async def purge_audit_events_in_batches(
     )
 
 
+async def purge_webhook_events_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = WEBHOOK_EVENT_RETENTION_DAYS,
+) -> int:
+    """Remove the processed events received more than `days` ago; an unprocessed one is kept."""
+    return await purge_in_batches(session_factory, WEBHOOK_EVENTS_DOOMED, {"days": days})
+
+
 def register_purge(
     name: str,
     cron: str,
@@ -224,4 +244,10 @@ register_purge(
 )
 register_purge(
     PURGE_AUDIT_EVENTS, PURGE_AUDIT_EVENTS_CRON, purge_audit_events_in_batches, "audit events"
+)
+register_purge(
+    PURGE_WEBHOOK_EVENTS,
+    PURGE_WEBHOOK_EVENTS_CRON,
+    purge_webhook_events_in_batches,
+    "webhook events",
 )

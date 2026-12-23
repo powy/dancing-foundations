@@ -215,6 +215,33 @@ def test_the_log_purges_remove_what_is_older_than_twelve_months_through_the_appl
     assert count(cloned_database, "audit_events") == 1
 
 
+def add_webhook_event(database: ClonedDatabase, *, received: str, processed: str | None) -> None:
+    processed_at = "NULL" if processed is None else f"now() - interval '{processed}'"
+    owner_query(
+        database,
+        "INSERT INTO webhook_events (id, provider, delivery_id, event_type, payload, received_at,"  # noqa: S608
+        f" processed_at) VALUES (gen_random_uuid(), 'resend', '{new_id()}', 'email.bounced', '{{}}',"
+        f" now() - interval '{received}', {processed_at})",
+    )
+
+
+def test_the_webhook_purge_counts_from_the_reception_and_never_takes_an_unprocessed_event(
+    cloned_database: ClonedDatabase,
+) -> None:
+    add_webhook_event(cloned_database, received=OLD, processed=OLD)
+    # Processed late: the delay still starts at the reception.
+    add_webhook_event(cloned_database, received=OLD, processed="1 minute")
+    add_webhook_event(cloned_database, received=RECENT, processed=RECENT)
+    add_webhook_event(cloned_database, received="90 days", processed=None)
+
+    assert run_purge(cloned_database, "purge_webhook_events_in_batches") == 2
+    assert count(cloned_database, "webhook_events") == 2
+    assert owner_query(
+        cloned_database, "SELECT count(*) FROM webhook_events WHERE processed_at IS NULL"
+    ) == [(1,)]
+    assert run_purge(cloned_database, "purge_webhook_events_in_batches") == 0
+
+
 def test_a_purge_goes_on_batch_after_batch_until_a_batch_is_not_full(
     cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
