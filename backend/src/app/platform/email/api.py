@@ -5,6 +5,10 @@ job that sends it on the caller's session, so both commit or roll back with the 
 that asks for the email. A worker sends it after the commit; a rolled-back request sends nothing.
 Importing this module registers the sending task, so every process that imports it, the worker
 included, can run it.
+
+It also exports what the provider's delivery events do (`apply_event`, `HANDLED_EVENTS`) and the
+mark of an undeliverable address they write (`undeliverable_mark`, which the profile page will
+read; `delete_marks_of_account`, which the account's deletion calls).
 """
 
 import re

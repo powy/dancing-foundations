@@ -1,4 +1,6 @@
-"""The email outbox: one row per email, written in the transaction that asks for it (ADR-0041).
+"""The email outbox, and the mark of an address the provider cannot deliver to (ADR-0041).
+
+The outbox has one row per email, written in the transaction that asks for it.
 
 The row keeps the recipient from the day it is written, so a message can still go out after the
 account's address was anonymized. The content is cleared as soon as the row is final: no working
@@ -50,7 +52,6 @@ class EmailOutbox(Base):
 BOUNCED = "bounced"
 COMPLAINED = "complained"
 SUPPRESSED = "suppressed"
-UNDELIVERABLE_REASONS = (BOUNCED, COMPLAINED, SUPPRESSED)
 
 
 class EmailDeliverability(Base):

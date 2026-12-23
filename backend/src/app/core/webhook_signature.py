@@ -4,7 +4,9 @@ Resend signs through Svix, which follows Standard Webhooks with `svix-` header n
 headers (an identifier, a timestamp in seconds, and one or more `v1,<base64>` signatures), the
 HMAC-SHA256 of `<id>.<timestamp>.<raw body>` under a secret written `whsec_<base64>`. The scheme
 is small and written out in full by its specification, so it is implemented here with the
-standard library instead of adding the provider's library as a dependency.
+standard library instead of adding the provider's library as a dependency; a known-answer test
+of the specification's own vector keeps it honest (ADR-0066 rule 2 prefers the provider's library:
+this departure is a decision to confirm).
 
 Every function is pure: the clock and the secrets are arguments. The check runs on the raw bytes
 of the body, before anything decodes it, compares in constant time, refuses a timestamp outside
@@ -27,6 +29,9 @@ HEADER_PREFIXES = ("webhook-", "svix-")
 # A request older or newer than this is refused: it blocks the replay of an intercepted one.
 TOLERANCE = dt.timedelta(minutes=5)
 MAX_IDENTIFIER_LENGTH = 256
+# A sender offers one signature per secret it signs with: a few. More is an attack on the check.
+MAX_OFFERED_SIGNATURES = 10
+MAX_SIGNATURES_HEADER_LENGTH = 2048
 
 
 @dataclass(frozen=True)
@@ -84,17 +89,21 @@ def verify(
     sent_at = _instant(timestamp)
     if sent_at is None or abs(now - sent_at) > TOLERANCE:
         return SignatureRefused()
+    # The header is read by anyone who can reach the route, so its size is bounded before any
+    # work is done for it.
+    if len(signatures) > MAX_SIGNATURES_HEADER_LENGTH:
+        return SignatureRefused()
     offered = [
         part.encode("ascii", "replace")
-        for part in signatures.split()
+        for part in signatures.split()[:MAX_OFFERED_SIGNATURES]
         if part.startswith(f"{SIGNATURE_VERSION},")
     ]
-    # Every key and every offered signature is compared, with no early exit on a match: the time
-    # taken does not say which secret, or how much of one, was right.
+    # The body is hashed once per key, never once per offered signature. Every key and every
+    # offered signature is compared, with no early exit on a match: the time taken does not say
+    # which secret, or how much of one, was right.
+    expected = [sign(key, delivery_id, timestamp, body).encode("ascii") for key in keys]
     matches = [
-        hmac.compare_digest(sign(key, delivery_id, timestamp, body).encode("ascii"), candidate)
-        for key in keys
-        for candidate in offered
+        hmac.compare_digest(wanted, candidate) for wanted in expected for candidate in offered
     ]
     if not any(matches):
         return SignatureRefused()

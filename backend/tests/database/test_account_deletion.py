@@ -382,6 +382,27 @@ def rows_of_account(database: ClonedDatabase, account_id: str) -> dict[str, int]
     }
 
 
+@pytest.mark.req("CASE-HOOKS-008")
+def test_the_task_deletes_the_mark_of_an_undeliverable_address(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id, address = create_account(cloned_database)
+    other_id, other_address = create_account(cloned_database)
+    add_personal_organization(cloned_database, account_id)
+    for mark_owner, mark_address in ((account_id, address), (other_id, other_address)):
+        owner_query(
+            cloned_database,
+            "INSERT INTO email_deliverability (account_id, address, reason, marked_at)"  # noqa: S608
+            f" VALUES ('{mark_owner}', '{mark_address}', 'bounced', now())",
+        )
+    run_block(cloned_database, account_id)
+
+    run_task(cloned_database, arguments_for(account_id))
+
+    assert count(cloned_database, "email_deliverability", f"account_id = '{account_id}'") == 0
+    assert count(cloned_database, "email_deliverability", f"account_id = '{other_id}'") == 1
+
+
 @pytest.mark.req("CASE-AUTH-026")
 def test_the_task_deletes_what_is_the_account_s_alone_and_leaves_the_rest(
     cloned_database: ClonedDatabase,

@@ -18,7 +18,6 @@ RESEND = "resend"
 
 @dataclass(frozen=True)
 class Provider:
-    name: str
     keys: Callable[[Settings], tuple[bytes, ...]]
     handled_types: frozenset[str]
     # Applies the raw content of one event on the session; idempotent (ADR-0052).
@@ -27,7 +26,6 @@ class Provider:
 
 PROVIDERS: dict[str, Provider] = {
     RESEND: Provider(
-        name=RESEND,
         keys=lambda settings: settings.email_resend_webhook_secret_keys(),
         handled_types=HANDLED_EVENTS,
         apply=apply_event,

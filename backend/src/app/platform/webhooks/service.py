@@ -39,11 +39,11 @@ async def store_and_queue(
         .values(
             id=identifier,
             provider=provider,
-            event_id=delivery_id,
+            delivery_id=delivery_id,
             event_type=event_type,
             payload=payload,
         )
-        .on_conflict_do_nothing(index_elements=[WebhookEvent.provider, WebhookEvent.event_id])
+        .on_conflict_do_nothing(index_elements=[WebhookEvent.provider, WebhookEvent.delivery_id])
         .returning(WebhookEvent.id)
     )
     if inserted is None:

@@ -182,7 +182,7 @@ ALTER TABLE ONLY public.webhook_events
     ADD CONSTRAINT pk_webhook_events PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.webhook_events
-    ADD CONSTRAINT uq_webhook_events_provider_event_id UNIQUE (provider, event_id);
+    ADD CONSTRAINT uq_webhook_events_provider_delivery_id UNIQUE (provider, delivery_id);
 
 CREATE FUNCTION public.audit_events_set_recorded_at() RETURNS trigger
     LANGUAGE plpgsql
@@ -634,7 +634,7 @@ CREATE TABLE public.terms_acceptances (
 CREATE TABLE public.webhook_events (
     id uuid NOT NULL,
     provider text NOT NULL,
-    event_id text NOT NULL,
+    delivery_id text NOT NULL,
     event_type text NOT NULL,
     payload text NOT NULL,
     received_at timestamp with time zone DEFAULT now() NOT NULL,

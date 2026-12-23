@@ -75,7 +75,7 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         lifecycle=(
             "One row per account, kept while the account lives: it names an address, and counts "
             "only while the account's address is still that one, so changing the address clears "
-            "it when read; deleted by the application in the last step of the account's deletion "
+            "it when read (the row keeps the old address until a new event replaces it or the account is deleted); deleted by the application in the last step of the account's deletion "
             "(`platform.accounts.delete_account`)"
         ),
         origin="ADR-0041, ADR-0066, C08",

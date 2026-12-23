@@ -150,7 +150,7 @@ Required as soon as personal data is collected, which an account system always d
 - Identity and contact of the data controller (and DPO if any).
 - Each purpose of processing with its legal basis (account management: contract; security logs: legitimate interest; optional newsletters: consent).
 - Data categories, recipients and processors (host ADR-0040, email provider ADR-0041, identity provider if a project plugs one in (ADR-0017)), and any transfer outside the EU with its safeguard.
-- Retention period per data category (inactive accounts deleted after 2 years and a warning, C08; security logs kept for a limited time).
+- Retention period per data category (inactive accounts deleted after 2 years and a warning, C08; security logs kept for a limited time; the raw delivery events of the email provider, which can hold an address, 30 days, ADR-0066).
 - Rights of the people concerned (access, rectification, erasure, portability, objection, restriction) and how to exercise them, plus the right to complain to the CNIL.
 
 Alongside the public policy, each project keeps an internal record of processing activities; a template is included in `docs/`.

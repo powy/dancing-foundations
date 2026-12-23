@@ -11,7 +11,8 @@ task that is stopped or fails goes on from where it was when it runs again (ADR-
    its idempotency keys are deleted;
 3. last, in one transaction: the profile, the settings and the terms acceptances are deleted, and
    the package deletes its own data, anonymizes the address, and writes the confirmation email,
-   which still holds the address the account had.
+   which still holds the address the account had; then the mark of an undeliverable address,
+   which names that address, is deleted.
 
 Every step can run again with no further effect. The objects are removed by their own tasks,
 queued in the same transactions as the rows they belong to (ADR-0059).
@@ -189,8 +190,6 @@ async def _finalize(
     async with unit_of_work(engine) as session:
         now = utc_now()
         await delete_account_data(session, arguments.account_id)
-        # The mark of an undeliverable address holds the address itself (ADR-0041).
-        await delete_marks_of_account(session, arguments.account_id)
         outcome = await finalize_account_deletion(
             session,
             emails,
@@ -203,6 +202,10 @@ async def _finalize(
         if not isinstance(outcome, AccountDeleted):
             # The account was never blocked: a bug, so nothing of this block is kept.
             raise RuntimeError("the account to delete is not being deleted")
+        # After the package locked the account row: an event applied meanwhile has committed or
+        # waits for it, and finds the account no longer active (ADR-0041). The mark holds the
+        # address the account had.
+        await delete_marks_of_account(session, arguments.account_id)
         await record_event(
             session,
             ACCOUNT_DELETION_COMPLETED,

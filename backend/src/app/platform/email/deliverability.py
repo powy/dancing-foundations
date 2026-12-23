@@ -10,11 +10,13 @@ address is still the one it names, which is compared when it is read.
 """
 
 import datetime as dt
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Annotated
 
 from foundation_auth.emails import normalize_email
+from foundation_auth.sign_up import ACTIVE
 from foundation_auth.tables import accounts
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete, select
@@ -36,6 +38,8 @@ SUPPRESSION_EVENT = "email.suppressed"
 HANDLED_EVENTS = frozenset({BOUNCE_EVENT, COMPLAINT_EVENT, SUPPRESSION_EVENT})
 PERMANENT_BOUNCE = "Permanent"
 MAX_RECIPIENTS = 50
+
+logger = logging.getLogger(__name__)
 
 
 class _Bounce(BaseModel):
@@ -100,7 +104,10 @@ async def apply_event(session: AsyncSession, payload: str) -> None:
     """
     try:
         event = DeliveryEvent.model_validate_json(payload)
-    except ValidationError:
+    except ValidationError as error:
+        # Only where it failed, never what was there: the payload holds addresses (ADR-0050).
+        places = sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
+        logger.warning("a delivery event was ignored: it is not the expected shape (%s)", places)
         return
     reason = reason_of(event)
     if reason is None:
@@ -109,7 +116,14 @@ async def apply_event(session: AsyncSession, payload: str) -> None:
         address = normalize_email(recipient)
         if address is None:
             continue
-        account_id = await session.scalar(select(accounts.c.id).where(accounts.c.email == address))
+        # Locked, and only while active: the account's deletion blocks it, then deletes its mark
+        # and anonymizes its address in one transaction, so a mark written after it would keep a
+        # deleted person's address for good. Waiting here re-reads the status once it ends.
+        account_id = await session.scalar(
+            select(accounts.c.id)
+            .where(accounts.c.email == address, accounts.c.status == ACTIVE)
+            .with_for_update(read=True)
+        )
         if account_id is None:
             continue
         statement = insert(EmailDeliverability).values(

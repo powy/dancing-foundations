@@ -7,6 +7,7 @@ before it fails a real delivery.
 import base64
 import datetime as dt
 import json
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -201,5 +202,57 @@ def test_a_body_over_the_limit_is_refused_before_its_signature_is_read() -> None
     client = webhook_client(SecretStr(secret_of(KEY)))
 
     response = client.post("/api/webhooks/resend", content=b"x" * (256 * 1024 + 1))
+
+    assert response.status_code == 413
+
+
+def test_the_published_vector_of_the_scheme_gives_its_signature() -> None:
+    # The example of the Svix documentation, which Resend's events follow: not signed by this module.
+    key = decode_webhook_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+
+    signature = sign(key, "msg_p5jXN8AQM9LWM0D4loKWxJek", "1614265330", b'{"test": 2432232314}')
+
+    assert signature == "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="
+
+
+def test_a_flood_of_offered_signatures_costs_one_hash_per_key_or_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.core.webhook_signature as module
+
+    calls: list[int] = []
+    real = module.sign
+
+    def counting(*arguments: object) -> str:
+        calls.append(1)
+        return real(*arguments)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(module, "sign", counting)
+    flood = " ".join(["v1,AAAA"] * 200)
+
+    # Within the header's size: the 10 first are read, the body is hashed once per key.
+    assert verify([KEY, OTHER_KEY], headers(flood[:2000]), BODY, NOW) == SignatureRefused()
+    assert len(calls) == 2
+    # Over the size: refused before any hashing.
+    calls.clear()
+    assert verify([KEY], headers(flood), BODY, NOW) == SignatureRefused()
+    assert calls == []
+
+
+def test_a_valid_signature_after_the_tenth_offered_is_not_read() -> None:
+    valid = sign(KEY, ID, TIMESTAMP, BODY)
+    offered = " ".join(["v1,AAAA"] * 10 + [valid])
+
+    assert verify([KEY], headers(offered), BODY, NOW) == SignatureRefused()
+
+
+def test_a_body_streamed_without_a_length_is_cut_at_the_limit() -> None:
+    client = webhook_client(SecretStr(secret_of(KEY)))
+
+    def chunks() -> Iterator[bytes]:
+        for _ in range(5):
+            yield b"x" * (64 * 1024)
+
+    response = client.post("/api/webhooks/resend", content=chunks())
 
     assert response.status_code == 413

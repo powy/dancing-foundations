@@ -8,7 +8,12 @@ import { applicationAddress, validatingFetch } from "../src/wrapper.js";
 // event changes is private to the backend (`CASE-HOOKS-004`).
 const PATH = "/api/webhooks/resend";
 const KEY = Buffer.from("Y29uZm9ybWFuY2Utc3VpdGUtd2ViaG9vay1rZXk=", "base64");
-const UNSIGNED_BODY = JSON.stringify({ type: "email.delivered", data: { to: [] } });
+// An event of a type the application processes (a permanent bounce), for an address no account has.
+const EVENT_BODY = JSON.stringify({
+  type: "email.bounced",
+  created_at: "2026-12-21T10:00:00+00:00",
+  data: { to: ["nobody-here@example.invalid"], bounce: { type: "Permanent" } },
+});
 
 function signature(id: string, timestamp: string, body: string, key = KEY): string {
   const digest = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
@@ -42,7 +47,7 @@ function deliver(
 
 describe("receiving a provider's events", () => {
   it("CONF-HOOKS-001: answers 200 to a correctly signed event, with no session and no CSRF proof", async () => {
-    const response = await deliver(UNSIGNED_BODY);
+    const response = await deliver(EVENT_BODY);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true });
@@ -53,15 +58,15 @@ describe("receiving a provider's events", () => {
     const timestamp = now();
     const wrongKey = Buffer.from("another-key");
     const refusals = [
-      await deliver(UNSIGNED_BODY, { id, timestamp, signed: null }),
-      await deliver(UNSIGNED_BODY, { id, timestamp, signed: "v1,AAAA" }),
-      await deliver(UNSIGNED_BODY, {
+      await deliver(EVENT_BODY, { id, timestamp, signed: null }),
+      await deliver(EVENT_BODY, { id, timestamp, signed: "v1,AAAA" }),
+      await deliver(EVENT_BODY, {
         id,
         timestamp,
-        signed: signature(id, timestamp, UNSIGNED_BODY, wrongKey),
+        signed: signature(id, timestamp, EVENT_BODY, wrongKey),
       }),
       // The signature of another body.
-      await deliver(UNSIGNED_BODY, { id, timestamp, signed: signature(id, timestamp, "{}") }),
+      await deliver(EVENT_BODY, { id, timestamp, signed: signature(id, timestamp, "{}") }),
     ];
 
     for (const response of refusals) {
@@ -74,7 +79,7 @@ describe("receiving a provider's events", () => {
     for (const offset of [-10 * 60, 10 * 60]) {
       const timestamp = String(Math.floor(Date.now() / 1000) + offset);
 
-      const response = await deliver(UNSIGNED_BODY, { timestamp });
+      const response = await deliver(EVENT_BODY, { timestamp });
 
       expect(response.status).toBe(401);
     }
@@ -82,15 +87,15 @@ describe("receiving a provider's events", () => {
 
   it("CONF-HOOKS-005: answers 200 to the same event sent again, and to an event type it does not process", async () => {
     const id = `msg_${randomUUID()}`;
-    const first = await deliver(UNSIGNED_BODY, { id });
-    const again = await deliver(UNSIGNED_BODY, { id });
-    const other = await deliver(JSON.stringify({ type: "contact.created", data: {} }));
+    const first = await deliver(EVENT_BODY, { id });
+    const again = await deliver(EVENT_BODY, { id });
+    const other = await deliver(JSON.stringify({ type: "email.delivered", data: { to: [] } }));
 
     expect([first.status, again.status, other.status]).toEqual([200, 200, 200]);
   });
 
   it("CONF-HOOKS-006: answers 404 for a provider that is not known", async () => {
-    const response = await deliver(UNSIGNED_BODY, { path: "/api/webhooks/nobody" });
+    const response = await deliver(EVENT_BODY, { path: "/api/webhooks/nobody" });
 
     expect(response.status).toBe(404);
     expect((await response.json()).code).toBe("not_found");

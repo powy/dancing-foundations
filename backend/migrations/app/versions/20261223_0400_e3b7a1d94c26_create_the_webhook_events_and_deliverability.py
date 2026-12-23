@@ -1,7 +1,7 @@
 """create the webhook events and the email deliverability
 
 `webhook_events`: the events a provider sent, one row each, unique per provider and the sender's
-event identifier (ADR-0066); the raw content is kept for a limited time (ADR-0079). The application
+delivery identifier (ADR-0066); the raw content is kept for a limited time (ADR-0079). The application
 role may read, insert and delete rows and write only the instant of processing (ADR-0081): what was
 received is never changed.
 
@@ -30,7 +30,7 @@ def upgrade() -> None:
         "webhook_events",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("provider", sa.Text(), nullable=False),
-        sa.Column("event_id", sa.Text(), nullable=False),
+        sa.Column("delivery_id", sa.Text(), nullable=False),
         sa.Column("event_type", sa.Text(), nullable=False),
         sa.Column("payload", sa.Text(), nullable=False),
         sa.Column(
@@ -42,7 +42,7 @@ def upgrade() -> None:
         sa.Column("processed_at", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_webhook_events")),
         sa.UniqueConstraint(
-            "provider", "event_id", name=op.f("uq_webhook_events_provider_event_id")
+            "provider", "delivery_id", name=op.f("uq_webhook_events_provider_delivery_id")
         ),
     )
     op.create_table(

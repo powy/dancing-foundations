@@ -25,7 +25,7 @@ from app.core.config import Environment, Settings
 from app.core.unit_of_work import unit_of_work
 from app.core.webhook_signature import sign
 from app.main import create_app
-from app.platform.email.api import delete_marks_of_account, undeliverable_mark
+from app.platform.email.api import undeliverable_mark
 from app.platform.webhooks.service import Duplicate, Stored, store_and_queue
 from app.platform.webhooks.tasks import process_event
 
@@ -127,10 +127,10 @@ def test_an_event_is_stored_once_with_one_job_and_a_replay_writes_nothing(
 
     assert count(cloned_database, "webhook_events") == 1
     assert count(cloned_database, "procrastinate_jobs") == 1
-    ((provider, event_id, event_type, payload),) = owner_query(
-        cloned_database, "SELECT provider, event_id, event_type, payload FROM webhook_events"
+    ((provider, delivery_id, event_type, payload),) = owner_query(
+        cloned_database, "SELECT provider, delivery_id, event_type, payload FROM webhook_events"
     )
-    assert (provider, event_id, event_type) == ("resend", "msg_one", "email.bounced")
+    assert (provider, delivery_id, event_type) == ("resend", "msg_one", "email.bounced")
     assert payload == body.decode()
 
 
@@ -275,21 +275,34 @@ def test_a_mark_counts_only_while_the_account_keeps_the_address_it_names(
 
 
 @pytest.mark.req("CASE-HOOKS-008")
-def test_deleting_the_account_deletes_its_mark(
+def test_an_account_being_deleted_is_not_marked(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     address = new_address()
     account_id = create_account(cloned_database, address)
+    owner_query(
+        cloned_database,
+        f"UPDATE accounts SET status = 'being_deleted' WHERE id = '{account_id}'",  # noqa: S608
+    )
     deliver(api, event("email.complained", address, LATER))
-    process_all(cloned_database)
 
-    async def delete() -> None:
-        async with committed(cloned_database) as session:
-            await delete_marks_of_account(session, uuid.UUID(account_id))
-
-    asyncio.run(delete())
-
+    assert process_all(cloned_database) == [True]
     assert marks(cloned_database) == []
+
+
+@pytest.mark.req("CASE-HOOKS-008")
+def test_a_bounce_event_with_a_body_re_serialized_would_not_verify(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    # Compact separators and a `é` escape: `json.dumps(json.loads(body))` writes other bytes.
+    body = (
+        b'{"type":"email.bounced","created_at":"2026-12-21T10:00:00+00:00",'
+        b'"data":{"to":["caf\\u00e9@example.org"],"bounce":{"type":"Permanent"}}}'
+    )
+    assert json.dumps(json.loads(body)).encode() != body
+
+    assert deliver(api, body) == 200
+    assert count(cloned_database, "webhook_events") == 1
 
 
 def test_a_signed_event_that_is_not_the_providers_shape_is_stored_and_ignored(
