@@ -1,7 +1,13 @@
 """What the rest of the application uses of accounts: the sign-up, sign-in, password reset and re-authentication routes (ADR-0003, ADR-0072)."""
 
 from app.platform.accounts.account_routes import router as account_router
+from app.platform.accounts.account_settings import read_settings
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
+from app.platform.accounts.data_export import (
+    ARCHIVE_TYPE,
+    GENERATE_DATA_EXPORT,
+    GenerateDataExportArguments,
+)
 from app.platform.accounts.deletion import (
     DELETE_ACCOUNT,
     DeleteAccountArguments,
@@ -9,6 +15,16 @@ from app.platform.accounts.deletion import (
 )
 from app.platform.accounts.deletion_routes import router as deletion_router
 from app.platform.accounts.email_change_routes import router as email_change_router
+from app.platform.accounts.export_data import (
+    AccountExport,
+    account_may_be_exported,
+    read_account_for_export,
+)
+from app.platform.accounts.export_routes import router as export_router
+from app.platform.accounts.inactivity_emails import (
+    InactivityWarningEmail,
+    queue_inactivity_warning,
+)
 from app.platform.accounts.oidc.adapter import OidcAdapter
 from app.platform.accounts.oidc.adapter import create_adapter as create_oidc_adapter
 from app.platform.accounts.oidc_routes import router as oidc_router
@@ -26,18 +42,28 @@ from app.platform.accounts.sign_out_everywhere_routes import router as sign_out_
 from app.platform.accounts.terms import record_acceptance
 
 __all__ = [
+    "ARCHIVE_TYPE",
+    "AccountExport",
     "DELETE_ACCOUNT",
     "DeleteAccountArguments",
+    "GENERATE_DATA_EXPORT",
+    "InactivityWarningEmail",
+    "GenerateDataExportArguments",
     "EmailContext",
     "OutboxEmails",
+    "account_may_be_exported",
     "account_router",
     "delete_account_data",
     "deletion_router",
     "OidcAdapter",
     "create_oidc_adapter",
     "create_profile",
+    "queue_inactivity_warning",
+    "read_account_for_export",
+    "read_settings",
     "record_acceptance",
     "email_change_router",
+    "export_router",
     "oidc_router",
     "reauthentication_router",
     "require_recent_authentication",

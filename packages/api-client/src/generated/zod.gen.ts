@@ -107,6 +107,16 @@ export const zEmailChangeRequest = z.object({
 });
 
 /**
+ * ExportResponse
+ */
+export const zExportResponse = z.object({
+    expires_at: z.iso.datetime().nullable(),
+    requested_at: z.iso.datetime(),
+    size_bytes: z.int().nullable(),
+    state: z.enum(['generating', 'ready'])
+});
+
+/**
  * FieldError
  *
  * One field in error, as the body lists it.
@@ -698,6 +708,21 @@ export const zValidationFailedProblem = z.object({
 export const zAccountGetResponse = zAccountResponse;
 
 export const zAccountDeleteBody = zAccountDeletionRequest;
+
+/**
+ * Where the export stands.
+ */
+export const zAccountExportGetResponse = zExportResponse;
+
+/**
+ * The export is being generated.
+ */
+export const zAccountExportRequestResponse = zExportResponse;
+
+/**
+ * The archive, always as an attachment.
+ */
+export const zAccountExportDownloadResponse = z.string();
 
 /**
  * The settings and their version.

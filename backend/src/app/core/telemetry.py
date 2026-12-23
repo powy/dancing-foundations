@@ -4,7 +4,7 @@ ADR-0050. Importing the application starts nothing: `create_app` marks the appli
 instrumentation, which uses the API's no-op providers, and the lifespan calls
 `start_telemetry`, which installs the SDK's. Without an OTLP endpoint no exporter exists, so
 nothing leaves the process; the standard `OTEL_*` variables configure the rest (endpoint,
-headers, sampler), read by the SDK and the exporters.
+headers), read by the SDK and the exporters; the sampler comes from the settings.
 
 Spans never hold a secret: an incoming request's span records the route template and no
 address or query; SQL statements carry placeholders, never bound values.
@@ -12,7 +12,7 @@ address or query; SQL statements carry placeholders, never bound values.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import override
+from typing import assert_never, override
 
 from fastapi import FastAPI
 from opentelemetry import metrics, trace
@@ -25,6 +25,13 @@ from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetr
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.sampling import (
+    ALWAYS_OFF,
+    ALWAYS_ON,
+    ParentBased,
+    Sampler,
+    TraceIdRatioBased,
+)
 from opentelemetry.trace import Span, Status
 from opentelemetry.util.types import AttributeValue
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -66,6 +73,26 @@ def exports_metrics(settings: Settings) -> bool:
     return bool(
         settings.otel_exporter_otlp_endpoint or settings.otel_exporter_otlp_metrics_endpoint
     )
+
+
+def build_sampler(settings: Settings) -> Sampler:
+    """The sampler the settings name; the default records every trace."""
+    ratio = settings.otel_traces_sampler_arg
+    match settings.otel_traces_sampler:
+        case "always_on":
+            return ALWAYS_ON
+        case "always_off":
+            return ALWAYS_OFF
+        case "traceidratio":
+            return TraceIdRatioBased(ratio)
+        case "parentbased_always_off":
+            return ParentBased(ALWAYS_OFF)
+        case "parentbased_traceidratio":
+            return ParentBased(TraceIdRatioBased(ratio))
+        case "parentbased_always_on":
+            return ParentBased(ALWAYS_ON)
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 def span_processors(settings: Settings) -> tuple[SpanProcessor, ...]:
@@ -115,6 +142,15 @@ def _without_message(attributes: Mapping[str, AttributeValue] | None) -> dict[st
     return kept
 
 
+def build_tracer_provider(settings: Settings, resource: Resource) -> TracerProvider:
+    """A tracer provider with the settings' sampler, the scrubber first, then the exporters."""
+    tracer_provider = TracerProvider(resource=resource, sampler=build_sampler(settings))
+    tracer_provider.add_span_processor(MessageScrubber())
+    for processor in span_processors(settings):
+        tracer_provider.add_span_processor(processor)
+    return tracer_provider
+
+
 # The OpenTelemetry providers are global to the process and can be set once: a second start
 # returns the first. The module state is that fact, not a cache.
 _started: Telemetry | None = None
@@ -129,10 +165,7 @@ def start_telemetry(settings: Settings) -> Telemetry:
     if _started is not None:
         return _started
     resource = Resource.create({"service.name": settings.otel_service_name})
-    tracer_provider = TracerProvider(resource=resource)
-    tracer_provider.add_span_processor(MessageScrubber())
-    for processor in span_processors(settings):
-        tracer_provider.add_span_processor(processor)
+    tracer_provider = build_tracer_provider(settings, resource)
     meter_provider = MeterProvider(resource=resource, metric_readers=metric_readers(settings))
     trace.set_tracer_provider(tracer_provider)
     metrics.set_meter_provider(meter_provider)

@@ -92,7 +92,7 @@ function expectRefused(response: Response, base: string): void {
 }
 
 describe("starting a sign-in through the provider", () => {
-  it("CONF-AUTH-035: answers the provider's address with a binding cookie, and each start is its own", async () => {
+  it("CONF-AUTH-045: answers the provider's address with a binding cookie, and each start is its own", async () => {
     const first = await start();
     const second = await start();
 
@@ -124,7 +124,7 @@ describe("starting a sign-in through the provider", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("CONF-AUTH-036: refuses a start that is not from the application's own origin, and a re-authentication with no session", async () => {
+  it("CONF-AUTH-046: refuses a start that is not from the application's own origin, and a re-authentication with no session", async () => {
     const base = providerProcess("main");
 
     const forged = await call(base, "/api/auth/oidc/sign-in", { method: "POST" });
@@ -144,7 +144,7 @@ describe("starting a sign-in through the provider", () => {
 });
 
 describe("the return from the provider", () => {
-  it("CONF-AUTH-037: of a subject no account holds, signs nobody in and answers a redirect with no reason", async () => {
+  it("CONF-AUTH-047: of a subject no account holds, signs nobody in and answers a redirect with no reason", async () => {
     // The provider announces `ada@example.org` as verified: an account that has that address must
     // not be found by it, so the account is made first, and seen to work.
     const ada = await signUpAccount("ada@example.org");
@@ -159,7 +159,7 @@ describe("the return from the provider", () => {
     expect(await response.text()).toBe("");
   });
 
-  it("CONF-AUTH-038: refuses a return that does not come from the browser that started it, and leaves the exchange for that browser", async () => {
+  it("CONF-AUTH-048: refuses a return that does not come from the browser that started it, and leaves the exchange for that browser", async () => {
     const started = await start();
     const other = await start();
     const query = await atProvider(started);
@@ -176,7 +176,7 @@ describe("the return from the provider", () => {
     expect(bindingCleared(own)).toBe(true);
   });
 
-  it("CONF-AUTH-038: refuses a return whose state is unknown, absent or not ours, and a return of a used exchange", async () => {
+  it("CONF-AUTH-048: refuses a return whose state is unknown, absent or not ours, and a return of a used exchange", async () => {
     const started = await start();
     const query = await atProvider(started);
     const forged = new URLSearchParams({ code: "a-code", state: "A".repeat(43) }).toString();
@@ -195,7 +195,7 @@ describe("the return from the provider", () => {
     expect(bindingCleared(replayed)).toBe(false);
   });
 
-  it("CONF-AUTH-038: refuses a return the provider made an error of, and uses the exchange up", async () => {
+  it("CONF-AUTH-048: refuses a return the provider made an error of, and uses the exchange up", async () => {
     const started = await start();
     const state = started.authorizationUrl.searchParams.get("state") as string;
     const query = new URLSearchParams({ error: "access_denied", state }).toString();
@@ -207,7 +207,7 @@ describe("the return from the provider", () => {
   });
 
   for (const provider of ["wrong-audience", "wrong-issuer", "expired"] as const) {
-    it(`CONF-AUTH-039: refuses an identity token that is ${provider.replace("-", " ")}, as it refuses any other return`, async () => {
+    it(`CONF-AUTH-049: refuses an identity token that is ${provider.replace("-", " ")}, as it refuses any other return`, async () => {
       const started = await start(provider);
       const query = await atProvider(started);
 
