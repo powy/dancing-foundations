@@ -37,6 +37,12 @@ ALTER TABLE ONLY public.credentials
 ALTER TABLE ONLY public.credentials
     ADD CONSTRAINT pk_credentials PRIMARY KEY (sign_in_method_id);
 
+ALTER TABLE ONLY public.email_deliverability
+    ADD CONSTRAINT fk_email_deliverability_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.email_deliverability
+    ADD CONSTRAINT pk_email_deliverability PRIMARY KEY (account_id);
+
 ALTER TABLE ONLY public.email_outbox
     ADD CONSTRAINT pk_email_outbox PRIMARY KEY (id);
 
@@ -171,6 +177,12 @@ ALTER TABLE ONLY public.terms_acceptances
 
 ALTER TABLE ONLY public.terms_acceptances
     ADD CONSTRAINT pk_terms_acceptances PRIMARY KEY (account_id, version);
+
+ALTER TABLE ONLY public.webhook_events
+    ADD CONSTRAINT pk_webhook_events PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.webhook_events
+    ADD CONSTRAINT uq_webhook_events_provider_event_id UNIQUE (provider, event_id);
 
 CREATE FUNCTION public.audit_events_set_recorded_at() RETURNS trigger
     LANGUAGE plpgsql
@@ -421,6 +433,14 @@ CREATE TABLE public.credentials (
     CONSTRAINT ck_credentials_hash_is_argon2id CHECK ((password_hash ~~ '$argon2id$%'::text))
 );
 
+CREATE TABLE public.email_deliverability (
+    account_id uuid NOT NULL,
+    address text NOT NULL,
+    reason text NOT NULL,
+    marked_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_email_deliverability_reason_known CHECK ((reason = ANY (ARRAY['bounced'::text, 'complained'::text, 'suppressed'::text])))
+);
+
 CREATE TABLE public.email_outbox (
     id uuid NOT NULL,
     recipient text NOT NULL,
@@ -611,6 +631,16 @@ CREATE TABLE public.terms_acceptances (
     CONSTRAINT ck_terms_acceptances_version_not_empty CHECK ((version <> ''::text))
 );
 
+CREATE TABLE public.webhook_events (
+    id uuid NOT NULL,
+    provider text NOT NULL,
+    event_id text NOT NULL,
+    event_type text NOT NULL,
+    payload text NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    processed_at timestamp with time zone
+);
+
 CREATE TRIGGER audit_events_recorded_at BEFORE INSERT ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.audit_events_set_recorded_at();
 
 CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
@@ -645,6 +675,8 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.sign_in_methods TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.terms_acceptances TO app_user;
 
+GRANT SELECT,INSERT,DELETE ON TABLE public.webhook_events TO app_user;
+
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.account_settings TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_factors TO app_user;
@@ -652,6 +684,8 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_factors TO app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_tokens TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credentials TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.email_deliverability TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.oidc_exchanges TO app_user;
 
@@ -676,6 +710,8 @@ GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(processed_at) ON TABLE public.webhook_events TO app_user;
 
 GRANT UPDATE(response_body) ON TABLE public.idempotency_keys TO app_user;
 

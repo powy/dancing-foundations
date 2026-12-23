@@ -33,6 +33,7 @@ from app.features.items import router as items_router
 from app.platform.accounts import api as accounts
 from app.platform.files import api as files
 from app.platform.organizations import api as organizations
+from app.platform.webhooks import api as webhooks
 from app.workflows.organization_cleanups import ORGANIZATION_CLEANUPS
 
 
@@ -131,6 +132,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(organizations.activity_router)
     application.include_router(files.router)
     application.include_router(files.storage_router)
+    application.include_router(webhooks.router)
     application.include_router(items_router.router)
     application.include_router(items_attachment_routes.router)
     # What the features hold for an organization, deleted before the organization (C11): the

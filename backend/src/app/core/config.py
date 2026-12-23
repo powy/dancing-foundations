@@ -42,6 +42,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.flags import FLAGS, resolve_enabled_flags
+from app.core.webhook_signature import decode_webhook_secret
 
 MIN_RATE_LIMIT_SECRET_LENGTH = 16
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
@@ -142,6 +143,10 @@ class Settings(BaseSettings):
     email_resend_api_key: Annotated[SecretStr | None, Field(repr=False)] = None
     email_resend_base_url: str = "https://api.resend.com"
     email_resend_timeout_seconds: Annotated[float, Field(gt=0, le=60.0)] = 10.0
+    # The signing secrets of the provider's delivery events (ADR-0066), separated by commas so a
+    # secret can be rotated with both accepted for a while. Unset, the route of the provider's
+    # events answers `404`. Never logged.
+    email_resend_webhook_secrets: Annotated[SecretStr | None, Field(repr=False)] = None
 
     # Argon2id (ADR-0019): OWASP's minimum configuration until the benchmark on the target machine
     # says otherwise. The memory budget, divided by the memory of one hash and by the number of
@@ -482,6 +487,36 @@ class Settings(BaseSettings):
             message = "in production APP_EMAIL_RESEND_BASE_URL must be an https address"
             raise ValueError(message)
         return self
+
+    @model_validator(mode="after")
+    def _webhook_secrets_are_in_the_providers_format(self) -> Self:
+        # A secret that cannot sign anything would make every event a `401` with no hint why.
+        if self.email_resend_webhook_secrets is not None:
+            try:
+                keys = self.email_resend_webhook_secret_keys()
+            except ValueError:
+                keys = ()
+            if not keys:
+                message = (
+                    "APP_EMAIL_RESEND_WEBHOOK_SECRETS must be one or more secrets of the form "
+                    "whsec_<base64>, separated by commas"
+                )
+                raise ValueError(message) from None
+        return self
+
+    def email_resend_webhook_secret_keys(self) -> tuple[bytes, ...]:
+        """The keys of the signing secrets, decoded; empty when none is set.
+
+        Raises `ValueError` for a value that is not `whsec_` followed by base64.
+        """
+        if self.email_resend_webhook_secrets is None:
+            return ()
+        values = [
+            part.strip()
+            for part in self.email_resend_webhook_secrets.get_secret_value().split(",")
+            if part.strip()
+        ]
+        return tuple(decode_webhook_secret(value) for value in values)
 
     @model_validator(mode="after")
     def _shutdown_fits_the_grace_period(self) -> Self:

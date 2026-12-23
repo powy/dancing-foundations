@@ -59,6 +59,7 @@ from app.platform.audit.api import (
     account_actor,
     record_event,
 )
+from app.platform.email.api import delete_marks_of_account
 from app.platform.files.api import delete_files_of_account
 from app.platform.idempotency.api import delete_keys_of_account
 from app.platform.organizations.api import (
@@ -188,6 +189,8 @@ async def _finalize(
     async with unit_of_work(engine) as session:
         now = utc_now()
         await delete_account_data(session, arguments.account_id)
+        # The mark of an undeliverable address holds the address itself (ADR-0041).
+        await delete_marks_of_account(session, arguments.account_id)
         outcome = await finalize_account_deletion(
             session,
             emails,

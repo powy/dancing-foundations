@@ -183,6 +183,7 @@ def test_the_frontend_is_not_in_the_api_schema(served: TestClient) -> None:
         "/api/orgs/{organization_id}/members/{account_id}",
         "/api/orgs/{organization_id}/leave",
         "/api/orgs/{organization_id}/delete",
+        "/api/webhooks/{provider}",
         "/api/orgs/{organization_id}/activity",
         "/api/orgs/{organization_id}/files",
         "/api/orgs/{organization_id}/files/{file_id}",

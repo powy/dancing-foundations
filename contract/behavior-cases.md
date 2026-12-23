@@ -290,6 +290,19 @@ The upload of a file is two steps and a third that is always allowed, and a down
 - `CASE-FILES-012`: Detaching a file removes its link and marks the file `deleting` in one transaction, so both are undone together, and the deletion task then removes the object. Deleting an item does the same for every attachment. Source: ADR-0059. Not black-box: it needs the file's state and the storage under the API.
 - `CASE-FILES-013`: The database refuses a link whose file belongs to another organization than its item, and a second link for one file; deleting an organization deletes the links before its items and files. Source: ADR-0044, C11. Not black-box: it needs the database's own refusals.
 
+## Webhooks received
+
+The route `POST /api/webhooks/{provider}` receives a provider's events (ADR-0066). It has no session and no CSRF proof: the signature of the raw body is the proof, in the Standard Webhooks scheme (an identifier, a timestamp and `v1,` signatures in the headers `svix-id`, `svix-timestamp` and `svix-signature`, or the same three with the prefix `webhook-`). The route answers `404` while the provider's signing secrets are not set (`contract/settings.md`), and the suite runs with one set.
+
+- `CONF-HOOKS-001`: A correctly signed event of a type the application processes is answered `200` with `{"received": true}`, with no session cookie and no CSRF header. Source: ADR-0066 rules 1, 3.
+- `CONF-HOOKS-002`: An event with no signature, a signature of another body, or a signature made with another secret is answered `401` with the code `unauthenticated`, and nothing of the reason. Source: ADR-0066 rule 2.
+- `CONF-HOOKS-003`: A correctly signed event whose timestamp is more than five minutes before or after the receiving instant is answered `401`. Source: ADR-0066 rule 2.
+- `CASE-HOOKS-004`: An event is stored once per provider and event identifier, and its processing job is written in the same transaction as its row: a replayed event is processed once, and a transaction that rolls back leaves neither the row nor the job. Source: ADR-0066 rules 3, 4, ADR-0052. Not black-box: it needs the rows and the job queue, which the suite never reads (CTR-D15).
+- `CONF-HOOKS-005`: An event sent again with the same identifier is answered `200`, as is an event of a type the application does not process. Source: ADR-0066 rules 4, 6.
+- `CONF-HOOKS-006`: A provider the application does not know is answered `404` with the code `not_found`. Source: ADR-0066 rule 1.
+- `CONF-HOOKS-007`: A body over 256 KiB is answered `413` with the code `payload_too_large` before its signature is checked. Source: ADR-0066 rule 3.
+- `CASE-HOOKS-008`: A permanent bounce, a complaint or a suppression marks the address of the account that uses it undeliverable, with the reason and the event's own instant; a temporary bounce and the other event types mark nothing; an older event never overwrites a newer mark; the mark counts only while the account's address is still the one it names; and the account's deletion deletes it. Source: ADR-0041, ADR-0066 rule 5. Not black-box: the mark has no route yet, so only the database shows it.
+
 ## Values private to a backend
 
 These values exist, but their content is not part of the contract: a client never reads, builds or compares them for anything but equality, and two backends may write them differently. Only the behavior around them is contract, in the lines of the other sections.

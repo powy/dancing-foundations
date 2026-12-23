@@ -693,6 +693,15 @@ export const zValidationFailedProblem = z.object({
 });
 
 /**
+ * WebhookReceipt
+ *
+ * The answer to a delivery: it was received, whether or not it changed anything.
+ */
+export const zWebhookReceipt = z.object({
+    received: z.boolean().optional().default(true)
+});
+
+/**
  * The account.
  */
 export const zAccountGetResponse = zAccountResponse;
@@ -1090,6 +1099,15 @@ export const zOrganizationMemberUpdatePath = z.object({
  * The member with the role it holds now.
  */
 export const zOrganizationMemberUpdateResponse = zMemberResponse;
+
+export const zWebhooksReceivePath = z.object({
+    provider: z.string().max(64)
+});
+
+/**
+ * The delivery was received.
+ */
+export const zWebhooksReceiveResponse = zWebhookReceipt;
 
 /**
  * Successful Response

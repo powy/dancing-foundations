@@ -1311,6 +1311,18 @@ export type ValidationFailedProblem = {
     type: '/problems/validation-failed';
 };
 
+/**
+ * WebhookReceipt
+ *
+ * The answer to a delivery: it was received, whether or not it changed anything.
+ */
+export type WebhookReceipt = {
+    /**
+     * Received
+     */
+    received?: boolean;
+};
+
 export type AccountGetData = {
     body?: never;
     path?: never;
@@ -3260,6 +3272,48 @@ export type OrganizationMemberUpdateResponses = {
 };
 
 export type OrganizationMemberUpdateResponse = OrganizationMemberUpdateResponses[keyof OrganizationMemberUpdateResponses];
+
+export type WebhooksReceiveData = {
+    body?: never;
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/webhooks/{provider}';
+};
+
+export type WebhooksReceiveErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Payload too large
+     */
+    413: PayloadTooLargeProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type WebhooksReceiveError = WebhooksReceiveErrors[keyof WebhooksReceiveErrors];
+
+export type WebhooksReceiveResponses = {
+    /**
+     * The delivery was received.
+     */
+    200: WebhookReceipt;
+};
+
+export type WebhooksReceiveResponse = WebhooksReceiveResponses[keyof WebhooksReceiveResponses];
 
 export type HealthLivenessData = {
     body?: never;
