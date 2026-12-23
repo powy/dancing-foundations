@@ -98,6 +98,15 @@ class SignUpCompleteRequest(BaseModel):
     terms_version: Annotated[str, Field(max_length=64)]
 
 
+class ProviderSignUpCompleteRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    # The `token` of the link's fragment, which the page reads and sends here (ADR-0050).
+    token: Annotated[str, Field(max_length=TOKEN_FIELD_LENGTH)]
+    # The version of the terms the person was shown and accepted (C09).
+    terms_version: Annotated[str, Field(max_length=64)]
+
+
 class AccountCreated(BaseModel):
     model_config = ConfigDict(frozen=True)
 

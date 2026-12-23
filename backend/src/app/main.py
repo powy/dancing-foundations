@@ -120,6 +120,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(accounts.router)
     application.include_router(accounts.sign_in_router)
     application.include_router(accounts.oidc_router)
+    application.include_router(accounts.oidc_sign_up_router)
     application.include_router(accounts.reset_router)
     application.include_router(accounts.reauthentication_router)
     application.include_router(accounts.email_change_router)
