@@ -228,7 +228,7 @@ def test_a_flood_of_offered_signatures_costs_one_hash_per_key_or_nothing(
         return real(*arguments)  # type: ignore[arg-type]
 
     monkeypatch.setattr(module, "sign", counting)
-    flood = " ".join(["v1,AAAA"] * 200)
+    flood = " ".join(["v1,AAAA"] * 400)
 
     # Within the header's size: the 10 first are read, the body is hashed once per key.
     assert verify([KEY, OTHER_KEY], headers(flood[:2000]), BODY, NOW) == SignatureRefused()

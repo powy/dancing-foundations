@@ -201,7 +201,9 @@ describe("a request that has a session", () => {
     Object.keys(methods)
       .filter((method) => !["get", "head", "options"].includes(method))
       .map((method) => ({ path, method: method.toUpperCase() })),
-  );
+  )
+    // A provider's events carry their signature in place of the proof of origin (CONF-HOOKS-002).
+    .filter(({ path }) => !path.startsWith("/api/webhooks/"));
 
   it("CONF-AUTH-022: every route that changes state refuses a session without the proof of origin", async () => {
     const account = await signUpAccount();
