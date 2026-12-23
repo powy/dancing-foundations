@@ -94,6 +94,19 @@ def test_the_task_interface_alone_registers_the_upkeep_tasks() -> None:
     assert result.stdout.strip() == str(sorted(UPKEEP_TASKS + PURGE_TASKS))
 
 
+def test_the_worker_registers_the_task_that_processes_the_webhook_events() -> None:
+    # A fresh process: only what the worker itself imports counts, not this file's imports.
+    code = (
+        "from app import worker; from app.platform.tasks.queue import app;"
+        " print('platform.webhooks.process_event' in app.tasks)"
+    )
+    result = subprocess.run(  # noqa: S603 - the command is built in this file
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+
+    assert result.stdout.strip() == "True"
+
+
 def test_each_periodic_task_has_a_queueing_lock_and_a_valid_schedule() -> None:
     assert set(periodic_tasks()) == (
         set(UPKEEP_TASKS) | set(FILE_TASKS) | set(ACCOUNT_TASKS) | set(PURGE_TASKS)

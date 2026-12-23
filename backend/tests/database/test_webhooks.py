@@ -27,10 +27,8 @@ from app.core.webhook_signature import sign
 from app.main import create_app
 from app.platform.email.api import undeliverable_mark
 from app.platform.tasks.api import TaskRun
-from app.platform.tasks.queue import app as queue_app
 from app.platform.webhooks.service import Duplicate, Stored, store_and_queue
 from app.platform.webhooks.tasks import (
-    PROCESS_WEBHOOK_EVENT,
     ProcessWebhookEventArguments,
     process_event,
     run_process_event,
@@ -157,7 +155,6 @@ def test_the_task_body_applies_the_event_its_job_names(
     monkeypatch.setenv("APP_DATABASE_URL", cloned_database.application_url)
     ((arguments,),) = owner_query(cloned_database, "SELECT args FROM procrastinate_jobs")
 
-    task = queue_app.tasks["platform.webhooks.process_event"]
     asyncio.run(
         run_process_event(
             ProcessWebhookEventArguments.model_validate(arguments),
@@ -165,7 +162,6 @@ def test_the_task_body_applies_the_event_its_job_names(
         )
     )
 
-    assert task.name == PROCESS_WEBHOOK_EVENT.name
     assert marks(cloned_database) == [(address, "complained", LATER)]
 
 
@@ -193,6 +189,18 @@ def test_the_last_failed_attempt_is_reported_with_the_events_identifier_only(
     (message,) = errors_of(TaskRun(attempt=5, is_last_attempt=True))
     assert str(event_id) in message
     assert address not in message
+
+    async def aborted(*_: object) -> bool:
+        raise asyncio.CancelledError
+
+    # An abort by a worker that stops ends the job as well: it is reported the same way.
+    monkeypatch.setattr("app.platform.webhooks.tasks.process_event", aborted)
+    caplog.clear()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(run_process_event(arguments, TaskRun(attempt=5, is_last_attempt=True)))
+    assert [str(event_id) in r.getMessage() for r in caplog.records if r.levelname == "ERROR"] == [
+        True
+    ]
 
 
 @pytest.mark.req("CASE-HOOKS-004")

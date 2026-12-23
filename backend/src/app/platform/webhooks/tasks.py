@@ -5,6 +5,7 @@ Idempotent: an event already processed does nothing, and the event's effects and
 applies it whole. The job carries the event's identifier only; the content stays in the table.
 """
 
+import asyncio
 import logging
 import uuid
 
@@ -66,11 +67,12 @@ async def run_process_event(arguments: ProcessWebhookEventArguments, run: TaskRu
     engine = create_database_engine(load_settings())
     try:
         applied = await process_event(engine, arguments.event_id)
-    except Exception:
-        # Nothing retries the event after this: say which one, which the list of failed jobs does
-        # not (ADR-0079). The worker logs the raised error itself, with its traceback.
+    except Exception, asyncio.CancelledError:
+        # Nothing retries the event after its last attempt, failed or aborted by a worker that
+        # stops: say which one, which the list of failed jobs does not (ADR-0079). The worker
+        # logs the raised error itself, with its traceback.
         if run.is_last_attempt:
-            message = "webhook event %s was given up: every attempt failed"
+            message = "webhook event %s was given up: its last attempt did not end"
             logger.error(message, arguments.event_id)  # noqa: TRY400 - logged by the worker
         raise
     finally:
