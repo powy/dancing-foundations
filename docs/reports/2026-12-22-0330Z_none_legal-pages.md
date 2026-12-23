@@ -25,6 +25,6 @@ The items above marked as not built, plus the terms page showing no version or d
 `mise run lint`, `mise run typecheck`, `mise run test:web`; `mise run e2e` for the smoke test; `mise run dev:web` and open `/legal/notice`.
 
 ## Verification
-- `mise run test:web`: 12 new tests in `features/legal/legal.test.tsx`, all passing; lint and typecheck pass; `ci-check.sh` result below.
+- `mise run test:web`: 18 new tests in `features/legal/legal.test.tsx` (19 after the branch review added the blocked-storage case of the banner), all passing; lint and typecheck pass.
 - Red-test gate: the arbiter asked for an end-to-end cookie and storage check and for the footer to be proved from a non-legal page; both were added. Its other notes (link order, copy coupling) were left.
 - Review: the correctness reviewer found an incomplete cookie list and a wrong language-cookie lifetime (fixed), a future-dated stored choice and blocked storage (fixed); the other points are listed above. The design reviewer's nits were applied except the footer link list and the privacy-policy wording (listed above).
