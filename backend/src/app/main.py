@@ -126,6 +126,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(accounts.settings_router)
     application.include_router(accounts.account_router)
     application.include_router(accounts.deletion_router)
+    application.include_router(accounts.export_router)
     application.include_router(organizations.router)
     application.include_router(organizations.invitation_router)
     application.include_router(organizations.activity_router)

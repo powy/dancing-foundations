@@ -18,11 +18,12 @@ from dataclasses import dataclass
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.retention import ORPHAN_OBJECT_GRACE, PENDING_UPLOAD_DELAY
+from app.core.retention import EXPORT_RETENTION, ORPHAN_OBJECT_GRACE, PENDING_UPLOAD_DELAY
 from app.core.storage import FileStorage
-from app.platform.files.models import DELETING, PENDING, READY
+from app.platform.files.models import DELETING, EXPORT, PENDING, READY
 from app.platform.files.service import (
     MarkedFile,
+    expire_ready_account_files,
     expire_stale_pending,
     keys_with_rows,
     postpone_marked,
@@ -64,6 +65,28 @@ async def cleanup_stale_uploads(
         async with session_factory() as session, session.begin():
             marked = await expire_stale_pending(
                 session, created_before=now - delay, now=now, limit=BATCH_SIZE
+            )
+        total += marked
+        if marked < BATCH_SIZE:
+            break
+    return total
+
+
+async def expire_exports(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    now: dt.datetime,
+    retention: dt.timedelta = EXPORT_RETENTION,
+) -> int:
+    """Mark the data exports made ready more than `retention` ago as `deleting`; return how many.
+
+    The download refuses an expired export by its own check; this only reclaims the space.
+    """
+    total = 0
+    for _ in range(MAX_BATCHES):
+        async with session_factory() as session, session.begin():
+            marked = await expire_ready_account_files(
+                session, purpose=EXPORT, ready_before=now - retention, now=now, limit=BATCH_SIZE
             )
         total += marked
         if marked < BATCH_SIZE:
