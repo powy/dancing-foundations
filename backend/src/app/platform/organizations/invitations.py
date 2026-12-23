@@ -9,7 +9,8 @@ open one past its time is expired: that is decided here, at each read, whatever 
 
 The operations that change who may enter an organization take its row lock first, then the
 other locks (ADR-0069): a removal or a demotion of the sender, and an acceptance, run one after
-the other, so an invitation never outlives its sender's right to invite (C11, point 7).
+the other, so an invitation never outlives its sender's right to invite (C11, point 7). An
+invitation is not usable either while its sender's account is not active, whoever closed it.
 """
 
 import datetime as dt
@@ -18,6 +19,8 @@ from dataclasses import dataclass
 
 from foundation_auth.account_view import read_account_view
 from foundation_auth.emails import normalize_email
+from foundation_auth.sign_up import ACTIVE
+from foundation_auth.tables import accounts
 from foundation_auth.tokens import IssuedToken, hash_token, issue_token
 from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -60,7 +63,7 @@ class AlreadyInvited:
 @dataclass(frozen=True)
 class InvitationNotUsable:
     """No invitation can be used for this: unknown, expired, revoked, accepted, or its sender may
-    no longer invite. Nothing was written, and nothing says which."""
+    no longer invite or has an account that is not active. Nothing was written, and nothing says which."""
 
 
 @dataclass(frozen=True)
@@ -233,8 +236,8 @@ async def organization_of_link(session: AsyncSession, token: str) -> uuid.UUID |
 async def _usable_invitation(
     session: AsyncSession, token: str, now: dt.datetime, *, lock: bool
 ) -> tuple[Invitation, str] | None:
-    """The open, unexpired invitation of `token` and its organization's name, if its sender may
-    still invite with this role; `None` otherwise (C11, point 7)."""
+    """The open, unexpired invitation of `token` and its organization's name, if its sender's
+    account is active and may still invite with this role; `None` otherwise (C11, point 7)."""
     token_hash = hash_token(token)
     if token_hash is None:
         return None
@@ -254,13 +257,21 @@ async def _usable_invitation(
     if row is None or row.name is None:
         return None
     invitation = row[0]
-    sender_statement = select(Membership.role).where(
-        Membership.organization_id == invitation.organization_id,
-        Membership.account_id == invitation.invited_by,
+    sender_statement = (
+        select(Membership.role)
+        .join(accounts, accounts.c.id == Membership.account_id)
+        .where(
+            Membership.organization_id == invitation.organization_id,
+            Membership.account_id == invitation.invited_by,
+            accounts.c.status == ACTIVE,
+        )
     )
     if lock:
         # A removal or a demotion of the sender waits for this transaction, or is seen by it.
-        sender_statement = sender_statement.with_for_update(read=True)
+        # The account is read without a lock: a block locks the account, then the invitations, so
+        # locking them here in the other order could deadlock. The invitation's lock, already
+        # held, is what puts a block and an acceptance one after the other.
+        sender_statement = sender_statement.with_for_update(read=True, of=Membership)
     sender_role = await session.scalar(sender_statement)
     if sender_role is None or not can(
         sender_role, Action.INVITATION_MANAGE, target_role=invitation.role
