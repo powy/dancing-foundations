@@ -635,7 +635,7 @@ def test_the_last_attempt_of_a_failing_task_gives_the_export_up_with_the_error_r
 
 
 @pytest.mark.req("CASE-AUTH-037")
-def test_an_aborted_task_gives_the_export_up_as_interrupted_whatever_the_attempt(
+def test_an_aborted_last_attempt_gives_the_export_up_as_interrupted(
     api: TestClient,
     cloned_database: ClonedDatabase,
     storage_folder: Path,
@@ -659,12 +659,45 @@ def test_an_aborted_task_gives_the_export_up_as_interrupted_whatever_the_attempt
         "app.workflows.data_export.create_database_engine", lambda _: engine_for(cloned_database)
     )
 
-    # An aborted job is not retried: even an early attempt gives the export up, and the
-    # cancellation still reaches the worker.
+    # No retry follows an aborted last attempt: it gives the export up, and the cancellation
+    # still reaches the worker.
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(generate_data_export(arguments, TaskRun(1, is_last_attempt=False)))
+        asyncio.run(generate_data_export(arguments, TaskRun(5, is_last_attempt=True)))
 
     assert export_state(cloned_database, person.account_id) == ["deleting"]
     ((_, _, operation, details),) = events_of(cloned_database, "export.failed")
     assert json.loads(str(details)) == {"reason": "interrupted"}
     assert operation == events_of(cloned_database, "export.requested")[0][2]
+
+
+@pytest.mark.req("CASE-AUTH-037")
+def test_an_aborted_attempt_that_will_be_retried_leaves_the_export_pending(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    storage_folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.platform.tasks.api import TaskRun
+    from app.workflows.data_export import generate_data_export
+
+    person = Person(cloned_database, api)
+    api.post(EXPORT)
+    arguments = arguments_of(cloned_database, person.account_id)
+    settings = task_settings(cloned_database, storage_folder)
+    monkeypatch.setattr("app.workflows.data_export.load_settings", lambda: settings)
+
+    async def aborted(*_: object, **__: object) -> None:
+        # What the worker's abort does to the task at its next await (ADR-0080).
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr("app.workflows.data_export.build_archive", aborted)
+    monkeypatch.setattr(
+        "app.workflows.data_export.create_database_engine", lambda _: engine_for(cloned_database)
+    )
+
+    # The queue retries an aborted job while attempts remain (ADR-0211), so it has not given up.
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(generate_data_export(arguments, TaskRun(1, is_last_attempt=False)))
+
+    assert export_state(cloned_database, person.account_id) == ["pending"]
+    assert events_of(cloned_database, "export.failed") == []
