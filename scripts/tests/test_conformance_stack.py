@@ -8,6 +8,7 @@ settings from `contract/conformance.env`, and runs the suite in a container on i
 
 import json
 import re
+import subprocess
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,6 +21,10 @@ from workflows import read_workflow
 
 OVERRIDE_FILE = "infra/e2e/conformance.yml"
 ENVIRONMENT_FILE = "contract/conformance.env"
+ENGINE_SOCKET = "/var/run/docker.sock"
+# The processes of the start-up cases: in a profile, made by `create` and started by the suite.
+REFUSED_PROCESSES = ("api-unmigrated", "api-behind", "api-other-project")
+CONTROL_PROCESS = "api-refusals-control"
 IMPORT = re.compile(r"""(?:from|import)\s+["']([^"']+)["']""")
 # Cases listed and not yet tested: 003 to 008 need a route that reads a body; 012 needs a route
 # that fails on purpose, which no backend has.
@@ -29,6 +34,24 @@ ALLOWED_PACKAGES = {"vitest", "vitest/config", "ajv/dist/2020.js", "@app/api-cli
 
 class ConformanceStack(Stack):
     files = (COMPOSE_FILE, MAIL_FILE, OVERRIDE_FILE)
+
+    def __init__(self, repository_root: Path) -> None:
+        super().__init__(repository_root)
+        # The suite signals and reads processes of the stack through the engine's socket
+        # (`conformance/process/`): its group lets the suite's account open it.
+        socket = Path(self.environment.get("CONFORMANCE_ENGINE_SOCKET_HOST", ENGINE_SOCKET))
+        self.environment["DOCKER_GID"] = str(socket.stat().st_gid) if socket.exists() else "0"
+
+    def compose(self, *arguments: str, **options: Any) -> subprocess.CompletedProcess[str]:
+        # The profile of the start-up cases holds containers `down` must remove too.
+        if arguments and arguments[0] == "down":
+            arguments = ("--profile", "process", *arguments)
+        return super().compose(*arguments, **options)
+
+    def prepare_refused_processes(self) -> None:
+        """Make the three databases a start is refused on, and the processes started on them."""
+        self.compose("run", "--rm", "prepare-refusals", capture=False)
+        self.compose("create", *REFUSED_PROCESSES, CONTROL_PROCESS, capture=False)
 
 
 @pytest.fixture
@@ -115,6 +138,42 @@ def test_the_stack_has_a_second_process_and_a_process_for_each_issuer_of_the_pro
         key = "CONFORMANCE_" + name.removeprefix("api-").upper().replace("-", "_") + "_URL"
         assert environment[key] == f"https://localhost:{port}"
     assert services["oidc"]["environment"] == {"JSON_CONFIG_PATH": "/config/config.json"}
+
+
+@pytest.mark.req("CTR-R30")
+def test_the_stack_has_a_process_to_stop_and_a_process_for_each_refused_start(
+    override: dict[str, Any],
+) -> None:
+    services = override["services"]
+    suite = services["conformance"]
+
+    # The process the shutdown cases stop: a drain the suite is told, and no proxy in front.
+    drain = services["api-stop"]["environment"]["APP_SHUTDOWN_DRAIN_SECONDS"]
+    assert suite["environment"]["CONFORMANCE_STOP_DRAIN_SECONDS"] == drain
+    assert suite["environment"]["CONFORMANCE_STOP_URL"] == "http://api-stop:8000"
+    assert suite["depends_on"]["api-stop"] == {"condition": "service_healthy"}
+    # The suite signals and reads containers through the engine's socket, by the stack's name.
+    assert any(volume.endswith(":/var/run/docker.sock") for volume in suite["volumes"])
+    assert suite["environment"]["CONFORMANCE_STACK_NAME"].startswith("${E2E_PROJECT_NAME")
+    # One process for each refused start, each on a database of its own, in the profile that
+    # keeps the stack's wait from seeing a process that ends on purpose.
+    for name in REFUSED_PROCESSES:
+        assert services[name]["profiles"] == ["process"], name
+        assert services[name]["restart"] == "no", name
+    urls = {
+        services[name]["environment"]["APP_DATABASE_URL"].rsplit("/", 1)[1]
+        for name in REFUSED_PROCESSES
+    }
+    assert urls == {"unmigrated", "behind", "other_project"}
+    # The control: in the same profile, on a fourth database of the same server, with the same
+    # role, and with the image's health check, which its case waits for.
+    control = services[CONTROL_PROCESS]
+    assert control["profiles"] == ["process"]
+    assert control["restart"] == "no"
+    assert "healthcheck" not in control
+    control_url = control["environment"]["APP_DATABASE_URL"]
+    refused_url = services[REFUSED_PROCESSES[0]]["environment"]["APP_DATABASE_URL"]
+    assert control_url.rsplit("/", 1) == [refused_url.rsplit("/", 1)[0], "control"]
 
 
 @pytest.mark.req("CTR-R24")
@@ -213,6 +272,7 @@ def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[Con
     running.compose("down", "--volumes", "--remove-orphans", check=False)
     try:
         running.compose("up", "--detach", "--wait", capture=False)
+        running.prepare_refused_processes()
         yield running
     finally:
         if request.session.testsfailed:

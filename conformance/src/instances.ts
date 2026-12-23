@@ -44,3 +44,9 @@ export function proofFor(base: string): { Origin: string; "X-CSRF-Protection": s
 export async function call(base: string, path: string, init: RequestInit = {}): Promise<Response> {
   return validatingFetch(new URL(path, base), { redirect: "manual", ...init });
 }
+
+/**
+ * The process the shutdown cases stop (`conformance/process/`): it is not behind the proxy, so its
+ * own address is the one that refuses connections once it stops.
+ */
+export const stoppedProcess = (): string => addressOf("CONFORMANCE_STOP_URL");
