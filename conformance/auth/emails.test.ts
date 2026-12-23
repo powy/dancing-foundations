@@ -19,7 +19,7 @@ const RESET_SUBJECT = "Reset your password for %(application)s";
 
 describe("the sign-up email", () => {
   for (const language of ["en", "fr"]) {
-    it(`CONF-AUTH-031: goes to the normalized address in ${language}, with the subject of its catalog and a link of the contract`, async () => {
+    it(`CONF-AUTH-041: goes to the normalized address in ${language}, with the subject of its catalog and a link of the contract`, async () => {
       const address = newAddress();
 
       await authSignUp({
@@ -33,7 +33,7 @@ describe("the sign-up email", () => {
     });
   }
 
-  it("CONF-AUTH-031: is in English when no language is asked", async () => {
+  it("CONF-AUTH-041: is in English when no language is asked", async () => {
     const address = newAddress();
 
     await authSignUp({ body: { email: address }, headers: proofHeaders() });
@@ -41,7 +41,7 @@ describe("the sign-up email", () => {
     expect((await mailWithLink(address, "signUp")).subject).toBe(subjectIn("en", SIGN_UP_SUBJECT));
   });
 
-  it("CONF-AUTH-031: tells an address that has an account so, with no link, and not as a sign-up email", async () => {
+  it("CONF-AUTH-041: tells an address that has an account so, with no link, and not as a sign-up email", async () => {
     const account = await signUpAccount();
     await waitForMail(account.email, 1);
 
@@ -58,7 +58,7 @@ describe("the sign-up email", () => {
 
 describe("the password reset email", () => {
   for (const language of ["en", "fr"]) {
-    it(`CONF-AUTH-032: goes to the account's address in ${language}, with the subject of its catalog and a link of the contract`, async () => {
+    it(`CONF-AUTH-042: goes to the account's address in ${language}, with the subject of its catalog and a link of the contract`, async () => {
       const account = await signUpAccount();
 
       await authPasswordReset({
@@ -72,7 +72,7 @@ describe("the password reset email", () => {
     });
   }
 
-  it("CONF-AUTH-032: sends nothing to an address that has no account", async () => {
+  it("CONF-AUTH-042: sends nothing to an address that has no account", async () => {
     const address = newAddress();
     const account = await signUpAccount();
 

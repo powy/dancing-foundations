@@ -29,7 +29,7 @@ function tagged(vector: Vector, tag: string): { submitted: string; normalized: s
 }
 
 describe("the normalized form of an address", () => {
-  it("CONF-AUTH-030: refuses what the vectors refuse, and an address the application cannot send to, naming the field", async () => {
+  it("CONF-AUTH-040: refuses what the vectors refuse, and an address the application cannot send to, naming the field", async () => {
     const refused = vectors.filter(
       (entry) => entry.normalized === null || entry.sendable === false,
     );
@@ -47,7 +47,7 @@ describe("the normalized form of an address", () => {
     }
   });
 
-  it("CONF-AUTH-030: sends the sign-up email to the normalized address and to no other", async () => {
+  it("CONF-AUTH-040: sends the sign-up email to the normalized address and to no other", async () => {
     for (const vector of vectors.filter((entry) => entry.sendable === true)) {
       const tag = `v${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}-`;
       const { submitted, normalized } = tagged(vector, tag);
@@ -65,7 +65,7 @@ describe("the normalized form of an address", () => {
     }
   });
 
-  it("CONF-AUTH-030: stores the normalized address, and signs in with any spelling of it", async () => {
+  it("CONF-AUTH-040: stores the normalized address, and signs in with any spelling of it", async () => {
     const tag = `s${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}-`;
     const submitted = ` ${tag}Ada.Lovelace+News@Example.ORG　`;
     const normalized = `${tag}ada.lovelace+news@example.org`;

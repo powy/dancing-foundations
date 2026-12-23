@@ -42,7 +42,7 @@ const COUNTING_TIMEOUT = 20_000 + 15_500;
 
 describe("limits across two processes", () => {
   it(
-    "CONF-AUTH-033: counts the failed sign-ins of one email made to both processes together",
+    "CONF-AUTH-043: counts the failed sign-ins of one email made to both processes together",
     async () => {
       await startInFreshWindow();
       const email = newAddress();
@@ -66,7 +66,7 @@ describe("limits across two processes", () => {
   );
 
   it(
-    "CONF-AUTH-033: leaves another email alone on both processes",
+    "CONF-AUTH-043: leaves another email alone on both processes",
     async () => {
       await startInFreshWindow();
       const used = newAddress();
@@ -83,7 +83,7 @@ describe("limits across two processes", () => {
   );
 
   it(
-    "CONF-AUTH-034: counts the sign-up requests of one email made to both processes together, answering all alike",
+    "CONF-AUTH-044: counts the sign-up requests of one email made to both processes together, answering all alike",
     async () => {
       await startInFreshWindow();
       const email = newAddress();
