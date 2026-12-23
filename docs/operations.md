@@ -72,7 +72,16 @@ A blocked account is refused by every service that reads an account (sign-in, se
 
 **Nobody can reach an organization.** `organizations members ID` shows its owners and their account statuses. Making a member an owner needs a role change by an owner: when there is none left, this is a repair procedure for the project's maintainers, not a command yet (see below).
 
-**Before the first deployment.** `python -m app.check_configuration` with the production settings and `python -m app.storage_check`; then `python -m app.diagnostics` after the first migration.
+**Before the first deployment.** `python -m app.check_configuration` with the production settings and `python -m app.storage_check`; then `python -m app.diagnostics` after the first migration. Then turn on the nightly security scan (next section).
+
+## The nightly security scan
+
+`.github/workflows/nightly-scan.yml` scans the dependencies and the production image of `main` each night, with the commands and the exception files of the pull requests' checks, so an advisory published after the last merge is seen (ADR-0078). It is switched off until the first deployment: before it, the alerts would reach nobody.
+
+- **Turn it on:** in the repository's settings, under Secrets and variables, Actions, Variables, create the variable `NIGHTLY_SCAN` with the value `on` (or `gh variable set NIGHTLY_SCAN --body on`). Then start it once by hand (`gh workflow run nightly-scan.yml`) and read the run. Deleting the variable turns it off.
+- **What it does:** when a scan fails, it opens the issue "Nightly security scan: current findings", or rewrites it when it is open. The issue shows the end of what the scan printed, a finding or the error of a scanner that broke. When both scans pass, it closes the issue.
+- **What to do with a finding:** the same as on a pull request, which the finding blocks too: update or replace the dependency, or add a dated exception (`osv-scanner.toml`, `.trivyignore`).
+- **What it does not see:** it builds the image from `main`, and does not read the image that runs in production, which can be older (ADR-0078, point 5). On a public repository, GitHub stops scheduled workflows after 60 days without activity; the Actions page starts them again.
 
 ## Not built yet
 

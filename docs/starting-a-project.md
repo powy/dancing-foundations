@@ -46,6 +46,6 @@ Removing a part means removing, in general: its folders, its tables with their e
 | The French draft translation | Yes | The translation mechanism stays (ADR-0076) |
 | Webhooks | Yes | For a project that receives none (ADR-0066) |
 | The merge queue | Yes | A choice of tooling (ADR-0037) |
-| CodeQL | Yes, and necessarily on a private repository without GitHub Code Security | `.github/workflows/codeql.yml`, `.github/rulesets/main-code-scanning.json`, `scripts/tests/test_codeql_workflow.py`, the line `check-success = CodeQL` of `.mergify.yml` (if that line stays, no pull request ever enters the queue), and their names in `test_ci_workflow.py` (the one job with its own permissions) and `test_merge_rules.py` (the ruleset files, and the check the queue waits for) (ADR-0095) |
+| CodeQL | Yes, and necessarily on a private repository without GitHub Code Security | `.github/workflows/codeql.yml`, `.github/rulesets/main-code-scanning.json`, `scripts/tests/test_codeql_workflow.py`, the line `check-success = CodeQL` of `.mergify.yml` (if that line stays, no pull request ever enters the queue), and their names in `test_ci_workflow.py` (the jobs with their own permissions) and `test_merge_rules.py` (the ruleset files, and the check the queue waits for) (ADR-0095) |
 | Organizations | No | Every table and route is built on them (ADR-0044); a project that never shows them hides the selector (ADR-0054) |
 | The authentication package | No | Accounts, sessions and sign-in depend on it (ADR-0046) |
