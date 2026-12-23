@@ -28,7 +28,12 @@ from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.current_session import session_token_of
-from app.core.problem_codes import INCORRECT_PASSWORD, UNAUTHENTICATED
+from app.core.problem_codes import (
+    INCORRECT_PASSWORD,
+    SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
+    UNAUTHENTICATED,
+)
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.request_id import current_request_id
@@ -54,7 +59,9 @@ class ReauthenticationRequest(BaseModel):
     response_class=Response,
     responses={
         204: {"description": "The password is right: the session's proof of identity is recent."},
-        **problem_responses(UNAUTHENTICATED, INCORRECT_PASSWORD),
+        **problem_responses(
+            UNAUTHENTICATED, INCORRECT_PASSWORD, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE
+        ),
     },
 )
 async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Response:
