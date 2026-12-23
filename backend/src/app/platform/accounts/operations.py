@@ -102,9 +102,11 @@ Outcome = Done | NoSuchAccount | WrongStatus
 DeletionOutcome = Done | NoSuchAccount | WrongStatus | OwnsTeamOrganizations | NoPublicUrl
 
 
-async def _summary(session: AsyncSession, row: Row[Any] | None) -> AccountSummary | None:
-    view = None if row is None else await read_account_view(session, row.id)
-    if row is None or view is None:
+async def _read_summary(session: AsyncSession, row: Row[Any] | None) -> AccountSummary | None:
+    if row is None:
+        return None
+    view = await read_account_view(session, row.id)
+    if view is None:
         return None
     return AccountSummary(
         id=row.id,
@@ -118,7 +120,7 @@ async def _summary(session: AsyncSession, row: Row[Any] | None) -> AccountSummar
 
 async def find_account_by_id(session: AsyncSession, account_id: uuid.UUID) -> AccountSummary | None:
     row = (await session.execute(select(accounts).where(accounts.c.id == account_id))).first()
-    return await _summary(session, row)
+    return await _read_summary(session, row)
 
 
 async def find_account_by_email(session: AsyncSession, address: str) -> AccountSummary | None:
@@ -127,7 +129,7 @@ async def find_account_by_email(session: AsyncSession, address: str) -> AccountS
     if normalized is None:
         return None
     row = (await session.execute(select(accounts).where(accounts.c.email == normalized))).first()
-    return await _summary(session, row)
+    return await _read_summary(session, row)
 
 
 async def _record(  # noqa: PLR0913 - one event: the action, who, whom, when and the link
