@@ -38,8 +38,6 @@ from app.platform.accounts.sign_in_routes import MAX_PASSWORD_LENGTH, NO_STORE
 
 logger = logging.getLogger(__name__)
 
-# No release flag, like sign-in: a session needs an account, and only sign-up (behind `sign_up`)
-# makes one.
 router = api_router()
 
 

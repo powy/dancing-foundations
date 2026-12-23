@@ -136,6 +136,16 @@ description = "Run the conformance suite against the production image on the end
 depends = ["build:image", "web:install"]
 run = "uv run --locked --directory scripts pytest -m conformance -s"
 
+# The fuzzing run (ADR-0124, kind C): Schemathesis, from its container, sends generated requests built from
+# `contract/openapi.json` to the conformance stack and checks two things on every answer: no server error, and a
+# status and body the document declares. It is never part of `lint`, `test` or CI's required check: the job
+# `fuzzing` of `.github/workflows/fuzzing.yml` runs it nightly and on changes to `contract/`. It fails when it
+# finds something; its JUnit report is in `fuzzing-reports/`.
+[tasks."fuzz:api"]
+description = "Fuzz the API document against the production image on the conformance stack (needs Docker; non-blocking in CI)"
+depends = ["build:image"]
+run = "uv run --locked --directory scripts pytest -m fuzzing -s"
+
 # Vite serves the frontend with hot reload, on `WEB_PORT` (5173 by default); a busy port is an error.
 [tasks."dev:web"]
 description = "Run the frontend with hot reload"
@@ -214,7 +224,7 @@ run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "$
 [tasks."dev:api"]
 description = "Run the API with reload"
 # The plain session cookie: development runs on `http://localhost`, where WebKit refuses a `Secure` one (ADR-0018).
-env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false", FLAG_SIGN_UP = "true" }
+env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false" }
 run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
 
 # The worker (ADR-0080, ADR-0035): the same checks as the API at start, then the jobs of the queue.

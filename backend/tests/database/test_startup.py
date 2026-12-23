@@ -53,7 +53,7 @@ def test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision(
     change(
         cloned_database,
         "UPDATE alembic_version SET version_num = 'from_a_later_release' "
-        "WHERE version_num = 'a4c8e1f6b039'",
+        "WHERE version_num = 'e1b7c3a95d28'",
     )
 
     with caplog.at_level(logging.WARNING, logger="app.core.startup"):
@@ -74,7 +74,7 @@ def test_a_database_behind_the_code_refuses_to_start(cloned_database: ClonedData
 def test_a_database_with_only_the_package_series_behind_refuses_to_start(
     cloned_database: ClonedDatabase,
 ) -> None:
-    change(cloned_database, "DELETE FROM alembic_version WHERE version_num = 'b6d1e8f20a37'")
+    change(cloned_database, "DELETE FROM alembic_version WHERE version_num = 'd7f3b0a15e29'")
 
     with pytest.raises(StartupRefusedError, match="behind the code for the series 'auth'"):
         with TestClient(create_app(settings_for(cloned_database.application_url))):
@@ -85,7 +85,7 @@ def test_a_database_with_only_the_application_series_behind_refuses_to_start(
     cloned_database: ClonedDatabase,
 ) -> None:
     # Whatever the application's head is: the package's series keeps its row.
-    change(cloned_database, "DELETE FROM alembic_version WHERE version_num <> 'b6d1e8f20a37'")
+    change(cloned_database, "DELETE FROM alembic_version WHERE version_num <> 'd7f3b0a15e29'")
 
     with pytest.raises(StartupRefusedError, match="behind the code for the series 'app'"):
         with TestClient(create_app(settings_for(cloned_database.application_url))):
@@ -106,7 +106,7 @@ def test_another_projects_database_refuses_to_start_even_when_it_looks_ahead(
     change(
         cloned_database,
         "UPDATE alembic_version SET version_num = 'from_the_other_project' "
-        "WHERE version_num = 'a4c8e1f6b039'",
+        "WHERE version_num = 'e1b7c3a95d28'",
     )
     change(cloned_database, "UPDATE project_identity SET name = 'other-project'")
 

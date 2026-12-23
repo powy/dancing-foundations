@@ -12,19 +12,26 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthRouteImport } from './routes/health'
+import { Route as InviteRouteImport } from './routes/invite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
 import { Route as AccountProfileRouteImport } from './routes/account/profile'
 import { Route as AccountSignInMethodsRouteImport } from './routes/account/sign-in-methods'
+import { Route as LegalCookiesRouteImport } from './routes/legal/cookies'
+import { Route as LegalNoticeRouteImport } from './routes/legal/notice'
+import { Route as LegalPrivacyRouteImport } from './routes/legal/privacy'
+import { Route as LegalTermsRouteImport } from './routes/legal/terms'
 import { Route as ONewRouteImport } from './routes/o/new'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
+import { Route as SignupProviderRouteImport } from './routes/signup/provider'
 import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
 import { Route as OOrganizationIdItemsIndexRouteImport } from './routes/o/$organizationId/items/index'
 import { Route as OOrganizationIdItemsItemIdRouteImport } from './routes/o/$organizationId/items/$itemId'
 import { Route as OOrganizationIdItemsNewRouteImport } from './routes/o/$organizationId/items/new'
 import { Route as OOrganizationIdSettingsActivityRouteImport } from './routes/o/$organizationId/settings_.activity'
+import { Route as OOrganizationIdSettingsMembersRouteImport } from './routes/o/$organizationId/settings_.members'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,6 +46,11 @@ const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
 const HealthRoute = HealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteRoute = InviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -66,6 +78,26 @@ const AccountSignInMethodsRoute = AccountSignInMethodsRouteImport.update({
   path: '/account/sign-in-methods',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LegalCookiesRoute = LegalCookiesRouteImport.update({
+  id: '/legal/cookies',
+  path: '/legal/cookies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalNoticeRoute = LegalNoticeRouteImport.update({
+  id: '/legal/notice',
+  path: '/legal/notice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
+  id: '/legal/privacy',
+  path: '/legal/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalTermsRoute = LegalTermsRouteImport.update({
+  id: '/legal/terms',
+  path: '/legal/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ONewRoute = ONewRouteImport.update({
   id: '/o/new',
   path: '/o/new',
@@ -79,6 +111,11 @@ const SignupIndexRoute = SignupIndexRouteImport.update({
 const SignupCompleteRoute = SignupCompleteRouteImport.update({
   id: '/signup/complete',
   path: '/signup/complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupProviderRoute = SignupProviderRouteImport.update({
+  id: '/signup/provider',
+  path: '/signup/provider',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OOrganizationIdSettingsRoute = OOrganizationIdSettingsRouteImport.update({
@@ -109,41 +146,61 @@ const OOrganizationIdSettingsActivityRoute =
     path: '/o/$organizationId/settings/activity',
     getParentRoute: () => rootRouteImport,
   } as any)
+const OOrganizationIdSettingsMembersRoute =
+  OOrganizationIdSettingsMembersRouteImport.update({
+    id: '/o/$organizationId/settings_/members',
+    path: '/o/$organizationId/settings/members',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/notice': typeof LegalNoticeRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
+  '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
+  '/o/$organizationId/settings/members': typeof OOrganizationIdSettingsMembersRoute
   '/o/$organizationId/items/': typeof OOrganizationIdItemsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/notice': typeof LegalNoticeRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
+  '/signup/provider': typeof SignupProviderRoute
   '/signup': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
+  '/o/$organizationId/settings/members': typeof OOrganizationIdSettingsMembersRoute
   '/o/$organizationId/items': typeof OOrganizationIdItemsIndexRoute
 }
 export interface FileRoutesById {
@@ -151,18 +208,25 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/notice': typeof LegalNoticeRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/terms': typeof LegalTermsRoute
   '/o/new': typeof ONewRoute
   '/signup/complete': typeof SignupCompleteRoute
+  '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings_/activity': typeof OOrganizationIdSettingsActivityRoute
+  '/o/$organizationId/settings_/members': typeof OOrganizationIdSettingsMembersRoute
   '/o/$organizationId/items/': typeof OOrganizationIdItemsIndexRoute
 }
 export interface FileRouteTypes {
@@ -171,54 +235,75 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/invite'
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/legal/cookies'
+    | '/legal/notice'
+    | '/legal/privacy'
+    | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
+    | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
+    | '/o/$organizationId/settings/members'
     | '/o/$organizationId/items/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/invite'
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/legal/cookies'
+    | '/legal/notice'
+    | '/legal/privacy'
+    | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
+    | '/signup/provider'
     | '/signup'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
+    | '/o/$organizationId/settings/members'
     | '/o/$organizationId/items'
   id:
     | '__root__'
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/invite'
     | '/reset-password'
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
     | '/account/sign-in-methods'
+    | '/legal/cookies'
+    | '/legal/notice'
+    | '/legal/privacy'
+    | '/legal/terms'
     | '/o/new'
     | '/signup/complete'
+    | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings_/activity'
+    | '/o/$organizationId/settings_/members'
     | '/o/$organizationId/items/'
   fileRoutesById: FileRoutesById
 }
@@ -226,18 +311,25 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HealthRoute: typeof HealthRoute
+  InviteRoute: typeof InviteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignOutRoute: typeof SignOutRoute
   AccountProfileRoute: typeof AccountProfileRoute
   AccountSignInMethodsRoute: typeof AccountSignInMethodsRoute
+  LegalCookiesRoute: typeof LegalCookiesRoute
+  LegalNoticeRoute: typeof LegalNoticeRoute
+  LegalPrivacyRoute: typeof LegalPrivacyRoute
+  LegalTermsRoute: typeof LegalTermsRoute
   ONewRoute: typeof ONewRoute
   SignupCompleteRoute: typeof SignupCompleteRoute
+  SignupProviderRoute: typeof SignupProviderRoute
   SignupIndexRoute: typeof SignupIndexRoute
   OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
   OOrganizationIdItemsItemIdRoute: typeof OOrganizationIdItemsItemIdRoute
   OOrganizationIdItemsNewRoute: typeof OOrganizationIdItemsNewRoute
   OOrganizationIdSettingsActivityRoute: typeof OOrganizationIdSettingsActivityRoute
+  OOrganizationIdSettingsMembersRoute: typeof OOrganizationIdSettingsMembersRoute
   OOrganizationIdItemsIndexRoute: typeof OOrganizationIdItemsIndexRoute
 }
 
@@ -262,6 +354,13 @@ declare module '@tanstack/react-router' {
       path: '/health'
       fullPath: '/health'
       preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite': {
+      id: '/invite'
+      path: '/invite'
+      fullPath: '/invite'
+      preLoaderRoute: typeof InviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -299,6 +398,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountSignInMethodsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/legal/cookies': {
+      id: '/legal/cookies'
+      path: '/legal/cookies'
+      fullPath: '/legal/cookies'
+      preLoaderRoute: typeof LegalCookiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/notice': {
+      id: '/legal/notice'
+      path: '/legal/notice'
+      fullPath: '/legal/notice'
+      preLoaderRoute: typeof LegalNoticeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/privacy': {
+      id: '/legal/privacy'
+      path: '/legal/privacy'
+      fullPath: '/legal/privacy'
+      preLoaderRoute: typeof LegalPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/terms': {
+      id: '/legal/terms'
+      path: '/legal/terms'
+      fullPath: '/legal/terms'
+      preLoaderRoute: typeof LegalTermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/o/new': {
       id: '/o/new'
       path: '/o/new'
@@ -318,6 +445,13 @@ declare module '@tanstack/react-router' {
       path: '/signup/complete'
       fullPath: '/signup/complete'
       preLoaderRoute: typeof SignupCompleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup/provider': {
+      id: '/signup/provider'
+      path: '/signup/provider'
+      fullPath: '/signup/provider'
+      preLoaderRoute: typeof SignupProviderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/o/$organizationId/settings': {
@@ -355,6 +489,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OOrganizationIdSettingsActivityRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/o/$organizationId/settings_/members': {
+      id: '/o/$organizationId/settings_/members'
+      path: '/o/$organizationId/settings/members'
+      fullPath: '/o/$organizationId/settings/members'
+      preLoaderRoute: typeof OOrganizationIdSettingsMembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -362,18 +503,25 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   HealthRoute: HealthRoute,
+  InviteRoute: InviteRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignOutRoute: SignOutRoute,
   AccountProfileRoute: AccountProfileRoute,
   AccountSignInMethodsRoute: AccountSignInMethodsRoute,
+  LegalCookiesRoute: LegalCookiesRoute,
+  LegalNoticeRoute: LegalNoticeRoute,
+  LegalPrivacyRoute: LegalPrivacyRoute,
+  LegalTermsRoute: LegalTermsRoute,
   ONewRoute: ONewRoute,
   SignupCompleteRoute: SignupCompleteRoute,
+  SignupProviderRoute: SignupProviderRoute,
   SignupIndexRoute: SignupIndexRoute,
   OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
   OOrganizationIdItemsItemIdRoute: OOrganizationIdItemsItemIdRoute,
   OOrganizationIdItemsNewRoute: OOrganizationIdItemsNewRoute,
   OOrganizationIdSettingsActivityRoute: OOrganizationIdSettingsActivityRoute,
+  OOrganizationIdSettingsMembersRoute: OOrganizationIdSettingsMembersRoute,
   OOrganizationIdItemsIndexRoute: OOrganizationIdItemsIndexRoute,
 }
 export const routeTree = rootRouteImport

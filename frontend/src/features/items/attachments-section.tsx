@@ -22,6 +22,7 @@ type Attached =
   | { kind: "attached" }
   | { kind: "too_large" }
   | { kind: "type_refused" }
+  | { kind: "limit_reached" }
   | { kind: "not_allowed" }
   | { kind: "gone" };
 
@@ -74,7 +75,15 @@ async function attach(organizationId: string, itemId: string, file: File): Promi
     path: { organization_id: organizationId, item_id: itemId },
     body: { file_id: fileId },
   });
-  return linked.data === undefined ? refusalOf(linked.response?.status) : { kind: "attached" };
+  if (linked.data !== undefined) {
+    return { kind: "attached" };
+  }
+  // The item already carries as many files as the API allows; the file stays unattached and the
+  // cleanup removes it later (ADR-0059).
+  if (linked.response?.status === 409 && linked.error?.code === "attachment_limit_reached") {
+    return { kind: "limit_reached" };
+  }
+  return refusalOf(linked.response?.status);
 }
 
 async function remove(
@@ -245,6 +254,11 @@ export function AttachmentsSection({
       {outcome === "type_refused" && (
         <p role="alert" className="mt-2">
           {m.items_attachment_type_refused()}
+        </p>
+      )}
+      {outcome === "limit_reached" && (
+        <p role="alert" className="mt-2">
+          {m.items_attachment_limit_reached()}
         </p>
       )}
       {(outcome === "not_allowed" || removing.data === "not_allowed") && (

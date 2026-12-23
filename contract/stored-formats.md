@@ -29,6 +29,8 @@ Every email goes to the stored normalized address, never to the submitted text. 
 | `ÉLISE@exemple.fr` (precomposed or `E` plus U+0301) | `élise@exemple.fr` (precomposed) |
 | `ada@@example.org`, `@example.org`, `ada.example.org` | refused |
 
+`contract/auth-vectors.json` holds these as `addresses`: each has the `submitted` text and its `normalized` form (`null` when refused), and a vector that is accepted says whether the application can send an email to it (`sendable`: its normalized form is a plain ASCII address). The package's own test reads every vector; the conformance suite sends those it can observe (`CONF-AUTH-040`).
+
 The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth_tokens_email_is_normalized`: trimmed, lowercase, an `@` after the first character, at most 254 bytes); the unique constraint `uq_accounts_email` makes an address belong to at most one account. An anonymized account (ADR-0072) has the address `deleted-<account id>@invalid`, which is unique and cannot receive mail.
 
 ## Status values
@@ -38,7 +40,7 @@ The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth
 | `accounts.status` | `active`, `blocked`, `being_deleted` |
 | `sessions.transport` | `cookie`, `bearer` |
 | `sessions.aal` | `1`, `2`, `3` (a bigint, as Squawk asks for any integer: the authentication assurance level) |
-| `auth_tokens.purpose` | `sign_up`, `email_change`, `password_reset` |
+| `auth_tokens.purpose` | `sign_up`, `oidc_sign_up`, `email_change`, `password_reset` |
 | `auth_events.actor_type` | `account`, `system` |
 
 A new value is added by a migration that changes the check constraint (`ck_<table>_<column>_known`), with its entry here. `auth_factors.type` is not constrained: a second factor is added without a migration (ADR-0017).
@@ -84,10 +86,11 @@ The token is never stored, logged or returned after the response that issues it.
 | Purpose | `account_id` | `email` | `language` |
 | --- | --- | --- | --- |
 | `sign_up` | empty: no account exists before its address is verified | the address to verify | the interface language of the email, a BCP 47 tag of an enabled language (`en`, `fr`) |
+| `oidc_sign_up` | empty, like `sign_up` | the address the provider announced as verified, to verify with our own link | as `sign_up`; the row also holds the provider's `issuer`, the person's `subject` (which become the account's sign-in method when the link is used) and `browser_hash`, the SHA-256 of a token as above held by the browser that signed in, which must send it when the link is used |
 | `email_change` | the account | the new address | empty |
 | `password_reset` | the account | the account's address | empty |
 
-The database enforces that `account_id` is empty exactly when the purpose is `sign_up`. A pending sign-up holds no password.
+The database enforces that `account_id` is empty exactly when the purpose is `sign_up` or `oidc_sign_up`, and that `issuer`, `subject` and `browser_hash` are set exactly for `oidc_sign_up` (`ck_auth_tokens_provider_matches_purpose`). A pending sign-up holds no password.
 
 ## Exchanges with an identity provider
 
@@ -96,10 +99,10 @@ A row of `oidc_exchanges` is the server-side record of one sign-in or re-authent
 | Column | Value |
 | --- | --- |
 | `state_hash` | The key: the SHA-256 of the 32 bytes of the `state` sent to the browser, which is a token as above (43 characters). Only the hash is stored. |
-| `purpose` | `sign_in` or `reauthenticate` (`ck_oidc_exchanges_purpose_known`). |
+| `purpose` | `sign_in`, `reauthenticate` or `link` (`ck_oidc_exchanges_purpose_known`). |
 | `nonce`, `code_verifier` | Two tokens as above (43 characters each); the verifier is the PKCE verifier of the S256 challenge sent to the provider. |
 | `browser_hash` | The SHA-256 of a token as above that the browser which started the exchange holds in a cookie of its own; a return that does not carry it finds nothing (`ck_oidc_exchanges_browser_hash_is_32_bytes`). |
-| `session_id` | The session a re-authentication starts from, and nothing for a sign-in (`ck_oidc_exchanges_session_matches_purpose`); the row is deleted with the session. |
+| `session_id` | The session a re-authentication or a linking starts from, and nothing for a sign-in (`ck_oidc_exchanges_session_matches_purpose`); the row is deleted with the session. |
 | `created_at`, `expires_at` | The instants of the start and of the expiry, 10 minutes later. |
 | `consumed_at` | Set by the one statement that consumes the row, where it is empty and `expires_at` is ahead; a row that has it is never used again. |
 
@@ -144,14 +147,28 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `organization.renamed` | A name is changed (not when nothing changed) | `organization` | none |
 | `organization.deleted` | A team organization is deleted; not visible to customers | `organization` | none |
 | `membership.invited` | An invitation is sent | `invitation` | `role` |
+| `membership.invitation_resent` | An open invitation is sent again | `invitation` | `role` |
+| `membership.invitation_revoked` | An open invitation is revoked | `invitation` | `role` |
 | `membership.invitation_accepted` | An invitation is accepted | `invitation` | `role` |
 | `membership.role_changed` | A member's role changes (not when it is the role already held) | `account` | `previous_role`, `role` |
 | `membership.removed` | An owner or admin removes a member | `account`, the member removed | `role`, the one held |
 | `membership.left` | A member leaves, or an account being deleted is taken out of an organization | `account`, the member | `role`, the one held |
-| `account.deletion_requested` | A person asked to delete the account and it was blocked; no organization; not visible to customers | `account` | none |
+| `account.deletion_requested` | A person asked to delete the account, or the inactivity task did (actor type `system`, no actor: the account was warned and stayed inactive, C08), and it was blocked; no organization; not visible to customers | `account` | none |
 | `account.deletion_completed` | The task that completes the deletion finished; no organization; not visible to customers; same `operation_id` as the request | `account` | none |
+| `account.deletion_failed` | The task that completes the deletion gave up (its last attempt failed or was aborted); no organization; not visible to customers; same `operation_id` as the request, or as the resumption that gave up; the account stays blocked and is resumed | `account` | none |
+| `export.requested` | A person asked for the export of their data; the organization is their personal one | `account` | none |
+| `export.completed` | The archive was stored and can be downloaded; same `operation_id` as the request | `account` | none |
+| `export.failed` | The archive was not delivered; same `operation_id` as the request, except when the new request that replaces a lost one writes it (`interrupted`), which has none | `account` | `reason`: `too_large`, `access_revoked`, `interrupted` (the task's last attempt was aborted, or it never finished and a new request replaced it) or `error` |
+| `ops.account_blocked` | An operator blocked an active account: its sessions and links were deleted; no organization; not visible to customers | `account` | the operation details |
+| `ops.account_unblocked` | An operator gave a blocked account its sign-in back | `account` | the operation details |
+| `ops.sessions_revoked` | An operator deleted every session of an account | `account` | the operation details |
+| `ops.account_deletion_started` | An operator started an account's deletion (the account is blocked, the task queued); same `operation_id` as the task's completion | `account` | the operation details |
+| `ops.job_retry_requested` | An operator asked the queue to run a failed or stalled job again; written before the engine acts | none | the operation details, `job_id` (a number), `task` |
+| `ops.job_cancel_requested` | An operator asked the queue to cancel a job that had not started; written before the engine acts | none | the operation details, `job_id`, `task` |
 
 `role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
+
+The `ops.*` codes (ADR-0074) are written by the operations command line, with the actor type `operator` and no `actor_id`: who acted is only what the operator declared. The operation details are `operator` (a handle: lowercase letters, digits, dots, dashes and underscores, 1 to 64 characters), `identity` (always `declared`), `environment` (`development`, `test` or `production`) and `reason` (3 to 500 characters, written by the operator, who is told to put no personal data in it). Every `ops.*` event carries an `operation_id`.
 
 ## Authentication events
 
@@ -161,7 +178,7 @@ An event never carries an address, a password, a token or a hash. The codes of t
 
 | Action | When | Allowed `details` fields |
 | --- | --- | --- |
-| `auth.sign_up_completed` | a password was chosen with a valid link and the account was created | none |
+| `auth.sign_up_completed` | a password was chosen with a valid link, or the link of a provider's first arrival was used, and the account was created | none |
 | `auth.sign_in_succeeded` | a sign-in created a session | `method` (`local`, `oidc`) |
 | `auth.sign_in_failed` | a sign-in was refused, whatever the reason | `method` (`local`, `oidc`) |
 | `auth.sign_out` | a session was ended by its owner | none |
@@ -169,9 +186,15 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
 | `auth.reauthenticated` | a session's owner gave the password again, or signed in again at the provider, and the session's `reauthenticated_at` was set | `method` (`local`, `oidc`) |
 | `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, or a provider's return that did not prove it | `method` (`local`, `oidc`) |
+| `auth.sign_in_method_linked` | a signed-in account added the sign-in method of a provider, after a recent proof and a new sign-in at that provider | `method` (`oidc`) |
+| `auth.sign_in_method_link_failed` | a linking was refused: a return that did not prove it, a stale proof, or an identity that an account already holds | `method` (`oidc`) |
 | `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |
 | `auth.email_changed` | the link sent to the new address was used and the account's `email` was replaced | none |
 | `auth.account_deletion_started` | the account became `being_deleted`: its sessions and tokens were deleted | none |
 | `auth.account_deleted` | the package's data of a `being_deleted` account was deleted and its address anonymized | none |
 
 A code is added by the slice that writes it, with its allowed fields, here.
+
+## Activity of an account
+
+`accounts.last_active_at` is the instant of the account's last sign-in, or of the last use of one of its sessions, written at most once a day; it never moves backward. It is empty for an account that nothing has measured yet: the application's daily task dates such an account at its first run, so its inactivity delay starts then. `accounts.inactivity_warned_at` is the instant the account was warned that it would be deleted for inactivity (C08, ADR-0079); it is empty when there was no warning, and any activity empties it, which cancels the deletion. Both are for the inactivity deletion only: they are never shown to a person.

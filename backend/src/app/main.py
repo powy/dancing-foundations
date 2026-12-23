@@ -15,6 +15,7 @@ from app.core.flags import FLAGS, log_flag_state
 from app.core.frontend import create_frontend_router
 from app.core.logs import configure_logging
 from app.core.openapi_names import operation_identifier
+from app.core.private_responses import PrivateResponsesMiddleware
 from app.core.problem_handlers import install_problem_handlers
 from app.core.problem_openapi import install_problem_openapi
 from app.core.readiness import ShutdownFlag
@@ -119,6 +120,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(accounts.router)
     application.include_router(accounts.sign_in_router)
     application.include_router(accounts.oidc_router)
+    application.include_router(accounts.oidc_sign_up_router)
     application.include_router(accounts.reset_router)
     application.include_router(accounts.reauthentication_router)
     application.include_router(accounts.email_change_router)
@@ -126,9 +128,11 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(accounts.settings_router)
     application.include_router(accounts.account_router)
     application.include_router(accounts.deletion_router)
+    application.include_router(accounts.export_router)
     application.include_router(organizations.router)
     application.include_router(organizations.invitation_router)
     application.include_router(organizations.activity_router)
+    application.include_router(organizations.member_list_router)
     application.include_router(files.router)
     application.include_router(files.storage_router)
     application.include_router(items_router.router)
@@ -148,6 +152,7 @@ def create_app(settings: Settings) -> FastAPI:
         )
     # Inside the request context and the security headers, which both apply to a refusal too.
     application.add_middleware(SessionGuardMiddleware, cookie=settings.session_cookie())
+    application.add_middleware(PrivateResponsesMiddleware)
     application.add_middleware(SecurityHeadersMiddleware, documentation_paths=documentation)
     # The request context goes in first and the tracing last, which makes tracing the outer
     # layer: the request's span is open when the identifier is read.

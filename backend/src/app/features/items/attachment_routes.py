@@ -11,14 +11,17 @@ attachment, read after the transaction is closed (ADR-0009, ADR-0058).
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, Request, Response
+from fastapi import Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.clock import format_instant, utc_now
+from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.current_session import NO_STORE
+from app.core.pagination import clamp_page_size, context_hash, decode_cursor, encode_cursor
 from app.core.problem_codes import (
+    ATTACHMENT_LIMIT_REACHED,
     CONFLICT,
     FIELD_INVALID,
     FORBIDDEN,
@@ -32,7 +35,7 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import FieldError, build_problem_response, problem
 from app.core.request_id import current_request_id
 from app.core.storage import FileStorage
-from app.core.unit_of_work import engine_of, unit_of_work
+from app.core.unit_of_work import engine_of
 from app.features.items import attachments
 from app.features.items.attachments import StoredAttachment
 from app.platform.files.api import (
@@ -45,10 +48,10 @@ from app.platform.files.api import (
 )
 from app.platform.organizations.api import (
     Action,
+    Lock,
     OrganizationContext,
     can,
-    find_organization_context,
-    lock_role_for_write,
+    organization_unit_of_work,
     require_organization_context,
 )
 
@@ -57,8 +60,10 @@ router = api_router()
 Instant = Annotated[str, Field(json_schema_extra={"format": "date-time"})]
 Context = Annotated[OrganizationContext, Depends(require_organization_context)]
 Storage = Annotated[FileStorage, Depends(storage_of)]
-_PRIVATE = {"Cache-Control": {"description": "`no-store`.", "schema": {"type": "string"}}}
+_PRIVATE = {"Cache-Control": {"description": "`private, no-store`.", "schema": {"type": "string"}}}
 _BASE = "/api/orgs/{organization_id}/items/{item_id}/attachments"
+# A cursor holds a time, an identifier and its binding: about 260 characters once encoded.
+MAX_CURSOR_LENGTH = 512
 
 
 class ItemAttachmentRequest(BaseModel):
@@ -83,11 +88,28 @@ class ItemAttachmentResponse(BaseModel):
 
 
 class ItemAttachmentList(BaseModel):
-    """The attachments of an item, oldest first."""
+    """A page of the attachments of an item, oldest first, and the cursor of the next page if any."""
 
     model_config = ConfigDict(frozen=True)
 
     attachments: list[ItemAttachmentResponse]
+    next_cursor: str | None
+
+
+class AttachmentListQuery(BaseModel):
+    """The query of the list: the page and its size (ADR-0060)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    cursor: str | None = Field(
+        default=None,
+        max_length=MAX_CURSOR_LENGTH,
+        description="The `next_cursor` of the previous page.",
+    )
+    limit: int | None = Field(
+        default=None,
+        description="The page size: 50 by default, 100 at most; a larger one is capped.",
+    )
 
 
 def _attachment(stored: StoredAttachment) -> ItemAttachmentResponse:
@@ -122,21 +144,44 @@ def _invalid_file() -> Response:
     },
 )
 async def items_list_attachments(
-    item_id: uuid.UUID, request: Request, response: Response, context: Context
+    item_id: uuid.UUID,
+    request: Request,
+    response: Response,
+    context: Context,
+    query: Annotated[AttachmentListQuery, Query()],
 ) -> ItemAttachmentList | Response:
-    async with unit_of_work(engine_of(request)) as session:
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_VIEW):
+    # A cursor is bound to the item it was made for.
+    binding = context_hash("items_list_attachments", str(context.organization_id), str(item_id))
+    size = clamp_page_size(query.limit)
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.ITEM_VIEW):
             return problem(FORBIDDEN, headers=NO_STORE)
-        found = await attachments.list_attachments(session, context.organization_id, item_id)
+        # The cursor is read after the permission: a refused caller learns nothing, not even this.
+        after = None if query.cursor is None else decode_cursor(query.cursor, binding)
+        if query.cursor is not None and after is None:
+            error = FieldError(location=("query", "cursor"), code=FIELD_INVALID.code, params={})
+            return build_problem_response(
+                VALIDATION_FAILED,
+                NoParams(),
+                errors=(error,),
+                request_id=current_request_id.get(),
+                headers=NO_STORE,
+            )
+        found = await attachments.list_attachments(
+            session, context.organization_id, item_id, after, size + 1
+        )
     if isinstance(found, attachments.ItemNotFound):
         return problem(NOT_FOUND, headers=NO_STORE)
+    page = found[:size]
+    more = len(found) > size
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
-    return ItemAttachmentList(attachments=[_attachment(stored) for stored in found])
+    return ItemAttachmentList(
+        attachments=[_attachment(stored) for stored in page],
+        next_cursor=encode_cursor(attachments.position_of(page[-1]), binding) if more else None,
+    )
 
 
 @router.post(
@@ -146,7 +191,14 @@ async def items_list_attachments(
     response_model=ItemAttachmentResponse,
     responses={
         201: {"description": "The file is attached.", "headers": _PRIVATE},
-        **problem_responses(UNAUTHENTICATED, NOT_FOUND, FORBIDDEN, VALIDATION_FAILED, CONFLICT),
+        **problem_responses(
+            UNAUTHENTICATED,
+            NOT_FOUND,
+            FORBIDDEN,
+            VALIDATION_FAILED,
+            CONFLICT,
+            ATTACHMENT_LIMIT_REACHED,
+        ),
     },
 )
 async def items_attach_file(
@@ -156,10 +208,8 @@ async def items_attach_file(
     response: Response,
     context: Context,
 ) -> ItemAttachmentResponse | Response:
-    async with unit_of_work(engine_of(request)) as session:
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    settings: Settings = request.app.state.settings
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_UPDATE):
             return problem(FORBIDDEN, headers=NO_STORE)
         outcome = await attachments.attach(
@@ -169,8 +219,11 @@ async def items_attach_file(
             file_id=body.file_id,
             account_id=context.account_id,
             now=utc_now(),
+            max_attachments=settings.item_attachments_max,
         )
     match outcome:
+        case attachments.AttachmentLimitReached():
+            return problem(ATTACHMENT_LIMIT_REACHED, headers=NO_STORE)
         case attachments.ItemNotFound():
             return problem(NOT_FOUND, headers=NO_STORE)
         case attachments.FileNotAttachable():
@@ -206,13 +259,11 @@ async def items_download_attachment(
     context: Context,
     storage: Storage,
 ) -> Response:
-    async with unit_of_work(engine_of(request)) as session:
-        current = await find_organization_context(
-            session, context.organization_id, context.account_id
-        )
-        if current is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
-        if not can(current.role, Action.ITEM_VIEW):
+    async with organization_unit_of_work(engine_of(request), context, lock=Lock.READ) as (
+        session,
+        role,
+    ):
+        if not can(role, Action.ITEM_VIEW):
             return problem(FORBIDDEN, headers=NO_STORE)
         file_id = await attachments.file_of_attachment(
             session, context.organization_id, item_id, attachment_id
@@ -250,10 +301,7 @@ async def items_download_attachment(
 async def items_delete_attachment(
     item_id: uuid.UUID, attachment_id: uuid.UUID, request: Request, context: Context
 ) -> Response:
-    async with unit_of_work(engine_of(request)) as session:
-        role = await lock_role_for_write(session, context)
-        if role is None:
-            return problem(NOT_FOUND, headers=NO_STORE)
+    async with organization_unit_of_work(engine_of(request), context) as (session, role):
         if not can(role, Action.ITEM_UPDATE):
             return problem(FORBIDDEN, headers=NO_STORE)
         removed = await attachments.detach(

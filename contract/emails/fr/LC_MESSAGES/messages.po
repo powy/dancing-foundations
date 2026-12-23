@@ -16,6 +16,10 @@ msgstr "Confirmez votre adresse e-mail pour %(application)s"
 msgid "Open this link to choose a password and finish creating your account:"
 msgstr "Ouvrez ce lien pour choisir un mot de passe et terminer la création de votre compte :"
 
+#. Sign-up email of a person who comes through a sign-in provider, before the link.
+msgid "Open this link to finish creating your account with your sign-in provider:"
+msgstr "Ouvrez ce lien pour terminer la création de votre compte avec votre fournisseur de connexion :"
+
 #. Sign-up email, after the link.
 msgid "The link can be used once and expires in %(hours)d hours."
 msgstr "Le lien ne peut être utilisé qu'une seule fois et expire dans %(hours)d heures."
@@ -155,3 +159,19 @@ msgstr "Pour créer un nouveau compte, ouvrez ce lien :"
 #. Account deletion confirmation, last paragraph.
 msgid "If you did not ask for this, contact us now."
 msgstr "Si vous n'êtes pas à l'origine de cette demande, contactez-nous dès maintenant."
+
+#. Inactivity warning, subject.
+msgid "Your account at %(application)s will be deleted if you do not sign in"
+msgstr "Votre compte sur %(application)s sera supprimé si vous ne vous connectez pas"
+
+#. Inactivity warning, first paragraph.
+msgid "You have not used your account for a long time. It will be deleted on %(date)s, with the data tied to it, unless you sign in before then. To keep it, open this link and sign in:"
+msgstr "Vous n'avez pas utilisé votre compte depuis longtemps. Il sera supprimé le %(date)s, avec les données qui y sont liées, sauf si vous vous connectez avant cette date. Pour le conserver, ouvrez ce lien et connectez-vous :"
+
+#. Inactivity warning, second paragraph.
+msgid "Signing in before that date cancels the deletion."
+msgstr "Se connecter avant cette date annule la suppression."
+
+#. Inactivity warning, last paragraph.
+msgid "If you no longer need your account, you do not have to do anything."
+msgstr "Si vous n'avez plus besoin de votre compte, vous n'avez rien à faire."
