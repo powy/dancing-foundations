@@ -3,7 +3,7 @@
 `GET /api/account/profile` answers the display name and the version, in the body and in the
 `ETag`. `PATCH /api/account/profile` changes the fields it names (ADR-0062) and needs the version
 it started from in `If-Match` (ADR-0067): `428` without it, `412` when the profile changed since.
-Both need a session, and both answer `401` without one, before any body is read.
+Both need a session, and both answer `401` without one, before the body is validated.
 """
 
 from typing import Annotated, assert_never
