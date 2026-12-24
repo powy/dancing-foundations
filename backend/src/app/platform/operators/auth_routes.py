@@ -10,19 +10,50 @@ codes once. The enrollment opens nothing else: until the last call the operator 
 from typing import Annotated
 
 from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+from foundation_auth.password_policy import password_faults
+from foundation_auth.second_factor import (
+    TotpEncryptionKey,
+    issue_recovery_codes,
+    issue_totp_secret,
+    totp_uri,
+    written_totp_secret,
+)
 from foundation_auth.sessions import (
     SessionCookieSettings,
+    clear_cookie_header,
+    cookie_token,
+    set_cookie_header,
 )
+from foundation_auth.tokens import issue_token
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.form_errors import password_error, refuse_fields
 from app.core.problem_codes import (
     INCORRECT_SECOND_FACTOR,
     INVALID_INVITATION,
     OPERATOR_SESSION_REQUIRED,
 )
 from app.core.problem_openapi import problem_responses
+from app.core.problems import problem
+from app.core.process import password_hashing_of
+from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.operators.enrollment import (
+    ENROLLMENT_LIFETIME,
+    IncorrectCode,
+    InvitationAccepted,
+    InvitationNotUsable,
+    InvitationSecrets,
+    NoEnrollment,
+    OperatorEnrolled,
+    accept_invitation,
+    confirm_authenticator,
+    invitation_is_usable,
+    replace_authenticator,
+)
 
 router = api_router()
 
@@ -73,6 +104,17 @@ def enrollment_cookie(settings: Settings) -> SessionCookieSettings:
     return SessionCookieSettings(name, secure, same_site="Strict")
 
 
+def enrollment_token(request: Request) -> str | None:
+    settings: Settings = request.app.state.settings
+    return cookie_token(request.headers.get("cookie"), enrollment_cookie(settings))
+
+
+def totp_key_of(settings: Settings) -> TotpEncryptionKey:
+    key = settings.operator_totp_key_bytes()
+    assert key is not None  # noqa: S101 - the backoffice does not start without it
+    return TotpEncryptionKey(key)
+
+
 @router.post(
     "/api/operator/auth/invitations/accept",
     operation_id="operator_invitation_accept",
@@ -85,17 +127,56 @@ def enrollment_cookie(settings: Settings) -> SessionCookieSettings:
     },
 )
 async def accept(body: OperatorInvitationAcceptRequest, request: Request) -> Response:
-    raise NotImplementedError
+    settings: Settings = request.app.state.settings
+    # First: a password to choose again must not cost the person their invitation.
+    faults = password_faults(body.password, settings.password_minimum_length)
+    if faults:
+        return refuse_fields(*(password_error(fault) for fault in faults))
+    secrets = InvitationSecrets(body.token, body.enrollment_code)
+    engine = engine_of(request)
+    # First block: only read, so secrets that open nothing cost no hash.
+    async with unit_of_work(engine) as session:
+        usable = await invitation_is_usable(session, secrets, utc_now())
+    if not usable:
+        return problem(INVALID_INVITATION)
+    password_hash = await password_hashing_of(request).hash(body.password)
+
+    enrollment = issue_token()
+    async with unit_of_work(engine) as session:
+        outcome = await accept_invitation(
+            session, secrets, password_hash, enrollment.token_hash, utc_now()
+        )
+    match outcome:
+        case InvitationAccepted():
+            max_age = int(ENROLLMENT_LIFETIME.total_seconds())
+            cookie = set_cookie_header(enrollment_cookie(settings), enrollment.value, max_age)
+            return Response(status_code=204, headers={**NO_STORE, "Set-Cookie": cookie})
+        case InvitationNotUsable():
+            return problem(INVALID_INVITATION)
 
 
 @router.post(
     "/api/operator/auth/factors/totp",
     operation_id="operator_totp_enroll",
     # 401: no enrollment is open: never started, finished, or older than its lifetime.
+    response_model=OperatorAuthenticator,
     responses=problem_responses(OPERATOR_SESSION_REQUIRED),
 )
-async def enroll_totp(request: Request, response: Response) -> OperatorAuthenticator:
-    raise NotImplementedError
+async def enroll_totp(request: Request) -> Response:
+    settings: Settings = request.app.state.settings
+    # The fixed secret of development and tests, when it is set (BKO-D43).
+    secret = settings.operator_fixed_totp_secret_bytes() or issue_totp_secret()
+    async with unit_of_work(engine_of(request)) as session:
+        outcome = await replace_authenticator(
+            session, enrollment_token(request), secret, totp_key_of(settings), utc_now()
+        )
+    if isinstance(outcome, NoEnrollment):
+        return problem(OPERATOR_SESSION_REQUIRED)
+    authenticator = OperatorAuthenticator(
+        secret=written_totp_secret(secret),
+        uri=totp_uri(secret, settings.application_name, outcome.email),
+    )
+    return JSONResponse(authenticator.model_dump(), headers=NO_STORE)
 
 
 @router.post(
@@ -106,4 +187,27 @@ async def enroll_totp(request: Request, response: Response) -> OperatorAuthentic
     responses=problem_responses(OPERATOR_SESSION_REQUIRED, INCORRECT_SECOND_FACTOR),
 )
 async def confirm_totp(body: OperatorAuthenticatorConfirmRequest, request: Request) -> Response:
-    raise NotImplementedError
+    settings: Settings = request.app.state.settings
+    recovery_codes = issue_recovery_codes()
+    async with unit_of_work(engine_of(request)) as session:
+        outcome = await confirm_authenticator(
+            session,
+            enrollment_token(request),
+            body.code,
+            totp_key_of(settings),
+            [code.code_hash for code in recovery_codes],
+            utc_now(),
+        )
+    match outcome:
+        case OperatorEnrolled():
+            shown = OperatorRecoveryCodes(
+                recovery_codes=tuple(code.value for code in recovery_codes)
+            )
+            cleared = clear_cookie_header(enrollment_cookie(settings))
+            return JSONResponse(
+                shown.model_dump(mode="json"), headers={**NO_STORE, "Set-Cookie": cleared}
+            )
+        case NoEnrollment():
+            return problem(OPERATOR_SESSION_REQUIRED)
+        case IncorrectCode():
+            return problem(INCORRECT_SECOND_FACTOR)

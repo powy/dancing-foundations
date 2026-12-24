@@ -7,11 +7,40 @@ confirmed or `ENROLLMENT_LIFETIME` after the acceptance (BKO-D44).
 """
 
 import datetime as dt
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from foundation_auth.second_factor import TotpEncryptionKey
+from foundation_auth.second_factor import (
+    EncryptedTotpSecret,
+    TotpCodeRefused,
+    TotpEncryptionKey,
+    check_totp_code,
+    decrypt_totp_secret,
+    encrypt_totp_secret,
+    hash_enrollment_code,
+)
+from foundation_auth.tokens import hash_token
+from sqlalchemy import ColumnElement, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.identifiers import new_identifier
+from app.platform.audit.api import (
+    ACCESS_OPERATOR_ENROLLED,
+    ACCESS_OPERATOR_INVITATION_ACCEPTED,
+    AuditAction,
+    NoDetails,
+    Target,
+    operator_actor,
+    record_event,
+)
+from app.platform.operators.models import (
+    Operator,
+    OperatorCredential,
+    OperatorFactor,
+    OperatorInvitation,
+    OperatorStatus,
+)
 
 ENROLLMENT_LIFETIME = dt.timedelta(minutes=30)
 
@@ -60,7 +89,10 @@ async def invitation_is_usable(
     session: AsyncSession, secrets: InvitationSecrets, now: dt.datetime
 ) -> bool:
     """Whether both secrets open one usable invitation: read before the password is hashed."""
-    raise NotImplementedError
+    usable = _usable_invitation(secrets, now)
+    if usable is None:
+        return False
+    return await session.scalar(select(OperatorInvitation.id).where(*usable)) is not None
 
 
 async def accept_invitation(
@@ -70,8 +102,28 @@ async def accept_invitation(
     enrollment_token_hash: bytes,
     now: dt.datetime,
 ) -> InvitationAccepted | InvitationNotUsable:
-    """Use both secrets up, store the password and open the enrollment."""
-    raise NotImplementedError
+    """Use both secrets up, store the password and open the enrollment.
+
+    One statement checks and uses them, so of two calls at once the second finds nothing (ADR-0069).
+    """
+    usable = _usable_invitation(secrets, now)
+    if usable is None:
+        return InvitationNotUsable()
+    operator_id = await session.scalar(
+        update(OperatorInvitation)
+        .where(*usable)
+        .values(accepted_at=now, token_hash=enrollment_token_hash)
+        .returning(OperatorInvitation.operator_id)
+    )
+    if operator_id is None:
+        return InvitationNotUsable()
+    await session.execute(
+        insert(OperatorCredential).values(
+            operator_id=operator_id, password_hash=password_hash, updated_at=now
+        )
+    )
+    await _record(session, ACCESS_OPERATOR_INVITATION_ACCEPTED, operator_id, now)
+    return InvitationAccepted()
 
 
 async def replace_authenticator(
@@ -82,7 +134,23 @@ async def replace_authenticator(
     now: dt.datetime,
 ) -> AuthenticatorReplaced | NoEnrollment:
     """Store a new authenticator, not confirmed, in the place of the one before."""
-    raise NotImplementedError
+    operator = await _enrolling_operator(session, enrollment_token, now)
+    if operator is None:
+        return NoEnrollment()
+    await session.execute(delete(OperatorFactor).where(OperatorFactor.operator_id == operator.id))
+    factor_id = new_identifier()
+    encrypted = encrypt_totp_secret(key, factor_id, secret)
+    session.add(
+        OperatorFactor(
+            id=factor_id,
+            operator_id=operator.id,
+            type="totp",
+            encrypted_secret=encrypted.encrypted_secret,
+            key_id=encrypted.key_id,
+            created_at=now,
+        )
+    )
+    return AuthenticatorReplaced(operator.email)
 
 
 async def confirm_authenticator(  # noqa: PLR0913 - what the last step needs, each on its own
@@ -94,4 +162,81 @@ async def confirm_authenticator(  # noqa: PLR0913 - what the last step needs, ea
     now: dt.datetime,
 ) -> OperatorEnrolled | NoEnrollment | IncorrectCode:
     """Check a first code of the authenticator, store the recovery codes and activate."""
-    raise NotImplementedError
+    operator = await _enrolling_operator(session, enrollment_token, now)
+    if operator is None:
+        return NoEnrollment()
+    factor = await session.scalar(
+        select(OperatorFactor).where(OperatorFactor.operator_id == operator.id)
+    )
+    if factor is None or factor.encrypted_secret is None or factor.key_id is None:
+        return IncorrectCode()
+    encrypted = EncryptedTotpSecret(factor.key_id, factor.encrypted_secret)
+    check = check_totp_code(decrypt_totp_secret([key], factor.id, encrypted), code, now, None)
+    if isinstance(check, TotpCodeRefused):
+        return IncorrectCode()
+    factor.last_accepted_step = check.step
+    session.add(
+        OperatorFactor(
+            id=new_identifier(),
+            operator_id=operator.id,
+            type="recovery_codes",
+            recovery_code_hashes=list(recovery_code_hashes),
+            created_at=now,
+        )
+    )
+    operator.status = OperatorStatus.ACTIVE
+    operator.version += 1
+    operator.updated_at = now
+    await _record(session, ACCESS_OPERATOR_ENROLLED, operator.id, now)
+    return OperatorEnrolled()
+
+
+def _usable_invitation(
+    secrets: InvitationSecrets, now: dt.datetime
+) -> tuple[ColumnElement[bool], ...] | None:
+    """The conditions of the one invitation both secrets open, or `None` when one is malformed."""
+    token_hash = hash_token(secrets.token)
+    code_hash = hash_enrollment_code(secrets.enrollment_code)
+    if token_hash is None or code_hash is None:
+        return None
+    invited = select(Operator.id).where(Operator.status == OperatorStatus.INVITED)
+    return (
+        OperatorInvitation.token_hash == token_hash,
+        OperatorInvitation.enrollment_code_hash == code_hash,
+        OperatorInvitation.accepted_at.is_(None),
+        OperatorInvitation.revoked_at.is_(None),
+        OperatorInvitation.expires_at > now,
+        OperatorInvitation.operator_id.in_(invited),
+    )
+
+
+async def _enrolling_operator(
+    session: AsyncSession, enrollment_token: str | None, now: dt.datetime
+) -> Operator | None:
+    """The operator whose open enrollment has this token, their row locked until the end.
+
+    The lock makes two steps of one enrollment wait for each other: the second reads what the
+    first left, and finds no invited operator once they are active.
+    """
+    token_hash = None if enrollment_token is None else hash_token(enrollment_token)
+    if token_hash is None:
+        return None
+    operator: Operator | None = await session.scalar(
+        select(Operator)
+        .join(OperatorInvitation, OperatorInvitation.operator_id == Operator.id)
+        .where(
+            OperatorInvitation.token_hash == token_hash,
+            OperatorInvitation.accepted_at > now - ENROLLMENT_LIFETIME,
+            Operator.status == OperatorStatus.INVITED,
+        )
+        .with_for_update(of=Operator)
+    )
+    return operator
+
+
+async def _record(
+    session: AsyncSession, action: AuditAction, operator_id: uuid.UUID, now: dt.datetime
+) -> None:
+    """The operator acts on their own access: they are the actor and the target."""
+    target = Target("operator", operator_id)
+    await record_event(session, action, operator_actor(operator_id), None, target, NoDetails(), now)
