@@ -127,6 +127,14 @@ depends = ["build:image", "web:install"]
 # the result. `-s` shows Playwright's own output as it comes.
 run = "uv run --locked --directory scripts pytest -m e2e -s"
 
+# The pictures of the README, written into `docs/screenshots/` from the pages of this checkout, on the
+# stack of `e2e` (ADR-0101): never run both at once. The dates they show are fixed, so
+# `git status` afterwards says which pages changed.
+[tasks.screenshots]
+description = "Take the README's screenshots again, from the production image on the end-to-end stack (needs Docker)"
+depends = ["build:image", "web:install"]
+run = "uv run --locked --directory scripts pytest -m screenshots -s"
+
 # The conformance suite (ADR-0124): black-box tests of the API, run in Node's container against the
 # production image on the end-to-end stack, with the settings of `contract/conformance.env`. `IMAGE`
 # names the backend's image, the stack's one parameter; its own lint and types run in `lint` and

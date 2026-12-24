@@ -13,5 +13,6 @@ One line per document. How to work in the repository (commands, structure, rules
 | [operations.md](operations.md) | The operations command line: where it runs, what each command guarantees, its exit codes, and what to run in common situations |
 | [implementation-checklist.md](implementation-checklist.md) | Points that are decided and easy to get wrong in code; read the part that matches the work in hand |
 | [reports/](reports/README.md) | Optional pull-request reports, and their template |
+| [screenshots/](screenshots) | The pictures of the README, written by `mise run screenshots`, never by hand |
 | [specs/](specs/_template.md) | Optional feature specs, and their template |
 | [starting-a-project.md](starting-a-project.md) | The steps to start a new project from this foundation; deleted in that project, with this line |
