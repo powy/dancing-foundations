@@ -26,18 +26,25 @@ from foundation_auth.reauthentication import (
 )
 from foundation_auth.reauthentication_code import (
     CodeCheckOutcome,
+    CodeRequestOutcome,
+    ReauthenticationCodeAsked,
+    ReauthenticationCodeEmail,
+    SessionEnded,
     SubmittedCode,
     reauthenticate_with_code,
+    request_reauthentication_code,
 )
 from foundation_auth.sign_in import Occasion
 from foundation_auth.tokens import issue_token
 from pydantic import SecretStr, ValidationError
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
 from app.core.config import Environment, Settings
 from app.core.unit_of_work import unit_of_work
 from app.main import create_app
+from app.platform.accounts.reauthentication_code_routes import answer_for
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -452,6 +459,67 @@ def test_of_two_uses_of_a_code_at_the_same_time_one_succeeds(
 
     assert isinstance(first, Reauthenticated)
     assert isinstance(second, ReauthenticationRefused)
+
+
+class NoEmail:
+    """A port that must not be called."""
+
+    async def queue(self, session: AsyncSession, email: ReauthenticationCodeEmail) -> None:
+        pytest.fail("an email was queued")
+
+
+@pytest.mark.req("CASE-AUTH-053")
+@pytest.mark.req("CASE-AUTH-054")
+@pytest.mark.parametrize(
+    "ending",
+    [
+        "DELETE FROM sessions",
+        "UPDATE sessions SET revoked_at = now()",
+        "UPDATE sessions SET expires_at = now() - interval '1 second'",
+        "UPDATE accounts SET status = 'being_deleted'",
+    ],
+    ids=["session deleted", "session revoked", "session expired", "account blocked"],
+)
+def test_a_session_that_ended_after_the_request_was_read_does_nothing(
+    stack: ExitStack, cloned_database: ClonedDatabase, ending: str
+) -> None:
+    someone = person(stack, cloned_database)
+    ask(someone.api)
+    (code,) = codes_sent(cloned_database, someone.address)
+    current = CurrentSession(
+        session_id=uuid.UUID(someone.session_id),
+        account_id=uuid.UUID(someone.account_id),
+        reauthenticated_at=None,
+    )
+    owner_query(cloned_database, ending)
+
+    async def ask_then_submit() -> tuple[CodeRequestOutcome, CodeCheckOutcome]:
+        engine = engine_for(cloned_database)
+        try:
+            async with unit_of_work(engine) as session:
+                asked = await request_reauthentication_code(
+                    session,
+                    NoEmail(),
+                    ReauthenticationCodeAsked(current=current, language="en"),
+                    utc_now(),
+                )
+            async with unit_of_work(engine) as session:
+                submitted = await reauthenticate_with_code(
+                    session,
+                    SubmittedCode(current=current, code=code),
+                    Occasion(now=utc_now(), request_id=None),
+                )
+            return asked, submitted
+        finally:
+            await engine.dispose()
+
+    asked, submitted = asyncio.run(ask_then_submit())
+
+    assert (asked, submitted) == (SessionEnded(), SessionEnded())
+    assert answer_for(asked).status_code == answer_for(submitted).status_code == 401
+    assert count(cloned_database, "auth_tokens") == 1
+    assert usable_codes(cloned_database) == 1
+    assert events(cloned_database) == []
 
 
 # --- The limits ---------------------------------------------------------------------------------

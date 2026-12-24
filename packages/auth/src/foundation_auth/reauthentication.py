@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from foundation_auth.activity import activity_is_due, record_activity
 from foundation_auth.sessions import SessionActive, SessionLifetimes, session_state
-from foundation_auth.sign_in import LOCAL_METHOD_DETAILS, Occasion
+from foundation_auth.sign_in import Occasion
 from foundation_auth.sign_up import ACCOUNT_ACTOR, ACCOUNT_TARGET, ACTIVE, LOCAL_ISSUER
 from foundation_auth.tables import accounts, auth_events, credentials, sessions, sign_in_methods
 from foundation_auth.tokens import hash_token
@@ -175,7 +175,7 @@ async def record_reauthentication(
     session: AsyncSession,
     current: CurrentSession,
     occasion: Occasion,
-    details: Mapping[str, str] = LOCAL_METHOD_DETAILS,
+    details: Mapping[str, str],
 ) -> Reauthenticated:
     """Write the proof: the session's `reauthenticated_at`, and the log line."""
     await session.execute(
@@ -191,7 +191,7 @@ async def record_reauthentication_failed(
     session: AsyncSession,
     current: CurrentSession,
     occasion: Occasion,
-    details: Mapping[str, str] = LOCAL_METHOD_DETAILS,
+    details: Mapping[str, str],
 ) -> ReauthenticationRefused:
     """Write the log line of a refused re-authentication; the session keeps its last proof."""
     await _write_event(session, occasion, REAUTHENTICATION_FAILED, current.account_id, details)

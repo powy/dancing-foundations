@@ -87,6 +87,7 @@ AccountEmail = LinkOrNoticeEmail | ReauthenticationCodeEmail
 
 def render(email: AccountEmail, context: EmailContext) -> EmailToSend:
     """The message for `email`, in its language; an untranslated text is the English source."""
+    # Apart from the others: with one more case their `match` passes Ruff's complexity limit.
     if isinstance(email, ReauthenticationCodeEmail):
         return _render_code(email, context)
     return _render_link_or_notice(email, context)

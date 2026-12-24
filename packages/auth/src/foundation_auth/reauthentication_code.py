@@ -32,7 +32,7 @@ from foundation_auth.reauthentication import (
 )
 from foundation_auth.sign_in import Occasion
 from foundation_auth.sign_up import ACTIVE
-from foundation_auth.tables import accounts, auth_tokens
+from foundation_auth.tables import accounts, auth_tokens, sessions
 from foundation_auth.tokens import hash_code, issue_code
 
 REAUTHENTICATION_CODE_PURPOSE: Final = "reauthentication_code"
@@ -73,43 +73,69 @@ class PasswordRequired:
 
 
 @dataclass(frozen=True)
-class AccountNotActive:
-    """The account stopped being active since the session was read."""
+class SessionEnded:
+    """The session ended, or its account stopped being active, since the request was read."""
 
 
-CodeRequestOutcome = CodeSent | PasswordRequired | AccountNotActive
-CodeCheckOutcome = Reauthenticated | ReauthenticationRefused | PasswordRequired | AccountNotActive
+CodeRequestOutcome = CodeSent | PasswordRequired | SessionEnded
+CodeCheckOutcome = Reauthenticated | ReauthenticationRefused | PasswordRequired | SessionEnded
 
 
-async def _lock_account_address(
-    session: AsyncSession, account_id: uuid.UUID
-) -> str | PasswordRequired | AccountNotActive:
-    """The address of an account that may use a code, its row locked until the transaction ends."""
-    # `FOR NO KEY UPDATE`: the rows that refer to the account can still be written.
+async def _lock_account_for_code(
+    session: AsyncSession, current: CurrentSession, now: dt.datetime
+) -> str | PasswordRequired | SessionEnded:
+    """The address of the account when it may use a code from this session, or why it may not.
+
+    The rows of the account and of the session stay locked until the transaction ends: the caller
+    read the session in an earlier one, and it can have ended since.
+    """
+    # `FOR NO KEY UPDATE`: the rows that refer to these can still be written. The account first,
+    # the order its blocking takes them in.
     address: str | None = await session.scalar(
         select(accounts.c.email)
-        .where(accounts.c.id == account_id, accounts.c.status == ACTIVE)
+        .where(accounts.c.id == current.account_id, accounts.c.status == ACTIVE)
         .with_for_update(key_share=True)
     )
     if address is None:
-        return AccountNotActive()
-    if await find_password_hash(session, account_id) is not None:
+        return SessionEnded()
+    usable_session = await session.scalar(
+        select(sessions.c.id)
+        .where(
+            sessions.c.id == current.session_id,
+            sessions.c.account_id == current.account_id,
+            sessions.c.revoked_at.is_(None),
+            sessions.c.expires_at > now,
+        )
+        .with_for_update(key_share=True)
+    )
+    if usable_session is None:
+        return SessionEnded()
+    if await find_password_hash(session, current.account_id) is not None:
         return PasswordRequired()
     return address
 
 
-async def request_reauthentication_code(  # noqa: PLR0913 - the request, its instant and lifetime
+@dataclass(frozen=True)
+class ReauthenticationCodeAsked:
+    """What the person asked: a code for this session, and the language of its email."""
+
+    current: CurrentSession
+    language: str
+
+
+async def request_reauthentication_code(
     session: AsyncSession,
     port: ReauthenticationCodeEmailPort,
-    current: CurrentSession,
-    language: str,
+    asked: ReauthenticationCodeAsked,
     now: dt.datetime,
     lifetime: dt.timedelta = DEFAULT_REAUTHENTICATION_CODE_LIFETIME,
 ) -> CodeRequestOutcome:
     """Store a code for the session and queue its email; the account's earlier codes are spent."""
-    address = await _lock_account_address(session, current.account_id)
-    if not isinstance(address, str):
-        return address
+    current = asked.current
+    address_or_refusal = await _lock_account_for_code(session, current, now)
+    if not isinstance(address_or_refusal, str):
+        return address_or_refusal
+    address = address_or_refusal
     await session.execute(
         update(auth_tokens)
         .where(
@@ -134,7 +160,7 @@ async def request_reauthentication_code(  # noqa: PLR0913 - the request, its ins
         )
     )
     await port.queue(
-        session, ReauthenticationCodeEmail(recipient=address, language=language, code=code)
+        session, ReauthenticationCodeEmail(recipient=address, language=asked.language, code=code)
     )
     return CodeSent()
 
@@ -150,14 +176,16 @@ class SubmittedCode:
 async def reauthenticate_with_code(
     session: AsyncSession, submitted: SubmittedCode, occasion: Occasion
 ) -> CodeCheckOutcome:
-    """Spend the code and record the proof, or write the log line of the refusal.
+    """Spend the code and record the proof, or write the log line of a refused code.
 
-    The caller commits every outcome: a refusal has its log line to keep.
+    The caller commits every outcome: `ReauthenticationRefused` has its log line to keep.
+    `PasswordRequired` and `SessionEnded` write nothing.
     """
     current = submitted.current
-    address = await _lock_account_address(session, current.account_id)
-    if not isinstance(address, str):
-        return address
+    address_or_refusal = await _lock_account_for_code(session, current, occasion.now)
+    if not isinstance(address_or_refusal, str):
+        return address_or_refusal
+    address = address_or_refusal
     # At most one row: asking for a code spends the earlier ones, under the lock taken above.
     usable = (
         await session.execute(

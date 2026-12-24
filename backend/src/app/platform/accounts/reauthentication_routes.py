@@ -22,7 +22,7 @@ from foundation_auth.reauthentication import (
     record_reauthentication,
     record_reauthentication_failed,
 )
-from foundation_auth.sign_in import Occasion
+from foundation_auth.sign_in import LOCAL_METHOD_DETAILS, Occasion
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.clock import utc_now
@@ -86,9 +86,9 @@ async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Res
     # Second block: the proof, or the log line of the refusal, never both.
     async with unit_of_work(engine) as session:
         if verified is None:
-            await record_reauthentication_failed(session, current, occasion)
+            await record_reauthentication_failed(session, current, occasion, LOCAL_METHOD_DETAILS)
         else:
-            await record_reauthentication(session, current, occasion)
+            await record_reauthentication(session, current, occasion, LOCAL_METHOD_DETAILS)
     if verified is None:
         return problem(INCORRECT_PASSWORD, headers=NO_STORE)
     return Response(status_code=204, headers=NO_STORE)

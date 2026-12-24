@@ -22,11 +22,12 @@ from foundation_auth.reauthentication import (
     ReauthenticationRefused,
 )
 from foundation_auth.reauthentication_code import (
-    AccountNotActive,
     CodeCheckOutcome,
     CodeRequestOutcome,
     CodeSent,
     PasswordRequired,
+    ReauthenticationCodeAsked,
+    SessionEnded,
     SubmittedCode,
     reauthenticate_with_code,
     request_reauthentication_code,
@@ -120,7 +121,11 @@ async def ask_for_code(
     )
     async with unit_of_work(engine_of(request)) as session:
         outcome = await request_reauthentication_code(
-            session, emails, current, language, utc_now(), lifetime
+            session,
+            emails,
+            ReauthenticationCodeAsked(current=current, language=language),
+            utc_now(),
+            lifetime,
         )
     return answer_for(outcome)
 
@@ -149,7 +154,7 @@ async def complete(
     refused = await _refused_by_the_limiter(request, Operation.REAUTHENTICATE, current)
     if refused is not None:
         return refused
-    # Every outcome commits: a refusal has its log line to keep.
+    # Every outcome commits: a refused code has its log line to keep.
     async with unit_of_work(engine_of(request)) as session:
         outcome = await reauthenticate_with_code(
             session,
@@ -169,7 +174,7 @@ def answer_for(outcome: CodeRequestOutcome | CodeCheckOutcome) -> Response:
             return problem(INCORRECT_CODE, headers=NO_STORE)
         case PasswordRequired():
             return problem(PASSWORD_REQUIRED, headers=NO_STORE)
-        case AccountNotActive():
+        case SessionEnded():
             return problem(UNAUTHENTICATED, headers=NO_STORE)
         case _:
             assert_never(outcome)
