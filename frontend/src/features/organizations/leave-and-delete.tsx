@@ -119,12 +119,7 @@ function ConfirmationForm({
         idPrefix={idPrefix}
         passwordLabel={m.accounts_password_label()}
       />
-      <Button
-        type="submit"
-        variant="outline"
-        className="mt-4"
-        disabled={pending || !proof.isEntered}
-      >
+      <Button type="submit" variant="outline" className="mt-4" disabled={pending || !proof.isReady}>
         {submitLabel}
       </Button>
     </form>

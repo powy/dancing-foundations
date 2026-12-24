@@ -1,7 +1,6 @@
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import type { IdentityProof } from "@/components/use-identity-proof";
-import { useSignInMethods } from "@/components/use-sign-in-methods";
 import { m } from "@/lib/paraglide/messages";
 
 type Props = {
@@ -29,7 +28,7 @@ function PasswordProof({ proof, idPrefix, passwordLabel, passwordIntro }: Props)
         autoComplete="current-password"
         required
         label={passwordLabel}
-        value={proof.entered?.kind === "password" ? proof.entered.value : ""}
+        value={proof.value}
         onChange={(event) => proof.enter({ kind: "password", value: event.target.value })}
       />
       {proof.refusal === "incorrect" && <Alert text={m.proof_password_incorrect()} />}
@@ -53,7 +52,7 @@ function CodeProof({ proof, idPrefix }: Pick<Props, "proof" | "idPrefix">) {
             autoComplete="one-time-code"
             required
             label={m.proof_code_label()}
-            value={proof.entered?.kind === "code" ? proof.entered.value : ""}
+            value={proof.value}
             onChange={(event) => proof.enter({ kind: "code", value: event.target.value })}
           />
         </>
@@ -64,7 +63,7 @@ function CodeProof({ proof, idPrefix }: Pick<Props, "proof" | "idPrefix">) {
         type="button"
         variant="outline"
         className="mt-2 mr-2"
-        disabled={codeRequest.isPending}
+        disabled={codeRequest.isPending || proof.isInUse}
         onClick={() => codeRequest.mutate()}
       >
         {isCodeSent ? m.proof_code_send_again() : m.proof_code_send()}
@@ -76,23 +75,22 @@ function CodeProof({ proof, idPrefix }: Pick<Props, "proof" | "idPrefix">) {
 // Asks for the proof the account can give (ADR-0070, point 1): its password, or a code sent to its
 // address when it has none.
 export function IdentityProofField(props: Props) {
-  const methods = useSignInMethods();
-  if (methods.data === undefined) {
-    return methods.isError ? (
+  const { proof, idPrefix } = props;
+  if (proof.kind === undefined) {
+    return proof.isUnreadable ? (
       <Alert text={m.accounts_failed()} />
     ) : (
       <p className="mt-4">{m.accounts_loading()}</p>
     );
   }
-  const hasPassword = methods.data.some((method) => method.kind === "password");
   return (
     <>
-      {hasPassword ? (
+      {proof.kind === "password" ? (
         <PasswordProof {...props} />
       ) : (
-        <CodeProof proof={props.proof} idPrefix={props.idPrefix} />
+        <CodeProof proof={proof} idPrefix={idPrefix} />
       )}
-      {props.proof.refusal === "too_many" && <Alert text={m.proof_too_many()} />}
+      {proof.refusal === "too_many" && <Alert text={m.proof_too_many()} />}
     </>
   );
 }

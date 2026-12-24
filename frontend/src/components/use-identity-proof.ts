@@ -1,5 +1,6 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { methodsOptions, useSignInMethods } from "@/components/use-sign-in-methods";
 import {
   authReauthenticate,
   authReauthenticateCode,
@@ -13,6 +14,9 @@ type EnteredProof = { kind: "password" | "code"; value: string };
 
 // Refusals are values, a failure is thrown (ADR-0091).
 type ProofRefusal = "incorrect" | "too_many";
+
+// The account got a password since the page read its sign-in methods: a code is refused.
+type CodeRefusal = ProofRefusal | "password_required";
 
 async function submitPassword(password: string): Promise<"recent" | ProofRefusal> {
   const { response } = await authReauthenticate({ body: { password } });
@@ -28,7 +32,7 @@ async function submitPassword(password: string): Promise<"recent" | ProofRefusal
   }
 }
 
-async function submitCode(code: string): Promise<"recent" | ProofRefusal> {
+async function submitCode(code: string): Promise<"recent" | CodeRefusal> {
   const body = zAuthReauthenticateCodeCompleteBody.safeParse({ code });
   if (!body.success) {
     return "incorrect";
@@ -40,19 +44,25 @@ async function submitCode(code: string): Promise<"recent" | ProofRefusal> {
   if (response?.status === 403 && error?.code === "incorrect_code") {
     return "incorrect";
   }
+  if (response?.status === 403 && error?.code === "password_required") {
+    return "password_required";
+  }
   if (response?.status === 429) {
     return "too_many";
   }
   throw new Error("unexpected answer");
 }
 
-async function requestCode(): Promise<"sent" | "too_many"> {
+async function requestCode(): Promise<"sent" | "too_many" | "password_required"> {
   const language = emailLanguage();
-  const { response } = await authReauthenticateCode({
+  const { response, error } = await authReauthenticateCode({
     body: language === undefined ? {} : { language },
   });
   if (response?.status === 202) {
     return "sent";
+  }
+  if (response?.status === 403 && error?.code === "password_required") {
+    return "password_required";
   }
   if (response?.status === 429) {
     return "too_many";
@@ -65,32 +75,59 @@ const withoutSpaces = (code: string) => code.replace(/\s/g, "");
 // The proof of identity a form asks for before a sensitive action: `IdentityProofField` shows it,
 // and the form runs its action through `proveThen`.
 export function useIdentityProof() {
-  const [entered, setEntered] = useState<EnteredProof>();
+  const queryClient = useQueryClient();
+  const methods = useSignInMethods();
+  const hasPassword = methods.data?.some((method) => method.kind === "password");
+  const kind = hasPassword === undefined ? undefined : hasPassword ? "password" : "code";
+
+  const [typed, setTyped] = useState<EnteredProof>();
+  // What was typed counts for the field on the page only: the account can get a password meanwhile.
+  const entered = typed?.kind === kind ? typed : undefined;
+  const isEmpty =
+    entered === undefined ||
+    (entered.kind === "code" ? withoutSpaces(entered.value) : entered.value) === "";
   const [refusal, setRefusal] = useState<ProofRefusal>();
   const [isCodeSent, setIsCodeSent] = useState(false);
   // A code is used once, and the proof it gave lasts: when the action itself is refused (a wrong
   // name), trying again does not submit the code again.
   const [acceptedCode, setAcceptedCode] = useState<string>();
+  const [isInUse, setIsInUse] = useState(false);
+
+  function forget() {
+    setTyped(undefined);
+    setRefusal(undefined);
+    setIsCodeSent(false);
+    setAcceptedCode(undefined);
+  }
+
+  function askForPasswordInstead() {
+    forget();
+    return queryClient.invalidateQueries({ queryKey: methodsOptions.queryKey });
+  }
 
   const codeRequest = useMutation({
     mutationFn: requestCode,
     onMutate: () => setRefusal(undefined),
-    onSuccess: (outcome) => {
+    onSuccess: async (outcome) => {
+      if (outcome === "password_required") {
+        await askForPasswordInstead();
+        return;
+      }
       if (outcome === "too_many") {
         setRefusal(outcome);
         return;
       }
       setIsCodeSent(true);
-      setEntered(undefined);
+      setTyped(undefined);
       setAcceptedCode(undefined);
     },
   });
 
-  async function prove({ kind, value }: EnteredProof): Promise<"recent" | ProofRefusal> {
-    if (kind === "password") {
-      return submitPassword(value);
+  async function prove(proof: EnteredProof): Promise<"recent" | CodeRefusal> {
+    if (proof.kind === "password") {
+      return submitPassword(proof.value);
     }
-    const code = withoutSpaces(value);
+    const code = withoutSpaces(proof.value);
     if (code === acceptedCode) {
       return "recent";
     }
@@ -101,14 +138,17 @@ export function useIdentityProof() {
     return outcome;
   }
 
-  async function proveThen<Outcome extends string>(
+  async function proveAndRun<Outcome extends string>(
     action: () => Promise<Outcome>,
   ): Promise<Exclude<Outcome, "reauthentication_required"> | "unproven"> {
-    setRefusal(undefined);
     if (entered === undefined) {
       return "unproven";
     }
     const proven = await prove(entered);
+    if (proven === "password_required") {
+      await askForPasswordInstead();
+      return "unproven";
+    }
     if (proven !== "recent") {
       setRefusal(proven);
       return "unproven";
@@ -123,17 +163,25 @@ export function useIdentityProof() {
     return outcome as Exclude<Outcome, "reauthentication_required">;
   }
 
-  function forget() {
-    setEntered(undefined);
+  async function proveThen<Outcome extends string>(action: () => Promise<Outcome>) {
     setRefusal(undefined);
-    setIsCodeSent(false);
-    setAcceptedCode(undefined);
+    setIsInUse(true);
+    try {
+      return await proveAndRun(action);
+    } finally {
+      setIsInUse(false);
+    }
   }
 
   return {
-    entered,
-    enter: setEntered,
-    isEntered: entered !== undefined && entered.value.trim() !== "",
+    // What the account can give, once its sign-in methods are read.
+    kind,
+    isUnreadable: kind === undefined && methods.isError,
+    value: entered?.value ?? "",
+    enter: setTyped,
+    // A new code replaces the one typed: neither is sent while the other is.
+    isReady: !isEmpty && !codeRequest.isPending,
+    isInUse,
     refusal,
     isCodeSent,
     codeRequest,

@@ -9,7 +9,7 @@ async function readMethods() {
   return data.methods;
 }
 
-const methodsOptions = queryOptions({ queryKey: ["sign-in-methods"], queryFn: readMethods });
+export const methodsOptions = queryOptions({ queryKey: ["sign-in-methods"], queryFn: readMethods });
 
 export function useSignInMethods() {
   return useQuery(methodsOptions);

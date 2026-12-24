@@ -146,7 +146,7 @@ function DownloadExport({ expiresAt }: { expiresAt: string }) {
           {m.accounts_failed()}
         </p>
       )}
-      <Button type="submit" className="mt-4" disabled={download.isPending || !proof.isEntered}>
+      <Button type="submit" className="mt-4" disabled={download.isPending || !proof.isReady}>
         {m.profile_export_download()}
       </Button>
     </form>
@@ -245,7 +245,7 @@ function DeleteAccount() {
           {m.accounts_failed()}
         </p>
       )}
-      <Button type="submit" className="mt-4" disabled={deletion.isPending || !proof.isEntered}>
+      <Button type="submit" className="mt-4" disabled={deletion.isPending || !proof.isReady}>
         {m.profile_delete_submit()}
       </Button>
     </form>
@@ -312,7 +312,7 @@ function EmailChangeForm() {
       <Button
         type="submit"
         className="mt-4"
-        disabled={ask.isPending || provenAsk.isPending || (needsProof && !proof.isEntered)}
+        disabled={ask.isPending || provenAsk.isPending || (needsProof && !proof.isReady)}
       >
         {m.profile_email_submit()}
       </Button>
