@@ -6,6 +6,7 @@ import re
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -27,7 +28,9 @@ from foundation_auth.second_factor import (
     issue_recovery_codes,
     issue_totp_secret,
     read_totp_secret,
+    totp_uri,
     use_recovery_code,
+    written_totp_secret,
 )
 
 VECTORS = json.loads(
@@ -41,6 +44,23 @@ KEY = TotpEncryptionKey(bytes(32))
 OTHER_KEY = TotpEncryptionKey(bytes([1]) * 32)
 FACTOR_ID = uuid.UUID("0192f0c1-2b3a-7c4d-8e5f-a0b1c2d3e4f5")
 OTHER_FACTOR_ID = uuid.UUID("0192f0c1-2b3a-7c4d-8e5f-0123456789ab")
+
+
+def test_a_secret_is_written_the_way_it_is_read() -> None:
+    assert written_totp_secret(RFC_SECRET) == "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    assert read_totp_secret(written_totp_secret(RFC_SECRET)) == RFC_SECRET
+
+
+def test_the_address_of_a_secret_names_the_application_and_the_person() -> None:
+    address = urlsplit(totp_uri(RFC_SECRET, "Dancing & co", "lea@example.org"))
+
+    assert (address.scheme, address.netloc) == ("otpauth", "totp")
+    assert unquote(address.path) == "/Dancing & co:lea@example.org"
+    # The digits and the period are the format's defaults, and are left out.
+    assert parse_qs(address.query) == {
+        "secret": ["GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"],
+        "issuer": ["Dancing & co"],
+    }
 
 
 def at(unix_seconds: int) -> dt.datetime:
