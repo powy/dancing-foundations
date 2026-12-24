@@ -1,0 +1,44 @@
+# The end-to-end stack with an identity provider: an account without a password can only be made
+# through one (ADR-0070). It is added to `docker-compose.yml` after `mail.yml` and changes these
+# things:
+#
+# - The mock identity provider of the OIDC tests runs beside the stack, with no published port.
+# - A second process of the image, on the same database, signs in through it. It runs as
+#   `development`, the one environment whose `APP_OIDC_ISSUER` may be `http`: the mock provider has
+#   no certificate any process trusts. The application at `https://localhost` keeps its production
+#   settings.
+# - The proxy serves that process at `https://localhost:8445`, which the suite is told.
+services:
+  # The same image and configuration as the development services (`infra/docker-compose.yml`). The
+  # image has no shell, so it has no health check.
+  oidc:
+    image: ghcr.io/navikt/mock-oauth2-server:2.1.10
+    environment:
+      JSON_CONFIG_PATH: /config/config.json
+    volumes:
+      - ../oidc:/config:ro
+
+  api-oidc:
+    extends:
+      file: docker-compose.yml
+      service: api
+    environment:
+      APP_ENVIRONMENT: development
+      APP_PUBLIC_URL: https://localhost:8445
+      APP_OIDC_ISSUER: http://oidc:8080/new-person
+      APP_OIDC_CLIENT_ID: e2e-client
+      APP_OIDC_CLIENT_SECRET: e2e-client-secret-of-a-disposable-stack
+    depends_on:
+      oidc:
+        condition: service_started
+
+  proxy:
+    volumes:
+      - ./Caddyfile.oidc:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api-oidc:
+        condition: service_healthy
+
+  playwright:
+    environment:
+      E2E_PROVIDER_URL: https://localhost:8445
