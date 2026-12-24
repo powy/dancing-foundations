@@ -90,6 +90,8 @@ describe("the root address", () => {
     openRootAddress();
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create an account" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "sign in" })).toBeInTheDocument();
   });
 });
 

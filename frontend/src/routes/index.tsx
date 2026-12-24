@@ -11,25 +11,29 @@ export const Route = createFileRoute("/")({
 // is told how to come in.
 function RootPage() {
   const read = useFreshAccount();
-  if (read.isFetchedAfterMount && read.isSuccess && read.data.kind === "account") {
+  if (!read.isFetchedAfterMount) {
+    return <main className="mx-auto max-w-md p-6">{m.accounts_loading()}</main>;
+  }
+  if (read.isSuccess && read.data.kind === "account") {
     const organizationId = read.data.account.default_organization_id;
     return <Navigate to="/o/$organizationId" params={{ organizationId }} replace />;
   }
   return (
     <main className="mx-auto max-w-md p-6">
-      {!read.isFetchedAfterMount && <p>{m.accounts_loading()}</p>}
-      {read.isFetchedAfterMount && read.isError && <p role="alert">{m.accounts_failed()}</p>}
-      {read.isFetchedAfterMount && read.isSuccess && (
-        <p>
-          <ParaglideMessage
-            message={m.home_welcome}
-            markup={{
-              signup: ({ children }) => <Link to="/signup">{children}</Link>,
-              signin: ({ children }) => <Link to="/sign-in">{children}</Link>,
-            }}
-          />
+      {read.isError && (
+        <p role="alert" className="mb-4">
+          {m.accounts_failed()}
         </p>
       )}
+      <p>
+        <ParaglideMessage
+          message={m.home_welcome}
+          markup={{
+            signup: ({ children }) => <Link to="/signup">{children}</Link>,
+            signin: ({ children }) => <Link to="/sign-in">{children}</Link>,
+          }}
+        />
+      </p>
     </main>
   );
 }

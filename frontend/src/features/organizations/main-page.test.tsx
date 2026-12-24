@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { client } from "@/lib/api";
+import { overwriteGetLocale } from "@/lib/paraglide/runtime";
 import { server } from "../../../tests/server";
 import { OrganizationMainPage } from "./main-page";
 
@@ -19,6 +20,7 @@ const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
 
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
+  overwriteGetLocale(() => "en");
 });
 
 function renderMainPage(organizationId: string) {
@@ -85,6 +87,26 @@ describe("the main page of an organization", () => {
     expect(screen.queryByRole("link", { name: "Organization settings" })).toBeNull();
     // The home page is this one.
     expect(screen.queryByRole("link", { name: "home page" })).toBeNull();
+  });
+
+  it("is translated", async () => {
+    overwriteGetLocale(() => "fr");
+    server.use(signedIn(), readsPersonal());
+    renderMainPage(PERSONAL);
+
+    expect(await screen.findByRole("heading", { name: "Personnel" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Page principale" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Votre compte" })).toBeInTheDocument();
+  });
+
+  it("says so when the organization cannot be read", async () => {
+    server.use(
+      signedIn(),
+      http.get(`*/api/orgs/${TEAM}`, () => new HttpResponse(null, { status: 503 })),
+    );
+    renderMainPage(TEAM);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
   });
 
   it("opens and closes the account menu, with the profile and the sign-out", async () => {
