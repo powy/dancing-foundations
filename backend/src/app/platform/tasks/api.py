@@ -26,12 +26,12 @@ from app.platform.tasks.administration import (
     QueueFigures,
     QueueManager,
     cancel_job,
+    cancel_refusal,
     find_job,
     list_jobs,
-    may_cancel,
-    may_retry,
     queue_figures,
     retry_job,
+    retry_refusal,
 )
 from app.platform.tasks.queue import insert_job, open_job_manager, register_handler, run_worker
 from app.platform.tasks.status import JobStatus, JobView, job_status, job_view
@@ -50,16 +50,16 @@ __all__ = [
     "TaskDefinition",
     "TaskRun",
     "cancel_job",
+    "cancel_refusal",
     "enqueue",
     "find_job",
     "job_status",
     "job_view",
     "list_jobs",
-    "may_cancel",
-    "may_retry",
     "open_job_manager",
     "queue_figures",
     "retry_job",
+    "retry_refusal",
     "register_task",
     "run_worker",
 ]

@@ -34,12 +34,12 @@ from app.platform.tasks.api import (
     JobRetried,
     QueueManager,
     cancel_job,
+    cancel_refusal,
     find_job,
     list_jobs,
-    may_cancel,
-    may_retry,
     open_job_manager,
     retry_job,
+    retry_refusal,
 )
 
 # What a retry may repeat, said before it runs (ADR-0074, point 4).
@@ -126,8 +126,7 @@ async def _act_on_job(  # noqa: PLR0913 - what one retry or one cancel needs, sa
     context: OperatorContext,
     *,
     action: AuditAction,
-    allowed: Callable[[JobDetail], bool],
-    refusal: str,
+    refusal_of: Callable[[JobDetail], str | None],
     verb: str,
     act: Callable[[QueueManager, JobDetail], Awaitable[JobRetried | JobCanceled | JobNotAllowed]],
     warning: str | None,
@@ -138,7 +137,7 @@ async def _act_on_job(  # noqa: PLR0913 - what one retry or one cancel needs, sa
         job = await find_job(session, job_id)
     if job is None:
         return refused("no such job")
-    if not allowed(job):
+    if (refusal := refusal_of(job)) is not None:
         return refused(f"the job is {job.view.status.value}: {refusal}")
     if dry_run:
         document: dict[str, object] = {"ok": True, "dry_run": True, "job_id": job.view.id}
@@ -169,11 +168,7 @@ async def retry(
         job_id,
         context,
         action=OPS_JOB_RETRY_REQUESTED,
-        allowed=may_retry,
-        refusal=(
-            "only a failed job, or a running one whose worker is gone (stalled) and that nobody "
-            "asked to abort, is retried"
-        ),
+        refusal_of=retry_refusal,
         verb="retry",
         act=lambda manager, job: retry_job(manager, job, utc_now()),
         warning=RETRY_WARNING,
@@ -190,11 +185,7 @@ async def cancel(
         job_id,
         context,
         action=OPS_JOB_CANCEL_REQUESTED,
-        allowed=may_cancel,
-        refusal=(
-            "only a job that has not started is canceled; a running job is not stopped by "
-            "this command"
-        ),
+        refusal_of=cancel_refusal,
         verb="cancel",
         act=cancel_job,
         warning=None,

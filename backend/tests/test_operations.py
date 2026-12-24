@@ -32,9 +32,9 @@ from app.platform.tasks.administration import (
     JobDetail,
     JobNotAllowed,
     QueueManager,
-    may_cancel,
-    may_retry,
+    cancel_refusal,
     retry_job,
+    retry_refusal,
 )
 from app.platform.tasks.status import JobStatus, JobView
 
@@ -169,15 +169,15 @@ def test_the_plan_names_the_environment_the_action_the_target_and_the_reason() -
 
 
 def test_a_retry_is_allowed_for_a_failed_or_stalled_job_and_a_cancel_for_a_waiting_one() -> None:
-    assert may_retry(job(JobStatus.FAILED))
-    assert may_retry(job(JobStatus.RUNNING, stalled=True))
-    assert not may_retry(job(JobStatus.RUNNING))
-    assert not may_retry(job(JobStatus.PENDING))
-    assert not may_retry(job(JobStatus.SUCCEEDED))
-    assert not may_retry(job(JobStatus.CANCELED))
-    assert may_cancel(job(JobStatus.PENDING))
-    assert not any(
-        may_cancel(job(status)) for status in JobStatus if status is not JobStatus.PENDING
+    assert retry_refusal(job(JobStatus.FAILED)) is None
+    assert retry_refusal(job(JobStatus.RUNNING, stalled=True)) is None
+    assert retry_refusal(job(JobStatus.RUNNING)) is not None
+    assert retry_refusal(job(JobStatus.PENDING)) is not None
+    assert retry_refusal(job(JobStatus.SUCCEEDED)) is not None
+    assert retry_refusal(job(JobStatus.CANCELED)) is not None
+    assert cancel_refusal(job(JobStatus.PENDING)) is None
+    assert all(
+        cancel_refusal(job(status)) for status in JobStatus if status is not JobStatus.PENDING
     )
 
 
