@@ -50,6 +50,8 @@ PURGE_EXPIRED_SESSIONS_CRON = "27 2 * * *"
 PURGE_EXPIRED_AUTH_TOKENS_CRON = "37 2 * * *"
 PURGE_AUTH_EVENTS_CRON = "47 2 * * *"
 PURGE_AUDIT_EVENTS_CRON = "57 2 * * *"
+PURGE_OPERATOR_SESSIONS_CRON = "7 3 * * *"
+PURGE_OPERATOR_INVITATIONS_CRON = "27 3 * * *"
 
 # Through a database function: the application role cannot delete from the outbox, and the function
 # deletes only the rows sent or failed (a queued email still has to leave), ADR-0081.
@@ -87,6 +89,21 @@ AUTH_TOKENS_DOOMED = text(
     f"SELECT id FROM auth_tokens WHERE {EXPIRY_OR_CONSUMPTION}"
     " < clock_timestamp() - make_interval(days => :days)"
     f" ORDER BY {EXPIRY_OR_CONSUMPTION} LIMIT :size)"
+)
+
+OPERATOR_SESSIONS_DOOMED = text(
+    "DELETE FROM operator_sessions WHERE id IN ("
+    "SELECT id FROM operator_sessions"
+    " WHERE expires_at < clock_timestamp() - make_interval(days => :days)"
+    " ORDER BY expires_at LIMIT :size)"
+)
+
+# As for an organization's invitation; no row is locked first, which would need the right to update.
+OPERATOR_INVITATIONS_DOOMED = text(
+    "DELETE FROM operator_invitations WHERE id IN ("  # noqa: S608 - a constant expression, no input
+    f"SELECT id FROM operator_invitations WHERE {INVITATION_END}"
+    " < clock_timestamp() - make_interval(days => :days)"
+    f" ORDER BY {INVITATION_END} LIMIT :size)"
 )
 
 PURGE_AUTH_EVENTS_CALL = text("SELECT purge_auth_events(:size)")
@@ -184,8 +201,8 @@ async def purge_operator_sessions_in_batches(
     *,
     days: int = OPERATOR_SESSION_RETENTION_DAYS,
 ) -> int:
-    """Remove the operators' sessions expired more than `days` ago."""
-    raise NotImplementedError
+    """Remove the operators' sessions expired more than `days` ago; one that ends is deleted then."""
+    return await purge_in_batches(session_factory, OPERATOR_SESSIONS_DOOMED, {"days": days})
 
 
 async def purge_operator_invitations_in_batches(
@@ -194,7 +211,7 @@ async def purge_operator_invitations_in_batches(
     days: int = OPERATOR_INVITATION_RETENTION_DAYS,
 ) -> int:
     """Remove the operators' invitations expired, accepted or revoked more than `days` ago."""
-    raise NotImplementedError
+    return await purge_in_batches(session_factory, OPERATOR_INVITATIONS_DOOMED, {"days": days})
 
 
 def register_purge(
@@ -246,4 +263,16 @@ register_purge(
 )
 register_purge(
     PURGE_AUDIT_EVENTS, PURGE_AUDIT_EVENTS_CRON, purge_audit_events_in_batches, "audit events"
+)
+register_purge(
+    PURGE_OPERATOR_SESSIONS,
+    PURGE_OPERATOR_SESSIONS_CRON,
+    purge_operator_sessions_in_batches,
+    "operator sessions",
+)
+register_purge(
+    PURGE_OPERATOR_INVITATIONS,
+    PURGE_OPERATOR_INVITATIONS_CRON,
+    purge_operator_invitations_in_batches,
+    "operator invitations",
 )
