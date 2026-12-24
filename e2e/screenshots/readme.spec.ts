@@ -24,11 +24,19 @@ async function showOneDate(page: Page): Promise<void> {
   }, SHOWN_INSTANT);
 }
 
-async function takePicture(page: Page, name: string): Promise<void> {
+// A text only the right page shows, once its data is read.
+const SHOWN_TEXT = {
+  members: INVITED,
+  activity: "You created the organization.",
+  item: "measurements.txt",
+  items: "Meeting room chairs",
+};
+
+async function takePicture(page: Page, name: keyof typeof SHOWN_TEXT): Promise<void> {
   // A page just opened has no focused field and no message of the action before.
   await page.reload({ waitUntil: "networkidle" });
   // Never the picture of a page still loading, that failed, or that asks to sign in.
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText(SHOWN_TEXT[name])).toBeVisible();
   await expect(page.getByText("Loading…")).toHaveCount(0);
   await expect(page.getByRole("alert").or(page.getByRole("status"))).toHaveCount(0);
   await page.screenshot({ path: `../docs/screenshots/${name}.png`, fullPage: true });

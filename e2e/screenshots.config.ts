@@ -6,6 +6,8 @@ import suite from "./playwright.config";
 export default defineConfig({
   ...suite,
   testDir: "./screenshots",
+  // Playwright empties this folder first: the traces of a failed `mise run e2e` stay beside it.
+  outputDir: "./test-results/screenshots",
   projects: [
     {
       name: "chromium",
