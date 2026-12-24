@@ -5,8 +5,7 @@ that awaits its second factor, a session. The names are apart from the public se
 cookies ignore the port and both applications run on `localhost` in development.
 """
 
-from fastapi import Request
-from foundation_auth.sessions import SessionCookieSettings, cookie_token
+from foundation_auth.sessions import SessionCookieSettings
 
 from app.core.config import Settings
 
@@ -21,12 +20,6 @@ def pending_sign_in_cookie(settings: Settings) -> SessionCookieSettings:
 
 def operator_session_cookie(settings: Settings) -> SessionCookieSettings:
     return _cookie(settings, "operator-session")
-
-
-def token_in(request: Request, cookie: SessionCookieSettings) -> str | None:
-    """The token a request carries in `cookie`, with a cookie split in several headers made one."""
-    header = "; ".join(request.headers.getlist("cookie")) or None
-    return cookie_token(header, cookie)
 
 
 def _cookie(settings: Settings, name: str) -> SessionCookieSettings:

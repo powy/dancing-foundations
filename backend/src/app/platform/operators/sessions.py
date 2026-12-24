@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from foundation_auth.sessions import SessionExpired, SessionLifetimes, session_state
-from foundation_auth.tokens import IssuedToken, hash_token
+from foundation_auth.tokens import hash_token
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,7 +30,6 @@ LAST_USE_INTERVAL: Final = dt.timedelta(minutes=1)
 class SignedInOperator:
     """The operator of a usable session, with the role read now, and what the session is."""
 
-    session_id: uuid.UUID
     operator_id: uuid.UUID
     email: str
     display_name: str
@@ -43,7 +42,7 @@ class SignedInOperator:
 class NewSession:
     """How the session of a sign-in is made, and the token of the one the browser still has."""
 
-    token: IssuedToken
+    token_hash: bytes = field(repr=False)
     lifetimes: SessionLifetimes
     previous_token: str | None = field(repr=False)
 
@@ -61,7 +60,7 @@ async def open_session(
     opened = OperatorSession(
         id=new_identifier(),
         operator_id=operator.id,
-        token_hash=new_session.token.token_hash,
+        token_hash=new_session.token_hash,
         second_factor=second_factor,
         created_at=now,
         last_seen_at=now,
@@ -76,7 +75,9 @@ async def find_session(
     session: AsyncSession, token_value: str | None, lifetimes: SessionLifetimes, now: dt.datetime
 ) -> SignedInOperator | None:
     """The operator whose session has this token, or `None` for a token that is absent, malformed
-    or unknown, a session past either expiry and an operator who is not active."""
+    or unknown, a session past either expiry and an operator who is not active.
+
+    It also writes the session's last use, when the one stored is `LAST_USE_INTERVAL` old."""
     token_hash = None if token_value is None else hash_token(token_value)
     if token_hash is None:
         return None
@@ -106,7 +107,7 @@ async def find_session(
         # A slower request that started before never moves the instant backward.
         await session.execute(
             update(OperatorSession)
-            .where(OperatorSession.id == signed_in.session_id, OperatorSession.last_seen_at < now)
+            .where(OperatorSession.id == current.id, OperatorSession.last_seen_at < now)
             .values(last_seen_at=now)
         )
     return signed_in
@@ -123,7 +124,6 @@ async def end_session(session: AsyncSession, token_value: str | None) -> None:
 
 def _signed_in(operator: Operator, current: OperatorSession) -> SignedInOperator:
     return SignedInOperator(
-        session_id=current.id,
         operator_id=operator.id,
         email=operator.email,
         display_name=operator.display_name,

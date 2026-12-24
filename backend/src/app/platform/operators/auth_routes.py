@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.current_session import token_in
 from app.core.form_errors import password_error, refuse_fields
 from app.core.problem_codes import (
     INCORRECT_SECOND_FACTOR,
@@ -36,7 +37,7 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.process import password_hashing_of
 from app.core.unit_of_work import engine_of, unit_of_work
-from app.platform.operators.cookies import enrollment_cookie, token_in
+from app.platform.operators.cookies import enrollment_cookie
 from app.platform.operators.enrollment import (
     ENROLLMENT_LIFETIME,
     IncorrectCode,

@@ -124,6 +124,7 @@ describe("the sign-in of an operator", () => {
         [operator.email, ""],
         [newAddress(), PHRASE],
         ["not an address", PHRASE],
+        ["le\u0000a@example.org", PHRASE],
         [account.email, account.password],
         [invited.email, PHRASE],
       ] as const) {

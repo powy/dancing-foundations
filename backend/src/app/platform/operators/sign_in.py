@@ -43,6 +43,17 @@ class OperatorPassword:
 
 
 @dataclass(frozen=True)
+class SecondFactorAwaited:
+    """The pending sign-in is written: its token opens the second step."""
+
+
+@dataclass(frozen=True)
+class CredentialNoLongerValid:
+    """The password was replaced or the operator suspended while it was checked: nothing was
+    written."""
+
+
+@dataclass(frozen=True)
 class NoPendingSignIn:
     """No sign-in awaits its second factor under this token: unknown, used, too old, or its
     operator is no longer active."""
@@ -71,12 +82,13 @@ async def start_sign_in(
     new_hash: str | None,
     token_hash: bytes,
     now: dt.datetime,
-) -> bool:
-    """Hold the sign-in of an operator whose password was right; whether it is still theirs.
+) -> SecondFactorAwaited | CredentialNoLongerValid:
+    """Hold the sign-in of an operator whose password was right, if it still is theirs.
 
-    It is not when the password was replaced or the operator suspended while it was checked: the
-    lock of the operator's row makes this step and such a change wait for each other. `new_hash`
-    replaces a hash made with other parameters than the settings'.
+    The lock of the operator's row makes this step and a change of the password or the status wait
+    for each other. `new_hash` replaces a hash made with other parameters than the settings'. Of
+    two sign-ins that replace it at the same time the second is refused, since a new hash of the
+    same password looks like another password: signing in again works.
     """
     active = await session.scalar(
         select(Operator.id)
@@ -90,7 +102,7 @@ async def start_sign_in(
         )
     )
     if active is None or stored_hash != verified.password_hash:
-        return False
+        return CredentialNoLongerValid()
     if new_hash is not None:
         await session.execute(
             update(OperatorCredential)
@@ -106,7 +118,7 @@ async def start_sign_in(
             expires_at=now + PENDING_SIGN_IN_LIFETIME,
         )
     )
-    return True
+    return SecondFactorAwaited()
 
 
 async def complete_sign_in(  # noqa: PLR0913 - what the second step needs, each on its own

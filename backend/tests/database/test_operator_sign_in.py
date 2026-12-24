@@ -291,10 +291,11 @@ def test_an_operator_who_is_not_active_gets_the_answer_of_a_wrong_password(
         (ADDRESS, None),
         ("nobody@example.org", None),
         ("not an address", None),
+        ("le\x00a@example.org", None),
         (ADDRESS, "UPDATE operators SET status = 'suspended', suspended_at = now()"),
         (ADDRESS, "DELETE FROM operator_credentials"),
     ],
-    ids=["wrong password", "unknown", "not an address", "suspended", "no password"],
+    ids=["wrong password", "unknown", "not an address", "NUL", "suspended", "no password"],
 )
 def test_every_refused_sign_in_costs_the_check_of_one_password(  # noqa: PLR0913 - four fixtures, two inputs
     api: TestClient,
@@ -319,6 +320,39 @@ def test_every_refused_sign_in_costs_the_check_of_one_password(  # noqa: PLR0913
 
     assert refusal(refused) == (401, "unauthenticated")
     assert len(checked) == 1
+
+
+@pytest.mark.req("CASE-OPS-012")
+@pytest.mark.req("BKO-R2")
+@pytest.mark.parametrize(
+    "change",
+    [
+        "UPDATE operators SET status = 'suspended', suspended_at = now()",
+        "UPDATE operator_credentials SET password_hash = password_hash || 'x'",
+    ],
+    ids=["suspended", "password replaced"],
+)
+def test_a_change_made_while_the_password_is_checked_refuses_the_sign_in(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    operator: Enrolled,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
+) -> None:
+    check = PasswordHashing.check
+
+    async def then_changed(self: PasswordHashing, password: str, stored_hash: str) -> PasswordCheck:
+        checked = await check(self, password, stored_hash)
+        owner_query(cloned_database, change)
+        return checked
+
+    monkeypatch.setattr(PasswordHashing, "check", then_changed)
+
+    refused = give_password(api)
+
+    assert refusal(refused) == (401, "unauthenticated")
+    assert "set-cookie" not in refused.headers
+    assert count(cloned_database, "operator_pending_sign_ins") == 0
 
 
 def test_a_password_too_long_to_be_one_is_refused_before_it_is_checked(

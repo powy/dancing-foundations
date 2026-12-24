@@ -11,7 +11,6 @@ from typing import Annotated, assert_never
 
 from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
-from foundation_auth.emails import normalize_email
 from foundation_auth.passwords import PasswordAccepted
 from foundation_auth.sessions import clear_cookie_header, set_cookie_header
 from foundation_auth.tokens import issue_token
@@ -20,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import format_instant, utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.current_session import token_in
 from app.core.problem_codes import (
     CSRF_FAILED,
     INCORRECT_SECOND_FACTOR,
@@ -31,12 +31,9 @@ from app.core.problems import ProblemError, problem
 from app.core.process import password_hashing_of
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE, totp_key_of
-from app.platform.operators.cookies import (
-    operator_session_cookie,
-    pending_sign_in_cookie,
-    token_in,
-)
+from app.platform.operators.cookies import operator_session_cookie, pending_sign_in_cookie
 from app.platform.operators.factors import SecondFactorProof
+from app.platform.operators.invitations import operator_address
 from app.platform.operators.models import OperatorRole, SecondFactor
 from app.platform.operators.sessions import (
     NewSession,
@@ -46,8 +43,10 @@ from app.platform.operators.sessions import (
 )
 from app.platform.operators.sign_in import (
     PENDING_SIGN_IN_LIFETIME,
+    CredentialNoLongerValid,
     IncorrectSecondFactor,
     NoPendingSignIn,
+    SecondFactorAwaited,
     complete_sign_in,
     find_credential,
     start_sign_in,
@@ -119,7 +118,7 @@ async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
     hashing = password_hashing_of(request)
     engine = engine_of(request)
-    address = normalize_email(body.email)
+    address = operator_address(body.email)
     credential = None
     if address is not None:
         async with unit_of_work(engine) as session:
@@ -135,14 +134,18 @@ async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
 
     pending = issue_token()
     async with unit_of_work(engine) as session:
-        started = await start_sign_in(
+        outcome = await start_sign_in(
             session, credential, check.new_hash, pending.token_hash, utc_now()
         )
-    if not started:
-        return problem(UNAUTHENTICATED, headers=NO_STORE)
-    max_age = int(PENDING_SIGN_IN_LIFETIME.total_seconds())
-    cookie = set_cookie_header(pending_sign_in_cookie(settings), pending.value, max_age)
-    return Response(status_code=204, headers={**NO_STORE, "Set-Cookie": cookie})
+    match outcome:
+        case SecondFactorAwaited():
+            max_age = int(PENDING_SIGN_IN_LIFETIME.total_seconds())
+            cookie = set_cookie_header(pending_sign_in_cookie(settings), pending.value, max_age)
+            return Response(status_code=204, headers={**NO_STORE, "Set-Cookie": cookie})
+        case CredentialNoLongerValid():
+            return problem(UNAUTHENTICATED, headers=NO_STORE)
+        case _:
+            assert_never(outcome)
 
 
 @router.post(
@@ -166,7 +169,9 @@ async def prove_second_factor(body: OperatorSecondFactorRequest, request: Reques
             SecondFactorProof(body.second_factor, body.code),
             totp_key_of(settings),
             NewSession(
-                token, settings.operator_session_lifetimes(), token_in(request, session_cookie)
+                token.token_hash,
+                settings.operator_session_lifetimes(),
+                token_in(request, session_cookie),
             ),
             now,
         )
