@@ -94,7 +94,7 @@ The database enforces that `account_id` is empty exactly when the purpose is `si
 
 ## Second factor
 
-The formats of an operator's second factor (ADR-0116, BKO-D41). The columns that hold them arrive with the operator tables.
+The formats of an operator's second factor (ADR-0116, BKO-D41). The columns that hold them are under "Operators", below.
 
 **Authenticator code (TOTP, RFC 6238).** The secret is 20 bytes from the system's secure random generator. A code is six ASCII digits, computed with HMAC-SHA-1 over a time step: the whole number of 30-second periods since the Unix epoch.
 
@@ -119,6 +119,20 @@ A value that no known key reads is a fault of the configuration or of the row, n
 A submitted code is read without its spaces (U+0020) and hyphens, with ASCII lowercase letters taken as uppercase; what is left must be exactly 24 characters of the alphabet. A code that was used is never accepted again.
 
 `contract/auth-vectors.json` holds these as `totp_codes` (`accepted_step` is `null` when the code is refused; the first six are RFC 6238's, cut to six digits, and the last two are a code that two steps share), `totp_secrets` and `recovery_codes` (`sha256_hex` is `null` when the text is not a recovery code).
+
+**Enrollment code.** The code an operator's invitation asks for beside its emailed link has the form, the reading and the stored hash of a recovery code.
+
+## Operators
+
+An operator is an identity of its own, tied to no account (ADR-0116). The five tables are the application's; no foreign key joins them to another table.
+
+- `operators`: `email` is the normalized form of "Account email", unique among operators (`uq_operators_email`), of which the database holds what it can (`ck_operators_email_is_normalized`); the same address may also be an account's. `role` is `support`, `operations` or `lead` (`ck_operators_role_is_known`). `status` is `invited` until the invitation is accepted, then `active` or `suspended` (`ck_operators_status_is_known`); `suspended_at` is set exactly when it is `suspended`. `display_name` is 1 to 100 characters, with no space at either end and no line break or other control character (the database holds only that it is not empty). `language` is a language code the application offers. `invited_by` is the operator who invited, and empty for one created from the command line. `version` starts at 1 and grows by 1 with every change. `last_sign_in_at` is empty before the first sign-in.
+- `operator_credentials`: one row per operator who has a password, `password_hash` in the format of "Password hash".
+- `operator_factors`: `type` says which columns hold (`ck_operator_factors_data_follows_type`). For `totp`, `encrypted_secret` and `key_id` are the two values of "Authenticator secret", and `last_accepted_step` is empty until a first code is accepted: an authenticator is not confirmed before. For `recovery_codes`, at most one row per operator, `recovery_code_hashes` holds the hashes of the codes not used yet: ten when they are made, one fewer after each use.
+- `operator_sessions`: `token_hash` as for a session of an account; `second_factor` is `totp` or `recovery_code`, the one that signed in; `second_factor_proved_at` is the instant of the last fresh proof, the sign-in being the first; `expires_at` is the absolute expiry. A session that ends before is deleted, so no column says it was revoked.
+- `operator_invitations`: `token_hash` is the SHA-256 of the link's token (a token as above), `enrollment_code_hash` that of the enrollment code. Both expire at `expires_at`, 24 hours after the creation. At most one of `accepted_at` and `revoked_at` is set, and an operator has at most one invitation with neither (`uq_operator_invitations_one_open_per_operator`), expired or not.
+
+The application role has only the rights the code uses so far: read and insert in `operators`; read, insert and delete in `operator_invitations`; read and delete in `operator_sessions` (the purge); none in the two others.
 
 ## Exchanges with an identity provider
 
@@ -193,8 +207,9 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `ops.account_deletion_started` | An operator started an account's deletion (the account is blocked, the task queued); same `operation_id` as the task's completion | `account` | the operation details |
 | `ops.job_retry_requested` | An operator asked the queue to run a failed or stalled job again; written before the engine acts | none | the operation details, `job_id` (a number), `task` |
 | `ops.job_cancel_requested` | An operator asked the queue to cancel a job that had not started; written before the engine acts | none | the operation details, `job_id`, `task` |
+| `ops.operator_invited` | An operator was created and invited; no organization; not visible to customers | `operator` | the operation details, `role` (`support`, `operations` or `lead`) |
 
-`role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
+Except where a line says otherwise, `role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
 
 The `ops.*` codes (ADR-0074) are written by the operations command line, with the actor type `operator` and no `actor_id`: who acted is only what the operator declared. The operation details are `operator` (a handle: lowercase letters, digits, dots, dashes and underscores, 1 to 64 characters), `identity` (always `declared`), `environment` (`development`, `test` or `production`) and `reason` (3 to 500 characters, written by the operator, who is told to put no personal data in it). Every `ops.*` event carries an `operation_id`.
 

@@ -13,6 +13,13 @@ from app.platform.audit.models import AuditEvent
 from app.platform.email.models import EmailOutbox
 from app.platform.files.models import File
 from app.platform.idempotency.models import IdempotencyKey
+from app.platform.operators.models import (
+    Operator,
+    OperatorCredential,
+    OperatorFactor,
+    OperatorInvitation,
+    OperatorSession,
+)
 from app.platform.organizations.models import Membership, Organization
 
 __all__ = [
@@ -24,6 +31,11 @@ __all__ = [
     "Item",
     "ItemAttachment",
     "Membership",
+    "Operator",
+    "OperatorCredential",
+    "OperatorFactor",
+    "OperatorInvitation",
+    "OperatorSession",
     "Organization",
     "Profile",
     "ProjectIdentity",
