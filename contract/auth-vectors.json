@@ -120,5 +120,181 @@
       "submitted": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.org",
       "normalized": null
     }
+  ],
+  "totp_codes": [
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 59,
+      "code": "287082",
+      "last_accepted_step": null,
+      "accepted_step": 1
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "081804",
+      "last_accepted_step": null,
+      "accepted_step": 37037036
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111111,
+      "code": "050471",
+      "last_accepted_step": null,
+      "accepted_step": 37037037
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1234567890,
+      "code": "005924",
+      "last_accepted_step": null,
+      "accepted_step": 41152263
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 2000000000,
+      "code": "279037",
+      "last_accepted_step": null,
+      "accepted_step": 66666666
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 20000000000,
+      "code": "353130",
+      "last_accepted_step": null,
+      "accepted_step": 666666666
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "731029",
+      "last_accepted_step": null,
+      "accepted_step": 37037035
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "050471",
+      "last_accepted_step": null,
+      "accepted_step": 37037037
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "150727",
+      "last_accepted_step": null,
+      "accepted_step": null
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "266759",
+      "last_accepted_step": null,
+      "accepted_step": null
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "081804",
+      "last_accepted_step": 37037035,
+      "accepted_step": 37037036
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "081804",
+      "last_accepted_step": 37037036,
+      "accepted_step": null
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "731029",
+      "last_accepted_step": 37037036,
+      "accepted_step": null
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1111111109,
+      "code": "050471",
+      "last_accepted_step": 37037036,
+      "accepted_step": 37037037
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1112380680,
+      "code": "186519",
+      "last_accepted_step": null,
+      "accepted_step": 37079357
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "unix_seconds": 1112380680,
+      "code": "186519",
+      "last_accepted_step": 37079357,
+      "accepted_step": null
+    }
+  ],
+  "totp_secrets": [
+    {
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key_id": "630dcd2966c43366",
+      "factor_id": "0192f0c1-2b3a-7c4d-8e5f-a0b1c2d3e4f5",
+      "secret_hex": "3132333435363738393031323334353637383930",
+      "encrypted_hex": "a0a1a2a3a4a5a6a7a8a9aaabd72a4f1970fd35875b55b6e1344ef5e847946020f61e1cf6c6829dfc7a1bb19774d5fe10"
+    },
+    {
+      "key_hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "key_id": "ca2a4fe727faaecf",
+      "factor_id": "0192f0c1-2b3a-7c4d-8e5f-0123456789ab",
+      "secret_hex": "ffffffffffffffffffffffffffffffffffffffff",
+      "encrypted_hex": "f0f1f2f3f4f5f6f7f8f9fafb2cc289fd00ad2e078f426706524751a510884da46545bcd7375d893a776647c6a6e86de7"
+    }
+  ],
+  "recovery_codes": [
+    {
+      "submitted": "AAAQ-EAYE-AUDA-OCAJ-BIFQ-YDIO",
+      "sha256_hex": "7071fc3188fde7e7e500d4768f1784bede1a22e991648dcab9dc3219acff1d4c"
+    },
+    {
+      "submitted": "7777-7777-7777-7777-7777-7777",
+      "sha256_hex": "b31089763d9003ea03c8955b45acbf4d41d7316c1c0cfdd6847e05b5901cad73"
+    },
+    {
+      "submitted": "R4OT-UXD6-SCZN-J5QH-DAUT-US24",
+      "sha256_hex": "210b626b1ada71bc2392d43a8ea288792583c95d48a6144ca29a20be328f0402"
+    },
+    {
+      "submitted": "r4otuxd6scznj5qhdautus24",
+      "sha256_hex": "210b626b1ada71bc2392d43a8ea288792583c95d48a6144ca29a20be328f0402"
+    },
+    {
+      "submitted": " R4OT UXD6 SCZN J5QH DAUT US24 ",
+      "sha256_hex": "210b626b1ada71bc2392d43a8ea288792583c95d48a6144ca29a20be328f0402"
+    },
+    {
+      "submitted": "4OTUXD6SCZNJ5QHDAUTUS24",
+      "sha256_hex": null
+    },
+    {
+      "submitted": "R4OTUXD6SCZNJ5QHDAUTUS24A",
+      "sha256_hex": null
+    },
+    {
+      "submitted": "R4OTUXD6SCZNJ5QHDAUTUS21",
+      "sha256_hex": null
+    },
+    {
+      "submitted": "R4OTUXD6SCZNJ5QHDAUTUS2\u0131",
+      "sha256_hex": null
+    },
+    {
+      "submitted": "R4OT\tUXD6SCZNJ5QHDAUTUS24",
+      "sha256_hex": null
+    },
+    {
+      "submitted": "",
+      "sha256_hex": null
+    }
   ]
 }

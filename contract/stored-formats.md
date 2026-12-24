@@ -2,7 +2,7 @@
 
 What is written in the database columns that every backend shares, to the byte (CTR-R14, ADR-0121 rule 11, ADR-0122). A row written by one backend is read by another only if these rules hold. The tables are in [`schema.sql`](schema.sql); this file says what their values mean. The test vectors of these formats are in `auth-vectors.json`, written with the slice that builds each format.
 
-This file holds, for now, the formats of the authentication tables. The shapes of the account settings and of the outbox, and the formats of the operator's second factor, are added by the slices that create them.
+This file holds, for now, the formats of the authentication tables and of an operator's second factor. The shapes of the account settings and of the outbox are added by the slices that create them.
 
 ## Identifiers and instants
 
@@ -91,6 +91,34 @@ The token is never stored, logged or returned after the response that issues it.
 | `password_reset` | the account | the account's address | empty |
 
 The database enforces that `account_id` is empty exactly when the purpose is `sign_up` or `oidc_sign_up`, and that `issuer`, `subject` and `browser_hash` are set exactly for `oidc_sign_up` (`ck_auth_tokens_provider_matches_purpose`). A pending sign-up holds no password.
+
+## Second factor
+
+The formats of an operator's second factor (ADR-0116, BKO-D41). The columns that hold them arrive with the operator tables.
+
+**Authenticator code (TOTP, RFC 6238).** The secret is 20 bytes from the system's secure random generator. A code is six ASCII digits, computed with HMAC-SHA-1 over a time step: the whole number of 30-second periods since the Unix epoch.
+
+- A submitted code is compared with the codes of the current step, the one before and the one after. Any other form (a space, another digit script, another length) is refused.
+- The step of the last accepted code is stored. Only a later step is accepted, so a code works once. When a code matches several steps, the latest is the one stored.
+
+**Authenticator secret.** It is never stored in clear, but as two values:
+
+| Value | Form |
+| --- | --- |
+| The encrypted secret | 48 bytes: a random 12-byte nonce, the 20 encrypted bytes, the 16-byte tag. The algorithm is AES-256-GCM; the additional data is the ASCII text `totp-secret:` followed by the factor's identifier (lowercase, hyphenated), so a value copied to another factor's row cannot be read |
+| The key identifier | 16 characters: the first 8 bytes of the SHA-256 of the 32-byte key, in lowercase hexadecimal. It says which key reads the value, so a new key can be added while the older one still reads what it encrypted |
+
+A value that no known key reads is a fault of the configuration or of the row, never a wrong code.
+
+**Recovery code.** Ten are made at once, and replace the ones the operator had.
+
+1. 15 bytes (120 bits) from the system's secure random generator.
+2. Shown once, in base32 (RFC 4648, `A` to `Z` and `2` to `7`): 24 characters, in six groups of four joined by `-`.
+3. Stored as the **SHA-256 of the 15 bytes** (32 bytes). No slow hash is needed: the code is random and too long to guess.
+
+A submitted code is read without its spaces (U+0020) and hyphens, with ASCII lowercase letters taken as uppercase; what is left must be exactly 24 characters of the alphabet. A code that was used is never accepted again.
+
+`contract/auth-vectors.json` holds these as `totp_codes` (`accepted_step` is `null` when the code is refused; the first six are RFC 6238's, cut to six digits, and the last two are a code that two steps share), `totp_secrets` and `recovery_codes` (`sha256_hex` is `null` when the text is not a recovery code).
 
 ## Exchanges with an identity provider
 
