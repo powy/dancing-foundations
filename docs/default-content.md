@@ -87,7 +87,7 @@ No account exists before its email address is verified (ADR-0070, point 4).
 
 **Protections common to all flows**
 
-- Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by password (ADR-0085).
+- Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by password; per account and per new address on an email change request (ADR-0085).
 - All tokens (session, reset, verification) are random, stored hashed, single-use where applicable, and time-limited.
 - Security-relevant events (sign-in, failed sign-in, password change, email change, session revocation) are recorded in the authentication audit log (`auth_events`, ADR-0017), without secrets.
 - Web clients use the session cookie. Mobile apps and command-line tools will use the same sessions through a bearer token; issuing such tokens is not built in the foundation and is added by the first project that has such a client (ADR-0018).
