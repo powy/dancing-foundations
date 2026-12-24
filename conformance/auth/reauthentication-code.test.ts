@@ -145,7 +145,7 @@ describe("an account with no password", () => {
     return post(browser, ASK, body);
   }
 
-  function submit(code: string): Promise<Response> {
+  function giveCode(code: string): Promise<Response> {
     submitted += 1;
     return post(browser, COMPLETE, { code });
   }
@@ -171,19 +171,19 @@ describe("an account with no password", () => {
     expect(code).toBeDefined();
 
     const wrong = code === "00000000" ? "00000001" : "00000000";
-    await expectRefused(await submit(wrong), 403, "incorrect_code");
-    const right = await submit(code);
+    await expectRefused(await giveCode(wrong), 403, "incorrect_code");
+    const right = await giveCode(code);
     expect(right.status).toBe(204);
     expect(right.headers.get("cache-control")).toBe("no-store");
-    await expectRefused(await submit(code), 403, "incorrect_code");
+    await expectRefused(await giveCode(code), 403, "incorrect_code");
   }, 45_000);
 
   it("CONF-AUTH-058: is refused with a delay over the limit of either request", async () => {
     // What the case above did not use up, when it ran.
     while (submitted < ACCOUNT_LIMIT) {
-      await expectRefused(await submit("00000000"), 403, "incorrect_code");
+      await expectRefused(await giveCode("00000000"), 403, "incorrect_code");
     }
-    const overSubmitted = await submit("00000000");
+    const overSubmitted = await giveCode("00000000");
     await expectRefused(overSubmitted, 429, "too_many_requests");
     expectDelay(overSubmitted, SUBMIT_WINDOW_SECONDS);
 
