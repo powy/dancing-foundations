@@ -34,7 +34,7 @@ from app.operations.result import (
     refused,
     render,
 )
-from app.platform.operators.api import OperatorRole
+from app.platform.operators.api import OperatorRole, operator_address
 
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 500
@@ -165,8 +165,10 @@ def invocation_of(arguments: argparse.Namespace) -> Invocation:
 def plan_text(invocation: Invocation, settings: Settings) -> str:
     """The environment and the target, shown before a change (ADR-0074, point 5)."""
     if (invocation.group, invocation.command) == ("operators", "create"):
-        # A new operator has no identifier yet, and a host keeps this text: the address is masked.
-        target = f"{mask_email(invocation.arguments.address)} as {invocation.arguments.role}"
+        # A new operator has no identifier yet, and a host keeps this text: the address is masked,
+        # and what is not an address is not shown at all.
+        address = operator_address(invocation.arguments.address) or ""
+        target = f"{mask_email(address)} as {invocation.arguments.role}"
     else:
         target = next(
             (

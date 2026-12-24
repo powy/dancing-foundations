@@ -7,7 +7,7 @@ from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, Self, assert_never
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from foundation_auth.password_policy import DEFAULT_MINIMUM_LENGTH
 from foundation_auth.passwords import (
@@ -61,6 +61,14 @@ def strict_boolean(value: object) -> object:
         message = "must be true, false, 1 or 0"
         raise ValueError(message)
     return value
+
+
+def _has_a_valid_port(parts: SplitResult) -> bool:
+    """Whether the address has no port or a real one: `urlsplit` checks it only when it is read."""
+    try:
+        return parts.port is None or parts.port > 0
+    except ValueError:
+        return False
 
 
 class Environment(StrEnum):
@@ -521,7 +529,8 @@ class Settings(BaseSettings):
         parts = urlsplit(value)
         is_origin = (
             parts.scheme in {"http", "https"}
-            and parts.netloc
+            and parts.hostname
+            and _has_a_valid_port(parts)
             and not parts.path.strip("/")
             and not (parts.query or parts.fragment or parts.username or parts.password)
         )

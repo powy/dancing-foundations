@@ -42,7 +42,9 @@ def test_an_operator_is_kept_with_a_normalized_address_and_a_trimmed_name() -> N
     )
 
 
-@pytest.mark.parametrize("address", ["", "lea", "lea@@example.org", "léa@example.org"])
+@pytest.mark.parametrize(
+    "address", ["", "lea", "lea@@example.org", "léa@example.org", "l\udce9a@example.org"]
+)
 def test_an_address_no_email_can_be_sent_to_is_refused(address: str) -> None:
     assert new_operator(address, "Léa", OperatorRole.LEAD, "en") == InvalidAddress()
 

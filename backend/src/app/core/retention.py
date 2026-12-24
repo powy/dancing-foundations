@@ -266,7 +266,8 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         lifecycle=(
             "Kept while the operator has access; a suspended operator's row is kept 12 months from "
             "`suspended_at`, since the audit log refers to it, then anonymized (nothing suspends "
-            "an operator yet: the anonymization is built with the suspension)"
+            "an operator yet: the anonymization is built with the suspension). An invited operator "
+            "who never accepts keeps the row too: nothing removes it yet (BKO-Q23)"
         ),
         origin="ADR-0116, ADR-0079",
     ),

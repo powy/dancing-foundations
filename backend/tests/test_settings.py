@@ -40,7 +40,13 @@ def test_argon2_memory_below_eight_kib_per_lane_stops_the_start_naming_the_setti
 
 
 @pytest.mark.parametrize(
-    "address", ["admin.example.org", "ftp://admin.example.org", "https://admin.example.org/path"]
+    "address",
+    [
+        "admin.example.org",
+        "ftp://admin.example.org",
+        "https://admin.example.org/path",
+        "https://admin.example.org:abc",
+    ],
 )
 def test_a_backoffice_address_that_is_no_origin_stops_the_start_naming_the_setting(
     address: str,

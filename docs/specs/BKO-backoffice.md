@@ -195,6 +195,7 @@ Ordered by the cost of a wrong default. A question that is no longer asked is st
 | BKO-Q11 | Should the backoffice's interface be offered in French as well as English? | English enabled, the French draft maintained as everywhere | Nothing to build: enabling a language is configuration, after its review | | |
 | BKO-Q14 | Which operator actions tell the account by email? | Blocking, starting a deletion, starting an export, an organization's deletion (to its owners); not revoking sessions | Each notice is a template and a translation | | |
 | BKO-Q22 | Folder and names: `backoffice/`, `packages/operator-api-client`, document `contract/openapi-operator.json`, routes under `/api/operator`, cookie `__Host-operator-session`? | Yes | A rename before the first slice costs nothing; after, it touches three backends | | |
+| BKO-Q23 | How long is the row of an invited operator who never accepts kept? ADR-0116 rule 1 says nothing of it, and the row holds a name and an address. | Kept until a decision: nothing removes it yet. Recommended: deleted when its last invitation is purged, 7 days after the expiry | One more purge and the right to delete in `operators`, in a revision of its own | | |
 | ~~BKO-Q2~~ | ~~A generic browser of tables?~~ | (removed: answered by the generic read layer, ADR-0113) | | | |
 | ~~BKO-Q12~~ | ~~Should operators be required to use a dedicated account?~~ | (removed: operators are a separate identity, BKO-Q4) | | | |
 

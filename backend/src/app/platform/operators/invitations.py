@@ -79,12 +79,18 @@ class OperatorAlreadyExists:
     """An operator has this address, whatever their status: nothing was written."""
 
 
+def operator_address(submitted: str) -> str | None:
+    """The stored form of an operator's address, or `None` when no email can be sent to it."""
+    email = normalize_email(submitted)
+    return email if email is not None and is_sendable_address(email) else None
+
+
 def new_operator(
     address: str, display_name: str, role: OperatorRole, language: str
 ) -> NewOperator | InvalidAddress | InvalidDisplayName:
     """Check what a person typed and put it in its stored form."""
-    email = normalize_email(address)
-    if email is None or not is_sendable_address(email):
+    email = operator_address(address)
+    if email is None:
         return InvalidAddress()
     name = display_name.strip()
     if not 1 <= len(name) <= MAX_DISPLAY_NAME_LENGTH or any(
@@ -114,6 +120,8 @@ async def invite_operator(
             role=operator.role,
             status=OperatorStatus.INVITED,
             language=operator.language,
+            created_at=now,
+            updated_at=now,
         )
         .on_conflict_do_nothing(index_elements=[Operator.email])
         .returning(Operator.id)

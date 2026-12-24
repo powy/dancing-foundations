@@ -68,10 +68,11 @@ def run[Result](
     return asyncio.run(go())
 
 
-def create(
+def create(  # noqa: PLR0913 - the inputs a test changes, each with its usual value
     engine: AsyncEngine,
     *,
     address: str = ADDRESS,
+    display_name: str = " Léa Moreau ",
     language: str | None = None,
     settings: Settings = SETTINGS,
     dry_run: bool = False,
@@ -81,7 +82,7 @@ def create(
         settings,
         CONTEXT,
         address=address,
-        display_name=" Léa Moreau ",
+        display_name=display_name,
         role=OperatorRole.LEAD,
         language=language,
         dry_run=dry_run,
@@ -97,11 +98,11 @@ def nothing_was_written(database: ClonedDatabase) -> bool:
     return all(count(database, table) == 0 for table in tables)
 
 
-def add_operator(database: ClonedDatabase, identifier: str = OPERATOR_ID) -> None:
+def add_operator(database: ClonedDatabase) -> None:
     owner_query(
         database,
         "INSERT INTO operators (id, email, display_name, role, status, language)"
-        f" VALUES ('{identifier}', '{identifier}@example.org', 'Léa', 'lead', 'active', 'en')",
+        f" VALUES ('{OPERATOR_ID}', '{ADDRESS}', 'Léa', 'lead', 'active', 'en')",
     )
 
 
@@ -269,10 +270,11 @@ def test_what_cannot_be_invited_is_refused_before_anything_is_written(
     refusals = [
         run(cloned_database, lambda engine: create(engine, settings=no_address)),
         run(cloned_database, lambda engine: create(engine, address="not an address")),
+        run(cloned_database, lambda engine: create(engine, display_name="Léa\nMoreau")),
         run(cloned_database, lambda engine: create(engine, language="de")),
     ]
 
-    assert [refusal.exit_code for refusal in refusals] == [1, 1, 1]
+    assert [refusal.exit_code for refusal in refusals] == [1, 1, 1, 1]
     assert "APP_BACKOFFICE_URL" in refusals[0].lines[0]
     assert nothing_was_written(cloned_database)
 

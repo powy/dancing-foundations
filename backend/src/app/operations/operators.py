@@ -44,7 +44,9 @@ async def create(  # noqa: PLR0913 - the command's own inputs
         case InvalidAddress():
             return refused("no email can be sent to this address")
         case InvalidDisplayName():
-            return refused("the name is 1 to 100 characters, with no line break")
+            return refused(
+                "the name is 1 to 100 characters, with no line break or other control character"
+            )
         case NewOperator() as operator:
             email_context = OperatorInvitationEmailContext(
                 settings.backoffice_url, settings.application_name

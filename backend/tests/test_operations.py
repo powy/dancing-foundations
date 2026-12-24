@@ -186,6 +186,17 @@ def test_the_plan_of_a_new_operator_shows_the_role_and_a_masked_address() -> Non
     ]
 
 
+def test_the_plan_of_a_new_operator_never_shows_an_address_that_is_not_one() -> None:
+    plan = plan_text(
+        parse(
+            "operators", "create", "--email", "x@y\ntarget: z", *INVITED[2:], *OPERATOR_ARGUMENTS
+        ),
+        Settings(environment=Environment.PRODUCTION),
+    )
+
+    assert plan.splitlines()[2:] == ["target: *** as lead", "reason: a user asked"]
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
@@ -310,6 +321,26 @@ def test_the_backoffice_address_is_optional_and_an_https_one_in_production(
     found = names_with("failed", production_settings(backoffice_url=address))
 
     assert ("APP_BACKOFFICE_URL" in found) is failed
+
+
+@pytest.mark.parametrize(
+    ("address", "failed"),
+    [
+        ("https://app.example.org", True),
+        ("https://APP.example.org:8443", True),
+        ("https://admin.example.org", False),
+    ],
+)
+def test_the_backoffice_has_a_host_of_its_own_in_production(
+    address: str,
+    failed: bool,  # noqa: FBT001 - a parameter of the test
+) -> None:
+    settings = production_settings(
+        public_url="https://app.example.org",
+        backoffice_url=address,
+    )
+
+    assert ("APP_BACKOFFICE_URL" in names_with("failed", settings)) is failed
 
 
 def test_the_same_development_values_are_only_warnings_outside_production() -> None:

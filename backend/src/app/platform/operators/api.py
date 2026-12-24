@@ -9,6 +9,7 @@ from app.platform.operators.invitations import (
     OperatorInvited,
     invite_operator,
     new_operator,
+    operator_address,
 )
 from app.platform.operators.models import OperatorRole
 
@@ -22,4 +23,5 @@ __all__ = [
     "OperatorRole",
     "invite_operator",
     "new_operator",
+    "operator_address",
 ]

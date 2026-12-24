@@ -73,7 +73,7 @@ An address that is already an operator's is refused and nothing is written, what
 
 ## What to run when
 
-**The backoffice has no operator yet.** `operators create --email ADDRESS --name NAME --role lead --operator … --reason "first operator" --dry-run`, then the same without `--dry-run`. Give the enrollment code to the person by voice or by a private message, never by email.
+**The backoffice has no operator yet.** `operators create --email ADDRESS --name NAME --role lead --operator … --reason "first operator" --dry-run`, then the same without `--dry-run`. Give the enrollment code to the person by voice or by a private message, never by email. Do not run it on production yet: no email leaves there until the adapter of an email provider exists, so the command would reserve the address and the link would never arrive.
 
 **An account receives no emails.** `python -m app.diagnostics`: the `email_outbox` check shows how many emails wait and since when, and `queue` shows failed jobs. `jobs list --failed` shows the failed sends (`platform.email.send`); `jobs show ID` shows the attempts. If the sender or host is wrong, `python -m app.check_configuration` names the missing setting. After fixing the cause, `jobs retry ID`.
 
