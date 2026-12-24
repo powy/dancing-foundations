@@ -120,10 +120,10 @@ The sign-in method of an external provider has the provider's issuer address as 
 
 These are the application's tables (ADR-0072, ADR-0044), not the authentication package's. A sign-up that completes writes all of them in the transaction that creates the account, so an account never exists without its profile, its personal organization and the owner's membership.
 
-- `profiles` has one row per account (`account_id`, the key). `display_name` is empty (`NULL`) until the person gives one, and never an empty string (`ck_profiles_display_name_not_empty`). `created_at` and `updated_at` are `timestamptz`, UTC. No avatar column exists until the file storage does.
+- `profiles` has one row per account (`account_id`, the key). `display_name` is empty (`NULL`) until the person gives one, and never an empty string (`ck_profiles_display_name_not_empty`). `version` (`ck_profiles_version_positive`) starts at 1, and each change of the profile adds 1 in the statement that checks it (ADR-0067); the application role may update `display_name`, `version` and `updated_at` only. `created_at` and `updated_at` are `timestamptz`, UTC. No avatar column exists until the file storage does.
 - `organizations` holds `id`, `is_personal`, `personal_account_id`, `name` and `created_at`. A personal organization has `is_personal` true, the account it belongs to in `personal_account_id` and no name: the interface writes its name in the account's language (ADR-0054). The database holds the flag and the account together (`ck_organizations_personal_has_its_account`), a personal organization to no name and any other to a non-empty one (`ck_organizations_name_follows_the_kind`), and an account to at most one personal organization (`uq_organizations_personal_account_id`).
 - `memberships` holds `id`, `organization_id`, `account_id`, `role` and `created_at`. `role` is `owner`, `admin` or `member` (`ck_memberships_role_is_known`); an account has at most one membership per organization (`uq_memberships_organization_id_account_id`), and `UNIQUE (organization_id, id)` is there for the composite references of ADR-0044. The personal organization's one membership is its account's, as `owner`.
-- For now the application role may only read and insert in these three tables; the work that adds editing, leaving an organization or deletion grants what it needs.
+- When they were created, the application role could only read and insert in these three tables; the work that adds editing, leaving an organization or deletion grants what it needs.
 
 ## Account settings
 
