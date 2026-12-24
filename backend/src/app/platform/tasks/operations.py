@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from procrastinate import JobContext
 from procrastinate.exceptions import ConnectorException, UniqueViolation
-from procrastinate.jobs import Status
+from procrastinate.jobs import Job, Status
 from procrastinate.manager import JobManager
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import load_settings
 from app.core.database import create_database_engine, create_session_factory
 from app.core.retention import FINISHED_JOBS_RETENTION_DAYS, IDEMPOTENCY_WINDOW
-from app.platform.tasks.queue import app
+from app.platform.tasks.queue import RegisteredTask, app, registered_task
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +39,11 @@ REMOVE_FINISHED_CRON = "17 3 * * *"
 # A worker whose heartbeat stopped for this long is dead (the library's own default, which a
 # starting worker also uses to remove the rows of dead workers).
 STALLED_AFTER_SECONDS = 30
-# A job that began this many times and is stalled again ends as failed (ADR-0052).
-MAX_ATTEMPTS = 3
+# How many attempts of a stalled job may have ended before it is given up (ADR-0052), for a task
+# that declares no retries: a dead worker is not a failure of the task, so its job runs again.
+DEFAULT_STALLED_RETRIES = 3
+# And at most, whatever the task declares: a job that kills its worker would kill each next one.
+MAX_STALLED_RETRIES = 10
 HOURS_PER_DAY = 24
 SECONDS_PER_HOUR = 3600
 
@@ -53,23 +56,46 @@ class StalledOutcome:
     failed: tuple[int, ...]
 
 
-async def retry_stalled(
-    manager: JobManager, *, seconds_since_heartbeat: float, max_attempts: int = MAX_ATTEMPTS
-) -> StalledOutcome:
+def stalled_retries(task: RegisteredTask | None) -> int:
+    """How many attempts of the task's job may have ended for a stalled one to run again."""
+    if task is None or task.retries == 0:
+        return DEFAULT_STALLED_RETRIES
+    return min(task.retries, MAX_STALLED_RETRIES)
+
+
+async def _give_up(task: RegisteredTask | None, job: Job) -> bool:
+    """End what the job's task leaves behind; False when that failed and must be tried again."""
+    if task is None or task.give_up is None:
+        return True
+    try:
+        await task.give_up(job.task_kwargs)
+    except Exception:
+        logger.exception("could not give up stalled job %s of %s", job.id, job.task_name)
+        return False
+    return True
+
+
+async def retry_stalled(manager: JobManager, *, seconds_since_heartbeat: float) -> StalledOutcome:
     """Send back to the queue the jobs of workers that stopped, a bounded number of times.
 
-    The retry is safe because every task is idempotent (ADR-0052). A job already started
-    `max_attempts` times is ended as failed instead, never retried without end (a job that
-    kills its worker would kill each next one); so is a job whose queueing key a newer job
-    holds, which could never be put back. One job's failure does not stop the others.
+    The retry is safe because every task is idempotent (ADR-0052). A job whose worker died on
+    the last attempt its task allows (`stalled_retries`) is ended as failed instead, once its
+    task has given it up; when the task cannot, the job is left for the next sweep. A job whose
+    queueing key a newer job holds could never be put back: it ends as failed too, and is not
+    given up, since the newer job does its work (on its last attempt, it is given up like any
+    other). One job's failure does not stop the others.
     """
     retried: list[int] = []
     failed: list[int] = []
     for job in await manager.get_stalled_jobs(seconds_since_heartbeat=seconds_since_heartbeat):
         if job.id is None:
             continue
+        task = registered_task(job.task_name)
         try:
-            if job.attempts >= max_attempts:
+            # `attempts` counts the attempts that ended: the one the worker died in is one more.
+            if job.attempts >= stalled_retries(task):
+                if not await _give_up(task, job):
+                    continue
                 await manager.finish_job(job, Status.FAILED, delete_job=False)
                 failed.append(job.id)
             else:
