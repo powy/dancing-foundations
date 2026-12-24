@@ -35,4 +35,5 @@ Nothing counted the attempts of a re-authentication by password. A stolen sessio
 - Review: no blocking finding from the behavior, code quality and security reviews. The arbiter had three statements narrowed and one assertion added. It left the pages' message for later and rejected two findings: the address limit in conformance, left out of reach there on purpose, and the amendment of ADR-0085.
 - The arbiter ran on Claude Opus 5.6, the model of the three reviewers, and not on its usual one, which was unavailable.
 - General review: done, findings in .agent-review/round-1/general-review.md (its four findings are the pages' message, the activity recorded before a `503`, the window boundary and the address limit in conformance)
+- Lint, types, the unit, frontend and database tests (1364 in the database job), the schema, conformance (211 cases) and the whole end-to-end suite (24 tests) pass. Last line of the check, run on the branch before this line was added: "every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan".
 - Size: 14 files, 250 lines added and 21 removed, without this report and the generated files.
