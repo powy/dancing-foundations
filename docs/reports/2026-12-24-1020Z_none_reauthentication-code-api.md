@@ -38,6 +38,6 @@ The code is a row of `auth_tokens` with a new purpose, which takes two migration
 
 ## Verification
 - Tests before the code: the arbiter first refused them and asked for five changes (a wrong field name, the configured lifetime, the missing public address, the log line of every refused code, the count kept when the request fails), then approved them.
-- Review: correctness, design, risk and a general one, then one triage by the arbiter. One blocking finding: existing tests named the previous head of the migration series. Fixed, with eight others. The arbiter rejected renaming the submission limit and deferred the lock order and the field rename to the open points; the wider use of the code is the first point to confirm.
-- One departure from the triage: the conformance tests wait for a fresh limit window before the sign-up, not after it, because a session of that stack lives 30 seconds, less than the wait can last.
+- Review: correctness, design, risk and a general one, then one triage by the arbiter. One blocking finding: existing tests named the previous head of the migration series. Fixed, with seven others. The arbiter rejected renaming the submission limit and deferred the lock order and the field rename to the open points; the wider use of the code is the first point to confirm.
+- Two departures from the triage. The conformance tests wait for a fresh limit window before the sign-up, not after it, because a session of that stack lives 30 seconds, less than the wait can last. The method logged with a proof keeps the password as its default: without it, the backend of `main` fails on this version of the package, which the compatibility check caught.
 - General review: done, findings in .agent-review/round-1/general-review.md
