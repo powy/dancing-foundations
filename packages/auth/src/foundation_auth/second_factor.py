@@ -206,12 +206,14 @@ def use_recovery_code(unused_hashes: Sequence[bytes], value: str) -> RecoveryCod
 
 def issue_enrollment_code() -> IssuedEnrollmentCode:
     """A new enrollment code, which an operator's invitation asks for beside its emailed link."""
-    raise NotImplementedError
+    # The form of a recovery code: one format, read and hashed one way.
+    code = _issue_recovery_code()
+    return IssuedEnrollmentCode(code.value, code.code_hash)
 
 
 def hash_enrollment_code(value: str) -> bytes | None:
     """The stored hash of a code a person typed, or `None` when it is not an enrollment code."""
-    raise NotImplementedError(value)
+    return hash_recovery_code(value)
 
 
 def _associated_data(factor_id: uuid.UUID) -> bytes:
