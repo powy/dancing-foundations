@@ -6,17 +6,42 @@ hashes are stored, so neither can be shown again.
 """
 
 import datetime as dt
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 
+from foundation_auth.emails import normalize_email
+from foundation_auth.second_factor import issue_enrollment_code
+from foundation_auth.tokens import issue_token
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.identifiers import new_identifier
 from app.core.operator import OperatorContext
-from app.platform.operators.invitation_emails import OperatorInvitationEmailContext
-from app.platform.operators.models import OperatorRole
+from app.platform.audit.api import (
+    OPS_OPERATOR_INVITED,
+    Target,
+    operator_actor,
+    operator_role_details,
+    record_event,
+)
+from app.platform.email.api import is_sendable_address, queue_email
+from app.platform.operators.invitation_emails import (
+    OperatorInvitationEmail,
+    OperatorInvitationEmailContext,
+    render_operator_invitation,
+)
+from app.platform.operators.models import (
+    Operator,
+    OperatorInvitation,
+    OperatorRole,
+    OperatorStatus,
+)
 
 OPERATOR_INVITATION_LIFETIME = dt.timedelta(hours=24)
 MAX_DISPLAY_NAME_LENGTH = 100
+# Control characters, line and paragraph separators, and what no text encoding can store.
+REFUSED_NAME_CATEGORIES = frozenset({"Cc", "Zl", "Zp", "Cs"})
 
 
 @dataclass(frozen=True)
@@ -58,7 +83,15 @@ def new_operator(
     address: str, display_name: str, role: OperatorRole, language: str
 ) -> NewOperator | InvalidAddress | InvalidDisplayName:
     """Check what a person typed and put it in its stored form."""
-    raise NotImplementedError
+    email = normalize_email(address)
+    if email is None or not is_sendable_address(email):
+        return InvalidAddress()
+    name = display_name.strip()
+    if not 1 <= len(name) <= MAX_DISPLAY_NAME_LENGTH or any(
+        unicodedata.category(character) in REFUSED_NAME_CATEGORIES for character in name
+    ):
+        return InvalidDisplayName()
+    return NewOperator(email, name, role, language)
 
 
 async def invite_operator(
@@ -72,4 +105,46 @@ async def invite_operator(
 
     The unique address decides between two calls at once: the second writes nothing (ADR-0069).
     """
-    raise NotImplementedError
+    operator_id = await session.scalar(
+        insert(Operator)
+        .values(
+            id=new_identifier(),
+            email=operator.email,
+            display_name=operator.display_name,
+            role=operator.role,
+            status=OperatorStatus.INVITED,
+            language=operator.language,
+        )
+        .on_conflict_do_nothing(index_elements=[Operator.email])
+        .returning(Operator.id)
+    )
+    if operator_id is None:
+        return OperatorAlreadyExists()
+    token, code = issue_token(), issue_enrollment_code()
+    operation_id = new_identifier()
+    expires_at = now + OPERATOR_INVITATION_LIFETIME
+    session.add(
+        OperatorInvitation(
+            id=new_identifier(),
+            operator_id=operator_id,
+            token_hash=token.token_hash,
+            enrollment_code_hash=code.code_hash,
+            created_at=now,
+            expires_at=expires_at,
+        )
+    )
+    email = OperatorInvitationEmail(
+        operator.email, operator.language, token.value, OPERATOR_INVITATION_LIFETIME
+    )
+    await queue_email(session, render_operator_invitation(email, email_context))
+    await record_event(
+        session,
+        OPS_OPERATOR_INVITED,
+        operator_actor(),
+        None,
+        Target("operator", operator_id),
+        operator_role_details(context, operator.role.value),
+        now,
+        operation_id,
+    )
+    return OperatorInvited(operator_id, operation_id, expires_at, code.value)

@@ -23,6 +23,7 @@ from app.core.logs import configure_logging
 from app.core.operator import (
     InvalidOperatorContextError,
     OperatorContext,
+    mask_email,
     operator_context,
 )
 from app.operations import accounts, files, jobs, operators, organizations
@@ -163,14 +164,18 @@ def invocation_of(arguments: argparse.Namespace) -> Invocation:
 
 def plan_text(invocation: Invocation, settings: Settings) -> str:
     """The environment and the target, shown before a change (ADR-0074, point 5)."""
-    target = next(
-        (
-            str(value)
-            for name in ("account_id", "job_id")
-            if (value := getattr(invocation.arguments, name, None)) is not None
-        ),
-        "-",
-    )
+    if (invocation.group, invocation.command) == ("operators", "create"):
+        # A new operator has no identifier yet, and a host keeps this text: the address is masked.
+        target = f"{mask_email(invocation.arguments.address)} as {invocation.arguments.role}"
+    else:
+        target = next(
+            (
+                str(value)
+                for name in ("account_id", "job_id")
+                if (value := getattr(invocation.arguments, name, None)) is not None
+            ),
+            "-",
+        )
     plan = (
         f"environment: {settings.environment.value}\n"
         f"action: {invocation.group} {invocation.command}\n"

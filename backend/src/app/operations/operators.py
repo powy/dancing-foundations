@@ -1,11 +1,25 @@
 """The operator command: create an operator of the backoffice, who is invited (ADR-0116, BKO-R4)."""
 
+from typing import assert_never
+
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.core.clock import utc_now
 from app.core.config import Settings
-from app.core.operator import OperatorContext
-from app.operations.result import CommandResult
-from app.platform.operators.api import OperatorRole
+from app.core.operator import OperatorContext, mask_email
+from app.operations.result import DONE_EXIT_CODE, CommandResult, instant_text, refused
+from app.operations.transaction import run_operation
+from app.platform.operators.api import (
+    InvalidAddress,
+    InvalidDisplayName,
+    NewOperator,
+    OperatorAlreadyExists,
+    OperatorInvitationEmailContext,
+    OperatorInvited,
+    OperatorRole,
+    invite_operator,
+    new_operator,
+)
 
 
 async def create(  # noqa: PLR0913 - the command's own inputs
@@ -20,4 +34,64 @@ async def create(  # noqa: PLR0913 - the command's own inputs
     dry_run: bool,
 ) -> CommandResult:
     """Write an invited operator, queue the email with the link and show the enrollment code once."""
-    raise NotImplementedError
+    if settings.backoffice_url is None:
+        return refused("APP_BACKOFFICE_URL is not set: the link of the invitation needs it")
+    chosen_language = language or settings.enabled_locales[0]
+    if chosen_language not in settings.enabled_locales:
+        return refused("the language is not one the application offers")
+    checked = new_operator(address, display_name, role, chosen_language)
+    match checked:
+        case InvalidAddress():
+            return refused("no email can be sent to this address")
+        case InvalidDisplayName():
+            return refused("the name is 1 to 100 characters, with no line break")
+        case NewOperator() as operator:
+            email_context = OperatorInvitationEmailContext(
+                settings.backoffice_url, settings.application_name
+            )
+            now = utc_now()
+            outcome = await run_operation(
+                engine,
+                lambda session: invite_operator(session, operator, context, email_context, now),
+                dry_run=dry_run,
+            )
+            return _describe(outcome, operator, dry_run=dry_run)
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _describe(
+    outcome: OperatorInvited | OperatorAlreadyExists, operator: NewOperator, *, dry_run: bool
+) -> CommandResult:
+    who = f"{mask_email(operator.email)} as {operator.role.value}"
+    match outcome:
+        case OperatorAlreadyExists():
+            return refused("an operator already has this address")
+        case OperatorInvited() if dry_run:
+            # The secrets of a preview were rolled back with it: showing them would mislead.
+            return CommandResult(
+                DONE_EXIT_CODE,
+                {"ok": True, "dry_run": True, "role": operator.role.value},
+                (f"would invite {who}",),
+            )
+        case OperatorInvited():
+            return CommandResult(
+                DONE_EXIT_CODE,
+                {
+                    "ok": True,
+                    "dry_run": False,
+                    "operator_id": outcome.operator_id,
+                    "operation_id": outcome.operation_id,
+                    "role": operator.role.value,
+                    "expires_at": outcome.expires_at,
+                    "enrollment_code": outcome.enrollment_code,
+                },
+                (
+                    f"invited {who}: operator {outcome.operator_id}",
+                    f"enrollment code: {outcome.enrollment_code}",
+                    "it is shown only now: give it to the person yourself, never by email",
+                    f"the invitation expires at {instant_text(outcome.expires_at)}",
+                ),
+            )
+        case unreachable:
+            assert_never(unreachable)

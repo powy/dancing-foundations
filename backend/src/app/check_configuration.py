@@ -65,6 +65,12 @@ def configuration_findings(settings: Settings) -> tuple[Finding, ...]:
             severity=severity,
         ),
         _finding(
+            "APP_BACKOFFICE_URL",
+            settings.backoffice_url is None or settings.backoffice_url.startswith("https://"),
+            "not an https address",
+            severity=severity,
+        ),
+        _finding(
             "APP_SESSION_COOKIE_SECURE",
             settings.session_cookie_secure,
             "false: the session cookie travels over plain HTTP",
