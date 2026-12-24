@@ -2,14 +2,15 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AccountPageFrame } from "@/components/account-page-frame";
+import { IdentityProofField } from "@/components/identity-proof-field";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
+import { useIdentityProof } from "@/components/use-identity-proof";
 import {
   accountDelete,
   accountExportGet,
   accountExportRequest,
   authEmailChange,
-  authReauthenticate,
   authSignOutEverywhere,
 } from "@/lib/api";
 import { emailLanguage } from "@/lib/i18n";
@@ -36,17 +37,6 @@ async function askForChange(email: string): Promise<Asked> {
   return "unavailable";
 }
 
-async function reauthenticate(password: string): Promise<"recent" | "incorrect"> {
-  const { response } = await authReauthenticate({ body: { password } });
-  if (response?.status === 204) {
-    return "recent";
-  }
-  if (response?.status === 403) {
-    return "incorrect";
-  }
-  throw new Error("unexpected answer");
-}
-
 async function signOutEverywhere(): Promise<void> {
   const { response } = await authSignOutEverywhere();
   if (response?.status !== 204) {
@@ -55,20 +45,21 @@ async function signOutEverywhere(): Promise<void> {
 }
 
 // What asking to delete the account came to; a refusal is a value, a failure is thrown (ADR-0091).
-type DeletionAsked = "started" | "incorrect" | "last_owner";
+type DeletionAsked = "started" | "last_owner" | "reauthentication_required";
 
-async function askToDelete(password: string): Promise<DeletionAsked> {
-  // The proof is asked for again whatever the session's age: deleting cannot be undone.
-  if ((await reauthenticate(password)) === "incorrect") {
-    return "incorrect";
-  }
+async function askToDelete(): Promise<DeletionAsked> {
   const language = emailLanguage();
-  const { response } = await accountDelete({ body: language === undefined ? {} : { language } });
+  const { response, error } = await accountDelete({
+    body: language === undefined ? {} : { language },
+  });
   if (response?.status === 202) {
     return "started";
   }
   if (response?.status === 409) {
     return "last_owner";
+  }
+  if (response?.status === 403 && error?.code === "reauthentication_required") {
+    return "reauthentication_required";
   }
   throw new Error("unexpected answer");
 }
@@ -110,11 +101,8 @@ async function askForExport(): Promise<void> {
   }
 }
 
-// The archive is downloaded by the browser itself, after a fresh proof of the password.
-async function downloadExport(password: string): Promise<"started" | "incorrect"> {
-  if ((await reauthenticate(password)) === "incorrect") {
-    return "incorrect";
-  }
+// The archive is downloaded by the browser itself, after a fresh proof of identity.
+async function downloadExport(): Promise<"started"> {
   window.location.assign(EXPORT_DOWNLOAD_PATH);
   return "started";
 }
@@ -126,12 +114,21 @@ function formatInstant(instant: string): string {
 }
 
 function DownloadExport({ expiresAt }: { expiresAt: string }) {
-  const [password, setPassword] = useState("");
-  const download = useMutation({ mutationFn: downloadExport });
+  const proof = useIdentityProof();
+  const download = useMutation({
+    mutationFn: () => proof.proveThen(downloadExport),
+    onSuccess: (outcome) => {
+      // The browser reads the archive itself, so a proof grown too old would not be told here: each
+      // download asks for a new one.
+      if (outcome === "started") {
+        proof.forget();
+      }
+    },
+  });
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    download.mutate(password);
+    download.mutate();
   }
 
   return (
@@ -139,26 +136,17 @@ function DownloadExport({ expiresAt }: { expiresAt: string }) {
       <p className="mt-2" role="status">
         {m.profile_export_ready({ date: formatInstant(expiresAt) })}
       </p>
-      <TextField
-        id="export-password"
-        type="password"
-        autoComplete="current-password"
-        required
-        label={m.profile_export_password_label()}
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
+      <IdentityProofField
+        proof={proof}
+        idPrefix="export"
+        passwordLabel={m.profile_export_password_label()}
       />
-      {download.data === "incorrect" && (
-        <p role="alert" className="mt-2">
-          {m.profile_password_incorrect()}
-        </p>
-      )}
       {download.isError && (
         <p role="alert" className="mt-2">
           {m.accounts_failed()}
         </p>
       )}
-      <Button type="submit" className="mt-4" disabled={download.isPending || password === ""}>
+      <Button type="submit" className="mt-4" disabled={download.isPending || !proof.isEntered}>
         {m.profile_export_download()}
       </Button>
     </form>
@@ -223,12 +211,13 @@ function ExportData() {
 }
 
 function DeleteAccount() {
-  const [password, setPassword] = useState("");
-  const deletion = useMutation({ mutationFn: askToDelete });
+  const proof = useIdentityProof();
+  // The proof is asked for again whatever the session's age: deleting cannot be undone.
+  const deletion = useMutation({ mutationFn: () => proof.proveThen(askToDelete) });
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    deletion.mutate(password);
+    deletion.mutate();
   }
 
   if (deletion.data === "started") {
@@ -241,20 +230,11 @@ function DeleteAccount() {
   return (
     <form onSubmit={submit} noValidate>
       <p className="mt-2">{m.profile_delete_warning()}</p>
-      <TextField
-        id="delete-password"
-        type="password"
-        autoComplete="current-password"
-        required
-        label={m.profile_delete_password_label()}
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
+      <IdentityProofField
+        proof={proof}
+        idPrefix="delete"
+        passwordLabel={m.profile_delete_password_label()}
       />
-      {deletion.data === "incorrect" && (
-        <p role="alert" className="mt-2">
-          {m.profile_password_incorrect()}
-        </p>
-      )}
       {deletion.data === "last_owner" && (
         <p role="alert" className="mt-2">
           {m.profile_delete_last_owner()}
@@ -265,7 +245,7 @@ function DeleteAccount() {
           {m.accounts_failed()}
         </p>
       )}
-      <Button type="submit" className="mt-4" disabled={deletion.isPending || password === ""}>
+      <Button type="submit" className="mt-4" disabled={deletion.isPending || !proof.isEntered}>
         {m.profile_delete_submit()}
       </Button>
     </form>
@@ -274,24 +254,21 @@ function DeleteAccount() {
 
 function EmailChangeForm() {
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const proof = useIdentityProof();
   const ask = useMutation({ mutationFn: askForChange });
-  const proof = useMutation({
-    mutationFn: async (input: { password: string; email: string }) => {
-      const result = await reauthenticate(input.password);
-      return result === "recent" ? askForChange(input.email) : result;
-    },
+  const provenAsk = useMutation({
+    mutationFn: (address: string) => proof.proveThen(() => askForChange(address)),
   });
-  // The second attempt, after the password, replaces the first answer.
-  const result = proof.data ?? ask.data;
-  const needsPassword = result === "reauthentication_required" || proof.data === "incorrect";
+  // The second attempt, after the proof of identity, replaces the first answer.
+  const result = provenAsk.data ?? ask.data;
+  const needsProof = result === "reauthentication_required" || result === "unproven";
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (needsPassword && password !== "") {
-      proof.mutate({ password, email });
+    if (needsProof) {
+      provenAsk.mutate(email);
     } else {
-      proof.reset();
+      provenAsk.reset();
       ask.mutate(email);
     }
   }
@@ -314,36 +291,29 @@ function EmailChangeForm() {
         value={email}
         onChange={(event) => setEmail(event.target.value)}
       />
-      {needsPassword && (
-        <>
-          <p className="mt-4">{m.profile_password_needed()}</p>
-          <TextField
-            id="current-password"
-            type="password"
-            autoComplete="current-password"
-            required
-            label={m.accounts_password_label()}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </>
-      )}
-      {result === "incorrect" && (
-        <p role="alert" className="mt-2">
-          {m.profile_password_incorrect()}
-        </p>
+      {needsProof && (
+        <IdentityProofField
+          proof={proof}
+          idPrefix="current"
+          passwordLabel={m.accounts_password_label()}
+          passwordIntro={m.profile_password_needed()}
+        />
       )}
       {result === "invalid_email" && (
         <p role="alert" className="mt-2">
           {m.signup_invalid_email()}
         </p>
       )}
-      {(result === "unavailable" || ask.isError || proof.isError) && (
+      {(result === "unavailable" || ask.isError || provenAsk.isError) && (
         <p role="alert" className="mt-2">
           {m.accounts_failed()}
         </p>
       )}
-      <Button type="submit" className="mt-4" disabled={ask.isPending || proof.isPending}>
+      <Button
+        type="submit"
+        className="mt-4"
+        disabled={ask.isPending || provenAsk.isPending || (needsProof && !proof.isEntered)}
+      >
         {m.profile_email_submit()}
       </Button>
     </form>
