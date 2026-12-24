@@ -63,6 +63,7 @@ In the index, the sentence on held numbers is also changed by the proposals of t
 - The section "Rust backend" of `docs/adr/README.md` has one row per record, each opening its file.
 
 ## Verification
+The fast check passed: lint, types, unit, frontend and database tests, migrations, schema, secret scan, record numbers, conformance and the end-to-end smoke test; only this paragraph was written after it. Its last line: "every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)". The whole end-to-end suite was therefore not run.
 No test was written: the change holds documents only, so the red-test gate did not apply.
 Review: four reviews (correctness, design, risk, and a general one), then an arbiter. Correctness raised six blocking findings and risk eight; design raised none. The arbiter accepted twelve of the fourteen, on condition that they are recorded above, and downgraded two: the type of `job_id`, a conflict between two existing contract files, and the request dropped between two blocks, which no current route can meet. It rejected none of the fourteen. One fault of the import was corrected: references to outside documents that did not say so.
 General review: done
