@@ -7,6 +7,7 @@ import {
   inviteOperator,
   type OperatorInvitation,
   post,
+  refusalOf,
 } from "../src/operators.js";
 import { applicationAddress } from "../src/wrapper.js";
 
@@ -25,12 +26,6 @@ type Secrets = Pick<OperatorInvitation, "token" | "enrollmentCode">;
 
 const accept = ({ token, enrollmentCode }: Secrets, password = PHRASE): Promise<Response> =>
   post(ACCEPT, { token, enrollment_code: enrollmentCode, password });
-
-/** Everything of a refusal a person could tell two apart by, but the identifier of the request. */
-async function refusalOf(response: Response): Promise<unknown> {
-  const { request_id: _, ...body } = (await response.json()) as { request_id: string };
-  return { status: response.status, cookies: response.headers.getSetCookie(), body };
-}
 
 const REFUSED = { status: 400, cookies: [], body: { code: "invalid_invitation" } };
 

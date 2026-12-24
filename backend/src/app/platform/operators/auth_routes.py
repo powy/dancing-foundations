@@ -19,12 +19,7 @@ from foundation_auth.second_factor import (
     totp_uri,
     written_totp_secret,
 )
-from foundation_auth.sessions import (
-    SessionCookieSettings,
-    clear_cookie_header,
-    cookie_token,
-    set_cookie_header,
-)
+from foundation_auth.sessions import clear_cookie_header, set_cookie_header
 from foundation_auth.tokens import issue_token
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -41,6 +36,7 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.process import password_hashing_of
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.operators.cookies import enrollment_cookie, token_in
 from app.platform.operators.enrollment import (
     ENROLLMENT_LIFETIME,
     IncorrectCode,
@@ -97,18 +93,9 @@ class OperatorRecoveryCodes(BaseModel):
     recovery_codes: tuple[str, ...]
 
 
-def enrollment_cookie(settings: Settings) -> SessionCookieSettings:
-    """The cookie that carries an enrollment: that of ADR-0114, under a name of its own."""
-    secure = settings.session_cookie_secure
-    name = "__Host-operator-enrollment" if secure else "operator-enrollment"
-    return SessionCookieSettings(name, secure, same_site="Strict")
-
-
 def enrollment_token(request: Request) -> str | None:
-    """The token of the enrollment cookie, with a cookie split in several headers made one."""
     settings: Settings = request.app.state.settings
-    header = "; ".join(request.headers.getlist("cookie")) or None
-    return cookie_token(header, enrollment_cookie(settings))
+    return token_in(request, enrollment_cookie(settings))
 
 
 def totp_key_of(settings: Settings) -> TotpEncryptionKey:

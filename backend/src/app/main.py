@@ -119,7 +119,7 @@ def create_app(settings: Settings) -> FastAPI:
             )
         )
     # Inside the request context and the security headers, which both apply to a refusal too.
-    application.add_middleware(SessionGuardMiddleware, cookie=settings.session_cookie())
+    application.add_middleware(SessionGuardMiddleware, cookies=(settings.session_cookie(),))
     application.add_middleware(PrivateResponsesMiddleware)
     application.add_middleware(SecurityHeadersMiddleware, documentation_paths=documentation)
     # The request context goes in first and the tracing last, which makes tracing the outer
