@@ -23,7 +23,7 @@ type Attached =
   | { kind: "too_large" }
   | { kind: "type_refused" }
   | { kind: "limit_reached" }
-  | { kind: "storage_full" }
+  | { kind: "storage_quota_reached" }
   | { kind: "not_allowed" }
   | { kind: "gone" };
 
@@ -31,7 +31,7 @@ function refusalOf(status: number | undefined, code: string | undefined): Attach
   // The organization's files weigh as much as they may: told when the file is announced, or once
   // its bytes are in when they weigh more than announced (ADR-0055).
   if (status === 409 && code === "storage_quota_reached") {
-    return { kind: "storage_full" };
+    return { kind: "storage_quota_reached" };
   }
   switch (status) {
     case 413:
@@ -267,9 +267,9 @@ export function AttachmentsSection({
           {m.items_attachment_limit_reached()}
         </p>
       )}
-      {outcome === "storage_full" && (
+      {outcome === "storage_quota_reached" && (
         <p role="alert" className="mt-2">
-          {m.items_attachment_storage_full()}
+          {m.items_attachment_storage_quota_reached()}
         </p>
       )}
       {(outcome === "not_allowed" || removing.data === "not_allowed") && (
