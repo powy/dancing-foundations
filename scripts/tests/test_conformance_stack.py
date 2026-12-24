@@ -129,7 +129,7 @@ def test_the_stack_has_a_second_process_and_a_process_for_each_issuer_of_the_pro
     assert environment["CONFORMANCE_SECOND_URL"] == "https://localhost:8444"
     # One process per issuer, each given the issuer's address and its own public address.
     providers = {name: service for name, service in services.items() if name.startswith("api-oidc")}
-    assert len(providers) == 4
+    assert len(providers) == 5
     for name, service in providers.items():
         port = next(port for port, host in sites.items() if host == name)
         assert service["environment"]["APP_PUBLIC_URL"] == f"https://localhost:{port}"
