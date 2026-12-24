@@ -140,6 +140,8 @@ def test_the_provider_file_adds_a_process_that_signs_in_through_the_mock_provide
     # development, since production refuses an `http` issuer.
     assert set(services) == {"oidc", "api-oidc", "proxy", "playwright"}
     assert services["api-oidc"]["environment"]["APP_ENVIRONMENT"] == "development"
+    # A sign-up is a recent proof of identity: it must grow old within a test.
+    assert services["api-oidc"]["environment"]["APP_REAUTHENTICATION_MAX_AGE_SECONDS"] == "5"
     # The proxy serves the application as before, and the added process at the address the
     # suite and the process are told.
     assert base_site in caddyfile

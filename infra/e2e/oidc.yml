@@ -28,6 +28,8 @@ services:
       APP_OIDC_ISSUER: http://oidc:8080/new-person
       APP_OIDC_CLIENT_ID: e2e-client
       APP_OIDC_CLIENT_SECRET: e2e-client-secret-of-a-disposable-stack
+      # Short, so a test can wait for the proof a sign-up gives to become too old (ADR-0070).
+      APP_REAUTHENTICATION_MAX_AGE_SECONDS: "5"
     depends_on:
       oidc:
         condition: service_started

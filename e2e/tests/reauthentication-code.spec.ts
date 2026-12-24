@@ -24,6 +24,17 @@ test("an account made through a provider deletes itself with the code read in it
   await form.getByRole("button", { name: "Delete my account" }).click();
   await expect(form.getByRole("alert")).toContainText("This code is wrong or has expired.");
 
+  // The sign-up was a proof too: once it is too old, only the code lets the deletion through.
+  await expect
+    .poll(
+      async () => {
+        const download = `${account.baseUrl}/api/account/export/download`;
+        return (await (await page.request.get(download)).json()).code;
+      },
+      { message: "the proof of the sign-up is still recent", timeout: 20_000 },
+    )
+    .toBe("reauthentication_required");
+
   await form.getByLabel("Code from the email").fill(code);
   await form.getByRole("button", { name: "Delete my account" }).click();
   await expect(page.getByRole("status")).toContainText("is being deleted");
