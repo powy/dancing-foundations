@@ -16,6 +16,7 @@ import { ProfilePage } from "./profile-page";
 import { SignInMethodsPage } from "./sign-in-methods-page";
 
 // What the tests type in the field of the secret.
+const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
 const PHRASE = "a long enough phrase";
 
 const PAGES = {
@@ -66,6 +67,7 @@ const ACCOUNT = {
   email: "ada@example.com",
   email_verified: true,
   display_name: null,
+  default_organization_id: PERSONAL,
 };
 
 const problem = (status: number, extra: Record<string, unknown> = {}) =>

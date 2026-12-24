@@ -262,6 +262,7 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
         "item-attachments.spec.ts",
         "items-concurrency.spec.ts",
         "items-pages.spec.ts",
+        "main-page.spec.ts",
         "organization-members.spec.ts",
         "organization.spec.ts",
         "password-reset.spec.ts",

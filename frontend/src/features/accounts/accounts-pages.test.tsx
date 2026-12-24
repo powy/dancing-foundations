@@ -221,6 +221,7 @@ describe("the sign-in page", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("signed in as ada@example.com");
     expect(screen.getByRole("link", { name: "sign out" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "home page" })).toHaveAttribute("href", "/");
   });
 
   it("says an email is on its way after the return from a provider, and never why a return failed", async () => {

@@ -14,6 +14,7 @@ from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from foundation_auth.passwords import PasswordHashParameters, hash_password
 from pydantic import SecretStr
+from test_account_deletion import add_personal_organization, team_organization
 
 from app.core.config import Environment, Settings
 from app.main import create_app
@@ -93,6 +94,7 @@ def test_the_account_is_read_with_its_name_and_no_secret(
 ) -> None:
     address = new_address()
     account_id = create_account(cloned_database, address, name="Ada")
+    organization_id = add_personal_organization(cloned_database, account_id)
     sign_in(api, address)
 
     response = api.get(ACCOUNT)
@@ -104,6 +106,7 @@ def test_the_account_is_read_with_its_name_and_no_secret(
         "email": address,
         "email_verified": True,
         "display_name": "Ada",
+        "default_organization_id": organization_id,
     }
 
 
@@ -112,10 +115,25 @@ def test_an_account_with_no_name_reads_null(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     address = new_address()
-    create_account(cloned_database, address)
+    add_personal_organization(cloned_database, create_account(cloned_database, address))
     sign_in(api, address)
 
     assert api.get(ACCOUNT).json()["display_name"] is None
+
+
+@pytest.mark.req("CASE-AUTH-016")
+def test_the_default_organization_is_the_account_s_own_personal_one(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    address = new_address()
+    account_id = create_account(cloned_database, address)
+    team_organization(cloned_database, [(account_id, "owner")])
+    personal = add_personal_organization(cloned_database, account_id)
+    other = create_account(cloned_database, new_address())
+    add_personal_organization(cloned_database, other)
+    sign_in(api, address)
+
+    assert api.get(ACCOUNT).json()["default_organization_id"] == personal
 
 
 @pytest.mark.req("CASE-AUTH-016")
