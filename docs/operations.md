@@ -22,7 +22,7 @@ The rule, whatever the tool: only named maintainers act on production; what runs
 
 ## Exit codes and output
 
-Every command of `python -m app.operations` has the same exit codes: `0` when it did what was asked, or showed what it would do (`--dry-run`); `1` when it refused or could not (an unknown target, a state that forbids it, no confirmation, no database); `2` on a wrong argument. `--json`, placed before the area (`python -m app.operations --json jobs list`), prints one object with `"ok"`, and on a refusal `"error"`, instead of lines for a person. Instants are RFC 3339 UTC with six fractional digits. Secrets are never printed; an address is masked (`a***@example.org`).
+Every command of `python -m app.operations` has the same exit codes: `0` when it did what was asked, or showed what it would do (`--dry-run`); `1` when it refused or could not (an unknown target, a state that forbids it, no confirmation, no database); `2` on a wrong argument. `--json`, placed before the area (`python -m app.operations --json jobs list`), prints one object with `"ok"`, and on a refusal `"error"`, instead of lines for a person. Instants are RFC 3339 UTC with six fractional digits. An address is masked (`a***@example.org`) and secrets are never printed, with one exception: `operators create` prints the enrollment code of the invitation, once.
 
 ## The catalog
 
@@ -42,8 +42,9 @@ Every command of `python -m app.operations` has the same exit codes: `0` when it
 | Accounts | `accounts revoke-sessions ID` | Deletes every session of the account; it can sign in again |
 | Accounts | `accounts start-deletion ID [--language L]` | Does what the account's own request does (C08): blocks the account, queues the task that completes the deletion |
 | Organizations | `organizations members ID` | Members and owners with their roles and statuses, owners first: useful when nobody can reach an organization any more |
+| Operators | `operators create --email ADDRESS --name NAME --role ROLE [--language L]` | Invites an operator of the backoffice, the first one included, with the role `support`, `operations` or `lead`: sends the link by email, prints the enrollment code once |
 
-The commands that change something (`jobs retry`, `jobs cancel` and the four account actions after `find`) take the options of the previous section. The first three rows of the table run as modules of their own (`python -m app.…`); the others are `python -m app.operations <area> <command>`.
+The commands that change something (`jobs retry`, `jobs cancel`, the four account actions after `find` and `operators create`) take the options of the previous section. The first three rows of the table run as modules of their own (`python -m app.…`); the others are `python -m app.operations <area> <command>`.
 
 ### Jobs
 
@@ -62,7 +63,17 @@ The queue's tables belong to the engine, so the audit event cannot be in their t
 
 A blocked account is refused by every service that reads an account (sign-in, session reading, password reset, email change, a provider's return), so blocking needs nothing else. Blocking deletes the account's sessions and its pending links (a reset or email-change link asked for before), and does not delete its data or its organizations. `accounts start-deletion` is refused, before anything is written, when the account is not active (a blocked account is unblocked first, a deliberate step; deleting it without giving its sign-in back needs a change of the authentication package, not built), when it is the only owner of an organization that has other members (C11: make another member an owner first), or when `APP_PUBLIC_URL` is not set (the confirmation email needs it). Its audit event carries the operation identifier that the task's completion event carries too.
 
+### Operators
+
+An operator of the backoffice is an identity of its own, tied to no account (ADR-0116). `operators create` writes the operator, the invitation, its email and its audit event (`ops.operator_invited`) in one transaction. Accepting the invitation takes two secrets, which must reach the person by two ways: the link, in the email, and the enrollment code, which only the answer of the command shows. Only their hashes are stored, so neither can be shown again, and both expire after 24 hours. The command never prints the link.
+
+The enrollment code is on the standard output, which the host may keep with the run: who can read that record can read the code, which is useless without the link. The plan, on the standard error, holds neither the code nor the whole address.
+
+An address that is already an operator's is refused and nothing is written, whatever the operator's status. The command needs `APP_BACKOFFICE_URL`, the base of the link.
+
 ## What to run when
+
+**The backoffice has no operator yet.** `operators create --email ADDRESS --name NAME --role lead --operator … --reason "first operator" --dry-run`, then the same without `--dry-run`. Give the enrollment code to the person by voice or by a private message, never by email.
 
 **An account receives no emails.** `python -m app.diagnostics`: the `email_outbox` check shows how many emails wait and since when, and `queue` shows failed jobs. `jobs list --failed` shows the failed sends (`platform.email.send`); `jobs show ID` shows the attempts. If the sender or host is wrong, `python -m app.check_configuration` names the missing setting. After fixing the cause, `jobs retry ID`.
 
@@ -76,6 +87,6 @@ A blocked account is refused by every service that reads an account (sign-in, se
 
 ## Not built yet
 
-The commands use `argparse`, like `seed` and `storage_check`, where ADR-0074 names Typer (ADR-0215 amends it); the audit log holds what an operator asked of the queue, not what the engine answered. Commands the catalog of ADR-0074 lists and this repository does not have: cancel of a *running* job (an abort request), listing and replaying received webhooks (webhook reception is not built), applying again after a restore the account deletions completed since the backup, deleting orphan objects, finding an organization by name, and the operators' own commands of the backoffice (`operators create`, `operators reset`, set maintenance, run a periodic task now). The legal placeholders check of the configuration (C09) waits for the legal pages. The diagnostics' recent errors are failed jobs by identifier and task: errors of requests are in the logs, with their trace identifiers.
+The commands use `argparse`, like `seed` and `storage_check`, where ADR-0074 names Typer (ADR-0215 amends it); the audit log holds what an operator asked of the queue, not what the engine answered. Commands the catalog of ADR-0074 lists and this repository does not have: cancel of a *running* job (an abort request), listing and replaying received webhooks (webhook reception is not built), applying again after a restore the account deletions completed since the backup, deleting orphan objects, finding an organization by name, and the operators' other commands of the backoffice (`operators reset`, set maintenance, run a periodic task now). Until `operators reset` exists, an operator whose invitation expired or whose enrollment code was lost cannot be invited again with the same address. The page that accepts an invitation is not built either. The legal placeholders check of the configuration (C09) waits for the legal pages. The diagnostics' recent errors are failed jobs by identifier and task: errors of requests are in the logs, with their trace identifiers.
 
 Manual SQL on production is the exceptional repair procedure, only for an outage that prevents using the services: two maintainers, the statements written and reviewed first, run in a transaction, and the reason and the statements kept in the incident report. It is never the way to do what a command above does.
