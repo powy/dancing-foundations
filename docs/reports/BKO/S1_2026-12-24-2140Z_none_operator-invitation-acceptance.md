@@ -30,6 +30,7 @@ All are recorded in BKO-D44 of the spec.
 ## Findings
 - Inviting an operator in the conformance suite starts the command line in a container: about 15 seconds each while the whole suite runs. The four cases that invite have a limit of 90 seconds.
 - FastAPI keeps each included router apart, so the list of an application's routes does not show the paths by itself: the test that compares the two applications opens each router.
+- `CONF-AUTH-013` failed once, with `401` where it expects `429`: its sign-ins fell on both sides of a minute, where the limiter starts to count again. The neighboring cases already waited for a fresh window; the two cases of `CONF-AUTH-013` now do too. The limiter is unchanged.
 
 ## Open points
 - Until `operators reset` exists, an operator whose enrollment was not finished keeps their address and cannot be invited again. That command must also end an open enrollment and remove its password.
