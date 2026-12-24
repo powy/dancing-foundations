@@ -1,4 +1,4 @@
-"""The second factor (BKO-R3, ADR-0116): authenticator codes, their secrets, recovery codes."""
+"""The second factor (CASE-OPS-001 to CASE-OPS-003, ADR-0116): authenticator codes, their secrets, recovery codes."""
 
 import datetime as dt
 import json
@@ -8,13 +8,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from foundation_auth.second_factor import (
     EncryptedTotpSecret,
     RecoveryCodeAccepted,
     RecoveryCodeRefused,
     TotpCodeAccepted,
     TotpCodeRefused,
-    TotpKey,
+    TotpEncryptionKey,
     TotpSecretUnreadableError,
     check_totp_code,
     decrypt_totp_secret,
@@ -32,8 +33,8 @@ VECTORS = json.loads(
 RFC_SECRET = b"12345678901234567890"
 RFC_CODE = "287082"
 RFC_STEP = 1
-KEY = TotpKey(bytes(32))
-OTHER_KEY = TotpKey(bytes([1]) * 32)
+KEY = TotpEncryptionKey(bytes(32))
+OTHER_KEY = TotpEncryptionKey(bytes([1]) * 32)
 FACTOR_ID = uuid.UUID("0192f0c1-2b3a-7c4d-8e5f-a0b1c2d3e4f5")
 OTHER_FACTOR_ID = uuid.UUID("0192f0c1-2b3a-7c4d-8e5f-0123456789ab")
 
@@ -42,7 +43,6 @@ def at(unix_seconds: int) -> dt.datetime:
     return dt.datetime.fromtimestamp(unix_seconds, dt.UTC)
 
 
-@pytest.mark.req("BKO-R3")
 @pytest.mark.req("CASE-OPS-001")
 @pytest.mark.parametrize("vector", VECTORS["totp_codes"])
 def test_the_vectors_of_the_contract_accept_and_refuse_authenticator_codes(
@@ -87,6 +87,12 @@ def test_a_wrong_or_malformed_code_is_refused(code: str) -> None:
     assert check_totp_code(RFC_SECRET, code, at(59), None) == TotpCodeRefused()
 
 
+@pytest.mark.req("CASE-OPS-001")
+def test_an_instant_without_an_offset_is_refused() -> None:
+    with pytest.raises(TypeError):
+        check_totp_code(RFC_SECRET, RFC_CODE, at(59).replace(tzinfo=None), None)
+
+
 @pytest.mark.req("CASE-OPS-002")
 def test_a_new_secret_is_20_bytes_and_random() -> None:
     assert len(issue_totp_secret()) == 20
@@ -96,7 +102,7 @@ def test_a_new_secret_is_20_bytes_and_random() -> None:
 @pytest.mark.req("CASE-OPS-002")
 @pytest.mark.parametrize("vector", VECTORS["totp_secrets"])
 def test_the_vectors_of_the_contract_decrypt_to_their_secret(vector: dict[str, str]) -> None:
-    key = TotpKey(bytes.fromhex(vector["key_hex"]))
+    key = TotpEncryptionKey(bytes.fromhex(vector["key_hex"]))
     stored = EncryptedTotpSecret(vector["key_id"], bytes.fromhex(vector["encrypted_hex"]))
 
     assert key.key_id == vector["key_id"]
@@ -140,10 +146,27 @@ def test_a_secret_is_unreadable_without_its_key_for_another_factor_or_once_chang
 
 
 @pytest.mark.req("CASE-OPS-002")
+@pytest.mark.parametrize("length", [0, 19, 21])
+def test_a_secret_that_is_not_20_bytes_is_not_encrypted(length: int) -> None:
+    with pytest.raises(ValueError, match="20 bytes"):
+        encrypt_totp_secret(KEY, FACTOR_ID, bytes(length))
+
+
+@pytest.mark.req("CASE-OPS-002")
+def test_a_stored_secret_of_another_length_is_unreadable_even_when_authentic() -> None:
+    nonce = bytes(12)
+    associated_data = f"totp-secret:{FACTOR_ID}".encode()
+    authentic = nonce + AESGCM(KEY.value).encrypt(nonce, bytes(19), associated_data)
+
+    with pytest.raises(TotpSecretUnreadableError):
+        decrypt_totp_secret([KEY], FACTOR_ID, EncryptedTotpSecret(KEY.key_id, authentic))
+
+
+@pytest.mark.req("CASE-OPS-002")
 @pytest.mark.parametrize("length", [0, 16, 31, 33])
 def test_a_key_that_is_not_32_bytes_is_refused(length: int) -> None:
     with pytest.raises(ValueError, match="32 bytes"):
-        TotpKey(bytes(length))
+        TotpEncryptionKey(bytes(length))
 
 
 @pytest.mark.req("CASE-OPS-002")
@@ -151,7 +174,6 @@ def test_a_key_is_never_in_its_representation() -> None:
     assert repr(KEY.value) not in repr(KEY)
 
 
-@pytest.mark.req("BKO-R3")
 @pytest.mark.req("CASE-OPS-003")
 def test_ten_different_recovery_codes_are_issued_in_the_form_people_read() -> None:
     codes = issue_recovery_codes()

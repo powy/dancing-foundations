@@ -1,7 +1,8 @@
 """The second factor: authenticator codes (TOTP) and recovery codes (ADR-0116).
 
-The module knows no table and never commits: the application stores what these functions return,
-in the transaction that read what they were given. The stored forms are in
+The module knows no table and never commits. A code works once only if the application stores what
+is returned (`step`, `remaining_hashes`) in the transaction that read what was given, with the row
+locked from the read to the write: otherwise two requests could use one code. The stored forms are in
 `contract/stored-formats.md`. The functions are pure apart from the random generator, which makes
 the secrets, the recovery codes and the nonce of an encryption.
 """
@@ -26,9 +27,12 @@ TOTP_CODE_DIGITS: Final = 6
 TOTP_STEP_SECONDS: Final = 30
 # One step of clock drift is tolerated each way (ADR-0116, rule 12).
 TOTP_DRIFT_STEPS: Final = 1
-TOTP_KEY_BYTES: Final = 32
-TOTP_KEY_ID_BYTES: Final = 8
+TOTP_ENCRYPTION_KEY_BYTES: Final = 32
+TOTP_ENCRYPTION_KEY_ID_BYTES: Final = 8
 NONCE_BYTES: Final = 12
+TAG_BYTES: Final = 16
+ENCRYPTED_TOTP_SECRET_BYTES: Final = NONCE_BYTES + TOTP_SECRET_BYTES + TAG_BYTES
+UNIX_EPOCH: Final = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 
 RECOVERY_CODE_COUNT: Final = 10
 RECOVERY_CODE_BYTES: Final = 15
@@ -37,19 +41,19 @@ RECOVERY_CODE_GROUP_LENGTH: Final = 4
 
 
 @dataclass(frozen=True)
-class TotpKey:
+class TotpEncryptionKey:
     """A key that encrypts authenticator secrets. `key_id` is stored beside what it encrypted."""
 
     value: bytes = field(repr=False)
 
     def __post_init__(self) -> None:
-        if len(self.value) != TOTP_KEY_BYTES:
-            message = f"a key of the authenticator secrets is {TOTP_KEY_BYTES} bytes"
+        if len(self.value) != TOTP_ENCRYPTION_KEY_BYTES:
+            message = f"a key of the authenticator secrets is {TOTP_ENCRYPTION_KEY_BYTES} bytes"
             raise ValueError(message)
 
     @property
     def key_id(self) -> str:
-        return hashlib.sha256(self.value).digest()[:TOTP_KEY_ID_BYTES].hex()
+        return hashlib.sha256(self.value).digest()[:TOTP_ENCRYPTION_KEY_ID_BYTES].hex()
 
 
 @dataclass(frozen=True)
@@ -116,7 +120,7 @@ def check_totp_code(
     """
     if len(code) != TOTP_CODE_DIGITS or not (code.isascii() and code.isdigit()):
         return TotpCodeRefused()
-    current_step = int(now.timestamp()) // TOTP_STEP_SECONDS
+    current_step = (now - UNIX_EPOCH) // dt.timedelta(seconds=TOTP_STEP_SECONDS)
     first_step = max(current_step - TOTP_DRIFT_STEPS, 0)
     if last_accepted_step is not None:
         first_step = max(first_step, last_accepted_step + 1)
@@ -129,8 +133,13 @@ def check_totp_code(
     return TotpCodeRefused()
 
 
-def encrypt_totp_secret(key: TotpKey, factor_id: uuid.UUID, secret: bytes) -> EncryptedTotpSecret:
+def encrypt_totp_secret(
+    key: TotpEncryptionKey, factor_id: uuid.UUID, secret: bytes
+) -> EncryptedTotpSecret:
     """Encrypt a secret for the factor `factor_id`: another factor's row cannot use the result."""
+    if len(secret) != TOTP_SECRET_BYTES:
+        message = f"an authenticator secret is {TOTP_SECRET_BYTES} bytes"
+        raise ValueError(message)
     # Made here and not an argument: a nonce used twice with one key would break the encryption.
     nonce = secrets.token_bytes(NONCE_BYTES)
     ciphertext = AESGCM(key.value).encrypt(nonce, secret, _associated_data(factor_id))
@@ -138,19 +147,25 @@ def encrypt_totp_secret(key: TotpKey, factor_id: uuid.UUID, secret: bytes) -> En
 
 
 def decrypt_totp_secret(
-    keys: Sequence[TotpKey], factor_id: uuid.UUID, encrypted: EncryptedTotpSecret
+    keys: Sequence[TotpEncryptionKey], factor_id: uuid.UUID, encrypted: EncryptedTotpSecret
 ) -> bytes:
-    """The secret, read with the key it names among `keys` (several while a key is rotated)."""
+    """The secret, read with the key it names among `keys` (several while a key is rotated).
+
+    Raises `TotpSecretUnreadableError` when no key has that identifier, or when the value was
+    changed, moved to another factor or has the wrong length: a fault, never a wrong code.
+    """
     key = next((key for key in keys if key.key_id == encrypted.key_id), None)
     if key is None:
         message = f"no key has the identifier {encrypted.key_id}"
+        raise TotpSecretUnreadableError(message)
+    if len(encrypted.encrypted_secret) != ENCRYPTED_TOTP_SECRET_BYTES:
+        message = f"the authenticator secret of the factor {factor_id} has the wrong length"
         raise TotpSecretUnreadableError(message)
     nonce = encrypted.encrypted_secret[:NONCE_BYTES]
     ciphertext = encrypted.encrypted_secret[NONCE_BYTES:]
     try:
         return AESGCM(key.value).decrypt(nonce, ciphertext, _associated_data(factor_id))
-    except (InvalidTag, ValueError) as error:
-        # ValueError: a value too short to hold a nonce.
+    except InvalidTag as error:
         message = f"the authenticator secret of the factor {factor_id} was changed or moved"
         raise TotpSecretUnreadableError(message) from error
 
