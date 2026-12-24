@@ -165,7 +165,7 @@ def register_task[Arguments: BaseModel](  # noqa: PLR0913 - the task's own decla
 
     `no_retry_reason` is for a task whose failure is final: its last attempt ended the work, so a
     failed job run again would succeed and do nothing. An operator who asks to retry one is
-    refused with this sentence, which says what to do instead (ADR-0074). Without it, a failed job
+    refused with this sentence, which says what to do instead (ADR-0219). Without it, a failed job
     can be retried.
     """
 

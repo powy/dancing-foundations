@@ -181,7 +181,8 @@ def retry_refusal(job: JobDetail) -> str | None:
     It must be a failed job, or a running one whose worker is gone and that nobody asked to abort.
     The engine itself accepts any running job and puts a job asked to abort back as `failed`
     rather than `todo`, so those two are refused here (ADR-0074, point 4). A failed job is also
-    refused when its task says that its failure is final; a stalled one has not failed yet.
+    refused when its task says that its failure is final (ADR-0219); a stalled one has not failed
+    yet.
     """
     if job.abort_requested or not (job.view.status is JobStatus.FAILED or job.view.stalled):
         return (
@@ -212,8 +213,10 @@ async def retry_job(
 
     The check and the engine's call are two steps on two connections, so a worker that takes a
     stalled job in between is not seen: the window is the time of one round trip, and the caller
-    reads the job just before. A newer job holding the queueing key refuses the retry, which the
-    engine reports as a unique violation; an outage is raised, not returned.
+    reads the job just before. Nor is the sweep ending the job as failed in that window: the job of
+    a task whose failure is final then runs again and does nothing. A newer job holding the queueing
+    key refuses the retry, which the engine reports as a unique violation; an outage is raised, not
+    returned.
     """
     if (refusal := retry_refusal(job)) is not None:
         return JobNotAllowed(refusal)
