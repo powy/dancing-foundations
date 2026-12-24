@@ -119,6 +119,21 @@ def issue_totp_secret() -> bytes:
     return secrets.token_bytes(TOTP_SECRET_BYTES)
 
 
+def read_totp_secret(value: str) -> bytes | None:
+    """The secret written in base32, as an authenticator application takes it, or `None`."""
+    try:
+        secret = base64.b32decode(value)
+    except ValueError:
+        return None
+    # Base32 padding would pass for characters of the secret.
+    return secret if len(secret) == TOTP_SECRET_BYTES else None
+
+
+def current_totp_code(secret: bytes, now: dt.datetime) -> str:
+    """The code an authenticator application shows at `now`."""
+    return _code_generator(secret).at(_step_at(now))
+
+
 def check_totp_code(
     secret: bytes, code: str, now: dt.datetime, last_accepted_step: int | None
 ) -> TotpCodeCheck:
@@ -128,11 +143,11 @@ def check_totp_code(
     """
     if len(code) != TOTP_CODE_DIGITS or not (code.isascii() and code.isdigit()):
         return TotpCodeRefused()
-    current_step = (now - UNIX_EPOCH) // dt.timedelta(seconds=TOTP_STEP_SECONDS)
+    current_step = _step_at(now)
     first_step = max(current_step - TOTP_DRIFT_STEPS, 0)
     if last_accepted_step is not None:
         first_step = max(first_step, last_accepted_step + 1)
-    generator = HOTP(base64.b32encode(secret).decode("ascii"), digits=TOTP_CODE_DIGITS)
+    generator = _code_generator(secret)
     # The latest step first: two steps can share a code, and storing the earlier one would leave
     # the code usable again.
     for step in range(current_step + TOTP_DRIFT_STEPS, first_step - 1, -1):
@@ -214,6 +229,14 @@ def issue_enrollment_code() -> IssuedEnrollmentCode:
 def hash_enrollment_code(value: str) -> bytes | None:
     """The stored hash of a code a person typed, or `None` when it is not an enrollment code."""
     return hash_recovery_code(value)
+
+
+def _step_at(now: dt.datetime) -> int:
+    return (now - UNIX_EPOCH) // dt.timedelta(seconds=TOTP_STEP_SECONDS)
+
+
+def _code_generator(secret: bytes) -> HOTP:
+    return HOTP(base64.b32encode(secret).decode("ascii"), digits=TOTP_CODE_DIGITS)
 
 
 def _associated_data(factor_id: uuid.UUID) -> bytes:
