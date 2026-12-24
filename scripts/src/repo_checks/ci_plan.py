@@ -99,6 +99,10 @@ CONFORMANCE_DRIVER_FILES = frozenset(
     {"scripts/tests/test_conformance_stack.py", "scripts/tests/test_end_to_end_stack.py"}
 )
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
+# The one document a unit test reads with its pictures: each picture shown is one the script takes.
+README_FILE = "README.md"
+README_PICTURES_FOLDER = "docs/screenshots/"
+README_JOBS = frozenset({"unit"})
 # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
 WORKFLOW_JOBS = frozenset({"lint", "unit"})
 # Renovate's own validator reads it, and unit tests hold the project's choices (ADR-0038).
@@ -175,6 +179,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         )
     if changed_path.startswith(CONTRACT_PATHS):
         return CONTRACT_JOBS
+    if changed_path == README_FILE or changed_path.startswith(README_PICTURES_FOLDER):
+        return README_JOBS
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that
