@@ -20,6 +20,7 @@ const UNKNOWN_CODE = "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA";
 const WITH_INVITATIONS = 90_000;
 const RECOVERY_CODE = /^([A-Z2-7]{4}-){5}[A-Z2-7]{4}$/;
 
+type Authenticator = { secret: string; uri: string };
 type Secrets = Pick<OperatorInvitation, "token" | "enrollmentCode">;
 
 const accept = ({ token, enrollmentCode }: Secrets, password = PHRASE): Promise<Response> =>
@@ -106,12 +107,18 @@ describe("the enrollment of an invited operator", () => {
     async () => {
       const cookie = await openEnrollment();
 
+      const first = (await (await post(AUTHENTICATOR, undefined, cookie)).json()) as Authenticator;
       const shown = await post(AUTHENTICATOR, undefined, cookie);
-      const { secret, uri } = (await shown.json()) as { secret: string; uri: string };
+      const { secret, uri } = (await shown.json()) as Authenticator;
       const nearby = [-1, 0, 1, 2].map((steps) => authenticatorCode(secret, steps));
       const wrongCode = ["000000", "111111", "222222", "333333", "444444"].find(
         (code) => !nearby.includes(code),
       );
+      // A code of the replaced secret that is not, by chance, one of the new secret too.
+      const replacedCode = [0, -1, 1]
+        .map((steps) => authenticatorCode(first.secret, steps))
+        .find((code) => !nearby.includes(code));
+      const replaced = await post(CONFIRM, { code: replacedCode }, cookie);
       const wrong = await post(CONFIRM, { code: wrongCode }, cookie);
       const right = await post(CONFIRM, { code: authenticatorCode(secret) }, cookie);
 
@@ -120,7 +127,10 @@ describe("the enrollment of an invited operator", () => {
       expect(secret).toMatch(/^[A-Z2-7]{32}$/);
       expect(uri).toMatch(/^otpauth:\/\/totp\//);
       expect(new URL(uri).searchParams.get("secret")).toBe(secret);
-      expect([wrong.status, await codeOf(wrong)]).toEqual([403, "incorrect_second_factor"]);
+      expect(first.secret).not.toBe(secret);
+      for (const refused of [replaced, wrong]) {
+        expect([refused.status, await codeOf(refused)]).toEqual([403, "incorrect_second_factor"]);
+      }
       expect(right.status).toBe(200);
       expect(right.headers.get("cache-control")).toBe("no-store");
       const { recovery_codes: codes } = (await right.json()) as { recovery_codes: string[] };

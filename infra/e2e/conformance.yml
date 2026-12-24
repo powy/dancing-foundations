@@ -7,16 +7,16 @@
 # The stack adds `mail.yml` (Mailpit, the worker's SMTP host): a signed-in case reads the link of an
 # email, as a person does. The suite is told its address, `MAILPIT_URL`.
 #
-# The suite is given addresses only (and, for `conformance/process/`, the container engine's
-# socket). It shares the proxy's network namespace, so the application is `https://localhost`, as
+# The suite is given addresses only (and, for `conformance/process/` and `conformance/operator/`, the
+# container engine's socket). It shares the proxy's network namespace, so the application is `https://localhost`, as
 # for the end-to-end suite; the certificate comes from the proxy's private authority, which nothing
 # trusts, so the suite accepts it for its own process.
 #
-# It also starts what two families of cases need beyond the application's one process (CTR-R28):
+# It also starts what three families of cases need beyond the application's one process (CTR-R28):
 # a second process of the same image on the same database, whose rate-limit counters the first
-# shares, and the mock identity provider with one process of the image for each of its issuers
-# (a process holds one provider), and the backoffice's process. Each is behind the proxy on a port of its own, and the suite is
-# told its address.
+# shares; the mock identity provider with one process of the image for each of its issuers (a
+# process holds one provider); and the backoffice's process, which alone serves the operators' API.
+# Each is behind the proxy on a port of its own, and the suite is told its address.
 x-instance: &instance
   extends:
     file: docker-compose.yml
