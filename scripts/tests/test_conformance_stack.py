@@ -6,9 +6,12 @@ settings from `contract/conformance.env`, and runs the suite in a container on i
 `mise run conformance`, not with the unit tests.
 """
 
+import base64
+import hmac
 import json
 import re
 import subprocess
+import time
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -45,9 +48,10 @@ class ConformanceStack(Stack):
         self.environment["DOCKER_GID"] = str(socket.stat().st_gid) if socket.exists() else "0"
 
     def compose(self, *arguments: str, **options: Any) -> subprocess.CompletedProcess[str]:
-        # The profile of the start-up cases holds containers `down` must remove too.
+        # `down` must also remove what the profiles started: the start-up cases' containers, and
+        # one of a command that was cut by its time limit.
         if arguments and arguments[0] == "down":
-            arguments = ("--profile", "process", *arguments)
+            arguments = ("--profile", "process", "--profile", "operations", *arguments)
         return super().compose(*arguments, **options)
 
     def prepare_refused_processes(self) -> None:
@@ -61,6 +65,14 @@ def override(repository_root: Path) -> dict[str, Any]:
     document = yaml.safe_load((repository_root / OVERRIDE_FILE).read_text(encoding="utf-8"))
     assert isinstance(document, dict)
     return document
+
+
+def authenticator_code(secret: bytes, step: int) -> str:
+    """RFC 6238's code of a 30-second step, written apart from the code under test."""
+    digest = hmac.digest(secret, step.to_bytes(8, "big"), "sha1")
+    offset = digest[-1] & 0xF
+    number = int.from_bytes(digest[offset : offset + 4], "big") & 0x7FFFFFFF
+    return f"{number % 1_000_000:06d}"
 
 
 def read_environment_file(repository_root: Path) -> dict[str, str]:
@@ -163,6 +175,10 @@ def test_only_a_process_that_is_not_production_holds_the_fixed_authenticator_sec
     assert PUBLISHED_KEY_SETTING not in read_environment_file(repository_root)
     for base_file in (COMPOSE_FILE, MAIL_FILE):
         assert PUBLISHED_KEY_SETTING not in (repository_root / base_file).read_text("utf-8")
+
+
+def test_the_code_the_image_is_checked_against_is_the_one_of_rfc_6238() -> None:
+    assert authenticator_code(b"12345678901234567890", 59 // 30) == "287082"
 
 
 @pytest.mark.req("CTR-R30")
@@ -336,7 +352,9 @@ def test_the_image_prints_the_code_of_the_fixed_secret_and_refuses_the_secret_in
     command = ("python", "-m", "app.operations", "--json", "operators", "totp-code")
     run = ("run", "--rm", "--no-deps", "-T")
 
+    first_step = int(time.time()) // 30
     printed = stack.compose(*run, "operations", *command)
+    last_step = int(time.time()) // 30
     # The same service and secret, as production; `serve` is what the image starts by itself.
     as_production = (*run, "--env", "APP_ENVIRONMENT=production", "operations")
     refused = stack.compose(*as_production, *command, check=False)
@@ -344,7 +362,11 @@ def test_the_image_prints_the_code_of_the_fixed_secret_and_refuses_the_secret_in
         *as_production, "python", "-m", "app.serve", check=False, timeout=60
     )
 
-    assert re.fullmatch(r"[0-9]{6}", json.loads(printed.stdout)["code"])
+    # The container took its instant somewhere between the two.
+    assert json.loads(printed.stdout)["code"] in {
+        authenticator_code(base64.b32decode(PUBLISHED_KEY), step)
+        for step in range(first_step, last_step + 1)
+    }
     assert refused.returncode == 1
     assert json.loads(refused.stdout)["ok"] is False
     assert not_started.returncode != 0

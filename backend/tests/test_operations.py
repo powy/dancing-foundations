@@ -27,7 +27,7 @@ from app.operations.cli import (
     confirmation_refusal,
     plan_text,
 )
-from app.operations.operators import current_code
+from app.operations.operators import totp_code
 from app.operations.result import CommandResult, refused, render
 from app.platform.audit.api import AUDIT_ACTIONS, OperationDetails, operation_details
 from app.platform.tasks.administration import (
@@ -227,7 +227,7 @@ def test_the_code_of_the_fixed_secret_is_printed_for_a_person_and_as_json() -> N
         environment=Environment.DEVELOPMENT, operator_fixed_totp_secret=SecretStr(PUBLISHED_KEY)
     )
 
-    result = current_code(settings, dt.datetime.fromtimestamp(59, dt.UTC))
+    result = totp_code(settings, dt.datetime.fromtimestamp(59, dt.UTC))
 
     # The code RFC 6238's secret has at 59 seconds, cut to six digits.
     assert result.exit_code == 0
@@ -238,7 +238,7 @@ def test_the_code_of_the_fixed_secret_is_printed_for_a_person_and_as_json() -> N
 @pytest.mark.req("CASE-OPS-006")
 @pytest.mark.parametrize("environment", list(Environment))
 def test_without_the_fixed_secret_no_code_is_printed(environment: Environment) -> None:
-    result = current_code(Settings(environment=environment), NOW)
+    result = totp_code(Settings(environment=environment), NOW)
 
     assert result.exit_code == 1
     assert "APP_OPERATOR_FIXED_TOTP_SECRET" in result.document["error"]

@@ -206,13 +206,16 @@ def confirmation_refusal(
 
 
 class UnknownCommandError(Exception):
-    """The parser accepted a command that `execute` has no case for: a bug of this module."""
+    """The parser accepted a command that nothing here answers: a bug of this module."""
 
 
 async def execute(
     invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
 ) -> CommandResult:
-    """Run one command on the engine; every command the parser knows has its own case."""
+    """Run one command on the engine: each has its own case.
+
+    `operators totp-code`, which needs no engine, is answered by `run`.
+    """
     if invocation.changes_something and context is None:
         return refused("this command needs an operator and a reason")
     match invocation.group:
@@ -317,7 +320,7 @@ async def run(
 ) -> CommandResult:
     if (invocation.group, invocation.command) == ("operators", "totp-code"):
         # The one command that needs no database, so it runs where none is configured.
-        return operators.current_code(settings, utc_now())
+        return operators.totp_code(settings, utc_now())
     engine = create_database_engine(settings)
     try:
         return await execute(invocation, engine, settings, context)

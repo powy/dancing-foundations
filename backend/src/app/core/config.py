@@ -174,8 +174,9 @@ class Settings(BaseSettings):
     # The backoffice's address, never the public one (ADR-0114): the base of the link an invited
     # operator receives. Unset, no operator can be invited.
     backoffice_url: str | None = None
-    # A secret every operator who enrolls shares, so that a test computes the codes without a phone
-    # (ADR-0124, rule 2): development and tests only, a production start refuses it (ADR-0116).
+    # An authenticator secret known to all, so that a test computes the codes without a phone:
+    # development and tests only, a production start refuses it (BKO-D43). So far only
+    # `operators totp-code` reads it.
     operator_fixed_totp_secret: Annotated[SecretStr | None, Field(repr=False)] = None
     application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600

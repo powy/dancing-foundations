@@ -64,7 +64,7 @@ async def create(  # noqa: PLR0913 - the command's own inputs
             assert_never(unreachable)
 
 
-def current_code(settings: Settings, now: dt.datetime) -> CommandResult:
+def totp_code(settings: Settings, now: dt.datetime) -> CommandResult:
     """The current code of the fixed authenticator secret, which production never has (ADR-0116)."""
     secret = settings.operator_fixed_totp_secret_bytes()
     if secret is None:
