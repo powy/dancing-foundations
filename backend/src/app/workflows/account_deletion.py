@@ -13,8 +13,8 @@ task that is stopped or fails goes on from where it was when it runs again (ADR-
    the package deletes its own data, anonymizes the address, and writes the confirmation email,
    which still holds the address the account had.
 
-A task that gives up (its last attempt fails or is aborted) writes `account.deletion_failed`,
-linked to the request by its operation; the account stays blocked and the periodic task below
+A task that gives up (its last attempt fails or is aborted, or its worker dies during it) writes
+`account.deletion_failed`, linked to the request by its operation; the account stays blocked and the periodic task below
 queues the completion again.
 
 Every step can run again with no further effect. The objects are removed by their own tasks,
@@ -147,7 +147,8 @@ async def record_give_up(engine: AsyncEngine, arguments: DeleteAccountArguments)
 
     Only while the deletion is unfinished: one that is finished already, or was never blocked,
     has nothing to give up. Only once per operation: a worker can die just after its last attempt
-    wrote the event, and the sweep of stalled jobs then gives the same deletion up again.
+    wrote the event, and the sweep of stalled jobs then gives the same deletion up again. The first
+    read locks the account's row, so two give-ups at the same time write one event.
     """
     async with unit_of_work(engine) as session:
         if not await account_deletion_is_unfinished(session, arguments.account_id):
