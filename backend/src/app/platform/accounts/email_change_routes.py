@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.form_errors import invalid_field, refuse_fields
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
@@ -45,13 +46,7 @@ from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
 from app.platform.accounts.recent_authentication import require_recent_authentication
-from app.platform.accounts.routes import (
-    LANGUAGE_FORMAT,
-    MAX_EMAIL_LENGTH,
-    TOKEN_FIELD_LENGTH,
-    invalid_field,
-    refuse_fields,
-)
+from app.platform.accounts.routes import LANGUAGE_FORMAT, MAX_EMAIL_LENGTH, TOKEN_FIELD_LENGTH
 from app.platform.email.api import is_sendable_address
 
 logger = logging.getLogger(__name__)

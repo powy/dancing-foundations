@@ -19,6 +19,7 @@ from app.core.clock import utc_now
 from app.core.conditional import NoIfMatch, etag_of, parse_if_match
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.form_errors import invalid_field, refuse_fields
 from app.core.problem_codes import (
     FIELD_INVALID_CHOICE,
     PRECONDITION_FAILED,
@@ -39,7 +40,6 @@ from app.platform.accounts.account_settings import (
     save_settings,
 )
 from app.platform.accounts.recent_authentication import NO_STORE, require_session
-from app.platform.accounts.routes import invalid_field, refuse_fields
 
 router = api_router()
 
