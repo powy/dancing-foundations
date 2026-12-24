@@ -42,3 +42,4 @@ An end-to-end test signs a person up through the mock identity provider, reads t
 - Review: correctness, design, risk and a general one, then one triage by the arbiter. Nothing blocking, nine minor findings: seven fixed, two left as the last two open points.
 - General review: done, findings in .agent-review/round-1/general-review.md
 - Size: about 1,200 added lines, a third of them production code. Well over half are tests and the end-to-end stack; the five forms change together because they share the new part.
+- Checks on the last commit before this line: ci-check: every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan. The database, conformance and whole end-to-end suites are among those that ran.
