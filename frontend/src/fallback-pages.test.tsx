@@ -48,7 +48,7 @@ function silenceConsole() {
 
 describe("the not-found page", () => {
   it.each(["/nowhere", "/account/nowhere", "/o/some-organization/nowhere"])(
-    "is shown at the unknown address %s, above the footer",
+    "is shown at the unknown address %s, with the footer",
     async (address) => {
       openAddress(address);
 
@@ -79,7 +79,7 @@ describe("the not-found page", () => {
 });
 
 describe("the error page", () => {
-  it("takes the place of a page that fails, above the footer, without the failure's detail", async () => {
+  it("takes the place of a page that fails, with the footer, without the failure's detail", async () => {
     silenceConsole();
     openAddress("/legal/notice");
 
