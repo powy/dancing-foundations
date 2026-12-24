@@ -37,6 +37,7 @@ from app.core.problem_codes import (
     INVALID_LINK,
     REAUTHENTICATION_REQUIRED,
     SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
     UNAUTHENTICATED,
 )
 from app.core.problem_openapi import problem_responses
@@ -94,7 +95,9 @@ def _email_context(settings: Settings, public_url: str) -> EmailContext:
     # 403: the session's last proof of identity is too old; the page asks for the password.
     responses={
         202: {"description": "A link is on its way if the address can be used."},
-        **problem_responses(UNAUTHENTICATED, REAUTHENTICATION_REQUIRED, SERVICE_UNAVAILABLE),
+        **problem_responses(
+            UNAUTHENTICATED, REAUTHENTICATION_REQUIRED, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE
+        ),
     },
 )
 async def email_change(

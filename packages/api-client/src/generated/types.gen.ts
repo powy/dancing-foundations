@@ -1811,6 +1811,10 @@ export type AuthEmailChangeErrors = {
      */
     422: ValidationFailedProblem;
     /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
      * Service unavailable
      */
     503: ServiceUnavailableProblem;

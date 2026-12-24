@@ -13,7 +13,7 @@ nothing here (rule 6).
 import logging
 
 from fastapi import Request, Response
-from foundation_auth.rate_limit import Decision, Operation, quotas_for
+from foundation_auth.rate_limit import ClientOperation, Decision, quotas_for
 
 from app.core.config import Settings
 from app.core.problem_codes import SERVICE_UNAVAILABLE
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 async def count_attempt(
-    request: Request, operation: Operation, identifier: str | None
+    request: Request, operation: ClientOperation, identifier: str | None
 ) -> Decision | Response:
     """Count one attempt of `operation`; a decision, or the `503` of a limiter that is down.
 
