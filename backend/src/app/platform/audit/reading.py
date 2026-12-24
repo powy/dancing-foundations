@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Position
 from app.platform.audit.models import AuditEvent
-from app.platform.audit.registry import AUDIT_ACTIONS
+from app.platform.audit.registry import AUDIT_ACTIONS, AuditAction
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,28 @@ def allowed_details(action: str, details: dict[str, Any]) -> dict[str, Any]:
     except ValidationError:
         # A value the declaration does not accept is never shown (ADR-0047).
         return {}
+
+
+async def operation_has_event(
+    session: AsyncSession,
+    action: AuditAction,
+    organization_id: uuid.UUID | None,
+    operation_id: uuid.UUID,
+) -> bool:
+    """Whether the operation already wrote this action, for a task that may record it twice.
+
+    The organization the event is written with (or None) narrows the search to an index.
+    """
+    found = await session.scalar(
+        select(AuditEvent.id)
+        .where(
+            AuditEvent.organization_id == organization_id,
+            AuditEvent.action == action.code,
+            AuditEvent.operation_id == operation_id,
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 async def list_visible_events(

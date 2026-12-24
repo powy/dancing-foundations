@@ -64,6 +64,7 @@ from app.platform.audit.api import (
     RoleDetails,
     Target,
     account_actor,
+    operation_has_event,
     record_event,
 )
 from app.platform.files.api import delete_files_of_account
@@ -145,10 +146,15 @@ async def record_give_up(engine: AsyncEngine, arguments: DeleteAccountArguments)
     """Write `account.deletion_failed`, linked to the request by its `operation_id`.
 
     Only while the deletion is unfinished: one that is finished already, or was never blocked,
-    has nothing to give up.
+    has nothing to give up. Only once per operation: a worker can die just after its last attempt
+    wrote the event, and the sweep of stalled jobs then gives the same deletion up again.
     """
     async with unit_of_work(engine) as session:
         if not await account_deletion_is_unfinished(session, arguments.account_id):
+            return
+        if await operation_has_event(
+            session, ACCOUNT_DELETION_FAILED, None, arguments.operation_id
+        ):
             return
         await record_event(
             session,
@@ -160,6 +166,15 @@ async def record_give_up(engine: AsyncEngine, arguments: DeleteAccountArguments)
             utc_now(),
             arguments.operation_id,
         )
+
+
+async def give_up_deletion(arguments: DeleteAccountArguments) -> None:
+    """Record the give-up of a worker that died on the last attempt; raises when it cannot."""
+    engine = create_database_engine(load_settings())
+    try:
+        await record_give_up(engine, arguments)
+    finally:
+        await engine.dispose()
 
 
 async def complete_account_deletion(
@@ -316,5 +331,9 @@ register_task(
     periodic_cron=RESUME_CRON,
 )
 register_task(
-    DELETE_ACCOUNT, delete_account, retries=RETRIES, backoff_base_seconds=BACKOFF_BASE_SECONDS
+    DELETE_ACCOUNT,
+    delete_account,
+    retries=RETRIES,
+    backoff_base_seconds=BACKOFF_BASE_SECONDS,
+    give_up=give_up_deletion,
 )
