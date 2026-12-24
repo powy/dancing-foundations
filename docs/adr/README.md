@@ -217,7 +217,7 @@ What every backend must respect, and how it is proven. These records ask work of
 
 ## Rust backend
 
-A Rust backend that is an interchangeable alternative to the FastAPI one. The rules every backend shares are in ADR-0120 to ADR-0125; these records keep what is specific to Rust. The spec is [RUST](../specs/RUST-rust-backend.md).
+A Rust backend that is an interchangeable alternative to the FastAPI one. The rules every backend shares are in ADR-0120 to ADR-0125; these records keep what is specific to Rust. The spec is [RUST](../specs/RUST-rust-backend.md). Before building a slice, read the open points of [the report that added these records](../reports/2026-12-24-0430Z_none_rust-spec-documents.md): some of their statements contradict accepted records or the contract.
 
 | ID | Decision | Choice | Why | Status |
 | --- | --- | --- | --- | --- |

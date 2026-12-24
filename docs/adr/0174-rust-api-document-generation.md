@@ -79,4 +79,4 @@ Changed on 2026-12-14 to follow the rulings of `RECONCILIATION.md`, a file that 
 - final check: the documents in `backend-rust/` are build outputs, not committed (rules 2 and 7), R46.
 - final check: normalization removes descriptions, summaries, titles and examples and keeps `x-operator-*` extensions, R48; the canonical nullable form is confirmed by R30.
 - **R23:** the client generator's status is noted as a limit.
-- section H: the generated documents are `backend-rust/openapi.generated.json` and `backend-rust/openapi-operator.generated.json`, the same names as in `backend-nest/` (rule 2), H6.
+- section H of that file: the generated documents are `backend-rust/openapi.generated.json` and `backend-rust/openapi-operator.generated.json`, the same names as in `backend-nest/` (rule 2), H6.

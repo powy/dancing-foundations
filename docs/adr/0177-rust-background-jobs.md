@@ -85,4 +85,4 @@ Changed on 2026-12-14 to follow the rulings of `RECONCILIATION.md`, a file that 
 - **R7:** queued jobs are never portable.
 - **R10:** the command line has only "run a periodic task now"; list, show, retry and cancel are operator API operations.
 - **R20, R4:** ADR-0170 became ADR-0121 here (private tables) and ADR-0175 became ADR-0124; named cases are `CASE-` identifiers.
-- section H: a job seen from outside has "at least" the four fields; a surface may add its own, H1. `app` in this record is the working name of the executable (ADR-0171), H2.
+- section H of that file: a job seen from outside has "at least" the four fields; a surface may add its own, H1. `app` in this record is the working name of the executable (ADR-0171), H2.

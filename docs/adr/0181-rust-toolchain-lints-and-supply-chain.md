@@ -100,4 +100,4 @@ Changed on 2026-12-14 to follow the rulings of `RECONCILIATION.md`, a file that 
 - **R12:** which runs test the shipped musl binary (conformance on every pull request, smoke journey in the merge queue, end-to-end nightly).
 - **R10:** the image's commands are the required set of `contract/commands.md`.
 - **R20:** ADR-0170 became ADR-0123 and ADR-0125 in "Depends on".
-- **Not changed:** the compilation cache in CI (`Swatinem/rust-cache`) answers the base reviewer's request that the Rust record say how CI caches compilation.
+- **Not changed:** the compilation cache in CI (`Swatinem/rust-cache`) answers ADR-0123 (*Build time*), which leaves to the Rust spec how CI caches compilation.

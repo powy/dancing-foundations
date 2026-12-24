@@ -169,7 +169,7 @@ From consolidation (rulings of `RECONCILIATION.md`; each is a default the owner 
 - RUST-D46 (from consolidation, R12): On every pull request that touches the Rust backend, `contract/` or `conformance/`: the Rust tests, the document and client comparison, the schema comparison and the conformance suite. In the merge queue: one smoke journey on the Rust image (sign up, sign in, one item; one operator sign-in). Nightly: the full Playwright suite on the Rust image, non-blocking, reported. Mobile Maestro flows run on the reference only. This spec first ran the full end-to-end suite in the merge queue.
 - RUST-D47 (from consolidation, R13): The Rust backend starts after Nest.js. The contract preparation is the spec CTR's work, done during the base's first steps; slice S0a is reduced to a dependency. Changes RUST-Q11.
 - RUST-D48 (from consolidation, R14): Operators are a separate identity (ADR-0116): tables `operators`, `operator_credentials`, `operator_factors`, `operator_sessions`, `operator_invitations`, and `runtime_settings`, all in the contract schema; no session audience, no operator grant on an account, no admission check port in the `auth` crate, no second factor on accounts. Changes RUST-D29, slice S9, ADR-0176, ADR-0178.
-- RUST-D49 (from consolidation, R17 and R19): The mobile additions to the contract are accepted as MOB lists them and are built in slice S8; route names stay proposals. The mobile framework record is ADR-0138; ADR-0101 is the end-to-end stack.
+- RUST-D49 (from consolidation, R17 and R19): The mobile additions to the contract are accepted as MOB (the mobile spec, not in the repository yet) lists them and are built in slice S8; route names stay proposals. The mobile framework record is ADR-0138; ADR-0101 is the end-to-end stack.
 - RUST-D50 (from consolidation, R22 and R24): License additions (`Unicode-3.0`, `Zlib`) are dated amendments of ADR-0094 made with the first `Cargo.lock`. Instants have six fractional digits everywhere; cursor content, `ETag`, idempotency fingerprint and rate-limit key are opaque and private to this backend, so they are not compared. The rate-limit key is not in `contract/stored-formats.md` (R31).
 
 ### Each backend decision of the base and its Rust counterpart
@@ -330,13 +330,15 @@ Rust's own:
 
 ## Consolidation notes
 
+The R and H numbers, and "section H", refer to `RECONCILIATION.md`, a file that is not in the repository.
+
 - final check: two blocking gates (identical client and no oasdiff difference) in RUST-R1, RUST-D2 and the test plan, R29; gap operations absent until built, R28.
 - final check: the rate-limit key is private, not a stored format (RUST-D50, Contracts), R31.
 - final check: the generated documents in `backend-rust/` are build outputs, never committed, R46.
 - final check: the rights and log foreign-key tests are `CASE-DB-` tests, not in the suite, R44; start-up refusals and shutdown placed per R50.
 - final check: RUST-S9 names the audit read route and separates the three operator commands from the fixed TOTP secret, R33, R34, R35.
 - final check: task `test:unit:rust` (suffix form), R10; "stored data portable" made precise, R7.
-- final check: RUST-S8 aligned with the MOB spec's Contracts (start-up refusal on lifetimes, the routes exempt from the version gate, `404` when the association settings are unset, `CASE-` where HTTP cannot see), R17, R32.
+- final check: RUST-S8 aligned with the Contracts of MOB (the mobile spec, not in the repository yet) (start-up refusal on lifetimes, the routes exempt from the version gate, `404` when the association settings are unset, `CASE-` where HTTP cannot see), R17, R32.
 - final check: RUST-S9 names the `maintenance` and `announcement` fields, R40, and the operator observability of BKO-R53.
 - section H: RUST-D45 says a job has "at least" the four fields, H1.
 - section H: RUST-D2 says `app` is a working name; the final executable name is the one of `contract/commands.md`, H2.

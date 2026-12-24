@@ -81,4 +81,4 @@ Changed on 2026-12-14 to follow the rulings of `RECONCILIATION.md`, a file that 
 - **R14:** the backoffice assembly's layers use the operator session, a separate table and cookie; no session audience.
 - **R25:** the desktop shell uses the bearer transport (ADR-0137).
 - **R26, not changed here:** "keep-alive shorter than the proxy's (ADR-0087 rule 4)" is kept as written; the rule looks reversed against usual guidance. This record follows whatever ADR-0087 ends up saying.
-- section H: `app` is the working name of the executable; the final name is the one of `contract/commands.md`, H2.
+- section H of that file: `app` is the working name of the executable; the final name is the one of `contract/commands.md`, H2.

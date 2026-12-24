@@ -94,4 +94,4 @@ Changed on 2026-12-14 to follow the rulings of `RECONCILIATION.md`, a file that 
 - **Not settled by the rulings:** the rate-limit key is a stored format in R1 and a private opaque value in R24 (rule 11).
 - final check: rule 11 settled, the rate-limit key is private, R31.
 - final check: expiry and the single-use token under concurrency are black-box cases of `conformance/auth/`, as ADR-0122 and ADR-0156 say; the crate's own list now matches ADR-0156 rule 10, R3.
-- section H: rule 2 no longer invents a name for the benchmark command; it is the Argon2 benchmark of the required set, named in `contract/commands.md`, H10 and R10.
+- section H of that file: rule 2 no longer invents a name for the benchmark command; it is the Argon2 benchmark of the required set, named in `contract/commands.md`, H10 and R10.
