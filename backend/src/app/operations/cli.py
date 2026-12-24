@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.core.clock import utc_now
 from app.core.config import Settings, invalid_setting_names, load_settings
 from app.core.database import DatabaseNotConfiguredError, create_database_engine
 from app.core.logs import configure_logging
@@ -155,6 +156,9 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--role", required=True, choices=[role.value for role in OperatorRole])
     create.add_argument("--language", help="the language of the emails; the first enabled")
     _add_write_options(create)
+    operator_commands.add_parser(
+        "totp-code", help="development and tests: the current code of the fixed secret"
+    )
     return parser
 
 
@@ -311,6 +315,9 @@ async def _operators(
 async def run(
     invocation: Invocation, settings: Settings, context: OperatorContext | None
 ) -> CommandResult:
+    if (invocation.group, invocation.command) == ("operators", "totp-code"):
+        # The one command that needs no database, so it runs where none is configured.
+        return operators.current_code(settings, utc_now())
     engine = create_database_engine(settings)
     try:
         return await execute(invocation, engine, settings, context)

@@ -1,6 +1,7 @@
 """The operations command line without a database: its rules, its parser and its reports (ADR-0074)."""
 
 import asyncio
+import base64
 import datetime as dt
 import json
 import uuid
@@ -26,6 +27,7 @@ from app.operations.cli import (
     confirmation_refusal,
     plan_text,
 )
+from app.operations.operators import current_code
 from app.operations.result import CommandResult, refused, render
 from app.platform.audit.api import AUDIT_ACTIONS, OperationDetails, operation_details
 from app.platform.tasks.administration import (
@@ -214,6 +216,32 @@ def test_a_new_operator_needs_an_address_a_name_a_known_role_an_operator_and_a_r
         parse("operators", "create", *arguments)
 
     assert stopped.value.code == 2
+
+
+PUBLISHED_KEY = base64.b32encode(b"12345678901234567890").decode("ascii")
+
+
+@pytest.mark.req("CASE-OPS-006")
+def test_the_code_of_the_fixed_secret_is_printed_for_a_person_and_as_json() -> None:
+    settings = Settings(
+        environment=Environment.DEVELOPMENT, operator_fixed_totp_secret=SecretStr(PUBLISHED_KEY)
+    )
+
+    result = current_code(settings, dt.datetime.fromtimestamp(59, dt.UTC))
+
+    # The code RFC 6238's secret has at 59 seconds, cut to six digits.
+    assert result.exit_code == 0
+    assert json.loads(render(result, as_json=True)) == {"ok": True, "code": "287082"}
+    assert render(result, as_json=False) == "287082\n"
+
+
+@pytest.mark.req("CASE-OPS-006")
+@pytest.mark.parametrize("environment", list(Environment))
+def test_without_the_fixed_secret_no_code_is_printed(environment: Environment) -> None:
+    result = current_code(Settings(environment=environment), NOW)
+
+    assert result.exit_code == 1
+    assert "APP_OPERATOR_FIXED_TOTP_SECRET" in result.document["error"]
 
 
 def test_a_retry_is_allowed_for_a_failed_or_stalled_job_and_a_cancel_for_a_waiting_one() -> None:

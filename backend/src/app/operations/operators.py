@@ -1,7 +1,9 @@
-"""The operator command: create an operator of the backoffice, who is invited (ADR-0116, BKO-R4)."""
+"""The operator commands: invite an operator; the code of the fixed test secret (ADR-0116, BKO-R4)."""
 
+import datetime as dt
 from typing import assert_never
 
+from foundation_auth.second_factor import current_totp_code
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.clock import utc_now
@@ -60,6 +62,17 @@ async def create(  # noqa: PLR0913 - the command's own inputs
             return _describe(outcome, operator, dry_run=dry_run)
         case unreachable:
             assert_never(unreachable)
+
+
+def current_code(settings: Settings, now: dt.datetime) -> CommandResult:
+    """The current code of the fixed authenticator secret, which production never has (ADR-0116)."""
+    secret = settings.operator_fixed_totp_secret_bytes()
+    if secret is None:
+        return refused(
+            "APP_OPERATOR_FIXED_TOTP_SECRET is not set: only development and tests have it"
+        )
+    code = current_totp_code(secret, now)
+    return CommandResult(DONE_EXIT_CODE, {"ok": True, "code": code}, (code,))
 
 
 def _describe(

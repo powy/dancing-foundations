@@ -1,9 +1,14 @@
 """The settings are typed, read from `APP_*` variables and immutable (ADR-0047)."""
 
-import pytest
-from pydantic import ValidationError
+import base64
 
-from app.core.config import Environment, Settings, load_settings
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from app.core.config import Environment, Settings, invalid_setting_names, load_settings
+
+# The published secret of RFC 6238's test vectors.
+PUBLISHED_KEY = base64.b32encode(b"12345678901234567890").decode("ascii")
 
 
 def test_a_process_with_no_configuration_is_a_production_one(
@@ -53,6 +58,62 @@ def test_a_backoffice_address_that_is_no_origin_stops_the_start_naming_the_setti
 ) -> None:
     with pytest.raises(ValueError, match="APP_BACKOFFICE_URL"):
         Settings(environment=Environment.TEST, backoffice_url=address)
+
+
+@pytest.mark.req("CASE-OPS-006")
+@pytest.mark.parametrize("environment", [None, "production"], ids=["no environment", "production"])
+def test_production_refuses_the_fixed_authenticator_secret_and_names_it_without_its_value(
+    monkeypatch: pytest.MonkeyPatch, environment: str | None
+) -> None:
+    monkeypatch.delenv("APP_ENVIRONMENT", raising=False)
+    if environment is not None:
+        monkeypatch.setenv("APP_ENVIRONMENT", environment)
+    monkeypatch.setenv("APP_OPERATOR_FIXED_TOTP_SECRET", PUBLISHED_KEY)
+
+    with pytest.raises(ValidationError, match="APP_OPERATOR_FIXED_TOTP_SECRET") as refused:
+        load_settings()
+
+    assert invalid_setting_names(refused.value) == ["operator_fixed_totp_secret"]
+    assert PUBLISHED_KEY not in str(refused.value)
+
+
+@pytest.mark.req("CASE-OPS-006")
+def test_an_unknown_environment_does_not_let_the_fixed_authenticator_secret_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_ENVIRONMENT", "staging")
+    monkeypatch.setenv("APP_OPERATOR_FIXED_TOTP_SECRET", PUBLISHED_KEY)
+
+    with pytest.raises(ValidationError) as refused:
+        load_settings()
+
+    assert invalid_setting_names(refused.value) == ["environment", "operator_fixed_totp_secret"]
+
+
+@pytest.mark.req("CASE-OPS-006")
+@pytest.mark.parametrize("environment", [Environment.DEVELOPMENT, Environment.TEST])
+def test_development_and_tests_accept_the_fixed_authenticator_secret_and_never_show_it(
+    environment: Environment,
+) -> None:
+    settings = Settings(
+        environment=environment, operator_fixed_totp_secret=SecretStr(PUBLISHED_KEY)
+    )
+
+    assert settings.operator_fixed_totp_secret_bytes() == b"12345678901234567890"
+    assert PUBLISHED_KEY not in repr(settings)
+    assert Settings(environment=environment).operator_fixed_totp_secret_bytes() is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", PUBLISHED_KEY[:-1], PUBLISHED_KEY + "GEZDGNBV", PUBLISHED_KEY.lower(), "1" * 32],
+    ids=["empty", "short", "long", "lowercase", "not base32"],
+)
+def test_a_fixed_authenticator_secret_that_is_not_20_bytes_in_base32_stops_the_start(
+    value: str,
+) -> None:
+    with pytest.raises(ValidationError, match="APP_OPERATOR_FIXED_TOTP_SECRET"):
+        Settings(environment=Environment.TEST, operator_fixed_totp_secret=SecretStr(value))
 
 
 @pytest.mark.req("CASE-SESSION-003")

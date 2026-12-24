@@ -19,6 +19,7 @@ from foundation_auth.passwords import (
     PasswordHashParameters,
 )
 from foundation_auth.rate_limit import Operation, Policy
+from foundation_auth.second_factor import read_totp_secret
 from foundation_auth.sessions import (
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
     DEFAULT_IDLE_LIFETIME_SECONDS,
@@ -173,6 +174,9 @@ class Settings(BaseSettings):
     # The backoffice's address, never the public one (ADR-0114): the base of the link an invited
     # operator receives. Unset, no operator can be invited.
     backoffice_url: str | None = None
+    # A secret every operator who enrolls shares, so that a test computes the codes without a phone
+    # (ADR-0124, rule 2): development and tests only, a production start refuses it (ADR-0116).
+    operator_fixed_totp_secret: Annotated[SecretStr | None, Field(repr=False)] = None
     application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
     # The link of a password reset is short-lived (C02: for example 30 minutes).
@@ -539,6 +543,31 @@ class Settings(BaseSettings):
             message = f"{name} must be an http or https address with no path"
             raise ValueError(message)
         return f"{parts.scheme}://{parts.netloc}"
+
+    @field_validator("operator_fixed_totp_secret", mode="after")
+    @classmethod
+    def _fixed_totp_secret_is_never_in_production(
+        cls, value: SecretStr | None, info: ValidationInfo
+    ) -> SecretStr | None:
+        if value is None:
+            return None
+        # An environment that was refused is not in `info.data`: it counts as production.
+        if info.data.get("environment", Environment.PRODUCTION) is Environment.PRODUCTION:
+            message = (
+                "APP_OPERATOR_FIXED_TOTP_SECRET is for development and tests: production refuses "
+                "to start with a second factor everyone knows"
+            )
+            raise ValueError(message)
+        if read_totp_secret(value.get_secret_value()) is None:
+            message = "APP_OPERATOR_FIXED_TOTP_SECRET must be 20 bytes in base32, 32 characters"
+            raise ValueError(message)
+        return value
+
+    def operator_fixed_totp_secret_bytes(self) -> bytes | None:
+        """The fixed authenticator secret of development and tests, or `None` when it is not set."""
+        if self.operator_fixed_totp_secret is None:
+            return None
+        return read_totp_secret(self.operator_fixed_totp_secret.get_secret_value())
 
     @field_validator("oidc_issuer", mode="after")
     @classmethod
