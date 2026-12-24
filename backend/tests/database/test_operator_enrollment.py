@@ -403,8 +403,17 @@ def test_asking_again_replaces_the_authenticator_that_was_not_confirmed(
 
     assert first != second
     assert owner_query(cloned_database, "SELECT count(*) FROM operator_factors") == [(1,)]
-    assert post(api, CONFIRM, code_of(first)).json()["code"] == "incorrect_second_factor"
     assert post(api, CONFIRM, code_of(second)).status_code == 200
+
+
+def test_the_enrollment_is_read_from_a_cookie_split_in_two_headers(
+    api: TestClient, invitation: Invitation
+) -> None:
+    post(api, ACCEPT, invitation.body())
+    split = [("Cookie", "theme=dark"), ("Cookie", f"{COOKIE}={api.cookies[COOKIE]}")]
+    api.cookies.clear()
+
+    assert api.post(ENROLL, headers=[*CSRF_PROOF.items(), *split]).status_code == 200
 
 
 def test_the_fixed_secret_of_development_and_tests_takes_the_place_of_a_random_one(

@@ -105,8 +105,10 @@ def enrollment_cookie(settings: Settings) -> SessionCookieSettings:
 
 
 def enrollment_token(request: Request) -> str | None:
+    """The token of the enrollment cookie, with a cookie split in several headers made one."""
     settings: Settings = request.app.state.settings
-    return cookie_token(request.headers.get("cookie"), enrollment_cookie(settings))
+    header = "; ".join(request.headers.getlist("cookie")) or None
+    return cookie_token(header, enrollment_cookie(settings))
 
 
 def totp_key_of(settings: Settings) -> TotpEncryptionKey:

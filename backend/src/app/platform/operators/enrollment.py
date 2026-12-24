@@ -166,15 +166,24 @@ async def confirm_authenticator(  # noqa: PLR0913 - what the last step needs, ea
     if operator is None:
         return NoEnrollment()
     factor = await session.scalar(
-        select(OperatorFactor).where(OperatorFactor.operator_id == operator.id)
+        select(OperatorFactor).where(
+            OperatorFactor.operator_id == operator.id, OperatorFactor.type == "totp"
+        )
     )
-    if factor is None or factor.encrypted_secret is None or factor.key_id is None:
+    if factor is None:
         return IncorrectCode()
+    # `ck_operator_factors_data_follows_type` holds both.
+    assert factor.encrypted_secret is not None  # noqa: S101
+    assert factor.key_id is not None  # noqa: S101
     encrypted = EncryptedTotpSecret(factor.key_id, factor.encrypted_secret)
     check = check_totp_code(decrypt_totp_secret([key], factor.id, encrypted), code, now, None)
     if isinstance(check, TotpCodeRefused):
         return IncorrectCode()
-    factor.last_accepted_step = check.step
+    await session.execute(
+        update(OperatorFactor)
+        .where(OperatorFactor.id == factor.id)
+        .values(last_accepted_step=check.step)
+    )
     session.add(
         OperatorFactor(
             id=new_identifier(),
@@ -184,9 +193,11 @@ async def confirm_authenticator(  # noqa: PLR0913 - what the last step needs, ea
             created_at=now,
         )
     )
-    operator.status = OperatorStatus.ACTIVE
-    operator.version += 1
-    operator.updated_at = now
+    await session.execute(
+        update(Operator)
+        .where(Operator.id == operator.id)
+        .values(status=OperatorStatus.ACTIVE, version=Operator.version + 1, updated_at=now)
+    )
     await _record(session, ACCESS_OPERATOR_ENROLLED, operator.id, now)
     return OperatorEnrolled()
 

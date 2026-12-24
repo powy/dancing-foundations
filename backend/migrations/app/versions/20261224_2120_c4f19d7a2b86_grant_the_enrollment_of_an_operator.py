@@ -2,7 +2,8 @@
 
 Accepting an invitation stores the password and marks the invitation; the authenticator is
 replaced until it is confirmed, which activates the operator (ADR-0116). The password hashes can
-be written and not read: no code reads them yet. Rights and nothing else, like the revision before
+be written and not read: no code reads them yet. Only the columns that change can be updated, so
+the role cannot give an operator another email or another role. Rights and nothing else, like the revision before
 (ADR-0114).
 
 Revision ID: c4f19d7a2b86
@@ -20,10 +21,10 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 RIGHTS = {
-    "operators": "UPDATE",
+    "operators": "UPDATE (status, version, updated_at)",
     "operator_credentials": "INSERT",
-    "operator_factors": "SELECT, INSERT, UPDATE, DELETE",
-    "operator_invitations": "UPDATE",
+    "operator_factors": "SELECT, INSERT, UPDATE (last_accepted_step), DELETE",
+    "operator_invitations": "UPDATE (accepted_at, token_hash)",
 }
 
 

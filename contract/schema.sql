@@ -772,6 +772,8 @@ GRANT SELECT,INSERT ON TABLE public.audit_events TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
 
+GRANT SELECT,INSERT ON TABLE public.operators TO app_user;
+
 GRANT SELECT,INSERT,DELETE ON TABLE public.files TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.idempotency_keys TO app_user;
@@ -783,6 +785,10 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.item_attachments TO app_user;
 GRANT SELECT,INSERT,DELETE ON TABLE public.items TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.operator_factors TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.operator_invitations TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.organizations TO app_user;
 
@@ -802,21 +808,17 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credentials TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.oidc_exchanges TO app_user;
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.operator_factors TO app_user;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.operator_invitations TO app_user;
-
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sessions TO app_user;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.accounts TO app_user;
 
 GRANT SELECT,INSERT,UPDATE ON TABLE public.email_outbox TO app_user;
 
-GRANT SELECT,INSERT,UPDATE ON TABLE public.operators TO app_user;
-
 GRANT SELECT,INSERT,UPDATE ON TABLE public.rate_limit_counters TO app_user;
 
 GRANT UPDATE(accepted_at) ON TABLE public.invitations TO app_user;
+
+GRANT UPDATE(accepted_at) ON TABLE public.operator_invitations TO app_user;
 
 GRANT UPDATE(content_hash) ON TABLE public.files TO app_user;
 
@@ -827,6 +829,8 @@ GRANT UPDATE(detected_type) ON TABLE public.files TO app_user;
 GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
+
+GRANT UPDATE(last_accepted_step) ON TABLE public.operator_factors TO app_user;
 
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
 
@@ -846,19 +850,27 @@ GRANT UPDATE(state) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(state) ON TABLE public.idempotency_keys TO app_user;
 
+GRANT UPDATE(status) ON TABLE public.operators TO app_user;
+
 GRANT UPDATE(title) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(token_hash) ON TABLE public.invitations TO app_user;
 
+GRANT UPDATE(token_hash) ON TABLE public.operator_invitations TO app_user;
+
 GRANT UPDATE(updated_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
+
+GRANT UPDATE(updated_at) ON TABLE public.operators TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
 
 GRANT UPDATE(upload_started_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.items TO app_user;
+
+GRANT UPDATE(version) ON TABLE public.operators TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.organizations TO app_user;
 
