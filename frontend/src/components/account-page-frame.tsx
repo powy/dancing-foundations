@@ -6,11 +6,16 @@ import { useAccount } from "@/components/use-account";
 import type { AccountResponse } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 
-type Props = { title: string; children: (account: AccountResponse) => ReactNode };
+type Props = {
+  title: string;
+  children: (account: AccountResponse) => ReactNode;
+  // Whether a signed-in account sees the way home here; a page that is home places its own.
+  homeLink?: boolean;
+};
 
 // The part every page that needs a session shares: its title, what to show while the account is
 // read, the invitation to sign in, and the way home.
-export function AccountPageFrame({ title, children }: Props) {
+export function AccountPageFrame({ title, children, homeLink = true }: Props) {
   const read = useAccount();
   return (
     <main className="mx-auto max-w-md p-6">
@@ -30,7 +35,7 @@ export function AccountPageFrame({ title, children }: Props) {
         </p>
       )}
       {read.data?.kind === "account" && children(read.data.account)}
-      <HomeLink />
+      {(homeLink || read.data?.kind !== "account") && <HomeLink />}
     </main>
   );
 }
