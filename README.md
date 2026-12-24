@@ -1,6 +1,6 @@
 # Dancing Foundations
 
-A full-stack foundation for starting new projects: a FastAPI backend, a React frontend, PostgreSQL, and the tooling around them (pinned tools, git hooks, CI with a merge queue, security scans, a production image and an end-to-end suite). The application already has accounts, organizations with their members and invitations, files, an activity log, and one example entity, the items, to copy from.
+A full-stack foundation for starting new projects: a FastAPI backend, a React frontend, PostgreSQL, and the tooling around them (pinned tools, git hooks, CI with a merge queue, security scans, a production image and an end-to-end suite). The application already has accounts, organizations with their members and invitations, files, an audit log with its Activity page, and one example entity, the items, to copy from.
 
 ## Quick start
 
@@ -20,10 +20,10 @@ Docker Engine is the only engine the project is tested with ([ADR-0086](docs/adr
 
 ### 2. Start the application
 
-On Windows, run these in the WSL 2 distribution, from a folder of its own file system such as `~`.
+Replace `REPOSITORY_URL` with the address of this repository. On Windows, run these in the WSL 2 distribution, from a folder of its own file system such as `~`; then open the project from your editor through its WSL support (in VS Code, the WSL extension, then `code .` in the folder).
 
 ```sh
-git clone <repository URL> dancing-foundations
+git clone REPOSITORY_URL dancing-foundations
 cd dancing-foundations
 mise trust       # lets mise read this repository's mise.toml: look at it first
 mise run setup   # tools, dependencies, git hooks, local services, database, demo data
@@ -35,16 +35,16 @@ mise run dev     # the API, the worker and the frontend; keep it running
 Open <http://localhost:5173>. The pages first show accented, bracketed text (`[Çŕéáţé…]`): in development this is on purpose, so that a text written in the code instead of translated stands out ([ADR-0076](docs/adr/0076-translation.md)). To read them in English, run this in the browser's console, then reload:
 
 ```js
-document.cookie = "PARAGLIDE_LOCALE=en; path=/";
+document.cookie = "PARAGLIDE_LOCALE=en; path=/; max-age=31536000";
 ```
 
-Sign in with the demo account, `demo@example.org`, password `demo-passphrase-2026`. To create an account of your own, sign up with any address: every email the application sends arrives in the development mailbox, <http://localhost:8025>.
+Sign in with the demo account, `demo@example.org`, password `demo-passphrase-2026`. To create an account of your own, sign up with any address: every email the application sends arrives in Mailpit, the development mailbox: <http://localhost:8025>.
 
 The API answers at <http://localhost:8000/healthz>.
 
 ### Stop it, or change a port
 
-Ctrl-C stops the API, the worker and the frontend. The database and the mailbox keep running until `mise exec -- docker compose down`, which keeps the data.
+Ctrl-C stops the API, the worker and the frontend. The database and Mailpit keep running until `mise exec -- docker compose down`, which keeps the database but loses the emails in Mailpit.
 
 If a port is already taken, copy `.env.example` to `.env`, change the port there, and run the command that failed again. A second copy of the project on the same machine needs its own ports and its own `COMPOSE_PROJECT_NAME`: without that name, both copies share one database.
 
