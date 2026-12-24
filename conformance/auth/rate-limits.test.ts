@@ -1,5 +1,6 @@
 import { authPasswordReset, authSignIn, authSignUp } from "@app/api-client";
 import { describe, expect, it } from "vitest";
+import { COUNTING_TIMEOUT, startInFreshWindow, WINDOW_SECONDS } from "../src/windows.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // The rate limits of sign-in, sign-up and password reset (ADR-0085, C02). The stack starts the
@@ -13,55 +14,64 @@ const proof = { Origin: origin, "X-CSRF-Protection": "1" };
 const passphrase = "a long passphrase for the suite";
 const pairLimit = 3;
 const emailLimit = 3;
-const windowSeconds = 60;
 
 function newAddress(): string {
   return `person-${crypto.randomUUID()}@example.org`;
 }
 
 describe("POST /api/auth/sign-in", () => {
-  it("CONF-AUTH-013: counts failed attempts and refuses the next one with a delay", async () => {
-    const email = newAddress();
+  it(
+    "CONF-AUTH-013: counts failed attempts and refuses the next one with a delay",
+    async () => {
+      await startInFreshWindow();
+      const email = newAddress();
 
-    for (let attempt = 1; attempt <= pairLimit; attempt++) {
-      const { response } = await authSignIn({
+      for (let attempt = 1; attempt <= pairLimit; attempt++) {
+        const { response } = await authSignIn({
+          body: { email, password: passphrase },
+          headers: proof,
+        });
+        expect(response?.status, `attempt ${attempt}`).toBe(401);
+      }
+      const { response, error } = await authSignIn({
         body: { email, password: passphrase },
         headers: proof,
       });
-      expect(response?.status, `attempt ${attempt}`).toBe(401);
-    }
-    const { response, error } = await authSignIn({
-      body: { email, password: passphrase },
-      headers: proof,
-    });
 
-    expect(response?.status).toBe(429);
-    expect((error as unknown as { code: string }).code).toBe("too_many_requests");
-    expect(response?.headers.get("cache-control")).toBe("no-store");
-    const retryAfter = response?.headers.get("retry-after") ?? "";
-    expect(retryAfter).toMatch(/^[1-9][0-9]*$/);
-    expect(Number(retryAfter)).toBeLessThanOrEqual(windowSeconds);
-    expect(response?.headers.get("set-cookie")).toBeNull();
-  });
+      expect(response?.status).toBe(429);
+      expect((error as unknown as { code: string }).code).toBe("too_many_requests");
+      expect(response?.headers.get("cache-control")).toBe("no-store");
+      const retryAfter = response?.headers.get("retry-after") ?? "";
+      expect(retryAfter).toMatch(/^[1-9][0-9]*$/);
+      expect(Number(retryAfter)).toBeLessThanOrEqual(WINDOW_SECONDS);
+      expect(response?.headers.get("set-cookie")).toBeNull();
+    },
+    COUNTING_TIMEOUT,
+  );
 
-  it("CONF-AUTH-013: counts the email as submitted, normalized, and leaves other emails alone", async () => {
-    const email = newAddress();
-    for (let attempt = 1; attempt <= pairLimit; attempt++) {
-      await authSignIn({ body: { email, password: passphrase }, headers: proof });
-    }
+  it(
+    "CONF-AUTH-013: counts the email as submitted, normalized, and leaves other emails alone",
+    async () => {
+      await startInFreshWindow();
+      const email = newAddress();
+      for (let attempt = 1; attempt <= pairLimit; attempt++) {
+        await authSignIn({ body: { email, password: passphrase }, headers: proof });
+      }
 
-    const same = await authSignIn({
-      body: { email: `  ${email.toUpperCase()} `, password: passphrase },
-      headers: proof,
-    });
-    const other = await authSignIn({
-      body: { email: newAddress(), password: passphrase },
-      headers: proof,
-    });
+      const same = await authSignIn({
+        body: { email: `  ${email.toUpperCase()} `, password: passphrase },
+        headers: proof,
+      });
+      const other = await authSignIn({
+        body: { email: newAddress(), password: passphrase },
+        headers: proof,
+      });
 
-    expect(same.response?.status).toBe(429);
-    expect(other.response?.status).toBe(401);
-  });
+      expect(same.response?.status).toBe(429);
+      expect(other.response?.status).toBe(401);
+    },
+    COUNTING_TIMEOUT,
+  );
 });
 
 describe("POST /api/auth/sign-up and POST /api/auth/password-reset", () => {

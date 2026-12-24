@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mailsTo, newAddress, sleep, waitForMail } from "../src/account.js";
+import { mailsTo, newAddress, waitForMail } from "../src/account.js";
 import { call, proofFor, secondProcess } from "../src/instances.js";
+import { COUNTING_TIMEOUT, startInFreshWindow } from "../src/windows.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // The limits of ADR-0085 are counted in the database, so two processes share them (CTR-R28): an
@@ -9,7 +10,6 @@ import { applicationAddress } from "../src/wrapper.js";
 // for a sign-in and a limit of 3 for the email of a sign-up or a reset.
 const PAIR_LIMIT = 3;
 const EMAIL_LIMIT = 3;
-const WINDOW_SECONDS = 60;
 const passphrase = "a long passphrase for the suite";
 
 function signInTo(base: string, email: string): Promise<Response> {
@@ -27,18 +27,6 @@ function asRequestTo(base: string, path: string, email: string): Promise<Respons
     body: JSON.stringify({ email }),
   });
 }
-
-// A window is fixed and starts on a multiple of its length (the sign-up window is longer than a
-// minute, and a multiple of it): a case that counts must not straddle
-// the end of one, so it starts only when most of the current one is left.
-async function startInFreshWindow(): Promise<void> {
-  const left = WINDOW_SECONDS - ((Date.now() / 1000) % WINDOW_SECONDS);
-  if (left < 15) await sleep((left + 0.5) * 1000);
-}
-
-// The wait for a fresh window alone may take 15 seconds of the suite's 20: a case that waits has
-// the time of its requests on top of it.
-const COUNTING_TIMEOUT = 20_000 + 15_500;
 
 describe("limits across two processes", () => {
   it(
