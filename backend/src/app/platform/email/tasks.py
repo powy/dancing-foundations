@@ -97,8 +97,7 @@ async def deliver(
     now: dt.datetime,
 ) -> None:
     """Send the row `email_id` once and record the result; raise `EmailSendError` to be retried."""
-    # What the row ends as if the last attempt is aborted: failed, until the server has accepted.
-    result = FAILED
+    final_status: str | None = None  # None until the mail server's answer is known
     try:
         email = await read_pending(session_factory, email_id)
         if email is None:
@@ -113,18 +112,21 @@ async def deliver(
             raise
         match outcome:
             case Delivered():
-                result = SENT
+                final_status = SENT
             case Refused():
                 logger.warning("the mail server refused email %s for good", email_id)
+                final_status = FAILED
             case _:
                 assert_never(outcome)
-        await finish(session_factory, email_id, result, now)
+        await finish(session_factory, email_id, final_status, now)
     except asyncio.CancelledError:
         # Aborted (ADR-0080): the library retries an aborted job like a failed one while attempts
-        # remain (ADR-0211), so only the last attempt ends the row, shielded from the cancellation
-        # that is under way.
-        if is_last_attempt:
-            await asyncio.shield(finish(session_factory, email_id, result, now))
+        # remain (ADR-0211), so the row ends only when the server's answer is known (a retry would
+        # send the email again) or the attempt is the last. An SMTP call runs in a thread the abort
+        # does not stop: a last email can end `failed` here and still be delivered. The write is
+        # shielded from the cancellation that is under way.
+        if final_status is not None or is_last_attempt:
+            await asyncio.shield(finish(session_factory, email_id, final_status or FAILED, now))
         raise
 
 

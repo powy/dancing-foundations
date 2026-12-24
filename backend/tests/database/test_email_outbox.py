@@ -274,9 +274,11 @@ def test_a_last_attempt_aborted_before_the_email_is_read_ends_the_row_too(
     ]
 
 
-def test_a_last_attempt_aborted_while_the_acceptance_is_recorded_ends_the_row_as_sent(
-    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("last", [True, False])
+def test_an_attempt_aborted_while_the_acceptance_is_recorded_ends_the_row_as_sent(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch, *, last: bool
 ) -> None:
+    # On an earlier attempt too: a retry would send again an email known to be accepted.
     email_id = queue_and_commit(cloned_database)
     finish = email_tasks.finish
 
@@ -301,7 +303,7 @@ def test_a_last_attempt_aborted_while_the_acceptance_is_recorded_ends_the_row_as
                     create_session_factory(engine),
                     FakeSender,
                     email_id,
-                    is_last_attempt=True,
+                    is_last_attempt=last,
                     now=NOW,
                 )
             )
