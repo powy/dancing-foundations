@@ -1,14 +1,19 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountSettingsResponse, client } from "@/lib/api";
 import { overwriteGetLocale, overwriteSetLocale } from "@/lib/paraglide/runtime";
-import { createQueryClient } from "@/query-client";
-import { createAppRouter } from "@/router";
 import { server } from "../../../tests/server";
+import { SettingsPage } from "./settings-page";
 
 const DEFAULTS: AccountSettingsResponse = {
   theme: "system",
@@ -37,10 +42,10 @@ afterEach(() => {
 const problem = (status: number, code: string) =>
   HttpResponse.json({ status, code, errors: [], params: {}, request_id: null }, { status });
 
-const signedIn = () =>
+const signedIn = (id = "0190d3a0-0000-7000-8000-000000000001") =>
   http.get("*/api/account", () =>
     HttpResponse.json({
-      id: "0190d3a0-0000-7000-8000-000000000001",
+      id,
       email: "ada@example.com",
       email_verified: true,
       display_name: null,
@@ -76,11 +81,25 @@ function holdsSettings(initial: Partial<AccountSettingsResponse> = {}) {
   };
 }
 
-function openSettings(queryClient = createQueryClient()) {
-  const history = createMemoryHistory({ initialEntries: ["/account/settings"] });
+// What was read stays fresh as long as in the application (`src/query-client.ts`).
+const newQueryClient = () =>
+  new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+function openSettings(queryClient = newQueryClient()) {
+  const rootRoute = createRootRoute();
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/account/settings",
+        component: SettingsPage,
+      }),
+    ]),
+    history: createMemoryHistory({ initialEntries: ["/account/settings"] }),
+  });
   render(
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={createAppRouter(queryClient, history)} />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
   return queryClient;
@@ -187,6 +206,53 @@ describe("the account settings page", () => {
     expect(changes[1]).toEqual({ ifMatch: '"2"', body: { theme: "light" } });
   });
 
+  it("shows a change made elsewhere when the page is opened again", async () => {
+    server.use(signedIn(), offers("en"));
+    const settings = holdsSettings();
+    const queryClient = openSettings();
+    await screen.findByLabelText("Theme");
+
+    cleanup();
+    settings.changeElsewhere({ theme: "dark" });
+    openSettings(queryClient);
+    expect(await screen.findByLabelText("Theme")).toHaveDisplayValue("Dark");
+    await userEvent.selectOptions(screen.getByLabelText("Theme"), "Light");
+    await save();
+
+    await screen.findByRole("status");
+    expect(settings.changes).toEqual([{ ifMatch: '"2"', body: { theme: "light" } }]);
+  });
+
+  it("starts again from the other account's settings when the account changes", async () => {
+    server.use(signedIn(), offers("en"));
+    const first = holdsSettings();
+    const queryClient = openSettings();
+    await userEvent.selectOptions(await screen.findByLabelText("Theme"), "Dark");
+
+    // As when another account signs in from another tab, then this one gets the focus back.
+    server.use(signedIn("0190d3a0-0000-7000-8000-000000000002"));
+    const second = holdsSettings({ time_zone: "Asia/Tokyo" });
+    await queryClient.refetchQueries({ queryKey: ["account"] });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Time zone")).toHaveDisplayValue("Asia/Tokyo"),
+    );
+    expect(screen.getByLabelText("Theme")).toHaveDisplayValue("Same as my device");
+    expect([...first.changes, ...second.changes]).toEqual([]);
+  });
+
+  it("sends nothing when nothing was changed", async () => {
+    server.use(signedIn(), offers("en"));
+    const { changes } = holdsSettings();
+    openSettings();
+    await screen.findByLabelText("Theme");
+
+    await save();
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Your settings are saved.");
+    expect(changes).toEqual([]);
+  });
+
   it("does not call a change saved once another one is made", async () => {
     server.use(signedIn(), offers("en"));
     holdsSettings();
@@ -221,6 +287,26 @@ describe("the account settings page", () => {
     );
     expect(screen.getByLabelText("Theme")).toHaveDisplayValue("Same as my device");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the choices when reading again fails", async () => {
+    server.use(signedIn(), offers("en"));
+    holdsSettings();
+    const queryClient = openSettings();
+    await userEvent.selectOptions(await screen.findByLabelText("Theme"), "Dark");
+
+    server.use(
+      http.get("*/api/account/settings", () => problem(503, "service_unavailable")),
+      http.patch("*/api/account/settings", () => problem(412, "precondition_failed")),
+    );
+    await queryClient.refetchQueries({ queryKey: ["account-settings"] });
+    expect(screen.getByLabelText("Theme")).toHaveDisplayValue("Dark");
+
+    await save();
+    await userEvent.click(await screen.findByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getByLabelText("Theme")).toHaveDisplayValue("Dark");
+    expect(screen.getByRole("alert")).toHaveTextContent("changed somewhere else");
   });
 
   it("says so when a choice is refused", async () => {
@@ -346,6 +432,30 @@ describe("the language setting", () => {
     await save();
 
     await waitFor(() => expect(switchedTo).toEqual([expected]));
+    expect(changes).toEqual([{ ifMatch: '"1"', body: { language: null } }]);
+  });
+
+  it("shows the saved language here when another setting is saved", async () => {
+    server.use(signedIn(), offers("en", "fr"));
+    holdsSettings({ language: "fr" });
+    openSettings();
+
+    await userEvent.selectOptions(await screen.findByLabelText("Theme"), "Dark");
+    await save();
+
+    await waitFor(() => expect(switchedTo).toEqual(["fr"]));
+  });
+
+  it("shows a saved language no longer offered, and lets it be cleared", async () => {
+    server.use(signedIn(), offers("en", "fr"));
+    const { changes } = holdsSettings({ language: "de" });
+    openSettings();
+
+    expect(await screen.findByLabelText("Language")).toHaveDisplayValue("Deutsch");
+    await userEvent.selectOptions(screen.getByLabelText("Language"), "Same as my browser");
+    await save();
+
+    await screen.findByRole("status");
     expect(changes).toEqual([{ ifMatch: '"1"', body: { language: null } }]);
   });
 
