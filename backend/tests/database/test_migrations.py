@@ -26,8 +26,8 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-# The head: the purge of the email outbox (ADR-0079). A test that adds a revision builds on it.
-HEAD_REVISION = "e1b7c3a95d28"
+# The head: the rights on the operator tables (ADR-0116). A test that adds a revision builds on it.
+HEAD_REVISION = "8a3c6f1e5b29"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
 PACKAGE_SERIES_HEAD = "d7f3b0a15e29"
