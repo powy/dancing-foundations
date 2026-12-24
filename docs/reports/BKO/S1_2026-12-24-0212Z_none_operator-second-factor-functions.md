@@ -38,6 +38,7 @@ Nothing calls these functions yet: the operator tables, the routes, the settings
 - `mise run lint`, `mise run typecheck`, `mise run test`.
 
 ## Verification
+- The project's check, run on the commit before the one that adds this line: "every job of the fast check passed; left to GitHub's CI: services,compatibility,image,e2e (the smoke test ran)". It ran lint, types, the unit, frontend (175) and backend tests (1346), the schema, the dependency and image scans, conformance and the smoke test.
 - `mise run test:consumer`: 12 passed. The package's tests: 251 passed.
 - The vectors were computed with Node's `crypto`, not with the code they test; the first six codes are RFC 6238's.
 - Red tests first. The arbiter asked for the vectors of a code shared by two steps and for BKO-D41 before approving; both were added, then 53 of 54 tests failed on the unwritten functions (the last one tests a declaration).
