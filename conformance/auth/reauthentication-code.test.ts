@@ -9,17 +9,24 @@ import {
   waitForMail,
 } from "../src/account.js";
 import { subjectIn } from "../src/emails.js";
-import { call, proofFor, providerAddress, providerProcess } from "../src/instances.js";
+import { plainFetch } from "../src/http.js";
+import { call, proofFor } from "../src/instances.js";
+import { atProvider, giveBack, start } from "../src/provider.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // Re-authentication by an emailed code (ADR-0070, point 1), for an account that has no password.
 // Such an account is made through the mock provider's issuer `new-person`, whose one address no
-// other case uses; its two cases run in order, since they share the account and its limits, both
-// 3 in `contract/conformance.env`.
+// other case uses. The issuer has that one address, so its two cases share one account (against
+// rule 9 of ADR-0124) and count together what they ask of its limits, both 3 in
+// `contract/conformance.env`.
 const ASK = "/api/auth/reauthenticate/code";
 const COMPLETE = "/api/auth/reauthenticate/code/complete";
 const NEW_PERSON = "new-person@example.org";
 const ACCOUNT_LIMIT = 3;
+const SUBMIT_WINDOW_SECONDS = 900;
+const ASK_WINDOW_SECONDS = 3600;
+// More than the longest life of a session of the stack (60 seconds) and the wait for an email.
+const COUNTING_SECONDS = 90;
 const SUBJECT = "Your confirmation code for %(application)s";
 
 type Browser = { base: string; cookie?: string };
@@ -54,27 +61,11 @@ function cookiePair(response: Response, name: string): string {
   return line.slice(0, line.indexOf(";"));
 }
 
-/** Go through the provider and come back, as `new-person`. */
-async function returnFromProvider(base: string): Promise<Response> {
-  const deadline = Date.now() + 15_000;
-  const discovery = `${providerAddress()}/new-person/.well-known/openid-configuration`;
-  while (!(await fetch(discovery).catch(() => undefined))?.ok) {
-    if (Date.now() > deadline) throw new Error(`no discovery document at ${discovery}`);
-    await sleep(250);
-  }
-  const started = await post({ base }, "/api/auth/oidc/sign-in", undefined);
-  const { authorization_url } = (await started.json()) as { authorization_url: string };
-  const answered = await fetch(authorization_url, { redirect: "manual" });
-  const returned = new URL(answered.headers.get("location") as string);
-  return call(base, `/api/auth/oidc/callback${returned.search}`, {
-    headers: { Cookie: cookiePair(started, "__Host-oidc") },
-  });
-}
-
 /** An account made through the provider, with the session its sign-up starts. */
 async function signUpWithoutPassword(): Promise<Browser> {
-  const base = providerProcess("new-person");
-  const returned = await returnFromProvider(base);
+  const started = await start("new-person");
+  const { base } = started;
+  const returned = await giveBack(base, await atProvider(started), started.binding);
   const token = await tokenInMail(NEW_PERSON, "providerSignUp");
   const completed = await post(
     { base, cookie: cookiePair(returned, "__Host-oidc-sign-up") },
@@ -93,7 +84,8 @@ describe("re-authentication by an emailed code", () => {
     await expectRefused(await post(nobody, COMPLETE, { code: "12345678" }), 401, "unauthenticated");
     const { cookie } = await signUpAccount();
     for (const path of [ASK, COMPLETE]) {
-      const forged = await call(nobody.base, path, {
+      // The API document does not declare `csrf_failed`: the plain request does not look it up.
+      const forged = await plainFetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: cookie },
         body: JSON.stringify(path === ASK ? {} : { code: "12345678" }),
@@ -136,45 +128,70 @@ describe("re-authentication by an emailed code", () => {
   });
 });
 
+// The windows are fixed, and the hour starts with a quarter of an hour: one wait covers both. It
+// comes before the sign-up, since a session of the stack does not live as long as the wait.
+async function startInFreshWindow(): Promise<void> {
+  const left = SUBMIT_WINDOW_SECONDS - ((Date.now() / 1000) % SUBMIT_WINDOW_SECONDS);
+  if (left < COUNTING_SECONDS) await sleep((left + 0.5) * 1000);
+}
+
 describe("an account with no password", () => {
   let browser: Browser;
-  let code: string;
+  let asked = 0;
+  let submitted = 0;
 
-  beforeAll(async () => {
-    browser = await signUpWithoutPassword();
-  }, 60_000);
+  function ask(body: unknown): Promise<Response> {
+    asked += 1;
+    return post(browser, ASK, body);
+  }
+
+  function submit(code: string): Promise<Response> {
+    submitted += 1;
+    return post(browser, COMPLETE, { code });
+  }
+
+  beforeAll(
+    async () => {
+      await startInFreshWindow();
+      browser = await signUpWithoutPassword();
+    },
+    60_000 + COUNTING_SECONDS * 1000,
+  );
 
   it("CONF-AUTH-057: is sent a code in its language, which proves its identity once", async () => {
-    const asked = await post(browser, ASK, { language: "fr" });
-    expect(asked.status).toBe(202);
-    expect(await asked.text()).toBe("");
-    expect(asked.headers.get("cache-control")).toBe("no-store");
+    const answer = await ask({ language: "fr" });
+    expect(answer.status).toBe(202);
+    expect(await answer.text()).toBe("");
+    expect(answer.headers.get("cache-control")).toBe("no-store");
     await waitForMail(NEW_PERSON, 2);
     const mail = (await mailsTo(NEW_PERSON)).at(-1);
     expect(mail?.recipients).toEqual([NEW_PERSON]);
     expect(mail?.subject).toBe(subjectIn("fr", SUBJECT));
-    code = mail?.text.match(/(?<!\d)\d{8}(?!\d)/)?.[0] as string;
+    const code = mail?.text.match(/(?<!\d)\d{8}(?!\d)/)?.[0] as string;
     expect(code).toBeDefined();
 
     const wrong = code === "00000000" ? "00000001" : "00000000";
-    await expectRefused(await post(browser, COMPLETE, { code: wrong }), 403, "incorrect_code");
-    const right = await post(browser, COMPLETE, { code });
+    await expectRefused(await submit(wrong), 403, "incorrect_code");
+    const right = await submit(code);
     expect(right.status).toBe(204);
     expect(right.headers.get("cache-control")).toBe("no-store");
-    await expectRefused(await post(browser, COMPLETE, { code }), 403, "incorrect_code");
+    await expectRefused(await submit(code), 403, "incorrect_code");
   }, 45_000);
 
   it("CONF-AUTH-058: is refused with a delay over the limit of either request", async () => {
-    // The case above submitted three codes and asked for one.
-    const overSubmitted = await post(browser, COMPLETE, { code });
-    await expectRefused(overSubmitted, 429, "too_many_requests");
-    expectDelay(overSubmitted, 900);
-
-    for (let request = 2; request <= ACCOUNT_LIMIT; request++) {
-      expect((await post(browser, ASK, {})).status, `request ${request}`).toBe(202);
+    // What the case above did not use up, when it ran.
+    while (submitted < ACCOUNT_LIMIT) {
+      await expectRefused(await submit("00000000"), 403, "incorrect_code");
     }
-    const overAsked = await post(browser, ASK, {});
+    const overSubmitted = await submit("00000000");
+    await expectRefused(overSubmitted, 429, "too_many_requests");
+    expectDelay(overSubmitted, SUBMIT_WINDOW_SECONDS);
+
+    while (asked < ACCOUNT_LIMIT) {
+      expect((await ask({})).status, `request ${asked}`).toBe(202);
+    }
+    const overAsked = await ask({});
     await expectRefused(overAsked, 429, "too_many_requests");
-    expectDelay(overAsked, 3600);
+    expectDelay(overAsked, ASK_WINDOW_SECONDS);
   });
 });

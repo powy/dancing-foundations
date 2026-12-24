@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { signInAgain, signUpAccount } from "../src/account.js";
-import {
-  call,
-  type ProviderProcess,
-  proofFor,
-  providerAddress,
-  providerProcess,
-} from "../src/instances.js";
+import { call, proofFor, providerAddress, providerProcess } from "../src/instances.js";
+import { atProvider, BINDING, giveBack, origin, start } from "../src/provider.js";
 
 // Sign-in through an identity provider, against the mock provider of `infra/oidc/` (ADR-0017,
 // CTR-R28). A process of the application holds one provider, so the stack runs one per issuer of
@@ -16,63 +11,6 @@ import {
 // no return signs anybody in; what a client can tell about such a return is what is proved here. What
 // only an account that holds the subject would show (the session of an accepted return, the
 // account found by issuer and subject alone) is in `CASE-AUTH-020` to `CASE-AUTH-022`.
-const BINDING = "__Host-oidc";
-
-type Started = { base: string; authorizationUrl: URL; binding: string };
-
-function origin(base: string): string {
-  return new URL(base).origin;
-}
-
-// The provider has no health check: wait for the discovery document of the issuer, as a person's
-// browser would be refused before it.
-async function providerIsUp(provider: ProviderProcess): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  const address = `${providerAddress()}/${provider}/.well-known/openid-configuration`;
-  while (Date.now() < deadline) {
-    if ((await fetch(address).catch(() => undefined))?.ok) return;
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error(`no discovery document at ${address}`);
-}
-
-async function start(provider: ProviderProcess = "main"): Promise<Started> {
-  const base = providerProcess(provider);
-  await providerIsUp(provider);
-  const response = await call(base, "/api/auth/oidc/sign-in", {
-    method: "POST",
-    headers: proofFor(base),
-  });
-  expect(response.status).toBe(200);
-  const cookie = response.headers
-    .getSetCookie()
-    .find((line) => line.startsWith(`${BINDING}=`) && !/Max-Age=0/i.test(line));
-  expect(cookie, "the binding cookie").toBeDefined();
-  const body = (await response.json()) as { authorization_url: string };
-  return {
-    base,
-    authorizationUrl: new URL(body.authorization_url),
-    binding: (cookie as string).slice(0, (cookie as string).indexOf(";")),
-  };
-}
-
-/** The browser goes to the provider, which sends it back: the query of the return. */
-async function atProvider(started: Started): Promise<string> {
-  const response = await fetch(started.authorizationUrl, { redirect: "manual" });
-  expect(response.status).toBe(302);
-  const returned = new URL(response.headers.get("location") as string);
-  expect(returned.origin + returned.pathname).toBe(
-    `${origin(started.base)}/api/auth/oidc/callback`,
-  );
-  return returned.search;
-}
-
-function giveBack(base: string, query: string, cookie?: string): Promise<Response> {
-  return call(base, `/api/auth/oidc/callback${query}`, {
-    headers: cookie === undefined ? {} : { Cookie: cookie },
-  });
-}
-
 function sessionCookies(response: Response): string[] {
   return response.headers.getSetCookie().filter((line) => line.startsWith("__Host-session="));
 }

@@ -30,7 +30,7 @@ FIRST_REVISION = "accad2b8bbbd"
 HEAD_REVISION = "e1b7c3a95d28"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
-PACKAGE_SERIES_HEAD = "d7f3b0a15e29"
+PACKAGE_SERIES_HEAD = "b8d2f64c0e17"
 
 
 @pytest.fixture
