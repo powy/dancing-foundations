@@ -1,6 +1,7 @@
 import { authEmailChange, authPasswordReset, authSignIn, authSignUp } from "@app/api-client";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { mailCount, signInAgain, signUpAccount, waitForMail, withSession } from "../src/account.js";
+import { FRESH_WINDOW_TIMEOUT, startInFreshWindow } from "../src/windows.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // The rate limits of sign-in, sign-up, password reset and email change (ADR-0085, C02). The stack
@@ -22,6 +23,8 @@ function newAddress(): string {
 }
 
 describe("POST /api/auth/sign-in", () => {
+  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT);
+
   it("CONF-AUTH-013: counts failed attempts and refuses the next one with a delay", async () => {
     const email = newAddress();
 
@@ -101,6 +104,8 @@ describe("POST /api/auth/email-change", () => {
   const changeWindowSeconds = 3600;
   const ask = (cookie: string, email: string) =>
     authEmailChange({ body: { email }, headers: withSession(cookie) });
+
+  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT);
 
   it("CONF-AUTH-052: over the limit of the new address, answers like any other and sends nothing", async () => {
     const account = await signUpAccount();
