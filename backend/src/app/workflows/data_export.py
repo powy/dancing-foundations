@@ -17,7 +17,7 @@ gives up the same way before the error is raised. The task is idempotent: a run 
 file no longer `pending` does nothing. A task asked to abort is cancelled at its next await, between
 two files at the latest (ADR-0080), and its temporary folder goes with it; the queue retries it
 like a failed one while attempts remain, and an aborted last attempt gives the export up as
-`interrupted`.
+`interrupted`, as does the sweep of stalled jobs for a worker that died on it.
 """
 
 import asyncio
@@ -408,9 +408,19 @@ async def give_up(
         )
 
 
+async def give_up_export(arguments: GenerateDataExportArguments) -> None:
+    """Give up the export of a worker that died on the last attempt, as an aborted one is."""
+    engine = create_database_engine(load_settings())
+    try:
+        await give_up(engine, arguments, "interrupted")
+    finally:
+        await engine.dispose()
+
+
 register_task(
     GENERATE_DATA_EXPORT,
     generate_data_export,
     retries=RETRIES,
     backoff_base_seconds=BACKOFF_BASE_SECONDS,
+    give_up=give_up_export,
 )
