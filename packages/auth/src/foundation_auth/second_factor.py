@@ -6,10 +6,34 @@ in the transaction that read what they were given. The stored forms are in
 the secrets, the recovery codes and the nonce of an encryption.
 """
 
+import base64
+import binascii
 import datetime as dt
+import hashlib
+import hmac
+import secrets
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Final
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from pyotp import HOTP
+
+TOTP_SECRET_BYTES: Final = 20
+TOTP_CODE_DIGITS: Final = 6
+TOTP_STEP_SECONDS: Final = 30
+# One step of clock drift is tolerated each way (ADR-0116, rule 12).
+TOTP_DRIFT_STEPS: Final = 1
+TOTP_KEY_BYTES: Final = 32
+TOTP_KEY_ID_BYTES: Final = 8
+NONCE_BYTES: Final = 12
+
+RECOVERY_CODE_COUNT: Final = 10
+RECOVERY_CODE_BYTES: Final = 15
+RECOVERY_CODE_LENGTH: Final = 24
+RECOVERY_CODE_GROUP_LENGTH: Final = 4
 
 
 @dataclass(frozen=True)
@@ -18,9 +42,14 @@ class TotpKey:
 
     value: bytes = field(repr=False)
 
+    def __post_init__(self) -> None:
+        if len(self.value) != TOTP_KEY_BYTES:
+            message = f"a key of the authenticator secrets is {TOTP_KEY_BYTES} bytes"
+            raise ValueError(message)
+
     @property
     def key_id(self) -> str:
-        raise NotImplementedError
+        return hashlib.sha256(self.value).digest()[:TOTP_KEY_ID_BYTES].hex()
 
 
 @dataclass(frozen=True)
@@ -75,7 +104,7 @@ RecoveryCodeUse = RecoveryCodeAccepted | RecoveryCodeRefused
 
 def issue_totp_secret() -> bytes:
     """A new authenticator secret, to encrypt before it is stored."""
-    raise NotImplementedError
+    return secrets.token_bytes(TOTP_SECRET_BYTES)
 
 
 def check_totp_code(
@@ -85,31 +114,82 @@ def check_totp_code(
 
     Only a step after `last_accepted_step` (`None` before the first code) is accepted.
     """
-    raise NotImplementedError
+    if len(code) != TOTP_CODE_DIGITS or not (code.isascii() and code.isdigit()):
+        return TotpCodeRefused()
+    current_step = int(now.timestamp()) // TOTP_STEP_SECONDS
+    first_step = max(current_step - TOTP_DRIFT_STEPS, 0)
+    if last_accepted_step is not None:
+        first_step = max(first_step, last_accepted_step + 1)
+    generator = HOTP(base64.b32encode(secret).decode("ascii"), digits=TOTP_CODE_DIGITS)
+    # The latest step first: two steps can share a code, and storing the earlier one would leave
+    # the code usable again.
+    for step in range(current_step + TOTP_DRIFT_STEPS, first_step - 1, -1):
+        if hmac.compare_digest(generator.at(step), code):
+            return TotpCodeAccepted(step)
+    return TotpCodeRefused()
 
 
 def encrypt_totp_secret(key: TotpKey, factor_id: uuid.UUID, secret: bytes) -> EncryptedTotpSecret:
     """Encrypt a secret for the factor `factor_id`: another factor's row cannot use the result."""
-    raise NotImplementedError
+    # Made here and not an argument: a nonce used twice with one key would break the encryption.
+    nonce = secrets.token_bytes(NONCE_BYTES)
+    ciphertext = AESGCM(key.value).encrypt(nonce, secret, _associated_data(factor_id))
+    return EncryptedTotpSecret(key.key_id, nonce + ciphertext)
 
 
 def decrypt_totp_secret(
     keys: Sequence[TotpKey], factor_id: uuid.UUID, encrypted: EncryptedTotpSecret
 ) -> bytes:
     """The secret, read with the key it names among `keys` (several while a key is rotated)."""
-    raise NotImplementedError
+    key = next((key for key in keys if key.key_id == encrypted.key_id), None)
+    if key is None:
+        message = f"no key has the identifier {encrypted.key_id}"
+        raise TotpSecretUnreadableError(message)
+    nonce = encrypted.encrypted_secret[:NONCE_BYTES]
+    ciphertext = encrypted.encrypted_secret[NONCE_BYTES:]
+    try:
+        return AESGCM(key.value).decrypt(nonce, ciphertext, _associated_data(factor_id))
+    except (InvalidTag, ValueError) as error:
+        # ValueError: a value too short to hold a nonce.
+        message = f"the authenticator secret of the factor {factor_id} was changed or moved"
+        raise TotpSecretUnreadableError(message) from error
 
 
 def issue_recovery_codes() -> tuple[IssuedRecoveryCode, ...]:
     """Ten new recovery codes, which replace the ones an operator had."""
-    raise NotImplementedError
+    return tuple(_issue_recovery_code() for _ in range(RECOVERY_CODE_COUNT))
 
 
 def hash_recovery_code(value: str) -> bytes | None:
     """The stored hash of a code a person typed, or `None` when it is not a recovery code."""
-    raise NotImplementedError
+    compact = value.replace(" ", "").replace("-", "")
+    if len(compact) != RECOVERY_CODE_LENGTH or not compact.isascii():
+        return None
+    try:
+        raw = base64.b32decode(compact, casefold=True)
+    except binascii.Error:
+        return None
+    # Base32 padding would pass for characters of the code.
+    return hashlib.sha256(raw).digest() if len(raw) == RECOVERY_CODE_BYTES else None
 
 
 def use_recovery_code(unused_hashes: Sequence[bytes], value: str) -> RecoveryCodeUse:
     """Use a code once: it is accepted when its hash is among the unused ones, and taken out."""
-    raise NotImplementedError
+    code_hash = hash_recovery_code(value)
+    if code_hash is None or code_hash not in unused_hashes:
+        return RecoveryCodeRefused()
+    return RecoveryCodeAccepted(tuple(unused for unused in unused_hashes if unused != code_hash))
+
+
+def _associated_data(factor_id: uuid.UUID) -> bytes:
+    return f"totp-secret:{factor_id}".encode("ascii")
+
+
+def _issue_recovery_code() -> IssuedRecoveryCode:
+    raw = secrets.token_bytes(RECOVERY_CODE_BYTES)
+    encoded = base64.b32encode(raw).decode("ascii")
+    groups = (
+        encoded[start : start + RECOVERY_CODE_GROUP_LENGTH]
+        for start in range(0, RECOVERY_CODE_LENGTH, RECOVERY_CODE_GROUP_LENGTH)
+    )
+    return IssuedRecoveryCode("-".join(groups), hashlib.sha256(raw).digest())
