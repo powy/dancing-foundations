@@ -73,6 +73,15 @@ class JobOperationDetails(OperationDetails):
     task: str
 
 
+OperatorRoleName = Literal["support", "operations", "lead"]
+
+
+class OperatorRoleOperationDetails(OperationDetails):
+    """An operation that gives an operator a role: the role given (ADR-0117)."""
+
+    role: OperatorRoleName
+
+
 @dataclass(frozen=True)
 class AuditAction:
     """One declared action: its stable code, its details, its visibility and its label."""
@@ -143,6 +152,9 @@ OPS_JOB_RETRY_REQUESTED = _action(
 OPS_JOB_CANCEL_REQUESTED = _action(
     "ops.job_cancel_requested", JobOperationDetails, customer_visible=False
 )
+OPS_OPERATOR_INVITED = _action(
+    "ops.operator_invited", OperatorRoleOperationDetails, customer_visible=False
+)
 
 AUDIT_ACTIONS: dict[str, AuditAction] = {
     action.code: action
@@ -169,5 +181,6 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         OPS_ACCOUNT_DELETION_STARTED,
         OPS_JOB_RETRY_REQUESTED,
         OPS_JOB_CANCEL_REQUESTED,
+        OPS_OPERATOR_INVITED,
     )
 }

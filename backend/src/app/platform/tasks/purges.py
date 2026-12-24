@@ -26,6 +26,8 @@ from app.core.retention import (
     EMAIL_OUTBOX_RETENTION_DAYS,
     EXPIRED_CREDENTIAL_RETENTION_DAYS,
     INVITATION_RETENTION_DAYS,
+    OPERATOR_INVITATION_RETENTION_DAYS,
+    OPERATOR_SESSION_RETENTION_DAYS,
 )
 from app.platform.tasks.operations import MAX_PURGE_BATCHES, PURGE_BATCH_SIZE
 from app.platform.tasks.queue import app
@@ -38,6 +40,8 @@ PURGE_EXPIRED_SESSIONS = "platform.tasks.purge_expired_sessions"
 PURGE_EXPIRED_AUTH_TOKENS = "platform.tasks.purge_expired_auth_tokens"
 PURGE_AUTH_EVENTS = "platform.tasks.purge_auth_events"
 PURGE_AUDIT_EVENTS = "platform.tasks.purge_audit_events"
+PURGE_OPERATOR_SESSIONS = "platform.tasks.purge_operator_sessions"
+PURGE_OPERATOR_INVITATIONS = "platform.tasks.purge_operator_invitations"
 
 # Daily, at quiet hours, a few minutes apart and off the hour so projects do not all start at once.
 PURGE_EMAIL_OUTBOX_CRON = "7 2 * * *"
@@ -173,6 +177,24 @@ async def purge_audit_events_in_batches(
     return await purge_in_batches(
         session_factory, PURGE_AUDIT_EVENTS_CALL, function_returns_count=True
     )
+
+
+async def purge_operator_sessions_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = OPERATOR_SESSION_RETENTION_DAYS,
+) -> int:
+    """Remove the operators' sessions expired more than `days` ago."""
+    raise NotImplementedError
+
+
+async def purge_operator_invitations_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = OPERATOR_INVITATION_RETENTION_DAYS,
+) -> int:
+    """Remove the operators' invitations expired, accepted or revoked more than `days` ago."""
+    raise NotImplementedError
 
 
 def register_purge(

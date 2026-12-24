@@ -162,6 +162,9 @@ class Settings(BaseSettings):
     # Sign-up (C02, C09). The address people use, with no path: the base of the links in emails,
     # which no request can supply. Unset, no sign-up email can be made and sign-up answers 503.
     public_url: str | None = None
+    # The backoffice's address, never the public one (ADR-0114): the base of the link an invited
+    # operator receives. Unset, no operator can be invited.
+    backoffice_url: str | None = None
     application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
     # The link of a password reset is short-lived (C02: for example 30 minutes).
@@ -510,9 +513,9 @@ class Settings(BaseSettings):
             case unreachable:
                 assert_never(unreachable)
 
-    @field_validator("public_url", mode="after")
+    @field_validator("public_url", "backoffice_url", mode="after")
     @classmethod
-    def _public_url_is_an_origin(cls, value: str | None) -> str | None:
+    def _address_is_an_origin(cls, value: str | None, info: ValidationInfo) -> str | None:
         if value is None:
             return None
         parts = urlsplit(value)
@@ -523,7 +526,8 @@ class Settings(BaseSettings):
             and not (parts.query or parts.fragment or parts.username or parts.password)
         )
         if not is_origin:
-            message = "APP_PUBLIC_URL must be an http or https address with no path"
+            name = f"APP_{str(info.field_name).upper()}"
+            message = f"{name} must be an http or https address with no path"
             raise ValueError(message)
         return f"{parts.scheme}://{parts.netloc}"
 

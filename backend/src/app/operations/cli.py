@@ -25,7 +25,7 @@ from app.core.operator import (
     OperatorContext,
     operator_context,
 )
-from app.operations import accounts, files, jobs, organizations
+from app.operations import accounts, files, jobs, operators, organizations
 from app.operations.jobs import RETRY_WARNING
 from app.operations.result import (
     REFUSED_EXIT_CODE,
@@ -33,6 +33,7 @@ from app.operations.result import (
     refused,
     render,
 )
+from app.platform.operators.api import OperatorRole
 
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 500
@@ -47,6 +48,7 @@ CHANGING_COMMANDS = frozenset(
         ("accounts", "unblock"),
         ("accounts", "revoke-sessions"),
         ("accounts", "start-deletion"),
+        ("operators", "create"),
     }
 )
 
@@ -141,6 +143,17 @@ def build_parser() -> argparse.ArgumentParser:
     file_group = groups.add_parser("files", help="the stored files")
     file_commands = file_group.add_subparsers(dest="command", required=True)
     file_commands.add_parser("reconcile", help="count the orphan objects; deletes nothing")
+
+    operator_group = groups.add_parser("operators", help="the people who run the backoffice")
+    operator_commands = operator_group.add_subparsers(dest="command", required=True)
+    create = operator_commands.add_parser(
+        "create", help="invite an operator: emails the link, shows the enrollment code once"
+    )
+    create.add_argument("--email", dest="address", required=True)
+    create.add_argument("--name", dest="display_name", required=True, help="the name shown")
+    create.add_argument("--role", required=True, choices=[role.value for role in OperatorRole])
+    create.add_argument("--language", help="the language of the emails; the first enabled")
+    _add_write_options(create)
     return parser
 
 
@@ -200,6 +213,8 @@ async def execute(
             return await organizations.members(engine, invocation.arguments.organization_id)
         case "files":
             return await files.reconcile(engine, settings)
+        case "operators":
+            return await _operators(invocation, engine, settings, context)
         case _:
             raise UnknownCommandError(invocation.group)
 
@@ -264,6 +279,26 @@ async def _accounts(
         case _:
             raise UnknownCommandError(invocation.command)
     return await action(engine, arguments.account_id, operator, dry_run=arguments.dry_run)
+
+
+async def _operators(
+    invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
+) -> CommandResult:
+    arguments = invocation.arguments
+    match (invocation.command, context):
+        case ("create", OperatorContext() as operator):
+            return await operators.create(
+                engine,
+                settings,
+                operator,
+                address=arguments.address,
+                display_name=arguments.display_name,
+                role=OperatorRole(arguments.role),
+                language=arguments.language,
+                dry_run=arguments.dry_run,
+            )
+        case _:
+            raise UnknownCommandError(invocation.command)
 
 
 async def run(

@@ -44,6 +44,8 @@ PURGE_TASKS = (
     purges.PURGE_EXPIRED_AUTH_TOKENS,
     purges.PURGE_AUTH_EVENTS,
     purges.PURGE_AUDIT_EVENTS,
+    purges.PURGE_OPERATOR_SESSIONS,
+    purges.PURGE_OPERATOR_INVITATIONS,
 )
 # The task that purges each table the registry declares with a delay (ADR-0079, point 3).
 PURGE_OF_TABLE = {
@@ -57,6 +59,8 @@ PURGE_OF_TABLE = {
     "auth_tokens": purges.PURGE_EXPIRED_AUTH_TOKENS,
     "auth_events": purges.PURGE_AUTH_EVENTS,
     "audit_events": purges.PURGE_AUDIT_EVENTS,
+    "operator_sessions": purges.PURGE_OPERATOR_SESSIONS,
+    "operator_invitations": purges.PURGE_OPERATOR_INVITATIONS,
 }
 
 

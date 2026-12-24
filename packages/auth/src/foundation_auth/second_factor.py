@@ -92,6 +92,14 @@ class IssuedRecoveryCode:
 
 
 @dataclass(frozen=True)
+class IssuedEnrollmentCode:
+    """A new enrollment code: `value` is shown once to who invites, `code_hash` is what is stored."""
+
+    value: str = field(repr=False)
+    code_hash: bytes = field(repr=False)
+
+
+@dataclass(frozen=True)
 class RecoveryCodeAccepted:
     """The code is right. `remaining_hashes` replaces the stored hashes, or the code works again."""
 
@@ -194,6 +202,16 @@ def use_recovery_code(unused_hashes: Sequence[bytes], value: str) -> RecoveryCod
     if code_hash is None or code_hash not in unused_hashes:
         return RecoveryCodeRefused()
     return RecoveryCodeAccepted(tuple(unused for unused in unused_hashes if unused != code_hash))
+
+
+def issue_enrollment_code() -> IssuedEnrollmentCode:
+    """A new enrollment code, which an operator's invitation asks for beside its emailed link."""
+    raise NotImplementedError
+
+
+def hash_enrollment_code(value: str) -> bytes | None:
+    """The stored hash of a code a person typed, or `None` when it is not an enrollment code."""
+    raise NotImplementedError(value)
 
 
 def _associated_data(factor_id: uuid.UUID) -> bytes:

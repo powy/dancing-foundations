@@ -22,6 +22,8 @@ from app.platform.audit.registry import (
     Details,
     JobOperationDetails,
     OperationDetails,
+    OperatorRoleName,
+    OperatorRoleOperationDetails,
 )
 
 
@@ -62,6 +64,13 @@ def job_operation_details(context: OperatorContext, job_id: int, task: str) -> J
         job_id=job_id,
         task=task,
     )
+
+
+def operator_role_details(
+    context: OperatorContext, role: OperatorRoleName
+) -> OperatorRoleOperationDetails:
+    """The details of an operation that gives an operator a role: the common ones and the role."""
+    return OperatorRoleOperationDetails(**operation_details(context).model_dump(), role=role)
 
 
 @dataclass(frozen=True)

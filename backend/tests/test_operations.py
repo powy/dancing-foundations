@@ -89,6 +89,7 @@ def test_every_operations_action_is_hidden_from_customers_and_takes_the_operatio
         "ops.account_deletion_started",
         "ops.job_retry_requested",
         "ops.job_cancel_requested",
+        "ops.operator_invited",
     }
     assert all(not action.customer_visible for action in operations.values())
     assert all(issubclass(action.details, OperationDetails) for action in operations.values())
@@ -168,6 +169,42 @@ def test_the_plan_names_the_environment_the_action_the_target_and_the_reason() -
     ]
 
 
+INVITED = ["--email", "lea@example.org", "--name", "Léa", "--role", "lead"]
+
+
+def test_the_plan_of_a_new_operator_shows_the_role_and_a_masked_address() -> None:
+    plan = plan_text(
+        parse("operators", "create", *INVITED, *OPERATOR_ARGUMENTS),
+        Settings(environment=Environment.PRODUCTION),
+    )
+
+    assert plan.splitlines() == [
+        "environment: production",
+        "action: operators create",
+        "target: l***@example.org as lead",
+        "reason: a user asked",
+    ]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        INVITED,
+        [*INVITED[:4], "--role", "admin", *OPERATOR_ARGUMENTS],
+        [*INVITED[2:], *OPERATOR_ARGUMENTS],
+        [*INVITED[:2], *INVITED[4:], *OPERATOR_ARGUMENTS],
+    ],
+    ids=["no operator or reason", "an unknown role", "no address", "no name"],
+)
+def test_a_new_operator_needs_an_address_a_name_a_known_role_an_operator_and_a_reason(
+    arguments: list[str],
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        parse("operators", "create", *arguments)
+
+    assert stopped.value.code == 2
+
+
 def test_a_retry_is_allowed_for_a_failed_or_stalled_job_and_a_cancel_for_a_waiting_one() -> None:
     assert may_retry(job(JobStatus.FAILED))
     assert may_retry(job(JobStatus.RUNNING, stalled=True))
@@ -220,6 +257,7 @@ def production_settings(**values: object) -> Settings:
         "database_url": None,
         "migration_database_url": None,
         "public_url": None,
+        "backoffice_url": None,
         "rate_limit_secret": None,
         "email_smtp_host": None,
         "email_from_address": "noreply@localhost",
@@ -259,6 +297,19 @@ def test_a_complete_production_configuration_has_no_failure() -> None:
     )
 
     assert not names_with("failed", settings)
+
+
+@pytest.mark.parametrize(
+    ("address", "failed"),
+    [(None, False), ("https://admin.example.org", False), ("http://admin.example.org", True)],
+)
+def test_the_backoffice_address_is_optional_and_an_https_one_in_production(
+    address: str | None,
+    failed: bool,  # noqa: FBT001 - a parameter of the test
+) -> None:
+    found = names_with("failed", production_settings(backoffice_url=address))
+
+    assert ("APP_BACKOFFICE_URL" in found) is failed
 
 
 def test_the_same_development_values_are_only_warnings_outside_production() -> None:

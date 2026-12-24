@@ -175,3 +175,27 @@ msgstr "Signing in before that date cancels the deletion."
 #. Inactivity warning, last paragraph.
 msgid "If you no longer need your account, you do not have to do anything."
 msgstr "If you no longer need your account, you do not have to do anything."
+
+#. Operator invitation, subject.
+msgid "You are invited to the backoffice of %(application)s"
+msgstr "You are invited to the backoffice of %(application)s"
+
+#. Operator invitation, before the link.
+msgid "You were invited to be an operator of %(application)s. Open this link to choose your password and set up your second factor:"
+msgstr "You were invited to be an operator of %(application)s. Open this link to choose your password and set up your second factor:"
+
+#. Operator invitation, second paragraph after the link.
+msgid "The page also asks for an enrollment code. The person who invited you gives it to you another way: it is never sent by email."
+msgstr "The page also asks for an enrollment code. The person who invited you gives it to you another way: it is never sent by email."
+
+#. Operator invitation, third paragraph after the link.
+msgid "Your access to the backoffice is recorded."
+msgstr "Your access to the backoffice is recorded."
+
+#. Operator invitation, last paragraph.
+msgid "If you did not expect this invitation, ignore this email."
+msgstr "If you did not expect this invitation, ignore this email."
+
+#. Last line of the operator invitation.
+msgid "You received this email because someone invited this address to the backoffice of %(application)s."
+msgstr "You received this email because someone invited this address to the backoffice of %(application)s."
