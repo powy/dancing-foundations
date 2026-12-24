@@ -32,7 +32,13 @@ mise run dev     # the API, the worker and the frontend; keep it running
 
 ### 3. Open it
 
-Open <http://localhost:5173> and sign in with the demo account: `demo@example.org`, password `demo-passphrase-2026`. To create an account of your own, sign up with any address: every email the application sends arrives in the development mailbox, <http://localhost:8025>.
+Open <http://localhost:5173>. The pages first show accented, bracketed text (`[Çŕéáţé…]`): in development this is on purpose, so that a text written in the code instead of translated stands out ([ADR-0076](docs/adr/0076-translation.md)). To read them in English, run this in the browser's console, then reload:
+
+```js
+document.cookie = "PARAGLIDE_LOCALE=en; path=/";
+```
+
+Sign in with the demo account, `demo@example.org`, password `demo-passphrase-2026`. To create an account of your own, sign up with any address: every email the application sends arrives in the development mailbox, <http://localhost:8025>.
 
 The API answers at <http://localhost:8000/healthz>.
 
