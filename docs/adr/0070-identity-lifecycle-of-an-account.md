@@ -8,6 +8,8 @@
 
 **1. Recent re-authentication before sensitive actions.** Changing the email, adding or removing a sign-in method, downloading the data export (C08) and deleting the account require an authentication less than a few minutes old (for example 10), the "sudo mode" pattern. The method depends on what the account has: its **password** if it has one; otherwise a real sign-in again at its **provider**, requested with OpenID Connect's `prompt=login` and `max_age`, and checked on return through the `auth_time` claim. The session records the time of its last re-authentication. A **one-time code sent to the verified account email** is the fallback when neither is available; it is weaker (whoever controls the email controls the account) and is not the primary method. **Passkeys** (WebAuthn) will join as a method when a project enables them; the model already allows it (`auth_factors`).
 
+**As built, the emailed code.** Every account without a password may ask for a code; the application does not first check that its provider is unavailable, which it cannot know. An account with a password is refused and keeps its password as its proof. The code has 8 digits, is used once, expires after 10 minutes by default, counts only in the session that asked for it and only while the account keeps the address it was sent to, and is replaced by the next one asked for. Asking and submitting are rate limited (ADR-0085).
+
 **2. Linking sign-in methods.**
 
 - A sign-in method is attached by **(issuer, subject)**, never by email. The account's **account email** is a separate field, `accounts.email`, owned and verified by the package (ADR-0072); the email a provider announces can change, or be unverified at the provider.

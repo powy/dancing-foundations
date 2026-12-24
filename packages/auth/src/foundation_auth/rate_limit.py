@@ -1,4 +1,4 @@
-"""Rate limiting of the sign-in, sign-up and password reset requests (ADR-0085).
+"""Rate limiting of sign-in, sign-up, password reset and re-authentication by code (ADR-0085).
 
 Counters live in the `rate_limit_counters` table, so every copy of the application shares them.
 The module has two halves. The decisions are pure: which keys an attempt counts against, the
@@ -43,6 +43,8 @@ class Operation(StrEnum):
     SIGN_IN = "sign_in"
     SIGN_UP = "sign_up"
     PASSWORD_RESET = "password_reset"  # noqa: S105 - the name of an operation, not a password
+    REAUTHENTICATION_CODE = "reauthentication_code"
+    REAUTHENTICATE = "reauthenticate"
 
 
 class Scope(StrEnum):
@@ -57,8 +59,9 @@ class Scope(StrEnum):
 class Policy:
     """The limits of one operation: attempts allowed per fixed window, per kind of key.
 
-    `pair_max` is `None` for an operation that has no pair (sign-up and reset take the email
-    alone, and the address limit is the only one that answers `429`).
+    `pair_max` is `None` for an operation that has no pair: sign-up and reset take the email
+    alone (and only their address limit answers `429`), a re-authentication the account of the
+    session alone, whose identifier is then the `identifier`.
     """
 
     window_seconds: int

@@ -6,7 +6,7 @@
 
 *Reviewed by a second opinion, which accepted the choice for these targeted operations and asked for four rules to be written (the windows and their boundary effect, the commit before the refusal, the behavior when the limiter is unavailable, a bound on the number of keys). It also corrected several statements: a fingerprint of an email address is still personal data; the cost ratio with password hashing was not measured; keys differ per operation; minimum values alone are not enough; absolute claims about libraries and host protections were removed.*
 
-**What is decided.** Rate limiting refuses requests when the same source sends too many in a short time. It is required on sign-in, sign-up, password reset and verification resend (C02), on invitations (C11) and on repeated "not found" answers (ADR-0054), and it must run before password hashing (ADR-0019). No record said where the counts are kept. The memory of the running program does not work: production runs several copies of the application, each with its own memory, so a limit of 5 becomes 5 per copy.
+**What is decided.** Rate limiting refuses requests when the same source sends too many in a short time. It is required on sign-in, sign-up, password reset and verification resend (C02), on re-authentication by an emailed code (ADR-0070), on invitations (C11) and on repeated "not found" answers (ADR-0054), and it must run before password hashing (ADR-0019). No record said where the counts are kept. The memory of the running program does not work: production runs several copies of the application, each with its own memory, so a limit of 5 becomes 5 per copy.
 
 | Option | Pros | Cons |
 | --- | --- | --- |
@@ -31,6 +31,7 @@
 5. **Keys.** Every key includes the kind of operation, so invitations cannot use up the sign-in quota. Each limit declares its own keys:
    - Sign-in: the client address, the submitted email, and the pair of both.
    - Password reset and verification resend: their own quotas, separate from sign-in. Exceeding them never locks the account.
+   - Re-authentication by an emailed code: the client address and the account of the session, with one quota for asking for a code and another for submitting one. The caller is signed in to the account, so both limits answer `429` (rule 8): there is nothing to hide.
    - Invitations: the sender and the organization; the application may add the recipient and the address.
    - Repeated "not found" answers: the actor or address and a category of routes, never one key per random URL. This check happens after the answer is known, so it protects against the following requests.
    - The client address is an imperfect signal (shared networks, changing addresses); the limits per address are set with that in mind.
