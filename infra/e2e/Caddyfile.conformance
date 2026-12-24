@@ -37,3 +37,9 @@ localhost:8448 {
 	tls internal
 	reverse_proxy api-oidc-expired:8000
 }
+
+# The backoffice: the operators' API, a process and an address of its own (ADR-0114).
+localhost:8450 {
+	tls internal
+	reverse_proxy api-operator:8000
+}

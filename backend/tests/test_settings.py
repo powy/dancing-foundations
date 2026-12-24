@@ -116,6 +116,34 @@ def test_a_fixed_authenticator_secret_that_is_not_20_bytes_in_base32_stops_the_s
         Settings(environment=Environment.TEST, operator_fixed_totp_secret=SecretStr(value))
 
 
+@pytest.mark.parametrize("environment", [Environment.DEVELOPMENT, Environment.TEST])
+def test_only_production_has_no_default_key_of_the_authenticator_secrets(
+    environment: Environment,
+) -> None:
+    assert len(Settings(environment=environment).operator_totp_key_bytes() or b"") == 32
+    assert Settings(environment=Environment.PRODUCTION).operator_totp_key_bytes() is None
+
+
+def test_the_key_of_the_authenticator_secrets_is_read_and_never_shown() -> None:
+    written = base64.b64encode(bytes(range(32))).decode()
+
+    settings = Settings(environment=Environment.PRODUCTION, operator_totp_key=SecretStr(written))
+
+    assert settings.operator_totp_key_bytes() == bytes(range(32))
+    assert written not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "A" * 42, base64.b64encode(bytes(31)).decode(), base64.b64encode(bytes(33)).decode()]
+    + [base64.b64encode(bytes(32)).decode() + "\n!"],
+    ids=["empty", "not base64", "31 bytes", "33 bytes", "a stray character"],
+)
+def test_a_key_that_is_not_32_bytes_in_base64_stops_the_start(value: str) -> None:
+    with pytest.raises(ValidationError, match="APP_OPERATOR_TOTP_KEY"):
+        Settings(environment=Environment.TEST, operator_totp_key=SecretStr(value))
+
+
 @pytest.mark.req("CASE-SESSION-003")
 def test_production_starts_only_with_the_host_prefixed_secure_cookie() -> None:
     assert Settings(environment=Environment.PRODUCTION).session_cookie().name == "__Host-session"

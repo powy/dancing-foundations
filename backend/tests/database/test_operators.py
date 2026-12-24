@@ -45,13 +45,13 @@ HASH = "decode(md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text), 'he
 ENCRYPTED = "decode(repeat('ab', 48), 'hex')"
 KEY_ID = "0123456789abcdef"
 
-# What the application role may do with each table, as the revision grants it (ADR-0081).
+# What the application role may do with each table, as the revisions grant it (ADR-0081).
 DECLARED_RIGHTS: dict[str, set[str]] = {
-    "operators": {"SELECT", "INSERT"},
-    "operator_credentials": set(),
-    "operator_factors": set(),
+    "operators": {"SELECT", "INSERT", "UPDATE"},
+    "operator_credentials": {"INSERT"},
+    "operator_factors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "operator_sessions": {"SELECT", "DELETE"},
-    "operator_invitations": {"SELECT", "INSERT", "DELETE"},
+    "operator_invitations": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 }
 
 

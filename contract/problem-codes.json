@@ -80,6 +80,16 @@
       "title": "Incorrect password",
       "type": "/problems/incorrect-password"
     },
+    "incorrect_second_factor": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Incorrect second factor",
+      "type": "/problems/incorrect-second-factor"
+    },
     "internal_error": {
       "params": {
         "additionalProperties": false,
@@ -89,6 +99,16 @@
       "status": 500,
       "title": "Internal error",
       "type": "/problems/internal-error"
+    },
+    "invalid_invitation": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 400,
+      "title": "Invalid invitation",
+      "type": "/problems/invalid-invitation"
     },
     "invalid_link": {
       "params": {
@@ -129,6 +149,16 @@
       "status": 404,
       "title": "Not found",
       "type": "/problems/not-found"
+    },
+    "operator_session_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 401,
+      "title": "Operator session required",
+      "type": "/problems/operator-session-required"
     },
     "organization_limit_reached": {
       "params": {

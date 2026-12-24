@@ -27,7 +27,7 @@ class Client:
     folder: Path
 
 
-# One entry per committed document: the operator API's client is one more, later.
+# One entry per committed document: the operator API's client is one more, with its first consumer.
 CLIENTS = (Client(Path("contract/openapi.json"), Path("packages/api-client/src/generated")),)
 
 

@@ -339,6 +339,22 @@ def test_a_complete_production_configuration_has_no_failure() -> None:
 
 
 @pytest.mark.parametrize(
+    ("address", "key", "failed"),
+    [
+        (None, None, False),
+        ("https://admin.example.org", None, True),
+        ("https://admin.example.org", SecretStr("A" * 43 + "="), False),
+    ],
+)
+def test_a_deployment_with_a_backoffice_needs_the_key_of_the_authenticator_secrets(
+    address: str | None, key: SecretStr | None, failed: bool
+) -> None:
+    settings = production_settings(backoffice_url=address, operator_totp_key=key)
+
+    assert ("APP_OPERATOR_TOTP_KEY" in names_with("failed", settings)) is failed
+
+
+@pytest.mark.parametrize(
     ("address", "failed"),
     [(None, False), ("https://admin.example.org", False), ("http://admin.example.org", True)],
 )

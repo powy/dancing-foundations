@@ -154,6 +154,25 @@ def test_the_stack_has_a_second_process_and_a_process_for_each_issuer_of_the_pro
     assert services["oidc"]["environment"] == {"JSON_CONFIG_PATH": "/config/config.json"}
 
 
+@pytest.mark.req("BKO-R1")
+def test_the_backoffice_is_a_production_process_with_an_address_of_its_own(
+    override: dict[str, Any], repository_root: Path
+) -> None:
+    services = override["services"]
+    caddyfile = (repository_root / "infra/e2e/Caddyfile.conformance").read_text(encoding="utf-8")
+    environment = services["api-operator"]["environment"]
+
+    assert "localhost:8450 {\n\ttls internal\n\treverse_proxy api-operator:8000" in caddyfile
+    assert environment["APP_BACKOFFICE_URL"] == "https://localhost:8450"
+    assert (
+        services["conformance"]["environment"]["CONFORMANCE_OPERATOR_URL"]
+        == (environment["APP_BACKOFFICE_URL"])
+    )
+    # As it is deployed: no environment named means production, with the public API's settings file.
+    assert "APP_ENVIRONMENT" not in environment
+    assert services["api-operator"]["env_file"] == services["api"]["env_file"]
+
+
 @pytest.mark.req("CASE-OPS-006")
 def test_only_a_process_that_is_not_production_holds_the_fixed_authenticator_secret(
     override: dict[str, Any], repository_root: Path
@@ -259,7 +278,7 @@ def test_every_test_title_of_the_suite_starts_with_its_identifier(repository_roo
     for path in (repository_root / "conformance").rglob("*.test.ts"):
         if "node_modules" in path.parts or path.name == "wrapper.test.ts":
             continue
-        for title in re.findall(r'it\(\s*`([^`]*)`|it\(\s*"([^"]*)"', path.read_text("utf-8")):
+        for title in re.findall(r'\bit\(\s*`([^`]*)`|\bit\(\s*"([^"]*)"', path.read_text("utf-8")):
             text = title[0] or title[1]
             if text.startswith("${row.rule}: "):
                 # The table of invalid inputs: each row names its own identifier.
