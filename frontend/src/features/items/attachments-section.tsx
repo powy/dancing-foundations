@@ -23,10 +23,16 @@ type Attached =
   | { kind: "too_large" }
   | { kind: "type_refused" }
   | { kind: "limit_reached" }
+  | { kind: "storage_full" }
   | { kind: "not_allowed" }
   | { kind: "gone" };
 
-function refusalOf(status: number | undefined): Attached {
+function refusalOf(status: number | undefined, code: string | undefined): Attached {
+  // The organization's files weigh as much as they may: told when the file is announced, or once
+  // its bytes are in when they weigh more than announced (ADR-0055).
+  if (status === 409 && code === "storage_quota_reached") {
+    return { kind: "storage_full" };
+  }
   switch (status) {
     case 413:
       return { kind: "too_large" };
@@ -57,19 +63,19 @@ async function attach(organizationId: string, itemId: string, file: File): Promi
     },
   });
   if (started.data === undefined) {
-    return refusalOf(started.response?.status);
+    return refusalOf(started.response?.status, started.error?.code);
   }
   const { file_id: fileId, upload_url: address, headers } = started.data;
-  const sentStatus = await sendBytes(address, headers, file);
+  const sent = await sendBytes(address, headers, file);
   // A direct upload answers `204`, the API's own `200`.
-  if (sentStatus !== 200 && sentStatus !== 204) {
-    return refusalOf(sentStatus);
+  if (sent.status !== 200 && sent.status !== 204) {
+    return refusalOf(sent.status, sent.code);
   }
   const completed = await filesCompleteUpload({
     path: { organization_id: organizationId, file_id: fileId },
   });
   if (completed.data === undefined) {
-    return refusalOf(completed.response?.status);
+    return refusalOf(completed.response?.status, completed.error?.code);
   }
   const linked = await itemsAttachFile({
     path: { organization_id: organizationId, item_id: itemId },
@@ -83,7 +89,7 @@ async function attach(organizationId: string, itemId: string, file: File): Promi
   if (linked.response?.status === 409 && linked.error?.code === "attachment_limit_reached") {
     return { kind: "limit_reached" };
   }
-  return refusalOf(linked.response?.status);
+  return refusalOf(linked.response?.status, linked.error?.code);
 }
 
 async function remove(
@@ -259,6 +265,11 @@ export function AttachmentsSection({
       {outcome === "limit_reached" && (
         <p role="alert" className="mt-2">
           {m.items_attachment_limit_reached()}
+        </p>
+      )}
+      {outcome === "storage_full" && (
+        <p role="alert" className="mt-2">
+          {m.items_attachment_storage_full()}
         </p>
       )}
       {(outcome === "not_allowed" || removing.data === "not_allowed") && (
