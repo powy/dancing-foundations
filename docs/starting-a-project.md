@@ -44,6 +44,7 @@ Removing a part means removing, in general: its folders, its tables with their e
 | Invitations | Yes | For a project without shared organizations (C11) |
 | The Activity page | Yes | The audit log itself stays (ADR-0077) |
 | The French draft translation | Yes | The translation mechanism stays (ADR-0076) |
+| The README's screenshots | Yes | Or adapt the script and take them again. The section of the README, `docs/screenshots/` and its line in `docs/README.md`, `e2e/screenshots/`, `e2e/screenshots.config.ts` and their names in `e2e/tsconfig.json`, the task `screenshots` of `mise.toml` and its line in `AGENTS.md`, `scripts/tests/test_screenshots.py` and its marker in `scripts/pyproject.toml`, and the rule of the README in `ci_plan.py` with its test |
 | Webhooks | Yes | For a project that receives none (ADR-0066) |
 | The merge queue | Yes | A choice of tooling (ADR-0037) |
 | CodeQL | Yes, and necessarily on a private repository without GitHub Code Security | `.github/workflows/codeql.yml`, `.github/rulesets/main-code-scanning.json`, `scripts/tests/test_codeql_workflow.py`, the line `check-success = CodeQL` of `.mergify.yml` (if that line stays, no pull request ever enters the queue), and their names in `test_ci_workflow.py` (the one job with its own permissions) and `test_merge_rules.py` (the ruleset files, and the check the queue waits for) (ADR-0095) |
