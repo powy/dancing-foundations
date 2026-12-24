@@ -14,6 +14,7 @@ from typing import assert_never
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import known_tasks  # noqa: F401 - a task says whether its failed jobs are retried
 from app.core.clock import utc_now
 from app.core.identifiers import new_identifier
 from app.core.operator import OperatorContext

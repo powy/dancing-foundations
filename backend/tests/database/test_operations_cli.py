@@ -28,6 +28,7 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 CONTEXT = OperatorContext("ana.martin", Environment.TEST, "a user asked for it")
 DELETE_TASK = "platform.accounts.delete_account"
+EMAIL_TASK = "platform.email.send"
 
 
 def new_id() -> str:
@@ -429,11 +430,11 @@ def test_the_members_of_an_organization_come_owners_first_with_masked_addresses(
     assert unknown.exit_code == 1
 
 
-def add_job(database: ClonedDatabase, status: str) -> int:
+def add_job(database: ClonedDatabase, status: str, task: str = DELETE_TASK) -> int:
     ((job_id,),) = owner_query(
         database,
         "INSERT INTO procrastinate_jobs (queue_name, task_name, status, args, scheduled_at)"
-        f" VALUES ('default', 'platform.email.send', '{status}', '{{\"email_id\": \"x\"}}', now())"
+        f" VALUES ('default', '{task}', '{status}', '{{\"account_id\": \"x\"}}', now())"
         " RETURNING id",
     )
     return int(str(job_id))
@@ -458,7 +459,7 @@ def test_a_failed_job_is_listed_shown_without_its_values_and_retried_with_its_re
 
     assert [job["id"] for job in listed.document["jobs"]] == [str(job_id)]
     assert shown.document["job"]["status"] == "failed"
-    assert shown.document["job"]["argument_names"] == ["email_id"]
+    assert shown.document["job"]["argument_names"] == ["account_id"]
     assert '"x"' not in json.dumps(shown.document, default=str)
     assert retried.exit_code == 0
     assert retried.document["result"] == "queued again"
@@ -471,6 +472,27 @@ def test_a_failed_job_is_listed_shown_without_its_values_and_retried_with_its_re
     assert status == "todo"
     ((_, _, _, details),) = events(cloned_database, "ops.job_retry_requested")
     assert json.loads(str(details))["job_id"] == job_id
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_failed_email_is_not_retried_and_the_command_says_why(
+    cloned_database: ClonedDatabase,
+    dry_run: bool,  # noqa: FBT001 - a test's parameter
+) -> None:
+    job_id = add_job(cloned_database, "failed", EMAIL_TASK)
+    database_url = cloned_database.application_url
+
+    result = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, job_id, CONTEXT, dry_run=dry_run),
+    )
+
+    assert result.exit_code == 1
+    assert "a failed email cannot be sent again" in str(result.document["error"])
+    assert owner_query(cloned_database, "SELECT status::text FROM procrastinate_jobs") == [
+        ("failed",)
+    ]
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
 
 
 def test_a_job_that_is_not_failed_or_stalled_is_not_retried_and_leaves_no_event(

@@ -7,7 +7,7 @@ own functions (`retry`, `cancel`), never its tables, with the semantics of the A
 
 | Command | Guarantee |
 | --- | --- |
-| retry | Only from `failed`, or from `running` when the worker is gone (`stalled`); a job whose worker is alive is refused, so a slow job is not run twice. |
+| retry | Only from `failed`, unless the task says its failure is final, or from `running` when the worker is gone (`stalled`); a job whose worker is alive is refused, so a slow job is not run twice. |
 | cancel | Only a job that has not started: `pending`. A running job is not stopped; no implicit rollback. |
 
 A retry runs the task again: its effects are handled by the task's idempotency (ADR-0052), and a
@@ -26,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tasks.operations import STALLED_AFTER_SECONDS
+from app.platform.tasks.queue import registered_task
 from app.platform.tasks.status import JobStatus, JobView, job_view
 
 # What the engine gives to change a job: the rest of the application names it, never imports it.
@@ -179,14 +180,19 @@ def retry_refusal(job: JobDetail) -> str | None:
 
     It must be a failed job, or a running one whose worker is gone and that nobody asked to abort.
     The engine itself accepts any running job and puts a job asked to abort back as `failed`
-    rather than `todo`, so those two are refused here (ADR-0074, point 4).
+    rather than `todo`, so those two are refused here (ADR-0074, point 4). A failed job is also
+    refused when its task says that its failure is final; a stalled one has not failed yet.
     """
     if job.abort_requested or not (job.view.status is JobStatus.FAILED or job.view.stalled):
         return (
             "only a failed job, or a running one whose worker is gone (stalled) and that nobody "
             "asked to abort, is retried"
         )
-    return None
+    task = registered_task(job.task)
+    # The upkeep tasks, and a task this version no longer has, declare nothing: they are retried.
+    if job.view.stalled or task is None:
+        return None
+    return task.no_retry_reason
 
 
 def cancel_refusal(job: JobDetail) -> str | None:
