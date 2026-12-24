@@ -137,6 +137,21 @@ def test_the_default_organization_is_the_account_s_own_personal_one(
 
 
 @pytest.mark.req("CASE-AUTH-016")
+def test_an_account_whose_organizations_are_already_deleted_is_refused_as_signed_out(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    address = new_address()
+    create_account(cloned_database, address)
+    sign_in(api, address)
+
+    refused = api.get(ACCOUNT)
+
+    assert refused.status_code == 401
+    assert refused.json()["code"] == "unauthenticated"
+    assert refused.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.req("CASE-AUTH-016")
 def test_the_sign_in_methods_list_the_password_and_the_providers_without_secrets(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:

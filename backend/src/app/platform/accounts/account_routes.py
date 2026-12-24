@@ -72,12 +72,13 @@ async def get_account(
 ) -> AccountResponse:
     async with unit_of_work(engine_of(request)) as session:
         view = await read_account_view(session, current.account_id)
-        if view is None:
-            raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
         display_name = await session.scalar(
             select(Profile.display_name).where(Profile.account_id == current.account_id)
         )
         default_organization_id = await read_default_organization_id(session, current.account_id)
+    # No organization: the account is being deleted, and its sessions have ended.
+    if view is None or default_organization_id is None:
+        raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return AccountResponse(
         id=current.account_id,
