@@ -420,6 +420,37 @@ export type IdempotencyKeyReusedProblem = {
 };
 
 /**
+ * IncorrectCodeProblem
+ */
+export type IncorrectCodeProblem = {
+    /**
+     * Code
+     */
+    code: 'incorrect_code';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 403;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/incorrect-code';
+};
+
+/**
  * IncorrectPasswordProblem
  */
 export type IncorrectPasswordProblem = {
@@ -1021,6 +1052,37 @@ export type OrganizationResponse = {
 };
 
 /**
+ * PasswordRequiredProblem
+ */
+export type PasswordRequiredProblem = {
+    /**
+     * Code
+     */
+    code: 'password_required';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 403;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/password-required';
+};
+
+/**
  * PasswordResetCompleteRequest
  */
 export type PasswordResetCompleteRequest = {
@@ -1183,6 +1245,26 @@ export type Readiness = {
      * Status
      */
     status: 'ready' | 'not_ready';
+};
+
+/**
+ * ReauthenticationCodeCompleteRequest
+ */
+export type ReauthenticationCodeCompleteRequest = {
+    /**
+     * Code
+     */
+    code: string;
+};
+
+/**
+ * ReauthenticationCodeRequest
+ */
+export type ReauthenticationCodeRequest = {
+    /**
+     * Language
+     */
+    language?: string | null;
 };
 
 /**
@@ -2119,6 +2201,92 @@ export type AuthReauthenticateResponses = {
 };
 
 export type AuthReauthenticateResponse = AuthReauthenticateResponses[keyof AuthReauthenticateResponses];
+
+export type AuthReauthenticateCodeData = {
+    body: ReauthenticationCodeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/reauthenticate/code';
+};
+
+export type AuthReauthenticateCodeErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Password required
+     */
+    403: PasswordRequiredProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthReauthenticateCodeError = AuthReauthenticateCodeErrors[keyof AuthReauthenticateCodeErrors];
+
+export type AuthReauthenticateCodeResponses = {
+    /**
+     * A code is on its way to the account's address.
+     */
+    202: unknown;
+};
+
+export type AuthReauthenticateCodeCompleteData = {
+    body: ReauthenticationCodeCompleteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/reauthenticate/code/complete';
+};
+
+export type AuthReauthenticateCodeCompleteErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Response 403 Auth Reauthenticate Code Complete
+     *
+     * Incorrect code, Password required
+     */
+    403: ({
+        code: 'incorrect_code';
+    } & IncorrectCodeProblem) | ({
+        code: 'password_required';
+    } & PasswordRequiredProblem);
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthReauthenticateCodeCompleteError = AuthReauthenticateCodeCompleteErrors[keyof AuthReauthenticateCodeCompleteErrors];
+
+export type AuthReauthenticateCodeCompleteResponses = {
+    /**
+     * The code is right: the session's proof of identity is recent.
+     */
+    204: void;
+};
+
+export type AuthReauthenticateCodeCompleteResponse = AuthReauthenticateCodeCompleteResponses[keyof AuthReauthenticateCodeCompleteResponses];
 
 export type AuthSignInData = {
     body: SignInRequest;

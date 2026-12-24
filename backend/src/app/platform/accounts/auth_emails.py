@@ -23,6 +23,7 @@ from foundation_auth.password_reset import (
     PasswordResetLinkEmail,
     ResetEmail,
 )
+from foundation_auth.reauthentication_code import ReauthenticationCodeEmail
 from foundation_auth.sign_up import (
     AccountExistsEmail,
     AuthEmail,
@@ -41,7 +42,8 @@ SECONDS_PER_MINUTE = 60
 
 @dataclass(frozen=True)
 class EmailContext:
-    """What the emails are made with: where the links point, who the application is."""
+    """What the emails are made with: where the links point, who the application is, and how long
+    the link, or the code, can be used."""
 
     public_url: str
     application: str
@@ -79,10 +81,46 @@ def sign_up_page_link(public_url: str) -> str:
 _message = layout_message
 
 
-def render(
-    email: AuthEmail | ResetEmail | EmailChangeEmail | AccountDeletedEmail, context: EmailContext
-) -> EmailToSend:
+LinkOrNoticeEmail = AuthEmail | ResetEmail | EmailChangeEmail | AccountDeletedEmail
+AccountEmail = LinkOrNoticeEmail | ReauthenticationCodeEmail
+
+
+def render(email: AccountEmail, context: EmailContext) -> EmailToSend:
     """The message for `email`, in its language; an untranslated text is the English source."""
+    if isinstance(email, ReauthenticationCodeEmail):
+        return _render_code(email, context)
+    return _render_link_or_notice(email, context)
+
+
+def _render_code(email: ReauthenticationCodeEmail, context: EmailContext) -> EmailToSend:
+    catalog = load_catalog(email.language)
+    minutes = max(1, math.ceil(context.link_lifetime_seconds / SECONDS_PER_MINUTE))
+    layout = Layout(
+        # The code is not in the subject, which a locked screen may show.
+        catalog.text("Your confirmation code for %(application)s", application=context.application),
+        catalog.text(
+            "Enter this code on the page that asked for it, to confirm that it is you: %(code)s",
+            code=email.code,
+        )
+        + "\n\n"
+        + catalog.text(
+            "If you did not ask for this code, someone may be using your account. "
+            "Open this link, sign in and sign out everywhere:"
+        ),
+        sign_in_link(context.public_url),
+        (
+            catalog.text(
+                "The code can be used once and expires in %(minutes)d minutes. "
+                "Never give it to anyone.",
+                minutes=minutes,
+            ),
+        ),
+        catalog.text(FOOTER, application=context.application),
+    )
+    return _message(email.recipient, layout)
+
+
+def _render_link_or_notice(email: LinkOrNoticeEmail, context: EmailContext) -> EmailToSend:
     catalog = load_catalog(email.language)
     footer = catalog.text(FOOTER, application=context.application)
     match email:
@@ -315,9 +353,5 @@ class OutboxEmails:
     def __init__(self, context: EmailContext) -> None:
         self._context = context
 
-    async def queue(
-        self,
-        session: AsyncSession,
-        email: AuthEmail | ResetEmail | EmailChangeEmail | AccountDeletedEmail,
-    ) -> None:
+    async def queue(self, session: AsyncSession, email: AccountEmail) -> None:
         await queue_email(session, render(email, self._context))

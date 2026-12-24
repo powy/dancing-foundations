@@ -30,7 +30,8 @@ async def count_attempt(
 ) -> Decision | Response:
     """Count one attempt of `operation`; a decision, or the `503` of a limiter that is down.
 
-    `identifier` is the submitted email, normalized, or `None` when it cannot be normalized. Nothing
+    `identifier` is the submitted email, normalized (`None` when it cannot be), or the identifier
+    of the account when the request comes from one of its sessions. Nothing
     is decided from a failure: with the store failing, or with no secret in production, the
     attempt is refused before anything is hashed or sent, and the failure is logged (rule 9).
     """

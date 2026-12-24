@@ -3,7 +3,8 @@
 `POST /api/auth/reauthenticate` checks the password of the account of the request's session and,
 when it is right, records the instant on the session (ADR-0070, point 1). It answers `204`; `401`
 when the request has no usable session; `403` with the code `incorrect_password` for a wrong
-password or an account that has none. It is the way back after `reauthentication_required`.
+password or an account that has none. It is the way back after `reauthentication_required`; an
+account with no password uses `reauthentication_code_routes.py`, or its provider.
 
 Like sign-in, it reads, then verifies the password with no transaction open, then writes (rule 4).
 CSRF is checked before routing, like every request that changes state.

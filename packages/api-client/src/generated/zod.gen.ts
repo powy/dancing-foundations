@@ -324,6 +324,19 @@ export const zIdempotencyKeyReusedProblem = z.object({
 });
 
 /**
+ * IncorrectCodeProblem
+ */
+export const zIncorrectCodeProblem = z.object({
+    code: z.literal('incorrect_code'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(403),
+    title: z.string(),
+    type: z.literal('/problems/incorrect-code')
+});
+
+/**
  * IncorrectPasswordProblem
  */
 export const zIncorrectPasswordProblem = z.object({
@@ -421,6 +434,19 @@ export const zOrganizationLimitReachedProblem = z.object({
 });
 
 /**
+ * PasswordRequiredProblem
+ */
+export const zPasswordRequiredProblem = z.object({
+    code: z.literal('password_required'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(403),
+    title: z.string(),
+    type: z.literal('/problems/password-required')
+});
+
+/**
  * PasswordResetCompleteRequest
  */
 export const zPasswordResetCompleteRequest = z.object({
@@ -497,6 +523,20 @@ export const zPublicConfig = z.object({
  */
 export const zReadiness = z.object({
     status: z.enum(['ready', 'not_ready'])
+});
+
+/**
+ * ReauthenticationCodeCompleteRequest
+ */
+export const zReauthenticationCodeCompleteRequest = z.object({
+    code: z.string().regex(/^[0-9]{8}$/)
+});
+
+/**
+ * ReauthenticationCodeRequest
+ */
+export const zReauthenticationCodeRequest = z.object({
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
 });
 
 /**
@@ -894,6 +934,15 @@ export const zAuthReauthenticateBody = zReauthenticationRequest;
  * The password is right: the session's proof of identity is recent.
  */
 export const zAuthReauthenticateResponse = z.void();
+
+export const zAuthReauthenticateCodeBody = zReauthenticationCodeRequest;
+
+export const zAuthReauthenticateCodeCompleteBody = zReauthenticationCodeCompleteRequest;
+
+/**
+ * The code is right: the session's proof of identity is recent.
+ */
+export const zAuthReauthenticateCodeCompleteResponse = z.void();
 
 export const zAuthSignInBody = zSignInRequest;
 
