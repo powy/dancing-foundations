@@ -28,6 +28,11 @@ from app.core.unit_of_work import unit_of_work
 from app.platform.files.content_type import HEAD_SIZE, detect_type
 from app.platform.files.models import ATTACHMENT, PENDING, READY, File
 from app.platform.files.policies import UploadPolicy
+from app.platform.files.quota import (
+    StorageLimits,
+    StorageQuotaReached,
+    TooManyPendingUploads,
+)
 from app.platform.files.service import (
     FileNotInState,
     abandon_upload,
@@ -168,9 +173,19 @@ async def start_upload(  # noqa: PLR0913 - what one request needs, each part giv
     display_name: str,
     announced_size: int,
     announced_type: str,
+    limits: StorageLimits,
     now: dt.datetime,
     base_path: str,
-) -> UploadInstructions | NotFound | Forbidden | UnknownPolicy | TooLarge | TypeNotAllowed:
+) -> (
+    UploadInstructions
+    | NotFound
+    | Forbidden
+    | UnknownPolicy
+    | TooLarge
+    | TypeNotAllowed
+    | StorageQuotaReached
+    | TooManyPendingUploads
+):
     """Step 1: every check that needs no byte, then the `pending` row and the address."""
     policy = policies.get(policy_name)
     if policy is None:
@@ -192,6 +207,7 @@ async def start_upload(  # noqa: PLR0913 - what one request needs, each part giv
             account_id=None,
             display_name=display_name,
             upload_policy=policy_name,
+            announced_size_bytes=announced_size,
         )
         storage_key = stored.storage_key
     if policy.transfer == "api":
@@ -215,8 +231,11 @@ async def receive_content(  # noqa: PLR0913 - what one request needs, each part 
     *,
     file_id: uuid.UUID,
     chunks: AsyncIterator[bytes],
+    limits: StorageLimits,
     now: dt.datetime,
-) -> FileView | NotFound | Forbidden | UploadClosed | TooLarge | TypeNotAllowed:
+) -> (
+    FileView | NotFound | Forbidden | UploadClosed | TooLarge | TypeNotAllowed | StorageQuotaReached
+):
     """API mode, step 2: the body streams to the final key and the row becomes `ready`."""
     async with unit_of_work(engine) as session:
         refusal = await _refused(session, context, Action.FILE_UPLOAD, write=True)
@@ -260,8 +279,18 @@ async def complete_upload(  # noqa: PLR0913 - what one request needs, each part 
     policies: Mapping[str, UploadPolicy],
     *,
     file_id: uuid.UUID,
+    limits: StorageLimits,
     now: dt.datetime,
-) -> FileView | NotFound | Forbidden | UploadClosed | NotReceived | TooLarge | TypeNotAllowed:
+) -> (
+    FileView
+    | NotFound
+    | Forbidden
+    | UploadClosed
+    | NotReceived
+    | TooLarge
+    | TypeNotAllowed
+    | StorageQuotaReached
+):
     """Step 3: say the upload is complete; in direct mode, check and publish what was uploaded."""
     async with unit_of_work(engine) as session:
         refusal = await _refused(session, context, Action.FILE_UPLOAD, write=False)

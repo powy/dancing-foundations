@@ -1353,6 +1353,37 @@ export type SignedInAccount = {
 };
 
 /**
+ * StorageQuotaReachedProblem
+ */
+export type StorageQuotaReachedProblem = {
+    /**
+     * Code
+     */
+    code: 'storage_quota_reached';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/storage-quota-reached';
+};
+
+/**
  * TooManyRequestsProblem
  */
 export type TooManyRequestsProblem = {
@@ -2650,6 +2681,16 @@ export type FilesStartUploadErrors = {
      */
     404: NotFoundProblem;
     /**
+     * Response 409 Files Start Upload
+     *
+     * Conflict, Storage quota reached
+     */
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
+    /**
      * Payload too large
      */
     413: PayloadTooLargeProblem;
@@ -2754,9 +2795,15 @@ export type FilesCompleteUploadErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Files Complete Upload
+     *
+     * Conflict, Storage quota reached
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
     /**
      * Payload too large
      */
@@ -2866,9 +2913,15 @@ export type FilesUploadContentErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Files Upload Content
+     *
+     * Conflict, Storage quota reached
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
     /**
      * Payload too large
      */

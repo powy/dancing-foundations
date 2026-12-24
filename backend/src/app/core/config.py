@@ -247,6 +247,10 @@ class Settings(BaseSettings):
     storage_s3_region: Annotated[str, Field(min_length=1, max_length=64)] = "us-east-1"
     storage_s3_access_key_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
     storage_s3_secret_access_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    # What the files of one organization may weigh together, in bytes, and how many uploads it may
+    # have open at once (ADR-0055): one gibibyte by default; a project sets its own.
+    storage_max_bytes_per_organization: PositiveInt = 1024 * 1024 * 1024
+    storage_max_pending_uploads_per_organization: Annotated[int, Field(ge=1, le=10_000)] = 50
     # How many files one item may carry (C03): the next one is refused with `attachment_limit_reached`.
     item_attachments_max: Annotated[int, Field(ge=1, le=DEFAULT_PAGE_SIZE)] = 20
     # The most an account's data export may weigh, in bytes (C08): an export over it fails with a
