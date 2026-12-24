@@ -3,7 +3,7 @@
 Scope: backend-nest
 Status: draft
 
-Written on 2026-12-14. Versions and maintenance facts were checked online that day. Consolidated the same day with the rulings R1 to R51 of `RECONCILIATION.md`; each change is listed in *Decisions*, "Changed by consolidation".
+Written on 2026-12-14. Versions and maintenance facts were checked online that day; what could not be checked is said in the record or decision concerned. Consolidated the same day with the rulings R1 to R51 of `RECONCILIATION.md`, a file that is not in the repository; each change is listed in *Decisions*, "Changed by consolidation".
 
 Records ADR-0151 to ADR-0159 (in `../adr/`) are specific to this backend. The rules shared by every backend are in ADR-0120 (API contract: source of truth and comparison), ADR-0121 (schema and migrations), ADR-0122 (authentication), ADR-0123 (layout, process interface and CI), ADR-0124 (conformance suite) and ADR-0125 (what "compatible" means, parity policy and dated gaps). Numbers 0150 and 0160 are not used: their content is in 0120, 0124 and 0125.
 
@@ -235,7 +235,7 @@ Each entry records a ruling of `RECONCILIATION.md` that changed this spec. All a
 
 Feature flag: none — the backend lives in its own folder and is not deployed; every slice is usable alone. Cleanup: not applicable.
 
-Each row is a stage mirroring the base's; a stage is several pull requests, one per bullet of its description in the rationale below. The backend starts once the example feature (`items`) exists and after the mobile session routes (ADR-0107) exist on FastAPI (NEST-Q1); a later stage starts only when the base has finished the same stage and the listed prerequisites exist.
+Each row is a stage, mirroring a step of the base's own work (its Behavior column names what it mirrors); a stage is several pull requests, one per bullet of its description in the rationale below. The backend starts once the example feature (`items`) exists and after the mobile session routes (ADR-0107) exist on FastAPI (NEST-Q1); a later stage starts only when the base has finished the same stage and the listed prerequisites exist.
 
 Parity is reached slice by slice. NEST-S0 creates `backend-nest/conformance-gaps.toml` with everything not built yet, each line with a reason and an end date; each slice removes the lines it closes. A slice is done when its conformance cases pass with their gap lines removed. The reference never waits for a slice.
 
@@ -262,7 +262,7 @@ The stages are the base's, in the same order and for the same reason: NEST-S1 go
 
 **What NEST-S8 builds** (the mobile spec's Contracts table, "What the mobile application needs from the API, whatever the backend": its new or changed points). These are built: bearer issuance; the bearer transport (`401` with `WWW-Authenticate: Bearer`, cookie and bearer together refused with `400`, a token refused on the other transport, never logged); bearer lifetimes of 90 days idle and one year absolute, as settings, with a start-up refusal when idle exceeds absolute (a `CASE-`); a sensitive change ends the other sessions and keeps the current bearer token; the CSRF text change; `sessions.client_name` (one migration of the package's series); the version gate; the second ending of the OIDC callback and the exchange route; the two `/.well-known/` routes, built from settings, `404` when unset, served before the web fallback; the two headers on the request span and as a metric dimension. Point 15 (push) is reserved: no route, no table, until a project asks. Point 16 (nothing in a released schema is removed or narrowed) is a rule this backend follows from NEST-S0. Route names stay proposals until the base's default content is read.
 
-**What NEST-S9 builds** (the backoffice's requests to every backend, items 1 to 14 of its report):
+**What NEST-S9 builds** (the backoffice's 14 requests to every backend, numbered below):
 
 - The second assembly, refusing other host names; the public assembly serves nothing under `/api/operator` (item 1).
 - The operator API equal to `contract/openapi-operator.json`: one list and one detail route per resource with the public list contract; one `POST` per operation with `reason` and a required `Idempotency-Key`; the refusal codes (`operator_session_required`, `capability_required`, `step_up_required`, `operation_not_available`, `last_lead`); the extensions `x-operator-capability` and `x-operator-operation`, written with `@ApiExtension` (items 2, 3).

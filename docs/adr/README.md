@@ -9,7 +9,7 @@ The technology and architecture choices of this project, one decision per file: 
 - **Format.** Each record states the context, the options in a table (chosen option first, then the real alternatives), the justification, a discussion when the trade-off needs depth, a *Depends on* line and its sources. The kit's template (`_template.md`) gives the same parts for a new record.
 - **Numbers are permanent** and never reused. Retired: 0002 (project generation, dropped) and 0015 (example entity, moved to Default Content). Reserved: 0051 (telemetry backend, deferred to each project; see ADR-0050).
 - **Changing a decision.** An accepted record is not rewritten: a change of mind is a new record that supersedes it and links to it, and the old record's status becomes *Superseded by ADR-NNNN*. Corrections that change no decision (a typo, a broken link, a clarified sentence) are allowed.
-- **Numbers held by proposed work.** The records proposed for several applications and several backends use 0102 to 0104, 0113 to 0125, 0151 to 0159, 0190 and 0191, listed in the last four sections of this index. The records of the mobile application (0105 to 0112, 0130 to 0138) and of the Rust backend (0171 to 0181) are proposed separately and are not in the repository yet: their numbers are held. A record that cites one of them names it without a link. Older specs that say the Nest.js spec is not in the repository yet were written before it was added.
+- **Numbers held by proposed work.** The records proposed for several applications and several backends use 0102 to 0104, 0113 to 0125, 0151 to 0159, 0190 and 0191, listed in the last four sections of this index. The records of the mobile application (0105 to 0112, 0130 to 0138) and of the Rust backend (0171 to 0181) are proposed separately and are not in the repository yet: their numbers are held. A record that cites one of them names it without a link. Older specs and records that say the Nest.js spec or its records are proposed separately, or not in the repository yet, were written before they were added.
 - **Adding a decision.** Take the next free number (**0215**), copy `_template.md` to `NNNN-<slug>.md`, and add a row to this index in its topic, in the same pull request as the change it records (ADR-0005). If two branches take the same number, the second to merge renumbers; a CI check refuses duplicate numbers.
 - **Order.** Records are grouped by topic below, not by number.
 - **History.** The [changelog](changelog.md) lists the changes to this register up to its conversion to one file per decision; after it, git history and superseding records carry the history.
@@ -217,7 +217,7 @@ What every backend must respect, and how it is proven. These records ask work of
 
 ## Nest.js backend
 
-A TypeScript backend that is an interchangeable alternative to the FastAPI one. The rules every backend shares are in ADR-0120 to ADR-0125; these records keep what is specific to Nest.js. The spec is [NEST](../specs/NEST-nestjs-backend.md).
+A TypeScript backend that is an interchangeable alternative to the FastAPI one. The rules every backend shares are in ADR-0120 to ADR-0125; these records keep what is specific to Nest.js. The spec is [NEST](../specs/NEST-nestjs-backend.md). Before building a slice, read the open points of [the report that added these records](../reports/2026-12-24-0342Z_none_nest-spec-documents.md): some of their statements contradict accepted records or the contract.
 
 | ID | Decision | Choice | Why | Status |
 | --- | --- | --- | --- | --- |
