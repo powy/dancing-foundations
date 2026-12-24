@@ -15,7 +15,7 @@ LIMITS = StorageLimits(max_bytes=1000, max_pending_uploads=2)
 
 
 @pytest.mark.parametrize(
-    ("use", "announced_bytes", "expected"),
+    ("use", "announced_size_bytes", "expected"),
     [
         (StorageUse(used_bytes=0, pending_uploads=0), 1000, None),
         (StorageUse(used_bytes=600, pending_uploads=1), 400, None),
@@ -29,10 +29,10 @@ LIMITS = StorageLimits(max_bytes=1000, max_pending_uploads=2)
 )
 def test_an_upload_starts_only_within_both_limits(
     use: StorageUse,
-    announced_bytes: int,
+    announced_size_bytes: int,
     expected: StorageQuotaReached | TooManyPendingUploads | None,
 ) -> None:
-    assert refusal_of_new_upload(use, LIMITS, announced_bytes) == expected
+    assert refusal_of_new_upload(use, LIMITS, announced_size_bytes) == expected
 
 
 @pytest.mark.parametrize(

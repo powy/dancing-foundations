@@ -281,9 +281,7 @@ async def receive_content(  # noqa: PLR0913 - what one request needs, each part 
         limits=limits,
         now=now,
     )
-    return await _discard_unpublished(
-        engine, storage, context, file_id, published, storage_key, now
-    )
+    return await _discard_unpublished(storage, published, storage_key)
 
 
 async def complete_upload(  # noqa: PLR0913 - what one request needs, each part given
@@ -386,29 +384,22 @@ async def _complete_direct(  # noqa: PLR0913 - the parts of one completion
         limits=limits,
         now=now,
     )
-    return await _discard_unpublished(engine, storage, context, file_id, published, final_key, now)
+    return await _discard_unpublished(storage, published, final_key)
 
 
-async def _discard_unpublished[Outcome](  # noqa: PLR0913 - the parts of one refusal
-    engine: AsyncEngine,
-    storage: FileStorage,
-    context: OrganizationContext,
-    file_id: uuid.UUID,
-    outcome: Outcome,
-    key: str,
-    now: dt.datetime,
+async def _discard_unpublished[Outcome](
+    storage: FileStorage, outcome: Outcome, key: str
 ) -> Outcome:
-    """When the row could not be published, remove what this request wrote.
+    """When the row could not be published, remove the object this request wrote.
 
-    A file over the organization's quota is abandoned like any refused upload. The
-    only way `_publish` answers `UploadClosed` for a file this request claimed is that the cleanup
-    of stale uploads (or an abandon) moved the row to `deleting` first: the cleanup won the race,
-    and its task may already have run, so nobody else will remove this object.
+    - `StorageQuotaReached`: `_publish` has marked the row `deleting`; the deletion task would
+      remove the object too, later.
+    - `UploadClosed`, for a file this request claimed: the cleanup of stale uploads (or an abandon)
+      marked the row first, and its task may already have run, so nobody else will.
+
     Deleting an absent object is not an error.
     """
-    if isinstance(outcome, StorageQuotaReached):
-        await _abandon(engine, storage, context, file_id, [key], now)
-    if isinstance(outcome, UploadClosed):
+    if isinstance(outcome, StorageQuotaReached | UploadClosed):
         await storage.delete(key)
     return outcome
 
@@ -439,6 +430,10 @@ async def _publish(  # noqa: PLR0913 - what storage reports of the object, each 
         )
         over_quota = refusal_of_publication(use_by_others, limits, size_bytes)
         if over_quota is not None:
+            # In this transaction, so the next upload to count no longer finds this one.
+            await abandon_upload(
+                session, file_id=file_id, organization_id=context.organization_id, now=now
+            )
             return over_quota
         moved = await mark_ready(
             session,

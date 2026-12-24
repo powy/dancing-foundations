@@ -34,13 +34,13 @@ class TooManyPendingUploads:
 
 
 def refusal_of_new_upload(
-    use: StorageUse, limits: StorageLimits, announced_bytes: int
+    use: StorageUse, limits: StorageLimits, announced_size_bytes: int
 ) -> StorageQuotaReached | TooManyPendingUploads | None:
-    """Why one more upload of `announced_bytes` may not start, or `None` when it may.
+    """Why one more upload of `announced_size_bytes` may not start, or `None` when it may.
 
     The quota is told first: finishing the open uploads would not lift it.
     """
-    if use.used_bytes + announced_bytes > limits.max_bytes:
+    if use.used_bytes + announced_size_bytes > limits.max_bytes:
         return StorageQuotaReached()
     if use.pending_uploads >= limits.max_pending_uploads:
         return TooManyPendingUploads()

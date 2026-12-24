@@ -296,3 +296,53 @@ def test_two_uploads_at_once_that_pass_what_they_announced_publish_exactly_one(
     ]
     assert _states_of(cloned_database) == ["deleting", "ready"]
     assert len(stored_keys(storage_folder)) == 1
+
+
+@pytest.mark.req("CASE-FILES-016")
+def test_an_upload_refused_at_its_publication_gives_its_room_to_the_one_that_waits(
+    cloned_database: ClonedDatabase, storage_folder: Path
+) -> None:
+    async def body() -> AsyncIterator[bytes]:
+        yield png(600)
+
+    async def run() -> list[object]:
+        engine = engine_for(cloned_database)
+        try:
+            context = await _member_of_a_new_organization(cloned_database)
+            # The two announcements fill the quota; the first to publish counts the other's 500.
+            started = [await _start(engine, storage_folder, context, 500) for _ in range(2)]
+            async with business_session(cloned_database) as other, other.begin():
+                await other.execute(
+                    sa.text("SELECT id FROM organizations WHERE id = :id FOR NO KEY UPDATE"),
+                    {"id": context.organization_id},
+                )
+                sending = [
+                    asyncio.ensure_future(
+                        receive_content(
+                            engine,
+                            storage_in(storage_folder),
+                            context,
+                            UPLOAD_POLICIES,
+                            file_id=one.file_id,
+                            chunks=body(),
+                            limits=LIMITS,
+                            now=utc_now(),
+                        )
+                    )
+                    for one in started
+                    if isinstance(one, UploadInstructions)
+                ]
+                await asyncio.sleep(1)  # both are stored and wait for the organization
+                assert [task.done() for task in sending] == [False, False]
+            return list(await asyncio.gather(*sending))
+        finally:
+            await engine.dispose()
+
+    outcomes = asyncio.run(run())
+
+    assert sorted(type(outcome).__name__ for outcome in outcomes) == [
+        "FileView",
+        "StorageQuotaReached",
+    ]
+    assert _states_of(cloned_database) == ["deleting", "ready"]
+    assert len(stored_keys(storage_folder)) == 1
