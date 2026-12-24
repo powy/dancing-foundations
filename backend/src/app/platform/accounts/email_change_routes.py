@@ -2,11 +2,13 @@
 
 `POST /api/auth/email-change` needs a session whose proof of identity is recent (ADR-0070) and
 answers the same `202` whether or not the address can be used: the emails are the only place a
-person learns anything. `POST /api/auth/email-change/complete` consumes the link sent to the new
-address, sets it on the account, tells the former address and answers `204`. The account's address
-changes only there.
+person learns anything. Its requests are limited per account (`429`) and per new address (the same
+`202`, and nothing sent; ADR-0085). `POST /api/auth/email-change/complete` consumes the link sent
+to the new address, sets it on the account, tells the former address and answers `204`. The
+account's address changes only there.
 
-Each route reads, decides, then writes inside one unit of work (rule 4).
+Each route reads, decides, then writes inside one unit of work (rule 4); a request is counted in
+one of its own before that.
 """
 
 import datetime as dt
@@ -23,6 +25,7 @@ from foundation_auth.email_change import (
     request_email_change,
 )
 from foundation_auth.emails import normalize_email
+from foundation_auth.rate_limit import Limited, Scope
 from foundation_auth.reauthentication import CurrentSession
 from foundation_auth.sign_up import AddressTaken, LinkNotUsable
 from pydantic import BaseModel, ConfigDict, Field
@@ -45,6 +48,7 @@ from app.core.problems import problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
+from app.platform.accounts.rate_limiting import count_email_change, too_many_requests
 from app.platform.accounts.recent_authentication import require_recent_authentication
 from app.platform.accounts.routes import (
     LANGUAGE_FORMAT,
@@ -115,6 +119,16 @@ async def email_change(
     language = body.language or settings.enabled_locales[0]
     if language not in settings.enabled_locales:
         return refuse_fields(invalid_field("language", FIELD_INVALID_CHOICE.code))
+    # Counted and committed before anything is written (ADR-0085). Over the account's limit the
+    # request is refused; over the new address's it gets the usual answer and nothing is sent, so
+    # an account learns nothing of what others asked for that address.
+    decision = await count_email_change(request, current.account_id, address)
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        if decision.scope is Scope.ACCOUNT:
+            return too_many_requests(decision)
+        return Response(status_code=202, headers=NO_STORE)
     async with unit_of_work(engine_of(request)) as session:
         await request_email_change(
             session,
