@@ -15,8 +15,8 @@ import { server } from "../../../tests/server";
 import { ProfilePage } from "./profile-page";
 import { SignInMethodsPage } from "./sign-in-methods-page";
 
-// What the tests type in the field of the secret.
 const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
+// What the tests type in the field of the secret.
 const PHRASE = "a long enough phrase";
 
 const PAGES = {
@@ -160,9 +160,15 @@ describe("the profile page", () => {
   });
 
   it("signs out everywhere", async () => {
+    let open = true;
     server.use(
-      signedIn(),
-      http.post("*/api/auth/sign-out-everywhere", () => new HttpResponse(null, { status: 204 })),
+      http.get("*/api/account", () =>
+        open ? HttpResponse.json(ACCOUNT) : problem(401, { code: "unauthenticated" }),
+      ),
+      http.post("*/api/auth/sign-out-everywhere", () => {
+        open = false;
+        return new HttpResponse(null, { status: 204 });
+      }),
     );
     renderPage("/account/profile");
 

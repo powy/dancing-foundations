@@ -59,6 +59,7 @@ function renderPage(path: keyof typeof PAGES) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 const problem = (status: number, extra: Record<string, unknown> = {}) =>
@@ -213,13 +214,15 @@ describe("the sign-in page", () => {
         HttpResponse.json({ account_id: "1", email: "ada@example.com" }),
       ),
     );
-    renderPage("/sign-in");
+    const queryClient = renderPage("/sign-in");
+    queryClient.setQueryData(["account"], "of the former session");
 
     await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
     await userEvent.type(screen.getByLabelText("Password"), PHRASE);
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("signed in as ada@example.com");
+    expect(queryClient.getQueryData(["account"])).toBeUndefined();
     expect(screen.getByRole("link", { name: "sign out" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "home page" })).toHaveAttribute("href", "/");
   });
@@ -257,11 +260,13 @@ describe("the sign-in page", () => {
 describe("the sign-out page", () => {
   it("signs out", async () => {
     server.use(http.post("*/api/auth/sign-out", () => new HttpResponse(null, { status: 204 })));
-    renderPage("/sign-out");
+    const queryClient = renderPage("/sign-out");
+    queryClient.setQueryData(["organization", "1"], "of the former session");
 
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("You are signed out.");
+    expect(queryClient.getQueryData(["organization", "1"])).toBeUndefined();
   });
 });
 
