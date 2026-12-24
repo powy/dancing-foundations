@@ -22,6 +22,9 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # The check is added and validated at once, an exception ADR-0075 allows: the constant default
+    # satisfies it on every row, no populated production exists yet, and the scan that holds the
+    # lock reads one short row per account.
     op.execute(
         "ALTER TABLE profiles"
         " ADD COLUMN version bigint NOT NULL DEFAULT 1"
