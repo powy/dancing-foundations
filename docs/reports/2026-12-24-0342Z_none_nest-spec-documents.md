@@ -55,7 +55,8 @@ In the index, the sentence on held numbers is also changed by the proposal of th
 - The section "Nest.js backend" of `docs/adr/README.md` has one row per record, each opening its file.
 
 ## Verification
-The report checker and the record-number check pass; the full set of checks runs on this commit.
+The fast check passed: lint, types, unit, frontend and database tests, migrations, schema, secret scan, record numbers, conformance and the end-to-end smoke test; only this paragraph and the size below were written after it. Its last line: "every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)". The whole end-to-end suite was therefore not run.
 No test was written: the change holds documents only, so the red-test gate did not apply.
 Review: four reviews (correctness, design, risk, and a general one), then an arbiter. Risk raised three findings as blocking. The arbiter accepted two on condition that they are recorded, the first two open points above, and downgraded the third, the lock order of NEST-S3, since the spec's own proof would catch it. Three faults of the import were corrected: a lost caveat, an incomplete sentence of the index, and pointers to documents that are not in the repository. Statements about how dbmate, pg-boss, Drizzle and Node.js behave were not tested.
 General review: done
+Size: 1,116 added lines before this report, all documents copied from one proposal, which is why it is well above 400.
