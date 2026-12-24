@@ -489,6 +489,7 @@ class Settings(BaseSettings):
                 "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX"
             )
             raise ValueError(message)
+        # The new address is the strict limit: above the account's, one account could never reach it.
         if self.rate_limit_email_change_email_max > self.rate_limit_email_change_account_max:
             message = (
                 "APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX must not exceed "

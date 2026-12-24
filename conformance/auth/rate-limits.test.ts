@@ -97,6 +97,7 @@ describe("POST /api/auth/sign-up and POST /api/auth/password-reset", () => {
 describe("POST /api/auth/email-change", () => {
   const changesPerAccount = 3;
   const changesPerNewAddress = 2;
+  // The default window: `conformance.env` sets none.
   const changeWindowSeconds = 3600;
   const ask = (cookie: string, email: string) =>
     authEmailChange({ body: { email }, headers: withSession(cookie) });

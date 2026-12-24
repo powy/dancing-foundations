@@ -57,14 +57,17 @@ ClientOperation = Literal[
 class Scope(StrEnum):
     """What a key stands for."""
 
+    # The client address, counted first.
     ADDRESS = "address"
+    # The account that asks, when it is counted first in place of the client address.
     ACCOUNT = "account"
+    # The submitted email or, after the client address of a re-authentication, the account.
     IDENTIFIER = "identifier"
     PAIR = "pair"
 
 
-# Who makes the attempt. This key is counted first, and over its limit no other row is written, so
-# one source makes a bounded number of rows (rule 7).
+# The source of the attempt, counted first: over its limit no other row is written, so one source
+# makes a bounded number of rows (rule 7).
 SOURCE_SCOPES: Final = frozenset({Scope.ADDRESS, Scope.ACCOUNT})
 
 

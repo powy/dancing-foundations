@@ -121,7 +121,7 @@ async def email_change(
         return refuse_fields(invalid_field("language", FIELD_INVALID_CHOICE.code))
     # Counted and committed before anything is written (ADR-0085). Over the account's limit the
     # request is refused; over the new address's it gets the usual answer and nothing is sent, so
-    # an account learns nothing of what others asked for that address.
+    # the answer says nothing of what others asked for that address.
     decision = await count_email_change(request, current.account_id, address)
     if isinstance(decision, Response):
         return decision

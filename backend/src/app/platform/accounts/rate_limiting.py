@@ -3,7 +3,8 @@
 `count_attempt` opens a unit of work of its own, writes the counters, and commits when the block
 ends, before it answers (rule 3): a refused attempt is counted, and so is a sign-in whose own
 transaction is later canceled. The route calls it before any password hashing (rule 4). It never
-holds a connection while the caller hashes.
+holds a connection while the caller hashes. `count_email_change` does the same for an email change
+request, which is counted per account and per new address, not per client address.
 
 The client address is the connection's: the server resolves a forwarding header only from the
 proxies of `APP_TRUSTED_PROXY_ADDRESSES` (ADR-0087), so a header written by anyone else changes
