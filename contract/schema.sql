@@ -148,6 +148,15 @@ ALTER TABLE ONLY public.operator_invitations
 ALTER TABLE ONLY public.operator_invitations
     ADD CONSTRAINT uq_operator_invitations_token_hash UNIQUE (token_hash);
 
+ALTER TABLE ONLY public.operator_pending_sign_ins
+    ADD CONSTRAINT fk_operator_pending_sign_ins_operator_id_operators FOREIGN KEY (operator_id) REFERENCES public.operators(id);
+
+ALTER TABLE ONLY public.operator_pending_sign_ins
+    ADD CONSTRAINT pk_operator_pending_sign_ins PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.operator_pending_sign_ins
+    ADD CONSTRAINT uq_operator_pending_sign_ins_token_hash UNIQUE (token_hash);
+
 ALTER TABLE ONLY public.operator_sessions
     ADD CONSTRAINT fk_operator_sessions_operator_id_operators FOREIGN KEY (operator_id) REFERENCES public.operators(id);
 
@@ -384,6 +393,8 @@ CREATE INDEX ix_oidc_exchanges_expires_at ON public.oidc_exchanges USING btree (
 CREATE INDEX ix_oidc_exchanges_session_id ON public.oidc_exchanges USING btree (session_id);
 
 CREATE INDEX ix_operator_factors_operator_id ON public.operator_factors USING btree (operator_id);
+
+CREATE INDEX ix_operator_pending_sign_ins_operator_id ON public.operator_pending_sign_ins USING btree (operator_id);
 
 CREATE INDEX ix_operator_sessions_operator_id ON public.operator_sessions USING btree (operator_id);
 
@@ -647,6 +658,16 @@ CREATE TABLE public.operator_invitations (
     CONSTRAINT ck_operator_invitations_token_hash_is_a_sha256 CHECK ((length(token_hash) = 32))
 );
 
+CREATE TABLE public.operator_pending_sign_ins (
+    id uuid NOT NULL,
+    operator_id uuid NOT NULL,
+    token_hash bytea NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_operator_pending_sign_ins_expires_after_creation CHECK ((expires_at > created_at)),
+    CONSTRAINT ck_operator_pending_sign_ins_token_hash_is_a_sha256 CHECK ((length(token_hash) = 32))
+);
+
 CREATE TABLE public.operator_sessions (
     id uuid NOT NULL,
     operator_id uuid NOT NULL,
@@ -762,15 +783,13 @@ CREATE UNIQUE INDEX uq_operator_factors_one_recovery_set ON public.operator_fact
 
 CREATE UNIQUE INDEX uq_operator_invitations_one_open_per_operator ON public.operator_invitations USING btree (operator_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
 
-GRANT INSERT ON TABLE public.operator_credentials TO app_user;
-
 GRANT SELECT ON TABLE public.project_identity TO app_user;
-
-GRANT SELECT,DELETE ON TABLE public.operator_sessions TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.audit_events TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.operator_credentials TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.operators TO app_user;
 
@@ -789,6 +808,10 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
 GRANT SELECT,INSERT,DELETE ON TABLE public.operator_factors TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.operator_invitations TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.operator_pending_sign_ins TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.operator_sessions TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.organizations TO app_user;
 
@@ -832,7 +855,15 @@ GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(last_accepted_step) ON TABLE public.operator_factors TO app_user;
 
+GRANT UPDATE(last_seen_at) ON TABLE public.operator_sessions TO app_user;
+
+GRANT UPDATE(last_sign_in_at) ON TABLE public.operators TO app_user;
+
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(password_hash) ON TABLE public.operator_credentials TO app_user;
+
+GRANT UPDATE(recovery_code_hashes) ON TABLE public.operator_factors TO app_user;
 
 GRANT UPDATE(response_body) ON TABLE public.idempotency_keys TO app_user;
 
@@ -861,6 +892,8 @@ GRANT UPDATE(token_hash) ON TABLE public.operator_invitations TO app_user;
 GRANT UPDATE(updated_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
+
+GRANT UPDATE(updated_at) ON TABLE public.operator_credentials TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.operators TO app_user;
 
