@@ -26,12 +26,18 @@ from foundation_auth.account_deletion import (
 from foundation_auth.passwords import PasswordHashParameters, hash_password
 from foundation_auth.sign_in import Occasion
 from pydantic import SecretStr
+from stalled_jobs import job_state, stalled_job, sweep
 
 from app.core.clock import utc_now
 from app.core.config import Environment, Settings
 from app.core.unit_of_work import unit_of_work
 from app.main import create_app
-from app.platform.accounts.api import DeleteAccountArguments, EmailContext, OutboxEmails
+from app.platform.accounts.api import (
+    DELETE_ACCOUNT,
+    DeleteAccountArguments,
+    EmailContext,
+    OutboxEmails,
+)
 from app.platform.tasks.api import TaskRun
 from app.workflows.account_deletion import (
     ResumeArguments,
@@ -817,3 +823,76 @@ def test_an_aborted_attempt_that_will_be_retried_writes_nothing(
         run_handler(arguments_for(account_id), last=False)
 
     assert count(cloned_database, "audit_events", "action = 'account.deletion_failed'") == 0
+
+
+@pytest.mark.req("CASE-JOBS-005")
+def test_a_deletion_stalled_on_its_last_attempt_writes_its_failure_event(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id).model_dump(mode="json")
+
+    sixth = stalled_job(cloned_database, DELETE_ACCOUNT.name, arguments, earlier_attempts=5)
+    assert sweep(cloned_database, monkeypatch).retried == (sixth,)
+    assert failed_events(cloned_database, operation_id) == []
+
+    seventh = stalled_job(cloned_database, DELETE_ACCOUNT.name, arguments, earlier_attempts=6)
+    assert sweep(cloned_database, monkeypatch).failed == (seventh,)
+    assert job_state(cloned_database, seventh) == ("failed", 7)
+    ((actor, organization, target, details),) = failed_events(cloned_database, operation_id)
+    assert (str(actor), organization, str(target)) == (account_id, None, account_id)
+    assert details == "{}"
+    assert status_of(cloned_database, account_id) == "being_deleted"
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_a_worker_that_dies_after_giving_a_deletion_up_leaves_one_failure_event(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id)
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+        )
+        patched.setattr(
+            "app.workflows.account_deletion.complete_account_deletion", aborted_completion
+        )
+        with pytest.raises(asyncio.CancelledError):
+            run_handler(arguments, last=True)
+    stalled_job(
+        cloned_database,
+        DELETE_ACCOUNT.name,
+        arguments.model_dump(mode="json"),
+        earlier_attempts=6,
+    )
+
+    assert len(sweep(cloned_database, monkeypatch).failed) == 1
+
+    assert len(failed_events(cloned_database, operation_id)) == 1
+
+
+@pytest.mark.req("CASE-JOBS-005")
+def test_a_stalled_deletion_whose_event_cannot_be_written_is_given_up_by_the_next_sweep(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id).model_dump(mode="json")
+    job_id = stalled_job(cloned_database, DELETE_ACCOUNT.name, arguments, earlier_attempts=6)
+
+    with monkeypatch.context() as patched:
+        patched.setattr("app.workflows.account_deletion.record_event", failing_record)
+        outcome = sweep(cloned_database, monkeypatch)
+    assert (outcome.retried, outcome.failed) == ((), ())
+    assert job_state(cloned_database, job_id) == ("doing", 6)
+    assert failed_events(cloned_database, operation_id) == []
+
+    assert sweep(cloned_database, monkeypatch).failed == (job_id,)
+    assert job_state(cloned_database, job_id) == ("failed", 7)
+    assert len(failed_events(cloned_database, operation_id)) == 1

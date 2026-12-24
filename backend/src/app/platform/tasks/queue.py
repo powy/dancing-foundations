@@ -7,6 +7,7 @@ transaction (ADR-0053). The worker is the one place that opens a pool: `run_work
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any, cast
 
 from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
@@ -21,6 +22,23 @@ from app.core.database import UTC_CONNECTION_OPTIONS
 
 # No pool is configured and none is opened: enqueueing uses the connection it is given.
 app = App(connector=PsycopgConnector())
+
+
+@dataclass(frozen=True)
+class RegisteredTask:
+    """What the sweep of stalled jobs needs of a task: its retries and how it is given up."""
+
+    retries: int
+    # Called with the job's raw arguments; None when the task leaves nothing to end.
+    give_up: Callable[[dict[str, Any]], Awaitable[None]] | None
+
+
+_registered_tasks: dict[str, RegisteredTask] = {}
+
+
+def registered_task(name: str) -> RegisteredTask | None:
+    """The task `register_handler` recorded, or None for one this process does not know."""
+    return _registered_tasks.get(name)
 
 
 async def insert_job(
@@ -106,13 +124,14 @@ async def open_job_manager(database_url: str) -> AsyncIterator[JobManager]:
             yield operations_app.job_manager
 
 
-def register_handler(
+def register_handler(  # noqa: PLR0913 - the task's own declaration
     name: str,
     handler: Callable[[dict[str, Any], int, bool], Awaitable[None]],
     *,
     retries: int,
     backoff_base_seconds: int,
     periodic_cron: str | None = None,
+    give_up: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> None:
     """Register `handler` as the task `name`, retried `retries` times with an exponential wait.
 
@@ -122,8 +141,10 @@ def register_handler(
 
     The handler gets the raw arguments, the attempt's number (from 1) and whether it is the last
     one: a failure of the last attempt is final. The wait before retry n is
-    `backoff_base_seconds ** n` seconds.
+    `backoff_base_seconds ** n` seconds. The retries and `give_up` are recorded for the sweep of
+    stalled jobs, which ends the job of a worker that died on the last attempt.
     """
+    _registered_tasks[name] = RegisteredTask(retries, give_up)
     strategy = (
         RetryStrategy(max_attempts=retries, exponential_wait=backoff_base_seconds)
         if retries > 0

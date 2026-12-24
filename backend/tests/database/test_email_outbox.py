@@ -9,17 +9,21 @@ import pytest
 import sqlalchemy as sa
 from database_access import business_session, engine_for, owner_query
 from database_server import ClonedDatabase
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from stalled_jobs import job_state, stalled_job, sweep
 
 from app.core.database import create_session_factory
 from app.core.email_transport import (
     Delivered,
     Email,
     EmailNotConfiguredError,
+    EmailSender,
     EmailSendError,
     Refused,
 )
+from app.platform.email import tasks as email_tasks
 from app.platform.email.api import EmailToSend, queue_email
-from app.platform.email.tasks import deliver
+from app.platform.email.tasks import SEND_EMAIL, deliver
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -70,7 +74,7 @@ def queue_and_commit(database: ClonedDatabase) -> uuid.UUID:
 
 
 def run_delivery(
-    database: ClonedDatabase, sender: FakeSender, email_id: uuid.UUID, *, last: bool = False
+    database: ClonedDatabase, sender: EmailSender, email_id: uuid.UUID, *, last: bool = False
 ) -> None:
     async def scenario() -> None:
         engine = engine_for(database)
@@ -221,3 +225,130 @@ def test_no_mail_server_on_the_last_attempt_ends_the_row_and_clears_its_content(
     assert outbox_rows(cloned_database) == [
         ("failed", None, None, None, True, "person@example.org")
     ]
+
+
+class AbortedSender:
+    """Stopped by the worker while the mail server has not answered (ADR-0080)."""
+
+    async def send(self, email: Email) -> Delivered | Refused:
+        raise asyncio.CancelledError
+
+
+def test_an_aborted_last_attempt_ends_the_row_and_clears_its_content(
+    cloned_database: ClonedDatabase,
+) -> None:
+    email_id = queue_and_commit(cloned_database)
+
+    # An earlier attempt is retried by the queue (ADR-0211): the email waits for it.
+    with pytest.raises(asyncio.CancelledError):
+        run_delivery(cloned_database, AbortedSender(), email_id)
+    (queued,) = outbox_rows(cloned_database)
+    assert queued[:2] == ("queued", "Your link")
+
+    with pytest.raises(asyncio.CancelledError):
+        run_delivery(cloned_database, AbortedSender(), email_id, last=True)
+    assert outbox_rows(cloned_database) == [
+        ("failed", None, None, None, True, "person@example.org")
+    ]
+
+
+def test_a_last_attempt_aborted_before_the_email_is_read_ends_the_row_too(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email_id = queue_and_commit(cloned_database)
+
+    async def aborted_read(*_: object) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(email_tasks, "read_pending", aborted_read)
+
+    with pytest.raises(asyncio.CancelledError):
+        run_delivery(cloned_database, FakeSender(), email_id)
+    (queued,) = outbox_rows(cloned_database)
+    assert queued[:2] == ("queued", "Your link")
+
+    with pytest.raises(asyncio.CancelledError):
+        run_delivery(cloned_database, FakeSender(), email_id, last=True)
+    assert outbox_rows(cloned_database) == [
+        ("failed", None, None, None, True, "person@example.org")
+    ]
+
+
+def test_a_last_attempt_aborted_while_the_acceptance_is_recorded_ends_the_row_as_sent(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email_id = queue_and_commit(cloned_database)
+    finish = email_tasks.finish
+
+    async def scenario() -> None:
+        recording = asyncio.Event()
+
+        async def slow_finish(
+            session_factory: async_sessionmaker[AsyncSession],
+            identifier: uuid.UUID,
+            status: str,
+            now: dt.datetime,
+        ) -> None:
+            recording.set()
+            await asyncio.sleep(0.1)
+            await finish(session_factory, identifier, status, now)
+
+        monkeypatch.setattr(email_tasks, "finish", slow_finish)
+        engine = engine_for(cloned_database)
+        try:
+            delivery = asyncio.create_task(
+                deliver(
+                    create_session_factory(engine),
+                    FakeSender,
+                    email_id,
+                    is_last_attempt=True,
+                    now=NOW,
+                )
+            )
+            await recording.wait()
+            delivery.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await delivery
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+    assert outbox_rows(cloned_database) == [("sent", None, None, None, True, "person@example.org")]
+
+
+@pytest.mark.req("CASE-JOBS-005")
+def test_a_stalled_email_is_retried_until_its_fifth_attempt_which_ends_the_row(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email_id = queue_and_commit(cloned_database)
+    owner_query(cloned_database, "DELETE FROM procrastinate_jobs")
+    arguments = {"email_id": str(email_id)}
+
+    fourth = stalled_job(cloned_database, SEND_EMAIL.name, arguments, earlier_attempts=3)
+    assert sweep(cloned_database, monkeypatch).retried == (fourth,)
+    (queued,) = outbox_rows(cloned_database)
+    assert queued[:2] == ("queued", "Your link")
+
+    fifth = stalled_job(cloned_database, SEND_EMAIL.name, arguments, earlier_attempts=4)
+    assert sweep(cloned_database, monkeypatch).failed == (fifth,)
+    assert job_state(cloned_database, fifth) == ("failed", 5)
+    assert outbox_rows(cloned_database) == [
+        ("failed", None, None, None, True, "person@example.org")
+    ]
+
+
+def test_a_stalled_email_that_was_already_sent_stays_sent(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The worker died between the end of the row and the end of the job.
+    email_id = queue_and_commit(cloned_database)
+    run_delivery(cloned_database, FakeSender(), email_id)
+    owner_query(cloned_database, "DELETE FROM procrastinate_jobs")
+    job_id = stalled_job(
+        cloned_database, SEND_EMAIL.name, {"email_id": str(email_id)}, earlier_attempts=4
+    )
+
+    assert sweep(cloned_database, monkeypatch).failed == (job_id,)
+
+    assert outbox_rows(cloned_database) == [("sent", None, None, None, True, "person@example.org")]
