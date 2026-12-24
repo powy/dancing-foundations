@@ -3,7 +3,8 @@
 Both are periodic tasks of the worker, with a queueing lock so that no second run waits behind
 a pending one (ADR-0080 point 7, ADR-0079); the lock does not stop a run beside a running one,
 so each run is short. Neither holds a transaction while it waits: each is one statement or
-one short call per job on the worker's pool, and neither calls a service.
+one short call per job on the worker's pool, and neither calls a service. The retry also runs the
+`give_up` of the task of a job it ends (ADR-0218), a short write on a connection of its own.
 Their arguments are plain numbers; a periodic call passes only the tick's time.
 
 Importing this module registers the tasks on the queue's app: `api.py` imports it, so every
@@ -39,10 +40,10 @@ REMOVE_FINISHED_CRON = "17 3 * * *"
 # A worker whose heartbeat stopped for this long is dead (the library's own default, which a
 # starting worker also uses to remove the rows of dead workers).
 STALLED_AFTER_SECONDS = 30
-# How many attempts of a stalled job may have ended before it is given up (ADR-0052), for a task
+# How many attempts of a stalled job may have ended before it is given up (ADR-0218), for a task
 # that declares no retries: a dead worker is not a failure of the task, so its job runs again.
 DEFAULT_STALLED_RETRIES = 3
-# And at most, whatever the task declares: a job that kills its worker would kill each next one.
+# And at most, whatever the task declares (ADR-0218): a job that kills its worker would kill each next one.
 MAX_STALLED_RETRIES = 10
 HOURS_PER_DAY = 24
 SECONDS_PER_HOUR = 3600

@@ -1,6 +1,7 @@
-"""Reading an organization's events for the Activity page (ADR-0077, point 8).
+"""Reading events: an organization's for the Activity page (ADR-0077, point 8), and whether an
+operation already wrote one (`operation_has_event`), which a task asks and nobody is shown.
 
-The query is always scoped to the organization it is given and to the actions the registry marks
+The query of the Activity page is always scoped to the organization it is given and to the actions the registry marks
 as visible to customers: the raw row and its JSON never leave, only the declared details. The
 order is newest first, the identifier breaking ties (ADR-0060).
 """

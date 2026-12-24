@@ -54,7 +54,7 @@ On a platform with a single probe: `/healthz` if the probe restarts the process,
 **7. Worker shutdown and stalled jobs.**
 
 - On `SIGTERM`, the Procrastinate worker stops fetching new jobs and lets running jobs finish within `shutdown_graceful_timeout`. After it, the worker asks running jobs to abort. A job that ignores the request blocks the shutdown, so long jobs check for abort requests between steps.
-- A killed worker leaves its jobs in the `doing` state, and Procrastinate does not retry them on its own. A periodic task, protected by a queueing lock, finds stalled jobs (workers whose heartbeat has stopped) and retries them; idempotency (ADR-0052) makes the retry safe. The retry is bounded by the task's own number of retries, 10 at most, so a job that kills its worker does not kill each next one; a task that declares none is still retried 3 times, since a dead worker is not a failure of the task. A job whose worker died on its last attempt ends as failed, after its task has ended what the job leaves behind (an email's content, an export, an audit event), as it does when that attempt fails; if that cannot be done, the next run tries again. The manual retry of ADR-0074 remains for other cases.
+- A killed worker leaves its jobs in the `doing` state, and Procrastinate does not retry them on its own. A periodic task, protected by a queueing lock, finds stalled jobs (workers whose heartbeat has stopped) and retries them; idempotency (ADR-0052) makes the retry safe. The manual retry of ADR-0074 remains for other cases.
 
 **8. Test.** One test, on a real process: a request in progress completes while the process shuts down; and, with a stream open, `/readyz` fails before the server refuses connections.
 
