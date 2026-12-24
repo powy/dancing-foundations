@@ -34,3 +34,4 @@ References: ADR-0219 (new, proposed, amends ADR-0074), ADR-0074, ADR-0052.
 ## Verification
 - Red tests: approved by the arbiter; 5 failed for the missing behavior.
 - Reviews: behavior, code quality and security reported no blocking finding. General review: done, findings in .agent-review/round-1/general-review.md (one P2 and one P3). The arbiter found nothing blocking: the refusal's wording, the place of the rule and a docstring were corrected, the P3 is documented, and letting the retry of a still `queued` email through was rejected as against the scope.
+- Full check, on the commit before this line: `ci-check: every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)`. Database tests: 1416 passed; conformance: 215 passed.
