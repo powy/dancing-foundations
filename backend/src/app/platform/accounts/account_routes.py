@@ -1,6 +1,7 @@
 """The account read routes: its address, its name and its sign-in methods (C02, ADR-0070, ADR-0072).
 
-`GET /api/account` answers the address, whether it is verified and the display name;
+`GET /api/account` answers the address, whether it is verified, the display name and the
+organization the account lands in (ADR-0054);
 `GET /api/account/sign-in-methods` lists the password and the linked identity providers. Both
 need a session and answer `401` without one. Nothing secret is read: no hash, no subject.
 """
@@ -21,6 +22,7 @@ from app.core.problems import ProblemError
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.accounts.models import Profile
 from app.platform.accounts.recent_authentication import NO_STORE, require_session
+from app.platform.organizations.api import read_default_organization_id
 
 router = api_router()
 
@@ -33,6 +35,8 @@ class AccountResponse(BaseModel):
     email_verified: bool
     # The name the person gave, empty until they do (it is not asked at sign-up).
     display_name: str | None
+    # Where the interface opens; a hint for navigation, never a right (ADR-0054).
+    default_organization_id: uuid.UUID
 
 
 class SignInMethodResponse(BaseModel):
@@ -68,17 +72,19 @@ async def get_account(
 ) -> AccountResponse:
     async with unit_of_work(engine_of(request)) as session:
         view = await read_account_view(session, current.account_id)
+        if view is None:
+            raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
         display_name = await session.scalar(
             select(Profile.display_name).where(Profile.account_id == current.account_id)
         )
-    if view is None:
-        raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
+        default_organization_id = await read_default_organization_id(session, current.account_id)
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return AccountResponse(
         id=current.account_id,
         email=view.email,
         email_verified=view.email_verified,
         display_name=display_name,
+        default_organization_id=default_organization_id,
     )
 
 

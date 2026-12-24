@@ -10,7 +10,20 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
+from app.platform.organizations.account_export import read_personal_organization_id
 from app.platform.organizations.models import OWNER, Membership, Organization
+
+
+async def read_default_organization_id(session: AsyncSession, account_id: uuid.UUID) -> uuid.UUID:
+    """The organization the account lands in (ADR-0054): its personal one.
+
+    The last organization used, which ADR-0054 puts first, is not recorded yet.
+    """
+    organization_id = await read_personal_organization_id(session, account_id)
+    if organization_id is None:
+        # Written with the account and deleted with it only: a fault, never an outcome (ADR-0091).
+        raise LookupError("the account has no personal organization")
+    return organization_id
 
 
 async def create_personal_organization(
