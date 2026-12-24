@@ -37,7 +37,7 @@ from app.core.config import Environment, Settings
 from app.core.database import create_session_factory
 from app.core.unit_of_work import unit_of_work
 from app.main import create_app
-from app.platform.accounts import sign_in_routes
+from app.platform.accounts import email_change_routes, sign_in_routes
 from app.platform.tasks import operations
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
@@ -49,9 +49,11 @@ SIGN_IN = "/api/auth/sign-in"
 SIGN_UP = "/api/auth/sign-up"
 RESET = "/api/auth/password-reset"
 REAUTHENTICATE = "/api/auth/reauthenticate"
+EMAIL_CHANGE = "/api/auth/email-change"
 CHEAP = PasswordHashParameters(memory_kib=64, time_cost=1, parallelism=1)
 # Small limits, so a test reaches one with a few requests: the pair 3, the email 5, the address 8
-# for a sign-in; the account 3, the address 5 for a re-authentication.
+# for a sign-in; the account 3, the address 5 for a re-authentication; the new address 2, the
+# account 3 for an email change.
 SMALL: dict[str, object] = {
     "rate_limit_sign_in_pair_max": 3,
     "rate_limit_sign_in_email_max": 5,
@@ -62,6 +64,8 @@ SMALL: dict[str, object] = {
     "rate_limit_reset_address_max": 4,
     "rate_limit_reauthenticate_account_max": 3,
     "rate_limit_reauthenticate_address_max": 5,
+    "rate_limit_email_change_email_max": 2,
+    "rate_limit_email_change_account_max": 3,
 }
 
 
@@ -144,6 +148,16 @@ def reauthentication_counts(database: ClonedDatabase, scope: str) -> list[int]:
     return [
         total for key, total in counters(database) if key.startswith(f"reauthenticate:{scope}:")
     ]
+
+
+def ask_change(api: TestClient, address: str) -> httpx.Response:
+    response: httpx.Response = api.post(EMAIL_CHANGE, json={"email": address})
+    return response
+
+
+def email_change_counts(database: ClonedDatabase, scope: str) -> list[int]:
+    prefix = f"email_change:{scope}:"
+    return sorted(total for key, total in counters(database) if key.startswith(prefix))
 
 
 class HashSpy:
@@ -495,6 +509,171 @@ def test_with_the_store_failing_a_reauthentication_answers_503_and_hashes_nothin
     assert count(cloned_database, "auth_events", "action = 'auth.reauthentication_failed'") == 0
 
 
+@pytest.mark.req("CASE-AUTH-051")
+def test_an_email_change_over_the_account_limit_is_refused_sends_nothing_and_stays_counted(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    address = new_address()
+    create_account(cloned_database, address)
+    over = new_address()
+    with TestClient(api.app, headers=CSRF_PROOF) as elsewhere:
+        for client in (api, elsewhere):
+            assert sign_in(client, address, PASSPHRASE).status_code == 200
+        # Every session of the account shares the count.
+        allowed = [ask_change(client, new_address()) for client in (api, elsewhere, api)]
+
+        refused = [ask_change(client, over) for client in (elsewhere, api)]
+
+    assert [answer.status_code for answer in allowed] == [202, 202, 202]
+    for answer in refused:
+        assert answer.status_code == 429
+        assert answer.json()["code"] == "too_many_requests"
+        assert answer.headers["cache-control"] == "no-store"
+        assert 1 <= int(answer.headers["retry-after"]) <= 3600
+    assert email_change_counts(cloned_database, "account") == [5]
+    # Over the account limit, the new address is not counted.
+    assert email_change_counts(cloned_database, "identifier") == [1, 1, 1]
+    # Two emails for each of the three allowed requests, and nothing for the refused ones.
+    assert count(cloned_database, "email_outbox") == 6
+    assert count(cloned_database, "email_outbox", f"recipient = '{over}'") == 0
+    assert count(cloned_database, "auth_tokens", f"email = '{over}'") == 0
+    assert count(cloned_database, "auth_events", "action = 'auth.email_change_requested'") == 3
+    # The last allowed link is still the usable one.
+    assert count(cloned_database, "auth_tokens", "consumed_at IS NULL") == 1
+
+
+@pytest.mark.req("CASE-AUTH-051")
+def test_an_email_change_over_the_limit_of_the_new_address_gets_the_usual_answer_and_sends_nothing(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    signed_in(api, cloned_database)
+    wanted = new_address()
+    allowed = [ask_change(api, wanted), ask_change(api, wanted)]
+    with TestClient(api.app, headers=CSRF_PROOF) as other:
+        signed_in(other, cloned_database)
+        # An earlier link of the account that will be limited: it stays usable.
+        assert ask_change(other, new_address()).status_code == 202
+        before = count(cloned_database, "email_outbox")
+
+        limited = ask_change(other, f"  {wanted.upper()} ")
+
+    assert {
+        (a.status_code, a.content, a.headers["cache-control"]) for a in [*allowed, limited]
+    } == {(202, b"", "no-store")}
+    assert "retry-after" not in limited.headers
+    assert before == 6
+    assert count(cloned_database, "email_outbox") == before
+    assert count(cloned_database, "email_outbox", f"recipient = '{wanted}'") == 2
+    assert count(cloned_database, "auth_tokens", "consumed_at IS NULL") == 2
+    assert count(cloned_database, "auth_events", "action = 'auth.email_change_requested'") == 3
+    assert email_change_counts(cloned_database, "account") == [2, 2]
+    assert email_change_counts(cloned_database, "identifier") == [1, 3]
+
+
+@pytest.mark.req("CASE-AUTH-051")
+def test_an_email_change_to_an_address_that_has_an_account_is_counted_like_any_other(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    signed_in(api, cloned_database)
+    taken = new_address()
+    create_account(cloned_database, taken)
+
+    answers = [ask_change(api, taken).status_code for _ in range(4)]
+
+    assert answers == [202, 202, 202, 429]
+    assert email_change_counts(cloned_database, "identifier") == [3]
+    assert count(cloned_database, "email_outbox") == 0
+
+
+@pytest.mark.req("CASE-AUTH-051")
+def test_an_email_change_refused_before_the_limiter_is_not_counted(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    no_session = ask_change(api, new_address())
+    signed_in(api, cloned_database)
+    bad_address = ask_change(api, "no-at-sign")
+    bad_language = api.post(EMAIL_CHANGE, json={"email": new_address(), "language": "de"})
+    owner_query(
+        cloned_database,
+        "UPDATE sessions SET reauthenticated_at = now() - interval '1 hour'",
+    )
+    old_proof = ask_change(api, new_address())
+
+    answers = [no_session, bad_address, bad_language, old_proof]
+    assert [answer.status_code for answer in answers] == [401, 422, 422, 403]
+    assert email_change_counts(cloned_database, "account") == []
+    assert email_change_counts(cloned_database, "identifier") == []
+
+
+@pytest.mark.req("CASE-AUTH-051")
+def test_an_email_change_over_the_limit_leaves_another_account_alone(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    signed_in(api, cloned_database)
+    assert [ask_change(api, new_address()).status_code for _ in range(4)] == [202, 202, 202, 429]
+
+    with TestClient(api.app, headers=CSRF_PROOF) as other:
+        signed_in(other, cloned_database)
+        wanted = new_address()
+        assert ask_change(other, wanted).status_code == 202
+
+    assert count(cloned_database, "email_outbox", f"recipient = '{wanted}'") == 1
+
+
+@pytest.mark.req("CASE-AUTH-051")
+def test_an_email_change_whose_own_transaction_is_canceled_is_still_counted(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def failing(*_: object) -> None:
+        message = "the email change's own block fails"
+        raise RuntimeError(message)
+
+    signed_in(api, cloned_database)
+    monkeypatch.setattr(email_change_routes, "request_email_change", failing)
+
+    with pytest.raises(RuntimeError):
+        ask_change(api, new_address())
+
+    assert email_change_counts(cloned_database, "account") == [1]
+    assert email_change_counts(cloned_database, "identifier") == [1]
+
+
+@pytest.mark.req("CASE-AUTH-018")
+def test_in_production_without_a_secret_an_email_change_answers_503_and_sends_nothing(
+    cloned_database: ClonedDatabase,
+) -> None:
+    settings = settings_for(cloned_database)
+    application = create_app(settings)
+    with TestClient(application, headers=CSRF_PROOF) as client:
+        signed_in(client, cloned_database)
+        # Signing in is limited too, so the secret goes missing once the session exists.
+        application.state.settings = settings.model_copy(
+            update={"environment": Environment.PRODUCTION}
+        )
+
+        refused = ask_change(client, new_address())
+
+    assert refused.status_code == 503
+    assert refused.json()["code"] == "service_unavailable"
+    assert count(cloned_database, "email_outbox") == 0
+    assert count(cloned_database, "auth_tokens") == 0
+
+
+@pytest.mark.req("CASE-AUTH-018")
+def test_with_the_store_failing_an_email_change_answers_503_and_sends_nothing(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    signed_in(api, cloned_database)
+    owner_query(cloned_database, "ALTER TABLE rate_limit_counters RENAME TO rate_limit_gone")
+
+    refused = ask_change(api, new_address())
+
+    assert refused.status_code == 503
+    assert refused.json()["code"] == "service_unavailable"
+    assert count(cloned_database, "email_outbox") == 0
+    assert count(cloned_database, "auth_tokens") == 0
+
+
 @pytest.mark.req("CASE-AUTH-018")
 def test_with_the_store_failing_the_routes_answer_503_and_hash_nothing(
     api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
@@ -548,6 +727,8 @@ def test_in_production_without_a_secret_the_routes_answer_503(
         {"rate_limit_reset_email_max": 5},
         {"rate_limit_reauthenticate_account_max": 6},  # above its address limit (5)
         {"rate_limit_reauthenticate_account_max": 2},  # too strict, as the pair below
+        {"rate_limit_email_change_email_max": 4},  # above its account limit (3)
+        {"rate_limit_email_change_email_max": 0},
         {"rate_limit_sign_in_pair_max": 2},  # too strict: a person mistyping would be locked out
         {"rate_limit_sign_in_window_seconds": 0},
         {"rate_limit_sign_in_window_seconds": 86401},

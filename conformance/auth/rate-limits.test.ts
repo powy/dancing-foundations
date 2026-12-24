@@ -1,12 +1,14 @@
-import { authPasswordReset, authSignIn, authSignUp } from "@app/api-client";
+import { authEmailChange, authPasswordReset, authSignIn, authSignUp } from "@app/api-client";
 import { describe, expect, it } from "vitest";
+import { mailCount, signInAgain, signUpAccount, waitForMail, withSession } from "../src/account.js";
 import { applicationAddress } from "../src/wrapper.js";
 
-// The rate limits of sign-in, sign-up and password reset (ADR-0085, C02). The stack starts the
-// backend from `contract/conformance.env`: the pair limit of a sign-in is 3 and the limit of an
-// email on sign-up and reset is 3, a window is 60 seconds at most, and the limits of the client
-// address are too high for any case to meet, since every case shares one address. Each test uses
-// emails of its own, so tests do not count against one another.
+// The rate limits of sign-in, sign-up, password reset and email change (ADR-0085, C02). The stack
+// starts the backend from `contract/conformance.env`: the pair limit of a sign-in is 3 in a window
+// of 60 seconds, the limit of an email on sign-up and reset is 3, an email change is limited to 3
+// per account and 2 per new address, and the limits of the client address are too high for any case
+// to meet, since every case shares one address. Each test uses emails of its own, so tests do not
+// count against one another.
 const origin = new URL(applicationAddress()).origin;
 const proof = { Origin: origin, "X-CSRF-Protection": "1" };
 
@@ -89,5 +91,58 @@ describe("POST /api/auth/sign-up and POST /api/auth/password-reset", () => {
       expect(await response?.clone().text()).toBe("");
       expect(error).toBeUndefined();
     }
+  });
+});
+
+describe("POST /api/auth/email-change", () => {
+  const changesPerAccount = 3;
+  const changesPerNewAddress = 2;
+  const changeWindowSeconds = 3600;
+  const ask = (cookie: string, email: string) =>
+    authEmailChange({ body: { email }, headers: withSession(cookie) });
+
+  it("CONF-AUTH-052: over the limit of the new address, answers like any other and sends nothing", async () => {
+    const account = await signUpAccount();
+    const other = await signUpAccount();
+    const wanted = newAddress();
+
+    const answers = [];
+    for (let attempt = 1; attempt <= changesPerNewAddress; attempt++) {
+      answers.push(await ask(account.cookie, wanted));
+    }
+    answers.push(await ask(other.cookie, wanted));
+
+    for (const [index, { response }] of answers.entries()) {
+      expect(response?.status, `attempt ${index + 1}`).toBe(202);
+      expect(response?.headers.get("cache-control")).toBe("no-store");
+      expect(response?.headers.get("retry-after")).toBeNull();
+      expect(await response?.clone().text()).toBe("");
+    }
+    // The email of a later request is the last the worker sends: by then one more would be there.
+    const last = newAddress();
+    await ask(other.cookie, last);
+    await waitForMail(last, 1);
+    await waitForMail(wanted, changesPerNewAddress);
+    expect(await mailCount(wanted)).toBe(changesPerNewAddress);
+  });
+
+  it("CONF-AUTH-052: over the limit of the account, refuses the next request with a delay", async () => {
+    const account = await signUpAccount();
+    const other = await signUpAccount();
+    const again = await signInAgain(account);
+
+    for (let attempt = 1; attempt <= changesPerAccount; attempt++) {
+      const { response } = await ask(account.cookie, newAddress());
+      expect(response?.status, `attempt ${attempt}`).toBe(202);
+    }
+    const { response, error } = await ask(again.cookie ?? "", newAddress());
+
+    expect(response?.status).toBe(429);
+    expect((error as unknown as { code: string }).code).toBe("too_many_requests");
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+    const retryAfter = response?.headers.get("retry-after") ?? "";
+    expect(retryAfter).toMatch(/^[1-9][0-9]*$/);
+    expect(Number(retryAfter)).toBeLessThanOrEqual(changeWindowSeconds);
+    expect((await ask(other.cookie, newAddress())).response?.status).toBe(202);
   });
 });
