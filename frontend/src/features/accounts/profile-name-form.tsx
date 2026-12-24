@@ -73,8 +73,11 @@ function NameForm({
       if (result.kind === "saved") {
         setDisplayed(result.profile);
         setName(result.profile.display_name ?? "");
-        // The name is also in the account and in the lists of members, which other pages read.
-        void queryClient.invalidateQueries();
+        if (result.profile.version !== displayed.version) {
+          // The name is also in the account and in the lists of members. Everything is marked as
+          // old, since the keys of those lists belong to a feature this one cannot import.
+          void queryClient.invalidateQueries();
+        }
       }
     },
   });
