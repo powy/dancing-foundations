@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -24,11 +24,24 @@ const PAGES = {
 };
 
 const EXPORT = "*/api/account/export";
+const METHODS = "*/api/account/sign-in-methods";
+const PASSWORD_METHOD = {
+  id: "0190d3a0-0000-7000-8000-000000000012",
+  kind: "password",
+  issuer: null,
+};
+const PROVIDER_METHOD = {
+  id: "0190d3a0-0000-7000-8000-000000000011",
+  kind: "provider",
+  issuer: "https://idp.example.org",
+};
 
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
-  // The profile page reads where the data export stands: by default, none was asked for.
+  // The profile page reads where the data export stands: by default, none was asked for. The forms
+  // that ask for a proof of identity read the sign-in methods: by default, there is a password.
   server.use(
+    http.get(METHODS, () => HttpResponse.json({ methods: [PASSWORD_METHOD] })),
     http.get(EXPORT, () =>
       HttpResponse.json(
         { status: 404, code: "not_found", errors: [], params: {} },
@@ -227,6 +240,256 @@ describe("deleting the account", () => {
     await ask();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("only owner of an organization");
+  });
+});
+
+describe("proving one's identity without a password", () => {
+  const CODE = "12345678";
+  const ASK = "*/api/auth/reauthenticate/code";
+  const COMPLETE = "*/api/auth/reauthenticate/code/complete";
+  const noPassword = () =>
+    http.get(METHODS, () => HttpResponse.json({ methods: [PROVIDER_METHOD] }));
+  const codeSent = () => http.post(ASK, () => new HttpResponse(null, { status: 202 }));
+
+  // The part of the page that deletes the account: other forms may offer a code too.
+  async function deletionForm() {
+    const button = await screen.findByRole("button", { name: "Delete my account" });
+    return within(button.closest("form") as HTMLElement);
+  }
+
+  async function askForCode() {
+    const form = await deletionForm();
+    await userEvent.click(await form.findByRole("button", { name: "Send me a code" }));
+    return form;
+  }
+
+  async function deleteWith(code: string) {
+    const form = await askForCode();
+    await userEvent.type(await form.findByLabelText("Code from the email"), code);
+    await userEvent.click(form.getByRole("button", { name: "Delete my account" }));
+    return form;
+  }
+
+  it("sends a code, then deletes the account with it, and never asks for a password", async () => {
+    const calls: unknown[] = [];
+    server.use(
+      signedIn(),
+      noPassword(),
+      http.post(ASK, async ({ request }) => {
+        calls.push(["ask", await request.json()]);
+        return new HttpResponse(null, { status: 202 });
+      }),
+      http.post(COMPLETE, async ({ request }) => {
+        calls.push(["complete", await request.json()]);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("*/api/account/delete", () => {
+        calls.push(["delete"]);
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+    renderPage("/account/profile");
+
+    const form = await askForCode();
+    expect(await form.findByRole("status")).toHaveTextContent("A code is on its way");
+    expect(form.queryByLabelText(/password/i)).not.toBeInTheDocument();
+    expect(form.getByRole("button", { name: "Delete my account" })).toBeDisabled();
+    // Typed as an email may show it: the spaces do not count.
+    await userEvent.type(form.getByLabelText("Code from the email"), "1234 5678 ");
+    await userEvent.click(form.getByRole("button", { name: "Delete my account" }));
+
+    expect(await screen.findByText(/Your account is being deleted/)).toBeInTheDocument();
+    expect(calls).toEqual([["ask", { language: "en" }], ["complete", { code: CODE }], ["delete"]]);
+  });
+
+  it.each([
+    ["the API refuses", CODE],
+    ["without its 8 digits", "1234"],
+  ])("says so when the code is one %s, and deletes nothing", async (_reason, code) => {
+    const deletions: string[] = [];
+    server.use(
+      signedIn(),
+      noPassword(),
+      codeSent(),
+      http.post(COMPLETE, async ({ request }) =>
+        ((await request.json()) as { code: string }).code === CODE
+          ? problem(403, { code: "incorrect_code" })
+          : problem(422, { code: "validation_failed" }),
+      ),
+      http.post("*/api/account/delete", () => {
+        deletions.push("delete");
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+    renderPage("/account/profile");
+
+    const form = await deleteWith(code);
+
+    expect(await form.findByRole("alert")).toHaveTextContent("This code is wrong or has expired.");
+    expect(form.getByRole("button", { name: "Send me a new code" })).toBeEnabled();
+    expect(deletions).toEqual([]);
+  });
+
+  it("says to wait when too many codes were tried", async () => {
+    server.use(
+      signedIn(),
+      noPassword(),
+      codeSent(),
+      http.post(COMPLETE, () => problem(429, { code: "too_many_requests" })),
+    );
+    renderPage("/account/profile");
+
+    const form = await deleteWith(CODE);
+
+    expect(await form.findByRole("alert")).toHaveTextContent("Too many attempts. Wait");
+  });
+
+  it("says to wait when too many codes were asked for", async () => {
+    let asked = 0;
+    server.use(
+      signedIn(),
+      noPassword(),
+      http.post(ASK, () => {
+        asked += 1;
+        return asked === 1
+          ? new HttpResponse(null, { status: 202 })
+          : problem(429, { code: "too_many_requests" });
+      }),
+    );
+    renderPage("/account/profile");
+
+    const form = await askForCode();
+    await userEvent.click(await form.findByRole("button", { name: "Send me a new code" }));
+
+    expect(await form.findByRole("alert")).toHaveTextContent("Too many attempts. Wait");
+  });
+
+  it("does not submit an accepted code again when the action itself was refused", async () => {
+    const calls: string[] = [];
+    server.use(
+      signedIn(),
+      noPassword(),
+      codeSent(),
+      http.post(COMPLETE, () => {
+        calls.push("complete");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("*/api/account/delete", () => {
+        calls.push("delete");
+        return calls.length === 2
+          ? problem(409, { code: "conflict" })
+          : new HttpResponse(null, { status: 202 });
+      }),
+    );
+    renderPage("/account/profile");
+
+    const form = await deleteWith(CODE);
+    expect(await form.findByRole("alert")).toHaveTextContent("only owner of an organization");
+    await userEvent.click(form.getByRole("button", { name: "Delete my account" }));
+
+    expect(await screen.findByText(/Your account is being deleted/)).toBeInTheDocument();
+    expect(calls).toEqual(["complete", "delete", "delete"]);
+  });
+
+  it("takes a new code when the proof has become too old", async () => {
+    const calls: string[] = [];
+    server.use(
+      signedIn(),
+      noPassword(),
+      codeSent(),
+      http.post(COMPLETE, () => {
+        calls.push("complete");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("*/api/account/delete", () => {
+        calls.push("delete");
+        return calls.length === 2
+          ? problem(403, { code: "reauthentication_required" })
+          : new HttpResponse(null, { status: 202 });
+      }),
+    );
+    renderPage("/account/profile");
+
+    const form = await deleteWith(CODE);
+    expect(await form.findByRole("alert")).toHaveTextContent("This code is wrong or has expired.");
+    await userEvent.click(form.getByRole("button", { name: "Send me a new code" }));
+    const field = await form.findByLabelText("Code from the email");
+    await userEvent.clear(field);
+    await userEvent.type(field, "87654321");
+    await userEvent.click(form.getByRole("button", { name: "Delete my account" }));
+
+    expect(await screen.findByText(/Your account is being deleted/)).toBeInTheDocument();
+    expect(calls).toEqual(["complete", "delete", "complete", "delete"]);
+  });
+
+  it("changes the address with a code when the proof of identity is old", async () => {
+    let proven = false;
+    server.use(
+      signedIn(),
+      noPassword(),
+      codeSent(),
+      http.post(COMPLETE, () => {
+        proven = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("*/api/auth/email-change", () =>
+        proven
+          ? new HttpResponse(null, { status: 202 })
+          : problem(403, { code: "reauthentication_required" }),
+      ),
+    );
+    renderPage("/account/profile");
+
+    const field = await screen.findByLabelText("New email address");
+    const form = within(field.closest("form") as HTMLElement);
+    await userEvent.type(field, "ada@example.org");
+    await userEvent.click(form.getByRole("button", { name: "Send me a confirmation link" }));
+    await userEvent.click(await form.findByRole("button", { name: "Send me a code" }));
+    expect(form.queryByText(/enter your password again/)).not.toBeInTheDocument();
+    await userEvent.type(await form.findByLabelText("Code from the email"), CODE);
+    await userEvent.click(form.getByRole("button", { name: "Send me a confirmation link" }));
+
+    expect(await screen.findByText(/an email with a link is on its way/)).toBeInTheDocument();
+  });
+
+  it("offers a code before the download of the archive", async () => {
+    server.use(
+      signedIn(),
+      noPassword(),
+      codeSent(),
+      http.post(COMPLETE, () => problem(403, { code: "incorrect_code" })),
+      http.get(EXPORT, () =>
+        HttpResponse.json({
+          state: "ready",
+          requested_at: "2026-12-21T10:00:00.000000Z",
+          expires_at: "2026-12-28T10:00:00.000000Z",
+          size_bytes: 2048,
+        }),
+      ),
+    );
+    renderPage("/account/profile");
+
+    const button = await screen.findByRole("button", { name: "Download my archive" });
+    const form = within(button.closest("form") as HTMLElement);
+    await userEvent.click(await form.findByRole("button", { name: "Send me a code" }));
+    await userEvent.type(await form.findByLabelText("Code from the email"), CODE);
+    await userEvent.click(button);
+
+    expect(await form.findByRole("alert")).toHaveTextContent("This code is wrong or has expired.");
+  });
+
+  it("asks for neither when the sign-in methods cannot be read", async () => {
+    server.use(
+      signedIn(),
+      http.get(METHODS, () => problem(500, { code: "internal_error" })),
+    );
+    renderPage("/account/profile");
+
+    const form = await deletionForm();
+
+    expect(await form.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    expect(form.queryByLabelText(/password/i)).not.toBeInTheDocument();
+    expect(form.getByRole("button", { name: "Delete my account" })).toBeDisabled();
   });
 });
 

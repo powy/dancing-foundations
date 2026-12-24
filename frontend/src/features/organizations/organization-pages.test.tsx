@@ -19,6 +19,14 @@ const ORGANIZATION = "0190d3a0-0000-7000-8000-0000000000aa";
 
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
+  // An owner's page ends with a form that reads the sign-in methods.
+  server.use(
+    http.get("*/api/account/sign-in-methods", () =>
+      HttpResponse.json({
+        methods: [{ id: "0190d3a0-0000-7000-8000-000000000012", kind: "password", issuer: null }],
+      }),
+    ),
+  );
 });
 
 function renderPage(path: string) {
