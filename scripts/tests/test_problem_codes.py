@@ -53,6 +53,7 @@ def changed(change: Any) -> dict[str, Any]:
     return edited
 
 
+@pytest.mark.usefixtures("fastapi_backend")
 def test_the_committed_registry_and_its_generated_module_agree() -> None:
     assert problems(REPOSITORY_ROOT) == []
 

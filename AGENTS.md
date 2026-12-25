@@ -16,6 +16,8 @@ Instructions for coding agents and humans working in this repository. This file 
 
 ## Commands
 
+**One backend at a time.** `BACKEND` (`.env`, `fastapi` by default) names the backend that `setup`, `dev`, `dev:api`, `dev:worker`, `migrate`, `seed`, `build:image`, `e2e`, `conformance`, `fuzz:api`, `test:image` and `clean_start` act on; FastAPI is the only one built. Each of these ends in a task with the backend's suffix, such as `migrate:fastapi`; another backend adds its own, such as `migrate:nest`, and until then mise answers `task not found`. `lint`, `typecheck` and `test:unit` check the whole repository, FastAPI through their `:fastapi` task, which is left out when `backend/` is deleted. Every other task without a suffix that runs backend code (`test`, `db:revision`, `generate:contract`…) is FastAPI's (ADR-0123).
+
 All commands go through `mise` (ADR-0035). Never call tools with versions other than the pinned ones. The git hooks are the one exception: they call the pinned tools directly on the staged files (`uv run`, `pnpm`, `mise exec` for Betterleaks), since a hook must stay within seconds (ADR-0036).
 
 **Windows: WSL 2 only.** The project does not run on native Windows: psycopg's async mode fails there at the first query, the containers run in WSL 2 anyway, and CI tests Linux only. On Windows, work in a clone inside a WSL 2 distribution (not under `C:\`) and run every command there; `mise run setup` refuses to start otherwise (ADR-0088).

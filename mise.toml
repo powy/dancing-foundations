@@ -21,6 +21,11 @@ zizmor = "1.33.1"
 [env]
 COMPOSE_FILE = "infra/docker-compose.yml"
 _.file = [{ path = ".env", redact = true }]
+# The backend the tasks act on (ADR-0123, rule 5): `fastapi`, or another one the repository holds.
+# `setup`, `migrate`, `seed`, `dev:api`, `dev:worker` and `build:image`, and so every task that
+# depends on them (`dev`, `e2e`, `conformance`…), run the task of the same name with the backend's
+# suffix: `migrate:fastapi`. A backend that is not there has no such task, and mise says so.
+BACKEND = "{{ env.BACKEND | default(value='fastapi') }}"
 # What the backend reads to reach the development database, built from the same values
 # the services are created with (`.env`, else the defaults of `.env.example`). The API
 # connects as the application role; migrations run as the owner role (ADR-0081). These
@@ -38,12 +43,11 @@ APP_PUBLIC_URL = "http://localhost:{{ env.WEB_PORT | default(value='5173') }}"
 APP_STORAGE_DIRECTORY = "{{ config_root }}/.storage"
 
 [tasks.setup]
-description = "Install the pinned tools, the dependencies and the git hooks, start the services, migrate and seed the demo data"
+description = "Install the pinned tools, the dependencies of the chosen backend and the git hooks, start the services, migrate and seed the demo data"
 run = [
   "mise install",
   "uv sync --locked --project scripts",
-  "uv sync --locked --directory backend",
-  "uv sync --locked --directory packages/auth",
+  { task = "setup:{{ env.BACKEND }}" },
   "mise run web:install",
   "lefthook install",
   "mise run services:dev",
@@ -61,6 +65,16 @@ run_windows = [
   'exit 1',
 ]
 
+[tasks."setup:fastapi"]
+description = "Install the dependencies of the FastAPI backend"
+run = [
+  "uv sync --locked --directory backend",
+  "uv sync --locked --directory packages/auth",
+]
+
+# `lint`, `typecheck` and `test:unit` check the whole repository. What they run on the FastAPI
+# backend is in their `:fastapi` task, left out once a project has deleted the folder (ADR-0123,
+# rule 10).
 # Ruff runs from the repository root, over every Python file (`--project`); mypy and pytest
 # run inside the project, where they find their configuration (`--directory`).
 # zizmor scans the workflows; its options are explained in ADR-0078.
@@ -70,19 +84,25 @@ depends = ["web:install"]
 run = [
   "uv run --locked --project scripts ruff check .",
   "uv run --locked --project scripts ruff format --check .",
-  "uv run --locked --directory backend lint-imports",
-  "uv run --locked --project scripts python -m repo_checks.flag_cleanup .",
   "zizmor --offline --pedantic --no-progress .github",
   "pnpm --filter frontend run lint",
   "pnpm --filter frontend run boundaries",
   "pnpm --filter e2e run lint",
   "pnpm --filter conformance run lint",
   "pnpm --filter @app/api-client run lint",
-  "uv run --locked --project scripts python -m repo_checks.contract check",
   "uv run --locked --project scripts python -m repo_checks.api_client check",
   "uv run --locked --project scripts python -m repo_checks.message_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.po_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.behavior_cases check",
+  "[ ! -d backend ] || mise run lint:fastapi",
+]
+
+[tasks."lint:fastapi"]
+description = "Check the boundaries of the FastAPI backend, its release flags, and the files generated from or for it"
+run = [
+  "uv run --locked --directory backend lint-imports",
+  "uv run --locked --project scripts python -m repo_checks.flag_cleanup .",
+  "uv run --locked --project scripts python -m repo_checks.contract check",
   "uv run --locked --project scripts python -m repo_checks.problem_codes check",
 ]
 
@@ -91,12 +111,18 @@ description = "Check the types"
 depends = ["web:install"]
 run = [
   "uv run --locked --directory scripts mypy",
-  "uv run --locked --directory backend mypy",
-  "uv run --locked --directory packages/auth mypy",
   "pnpm --filter frontend run typecheck",
   "pnpm --filter e2e run typecheck",
   "pnpm --filter conformance run typecheck",
   "pnpm --filter @app/api-client run typecheck",
+  "[ ! -d backend ] || mise run typecheck:fastapi",
+]
+
+[tasks."typecheck:fastapi"]
+description = "Check the types of the FastAPI backend and its authentication package"
+run = [
+  "uv run --locked --directory backend mypy",
+  "uv run --locked --directory packages/auth mypy",
 ]
 
 # `web:install`: the tests of the git hooks run the installed Biome and tsc of the
@@ -106,6 +132,12 @@ description = "Run the tests that need no database or service"
 depends = ["web:install"]
 run = [
   "uv run --locked --directory scripts pytest",
+  "[ ! -d backend ] || mise run test:unit:fastapi",
+]
+
+[tasks."test:unit:fastapi"]
+description = "Run the tests of the FastAPI backend and its authentication package that need no database or service"
+run = [
   "uv run --locked --directory backend pytest",
   "uv run --locked --directory packages/auth pytest",
 ]
@@ -219,18 +251,26 @@ run = [
 description = "Lint the SQL of the new migrations with Squawk (BASE: the commit the change starts from)"
 run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "${BASE:-origin/main}"'
 
+[tasks."dev:api"]
+description = "Run the API of the chosen backend with reload"
+run = [{ task = "dev:api:{{ env.BACKEND }}" }]
+
 # `fastapi dev` runs uvicorn with reload (ADR-0087). The application is told it is a
 # development one: without a setting it takes the safest reading, production.
-[tasks."dev:api"]
-description = "Run the API with reload"
+[tasks."dev:api:fastapi"]
+description = "Run the FastAPI backend's API with reload"
 # The plain session cookie: development runs on `http://localhost`, where WebKit refuses a `Secure` one (ADR-0018).
 env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false" }
 run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
 
+[tasks."dev:worker"]
+description = "Run the worker of the chosen backend"
+run = [{ task = "dev:worker:{{ env.BACKEND }}" }]
+
 # The worker (ADR-0080, ADR-0035): the same checks as the API at start, then the jobs of the queue.
 # It does not reload: stop it with Ctrl-C and start it again after a change of a task.
-[tasks."dev:worker"]
-description = "Run the worker"
+[tasks."dev:worker:fastapi"]
+description = "Run the FastAPI backend's worker"
 env = { APP_ENVIRONMENT = "development" }
 run = "uv run --locked --directory backend python -m app.worker"
 
@@ -291,11 +331,16 @@ run = "uv run --locked --project scripts python -m repo_checks.api_client genera
 description = "Run the API as production does, from its own entry point"
 run = "uv run --locked --directory backend python -m app.serve"
 
+[tasks.migrate]
+description = "Apply every migration of the chosen backend to the development database"
+depends = ["services:dev"]
+run = [{ task = "migrate:{{ env.BACKEND }}" }]
+
 # `upgrade heads`, never `upgrade head`: the database may hold several series (ADR-0011). It
 # runs as the owner role, from `APP_MIGRATION_DATABASE_URL`, and applies each revision in its
 # own transaction (ADR-0075, ADR-0081).
-[tasks.migrate]
-description = "Apply every migration of every series to the development database"
+[tasks."migrate:fastapi"]
+description = "Apply every migration of every series of the FastAPI backend to the development database"
 depends = ["services:dev"]
 run = "uv run --locked --directory backend alembic upgrade heads"
 
@@ -304,6 +349,11 @@ run = "uv run --locked --directory backend alembic upgrade heads"
 [tasks.seed]
 description = "Create the demo account, its personal organization and a few items in the development database; running it again changes nothing"
 depends = ["migrate"]
+run = [{ task = "seed:{{ env.BACKEND }}" }]
+
+[tasks."seed:fastapi"]
+description = "Create the demo data with the FastAPI backend's command"
+depends = ["migrate:fastapi"]
 env = { APP_ENVIRONMENT = "development" }
 run = "uv run --locked --directory backend python -m app.seed"
 
@@ -339,17 +389,22 @@ run = [
   'betterleaks git --log-opts="--diff-merges=remerge HEAD^1..HEAD^2" --redact --verbose --no-banner --ignore-gitleaks-allow .',
 ]
 
-# The production image (ADR-0082): the API and the built frontend, from the repository root.
-# `IMAGE` names it; the default is `.env.example`'s. A rebuild moves the name to the new image and
+# The production image (ADR-0082) of the chosen backend: the API and the built frontend, from the
+# repository root. `IMAGE` names it, whichever the backend, so the stacks and the scan take the
+# image built last; the default is `.env.example`'s. A rebuild moves the name to the new image and
 # leaves the previous one on disk without a name, so the build is followed by the removal of the
 # project's unnamed images (the label of the Dockerfile): never `-a`, which would take every image
 # of the machine, and never a named image or one a container uses.
 [tasks."build:image"]
-description = "Build the production image, then remove this project's unnamed images"
+description = "Build the chosen backend's production image, then remove this project's unnamed images"
 run = [
-  'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --label dancing.build=true --tag "${IMAGE:-dancing-app:local}" .',
+  { task = "build:image:{{ env.BACKEND }}" },
   "docker image prune --force --filter label=dancing.build=true",
 ]
+
+[tasks."build:image:fastapi"]
+description = "Build the FastAPI backend's production image"
+run = 'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --label dancing.build=true --tag "${IMAGE:-dancing-app:local}" .'
 
 # Trivy scans the image meant for deployment (ADR-0078). Every finding blocks, whatever its
 # severity, and one that has no fix yet too: only a dated exception in `.trivyignore`
@@ -367,10 +422,11 @@ run = "uv run --locked --directory scripts pytest -m image"
 
 # Every lockfile is named: a test fails when one is tracked and missing here.
 # `--licenses` holds the accepted licenses (ADR-0094); exceptions are in `osv-scanner.toml`.
+# A deleted FastAPI backend takes its two lockfiles with it (ADR-0123, rule 10).
 # The scanner asks osv.dev and deps.dev, so this task needs the network.
 [tasks."scan:dependencies"]
 description = "Scan the lockfiles for known vulnerabilities and refused licenses"
-run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense --lockfile=scripts/uv.lock --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock --lockfile=pnpm-lock.yaml"
+run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense --lockfile=scripts/uv.lock {% if config_root ~ '/backend' is dir %} --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock {% endif %} --lockfile=pnpm-lock.yaml"
 
 # The development database and Mailpit. `--wait` returns once each service is healthy.
 [tasks."services:dev"]

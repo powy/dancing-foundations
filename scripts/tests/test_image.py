@@ -79,6 +79,7 @@ def test_every_base_of_the_dockerfile_is_pinned_by_version_and_digest(
         )
 
 
+@pytest.mark.usefixtures("fastapi_backend")
 def test_the_dockerfile_bases_match_the_pinned_tool_versions(repository_root: Path) -> None:
     text = dockerfile_text(repository_root)
     tools = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tools"]
@@ -163,7 +164,9 @@ def test_the_build_labels_the_image_then_removes_only_the_unnamed_ones_of_the_pr
     mise = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))
     commands = mise["tasks"]["build:image"]["run"]
 
-    assert "--label dancing.build=true" in commands[0]
+    assert "--label dancing.build=true" in mise["tasks"]["build:image:fastapi"]["run"]
+    # Then the removal, whichever backend's image was built (CTR-R34).
+    assert set(commands[0]) == {"task"}
     assert commands[1] == "docker image prune --force --filter label=dancing.build=true"
 
 
