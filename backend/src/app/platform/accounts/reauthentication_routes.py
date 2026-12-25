@@ -61,10 +61,16 @@ async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Res
     settings: Settings = request.app.state.settings
     engine = engine_of(request)
 
+    token = session_token_of(request, settings)
+
     # First block: only read.
     async with unit_of_work(engine) as session:
         found = await find_session_with_password(
-            session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
+            session,
+            token.value,
+            utc_now(),
+            settings.session_lifetimes(),
+            transport=token.transport,
         )
     if found is None:
         return problem(UNAUTHENTICATED, headers=no_session_headers(settings))

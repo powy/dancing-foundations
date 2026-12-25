@@ -121,6 +121,9 @@ export function sessionCookieOf(response: Response | undefined): string | undefi
   return line?.split(";")[0];
 }
 
+/** The token inside the `name=value` pair of a session cookie. */
+export const tokenOf = (cookie: string): string => cookie.slice(cookie.indexOf("=") + 1);
+
 export type Account = { email: string; password: string; accountId: string; cookie: string };
 
 /** Sign up through the link in the email, and keep the session the completion starts. */

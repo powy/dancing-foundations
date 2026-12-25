@@ -50,7 +50,7 @@ def credentials_of(headers: Headers, cookie: SessionCookieSettings) -> Credentia
     """The credentials of a request, a header sent several times made one.
 
     HTTP/2 may split the cookie: its parts are joined by `; `. Several `Authorization` headers are
-    ambiguous: joined, they are no token, so none of them is chosen.
+    ambiguous: joined, they make a value no token has the form of, so none of them is chosen.
     """
     separators = {"cookie": "; ", "authorization": ", "}
     joined = {

@@ -20,6 +20,7 @@ import {
   signInAgain,
   signUpAccount,
   tokenInMail,
+  tokenOf,
   waitForMail,
   withSession,
 } from "../src/account.js";
@@ -34,8 +35,6 @@ import { plainFetch } from "../src/http.js";
 // `contract/conformance.env`: a session lives 30 seconds from its last use, which with the update interval of
 // `CASE-SESSION-002` is 30 seconds from its creation, and 60 in all.
 const SESSION_IDLE_SECONDS = 30;
-
-const tokenOf = (cookie: string): string => cookie.slice(cookie.indexOf("=") + 1);
 
 async function readAccount(cookie: string | undefined) {
   return accountGet({ headers: cookie === undefined ? {} : { Cookie: cookie } });

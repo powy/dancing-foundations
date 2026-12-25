@@ -156,8 +156,9 @@ class Settings(BaseSettings):
     session_cookie_secure: Annotated[bool, BeforeValidator(strict_boolean)] = True
     session_absolute_lifetime_seconds: PositiveInt = DEFAULT_ABSOLUTE_LIFETIME_SECONDS
     session_idle_lifetime_seconds: PositiveInt = DEFAULT_IDLE_LIFETIME_SECONDS
-    # Whether a client that is not a browser can sign in and receive its session's token in the
-    # answer. Off, the bearer routes answer 404 (ADR-0107).
+    # Whether a client that is not a browser can sign in, receive its session's token in the answer
+    # and send it in the `Authorization` header. Off, the bearer routes answer 404 and the tokens
+    # already issued are refused (ADR-0107).
     bearer_sessions_enabled: Annotated[bool, BeforeValidator(strict_boolean)] = False
     # How recent a sign-in or a re-authentication must be for a sensitive change (ADR-0070).
     reauthentication_max_age_seconds: PositiveInt = DEFAULT_REAUTHENTICATION_MAX_AGE_SECONDS

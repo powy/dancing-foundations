@@ -1,8 +1,14 @@
-import { authSignInBearer } from "@app/api-client";
+import { authSignInBearer, itemsCreate, itemsGet, organizationCreate } from "@app/api-client";
 import { describe, expect, it } from "vitest";
-import { type Account, PHRASE, proofHeaders, signUpAccount } from "../src/account.js";
+import {
+  type Account,
+  PHRASE,
+  proofHeaders,
+  signUpAccount,
+  sleep,
+  tokenOf,
+} from "../src/account.js";
 import { openApiDocument } from "../src/contract.js";
-import { plainFetch } from "../src/http.js";
 import { call, proofFor, providerProcess, secondProcess } from "../src/instances.js";
 import { applicationAddress } from "../src/wrapper.js";
 
@@ -17,7 +23,6 @@ const SIGN_INS = ["auth_sign_in", "auth_sign_in_bearer"];
 type Headers = { [name: string]: string };
 
 const bearer = (token: string): Headers => ({ Authorization: `Bearer ${token}` });
-const tokenOf = (cookie: string): string => cookie.slice(cookie.indexOf("=") + 1);
 const asCookie = (token: string): Headers => ({ Cookie: `__Host-session=${token}` });
 
 async function bearerToken(account: Account): Promise<string> {
@@ -30,15 +35,18 @@ async function bearerToken(account: Account): Promise<string> {
 }
 
 const readAccount = (headers: Headers): Promise<Response> =>
-  plainFetch("/api/account", { headers });
+  call(applicationAddress(), "/api/account", { headers });
 
 const statusOf = async (headers: Headers): Promise<number> => (await readAccount(headers)).status;
 
 const post = (path: string, headers: Headers): Promise<Response> =>
-  plainFetch(path, { method: "POST", headers: { ...proofHeaders(), ...headers } });
+  call(applicationAddress(), path, {
+    method: "POST",
+    headers: { ...proofHeaders(), ...headers },
+  });
 
 const signInByCookieRoute = (account: Account, headers: Headers): Promise<Response> =>
-  plainFetch("/api/auth/sign-in", {
+  call(applicationAddress(), "/api/auth/sign-in", {
     method: "POST",
     headers: { ...proofHeaders(), ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({ email: account.email, password: PHRASE }),
@@ -88,11 +96,32 @@ describe("a request with a bearer token", () => {
       // Past the session and the checks before routing; what the route then says is its own.
       expect(answer.status, operation.operationId).not.toBe(401);
       expect(answer.status, operation.operationId).toBeLessThan(500);
-      const text = await answer.text();
-      expect(text, operation.operationId).not.toContain('"code":"csrf_failed"');
-      expect(text, operation.operationId).not.toContain('"code":"bad_request"');
+      if (answer.status >= 400) {
+        const { code } = await answer.json();
+        expect(code, operation.operationId).toEqual(expect.any(String));
+        expect(["csrf_failed", "bad_request"], operation.operationId).not.toContain(code);
+      }
     }
     expect(await statusOf(bearer(token))).toBe(401);
+  });
+
+  it("CONF-MOBILE-005: it writes and reads in the organization of its account", async () => {
+    const account = await signUpAccount();
+    const headers = { ...proofHeaders(), ...bearer(await bearerToken(account)) };
+
+    const organization = await organizationCreate({ body: { name: "Acme" }, headers });
+    expect(organization.response?.status).toBe(201);
+    const inOrganization = { organization_id: organization.data?.id ?? "" };
+    const created = await itemsCreate({ path: inOrganization, body: { title: "Chair" }, headers });
+    expect(created.response?.status).toBe(201);
+    expect(created.data).toMatchObject({ title: "Chair", created_by: account.accountId });
+    const read = await itemsGet({
+      path: { ...inOrganization, item_id: created.data?.id ?? "" },
+      headers,
+    });
+
+    expect(read.response?.status).toBe(200);
+    expect(read.data).toEqual(created.data);
   });
 
   it("CONF-MOBILE-006: every route that needs a session refuses an unknown token and names the scheme", async () => {
@@ -115,7 +144,7 @@ describe("a request with a bearer token", () => {
     const expired = await bearerToken(account);
     expect((await post("/api/auth/sign-out", bearer(ended))).status).toBe(204);
     expect(await statusOf(bearer(expired))).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, (SESSION_IDLE_SECONDS + 2) * 1000));
+    await sleep((SESSION_IDLE_SECONDS + 2) * 1000);
 
     const refusals: Headers[] = [
       {},
@@ -186,6 +215,19 @@ describe("a request with a bearer token", () => {
     expect(await statusOf(bearer(token))).toBe(200);
     expect(off.status).toBe(401);
     expect(off.headers.get("www-authenticate")).toBeNull();
+  });
+
+  it("CONF-MOBILE-009: with bearer sessions off, a sign-out still ends the session of its token", async () => {
+    const token = await bearerToken(await signUpAccount());
+    expect(await statusOf(bearer(token))).toBe(200);
+
+    const off = await call(secondProcess(), "/api/auth/sign-out", {
+      method: "POST",
+      headers: { ...proofFor(secondProcess()), ...bearer(token) },
+    });
+
+    expect(off.status).toBe(204);
+    expect(await statusOf(bearer(token))).toBe(401);
   });
 
   it("CONF-MOBILE-010: a sign-out ends the session of the token and no other", async () => {

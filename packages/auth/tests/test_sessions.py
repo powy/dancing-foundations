@@ -8,7 +8,7 @@ from foundation_auth.sessions import (
     LAST_SEEN_INTERVAL,
     PRODUCTION_COOKIE_NAME,
     BearerAndCookie,
-    BearerSession,
+    BearerCredentials,
     CookieSession,
     SessionActive,
     SessionCookieSettings,
@@ -190,7 +190,7 @@ def test_a_bearer_header_without_the_session_cookie_is_the_bearer_transport(
 ) -> None:
     headers = {"cookie": "theme=dark", "authorization": authorization}
 
-    assert resolve_credentials(headers, PRODUCTION) == BearerSession("abc")
+    assert resolve_credentials(headers, PRODUCTION) == BearerCredentials("abc")
 
 
 @pytest.mark.req("CASE-SESSION-005")
@@ -198,7 +198,9 @@ def test_a_bearer_header_without_the_session_cookie_is_the_bearer_transport(
     "authorization", ["", "Bearer", "Bearer ", "Basic abc", "abc", "Bearerabc"]
 )
 def test_an_authorization_header_with_no_bearer_token_holds_none(authorization: str) -> None:
-    assert resolve_credentials({"authorization": authorization}, PRODUCTION) == BearerSession(None)
+    credentials = resolve_credentials({"authorization": authorization}, PRODUCTION)
+
+    assert credentials == BearerCredentials(None)
 
 
 @pytest.mark.req("CASE-SESSION-005")

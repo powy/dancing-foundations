@@ -6,18 +6,22 @@ dependency that asks for a recent proof of identity (ADR-0070), for the same rea
 are raised, since a dependency cannot return a value to the route (ADR-0091).
 """
 
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import assert_never
 
 from fastapi import Request
 from foundation_auth.reauthentication import CurrentSession, find_current_session
 from foundation_auth.sessions import (
     BEARER_TRANSPORT,
     COOKIE_TRANSPORT,
-    BearerSession,
+    BearerAndCookie,
+    BearerCredentials,
     CookieSession,
-    SessionToken,
+    Transport,
     is_recent,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
 from app.core.config import Settings
@@ -29,25 +33,63 @@ from app.core.unit_of_work import engine_of, unit_of_work
 NO_STORE = {"Cache-Control": "no-store"}
 
 
-def session_token_of(request: Request, settings: Settings) -> SessionToken | None:
-    """The token the request carries, by its cookie or its `Authorization` header (ADR-0107).
+@dataclass(frozen=True)
+class SessionToken:
+    """The token a request carries (`None`: none), with the transport it came by.
+
+    The two go together to the database: a token stands for a session only on the transport the
+    session was opened for (ADR-0107).
+    """
+
+    value: str | None = field(repr=False)
+    transport: Transport
+
+
+def presented_token_of(request: Request, settings: Settings) -> SessionToken:
+    """The token the request carries, whether or not bearer sessions are on.
+
+    For the sign-out alone, which ends a session and opens nothing; every other reader takes
+    `session_token_of`.
+    """
+    credentials = credentials_of(request.headers, settings.session_cookie())
+    match credentials:
+        case CookieSession(token=value):
+            return SessionToken(value, COOKIE_TRANSPORT)
+        case BearerCredentials(token=value):
+            return SessionToken(value, BEARER_TRANSPORT)
+        case BearerAndCookie():  # refused before routing (`core/session_guard.py`)
+            return SessionToken(None, COOKIE_TRANSPORT)
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
+def session_token_of(request: Request, settings: Settings) -> SessionToken:
+    """The token that can stand for a session, by cookie or `Authorization` header (ADR-0107).
 
     A bearer token is read only while bearer sessions are on: turning them off refuses the tokens
-    already issued. A request with both never gets here (`core/session_guard.py`).
+    already issued.
     """
-    match credentials_of(request.headers, settings.session_cookie()):
-        case CookieSession(token=str(value)):
-            return SessionToken(value, COOKIE_TRANSPORT)
-        case BearerSession(token=str(value)) if settings.bearer_sessions_enabled:
-            return SessionToken(value, BEARER_TRANSPORT)
-        case _:
-            return None
+    token = presented_token_of(request, settings)
+    if token.transport == BEARER_TRANSPORT and not settings.bearer_sessions_enabled:
+        return SessionToken(None, BEARER_TRANSPORT)
+    return token
 
 
-def cookie_session_token_of(request: Request, settings: Settings) -> SessionToken | None:
+def cookie_session_token_of(request: Request, settings: Settings) -> str | None:
     """The token of the session cookie alone: the one a sign-in that sets a new cookie replaces."""
     token = session_token_of(request, settings)
-    return token if token is not None and token.transport == COOKIE_TRANSPORT else None
+    return token.value if token.transport == COOKIE_TRANSPORT else None
+
+
+async def find_session_of(
+    request: Request, session: AsyncSession, now: datetime
+) -> CurrentSession | None:
+    """The usable session of the request, read in the caller's transaction."""
+    settings: Settings = request.app.state.settings
+    token = session_token_of(request, settings)
+    return await find_current_session(
+        session, token.value, now, settings.session_lifetimes(), transport=token.transport
+    )
 
 
 def no_session_headers(settings: Settings) -> dict[str, str]:
@@ -64,9 +106,7 @@ async def require_session(request: Request) -> CurrentSession:
     """The usable session of the request, or the `401` that says there is none."""
     settings: Settings = request.app.state.settings
     async with unit_of_work(engine_of(request)) as session:
-        current = await find_current_session(
-            session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
-        )
+        current = await find_session_of(request, session, utc_now())
     if current is None:
         raise ProblemError(UNAUTHENTICATED, headers=no_session_headers(settings))
     return current
