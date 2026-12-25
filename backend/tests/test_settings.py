@@ -1,8 +1,11 @@
 """The settings are typed, read from `APP_*` variables and immutable (ADR-0047)."""
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
+from app import check_configuration
 from app.core.config import Environment, Settings, load_settings
 
 
@@ -108,6 +111,36 @@ def test_an_idle_lifetime_above_the_absolute_one_stops_the_start_naming_both_set
     assert getattr(equal, idle) == 60
     assert f"APP_{idle.upper()}" in str(refused.value)
     assert f"APP_{absolute.upper()}" in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("values", "named"),
+    [
+        (
+            {"APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS": "31536001"},
+            "APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS, APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS",
+        ),
+        # The message of this one also holds the pattern `APP_STORAGE_S3_*`, which is no setting.
+        ({"APP_STORAGE_S3_REGION": "eu-west-3"}, "APP_STORAGE_S3_BUCKET"),
+    ],
+)
+def test_the_configuration_check_names_the_settings_that_contradict_each_other(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    values: dict[str, str],
+    named: str,
+) -> None:
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(SystemExit) as stopped:
+        check_configuration.main(["--json"])
+
+    assert stopped.value.code == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": False,
+        "error": f"the settings are invalid: {named}",
+    }
 
 
 @pytest.mark.req("CASE-SESSION-003")

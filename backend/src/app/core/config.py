@@ -52,6 +52,7 @@ from app.core.flags import FLAGS, resolve_enabled_flags
 from app.core.pagination import DEFAULT_PAGE_SIZE
 
 MIN_RATE_LIMIT_SECRET_LENGTH = 16
+SETTING_NAME = re.compile(r"[A-Z][A-Z0-9_]*[A-Z0-9]")
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 
 
@@ -638,5 +639,19 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
 
 
 def invalid_setting_names(error: ValidationError) -> list[str]:
-    """The names of the settings that were refused, never their values or the error's text."""
-    return sorted({str(problem["loc"][0]) for problem in error.errors() if problem["loc"]})
+    """The names of the settings that were refused, never their values or the error's text.
+
+    Settings that contradict each other are refused together, so the error is on none of them: the
+    names are the settings its message holds.
+    """
+    known = {
+        str(field.validation_alias or f"APP_{name.upper()}")
+        for name, field in Settings.model_fields.items()
+    }
+    names: set[str] = set()
+    for problem in error.errors():
+        if problem["loc"]:
+            names.add(str(problem["loc"][0]))
+        else:
+            names |= known.intersection(SETTING_NAME.findall(problem["msg"]))
+    return sorted(names)
