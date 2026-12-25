@@ -236,8 +236,9 @@ class Settings(BaseSettings):
     # refusals are counted, so a member's own requests are never limited.
     rate_limit_organization_refusal_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
     rate_limit_organization_refusal_max: Annotated[int, Field(ge=1, le=10000)] = 30
-    # The sign-in of an operator (BKO-R8): five passwords, and five codes, in 15 minutes. A
-    # deployment can only make both stricter; the client address is the looser limit.
+    # The attempts of an operator (BKO-R8, BKO-D47): five passwords, five codes at the sign-in and
+    # five fresh proofs in 15 minutes. A deployment can only make them stricter; the client address
+    # is the looser limit.
     rate_limit_operator_window_seconds: Annotated[int, Field(ge=900, le=86400)] = 900
     rate_limit_operator_attempt_max: Annotated[int, Field(ge=3, le=5)] = 5
     rate_limit_operator_address_max: Annotated[int, Field(ge=5, le=10000)] = 30
