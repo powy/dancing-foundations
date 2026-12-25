@@ -10,6 +10,9 @@ gates, both blocking (CTR-R35):
 
 What neither sees still fails, such as the order of an enumeration in a header: the accepted
 differences are those the normalization removes, and no other (CTR-D27).
+
+The operations the backend declares in its gap file are first left out of both documents, until
+their end date (CTR-R36).
 """
 
 import json
@@ -18,10 +21,13 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from repo_checks import api_client, contract
+from repo_checks.conformance_gaps import RefusedGapsError, declared_gaps
 from repo_checks.openapi_normalization import normalized_text
+from repo_checks.openapi_operations import without_operations
 from repo_checks.text_difference import shown_difference
 
 # It takes a fraction of a second; a hung tool must fail the check, not hold the job.
@@ -48,8 +54,13 @@ def comparisons_for(backend: str) -> tuple[Comparison, ...]:
     )
 
 
-def comparison_problems(root: Path, comparison: Comparison) -> list[str]:
-    """Return what stops the two documents from being the same contract; empty when they are."""
+def comparison_problems(
+    root: Path, comparison: Comparison, declared_operations: frozenset[str] = frozenset()
+) -> list[str]:
+    """Return what stops the two documents from being the same contract; empty when they are.
+
+    The operations declared as gaps are left out of both.
+    """
     paths = (comparison.committed, comparison.generated)
     missing = [f"missing: {path}" for path in paths if not (root / path).is_file()]
     if missing:
@@ -62,7 +73,11 @@ def comparison_problems(root: Path, comparison: Comparison) -> list[str]:
     ]
     if other_versions:
         return other_versions
-    return _differences(root, comparison, normalized_text(committed), normalized_text(generated))
+    committed_text, generated_text = (
+        normalized_text(without_operations(document, declared_operations))
+        for document in (committed, generated)
+    )
+    return _differences(root, comparison, committed_text, generated_text)
 
 
 def _differences(
@@ -137,15 +152,20 @@ def _one_way_report(base: Path, revision: Path) -> str:
     return compared.stdout
 
 
-def main(arguments: list[str]) -> int:
+def main(arguments: list[str], today: date) -> int:
     if len(arguments) != 1:
         sys.stderr.write("usage: python -m repo_checks.contract_comparison <backend>\n")
         return 2
     root = Path.cwd()
+    try:
+        gaps = declared_gaps(root, arguments[0], today)
+    except RefusedGapsError as refusal:
+        sys.stderr.write(f"{refusal}\n")
+        return 1
     problems = [
         f"{comparison.generated}: {problem}"
         for comparison in comparisons_for(arguments[0])
-        for problem in comparison_problems(root, comparison)
+        for problem in comparison_problems(root, comparison, gaps.operations)
     ]
     for problem in problems:
         sys.stderr.write(f"{problem}\n")
@@ -153,4 +173,5 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # The one read of the clock: a gap holds until its end date.
+    sys.exit(main(sys.argv[1:], datetime.now(UTC).date()))  # noqa: TID251
