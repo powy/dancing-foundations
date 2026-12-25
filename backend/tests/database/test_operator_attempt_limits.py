@@ -1,10 +1,10 @@
-# ruff: noqa: S608 - the SQL of these tests is built from constants of this file
 """The limits on the attempts of an operator's sign-in, on a real database (BKO-R8, ADR-0085).
 
 What a request shows is checked by the conformance suite (`CONF-OPS-013` to `CONF-OPS-015`); here,
 what only the database, the clock or the work done shows.
 """
 
+import time
 from collections.abc import Iterator
 
 import httpx
@@ -14,6 +14,7 @@ from database_access import owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from foundation_auth.passwords import PasswordCheck, PasswordHashing
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_operator_sign_in import (
     ADDRESS,
     FACTOR,
@@ -31,12 +32,25 @@ from test_operator_sign_in import (
 from app.backoffice import create_backoffice_app
 from app.core.config import Settings
 from app.main import create_app
+from app.platform.operators.sign_in import OperatorPassword, find_credential
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 LIMITED = (429, "too_many_requests")
 UNAVAILABLE = (503, "service_unavailable")
 WRONG_CODE = recovery("AAAA-AAAA-AAAA-AAAA-AAAA-AAAA")
+
+
+@pytest.fixture(autouse=True)
+def window_with_time_left(cloned_database: ClonedDatabase) -> None:
+    """Wait for the next window when the current one is about to end: a test that counts must not
+    straddle two. The windows are cut from the database's clock."""
+    ((left,),) = owner_query(
+        cloned_database, "SELECT 900 - extract(epoch FROM clock_timestamp()) % 900"
+    )
+    seconds = float(str(left))
+    if seconds < 15:
+        time.sleep(seconds + 0.5)
 
 
 @pytest.fixture
@@ -168,23 +182,30 @@ def test_the_public_sign_in_and_the_operators_share_no_counter(
 
 @pytest.mark.req("CASE-OPS-017")
 @pytest.mark.req("BKO-R8")
-def test_a_password_is_counted_before_it_is_checked(
+def test_a_password_is_counted_before_the_operator_is_read_and_it_is_checked(
     api: TestClient,
     cloned_database: ClonedDatabase,
     operator: Enrolled,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    at_read: list[list[int]] = []
     committed: list[list[int]] = []
     check = PasswordHashing.check
+
+    async def observed_read(session: AsyncSession, address: str) -> OperatorPassword | None:
+        at_read.append([total for _, total in counters(cloned_database)])
+        return await find_credential(session, address)
 
     async def observed(self: PasswordHashing, password: str, stored_hash: str) -> PasswordCheck:
         committed.append([total for _, total in counters(cloned_database)])
         return await check(self, password, stored_hash)
 
+    monkeypatch.setattr("app.platform.operators.sign_in_routes.find_credential", observed_read)
     monkeypatch.setattr(PasswordHashing, "check", observed)
 
     give_password(api)
 
+    assert at_read == [[1, 1]]
     assert committed == [[1, 1]]
 
 

@@ -97,8 +97,9 @@ describe("the limits on an operator's attempts", () => {
       await startInFreshWindow(WINDOW_SECONDS);
       const pending = cookieSetBy(await givePassword(other.email), PENDING);
       const [code = ""] = other.recoveryCodes;
-      const next = Number(authenticatorCode(other.secret)) + 1;
-      const wrongCode = String(next % 1_000_000).padStart(6, "0");
+      const nearby = [-1, 0, 1, 2].map((steps) => authenticatorCode(other.secret, steps));
+      const candidates = ["000000", "111111", "222222", "333333", "444444"];
+      const wrongCode = candidates.find((candidate) => !nearby.includes(candidate)) ?? "";
 
       for (const [factor, wrong] of [
         ["recovery_code", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"],
@@ -123,8 +124,8 @@ describe("the limits on an operator's attempts", () => {
   it(
     "CONF-OPS-015: counts the public sign-in and the operators' apart, whichever comes first",
     async () => {
-      // Its end is also the end of a window of the public sign-in, which is shorter.
-      await startInFreshWindow(WINDOW_SECONDS);
+      // One wait for both: each end of the operators' window is also one of the public sign-in's,
+      // which is shorter.
       await startInFreshWindow();
       const reachPublicLimit = async (email: string): Promise<void> => {
         for (let attempt = 1; attempt <= PUBLIC_LIMIT; attempt++) {
