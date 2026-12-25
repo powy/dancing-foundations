@@ -388,6 +388,11 @@ jobs:
       - name: Check that the schema snapshot is fresh
         run: mise run check:schema
 
+      # The gate every other backend's migrations must pass (CTR-R35): it is seen accepting the
+      # contract schema built by another tool, and refusing planted differences.
+      - name: Test the comparison of a backend's schema with the contract
+        run: mise run test:schema-compare
+
       # A clone that fails shows in the server's log, not in pytest's output (ADR-0031).
       - name: Collect the log of the test database server
         if: ${{ always() }}

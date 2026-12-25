@@ -141,13 +141,15 @@ OIDC_PROVIDER_FOLDER = "infra/oidc/"
 CONTRACT_PATHS = ("contract/", "conformance/")
 CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"}
 # The schema snapshot is produced by migrating a database of the test server: a change to it, to what
-# it leaves out, or to the code that makes it also runs the `database` job, where `check:schema` is
-# (CTR-R17).
+# it leaves out, or to the code that makes it or compares a backend's schema with it also runs the
+# `database` job, where `check:schema` and `test:schema-compare` are (CTR-R17, CTR-R35).
 SCHEMA_SNAPSHOT_PATHS = (
     "contract/schema.sql",
     "contract/schema-exclusions/",
     "scripts/src/repo_checks/schema_snapshot.py",
     "scripts/tests/test_schema_snapshot.py",
+    "scripts/src/repo_checks/schema_comparison.py",
+    "scripts/tests/test_schema_comparison.py",
 )
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
