@@ -9,20 +9,21 @@ The normalization is pure: statements are the objects of the dump, sorted; comme
 statements and session settings are removed; so are the objects private to the backend, named in
 `contract/schema-exclusions/<backend>.txt`. Nothing else may be excluded: the file is read in
 review, and `exclusion_problems` refuses a name that is neither the migration tool's bookkeeping
-nor the job engine's.
+nor the job engine's. What depends on the backend is in a `BackendSchema`; `schema_comparison`
+uses the same steps on another backend's migrations.
 """
 
 import re
 import secrets
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
 SNAPSHOT = Path("contract/schema.sql")
-EXCLUSIONS = Path("contract/schema-exclusions/fastapi.txt")
 ENV_EXAMPLE = Path(".env.example")
 # Migrations, a dump and a copy of an empty database take seconds; a hung tool must fail.
 TIMEOUT_SECONDS = 180
@@ -36,10 +37,36 @@ DUMP_END = re.compile(r"^--\n-- PostgreSQL database dump complete\n--\n", re.MUL
 OWNER_STATEMENT = re.compile(r"^ALTER .* OWNER TO .*;\n", re.MULTILINE)
 # `pg_dump` 18 guards `psql` with a random token that changes at every run.
 RESTRICT_LINE = re.compile(r"^\\(?:un)?restrict .*\n", re.MULTILINE)
-# The kinds of object each entry of an exclusion file may name (CTR-R18).
 MIGRATION_URL_VARIABLE = "APP_MIGRATION_DATABASE_URL"
-BOOKKEEPING_TABLE = "alembic_version"
-JOB_ENGINE_WORD = "procrastinate"
+
+
+@dataclass(frozen=True)
+class BackendSchema:
+    """How a backend migrates a database, and which objects it may keep out of the contract.
+
+    The two commands run from the root of the repository, on the database that `POSTGRES_PORT`,
+    `POSTGRES_DB` and `APP_MIGRATION_DATABASE_URL` name. They call the migration tool itself, never
+    a `mise` task: `mise` would set these variables again, to the development database.
+    """
+
+    exclusions: Path
+    # The two kinds of object an exclusion file may name (CTR-R18): these tables, and what has
+    # the job engine's word in its name.
+    bookkeeping_tables: tuple[str, ...]
+    job_engine_word: str
+    # Apply every migration of every series; undo them all.
+    upgrade: tuple[str, ...]
+    downgrade: tuple[str, ...]
+
+
+ALEMBIC = ("uv", "run", "--locked", "--directory", "backend", "alembic")
+FASTAPI = BackendSchema(
+    exclusions=Path("contract/schema-exclusions/fastapi.txt"),
+    bookkeeping_tables=("alembic_version",),
+    job_engine_word="procrastinate",
+    upgrade=(*ALEMBIC, "upgrade", "heads"),
+    downgrade=(*ALEMBIC, "downgrade", "base"),
+)
 
 
 @dataclass(frozen=True)
@@ -54,13 +81,13 @@ def parse_exclusions(text: str) -> tuple[str, ...]:
     return tuple(line for line in lines if line and not line.startswith("#"))
 
 
-def exclusion_problems(names: tuple[str, ...]) -> list[str]:
+def exclusion_problems(names: tuple[str, ...], backend: BackendSchema) -> list[str]:
     """Name each entry that is not the migration tool's bookkeeping or the job engine's, and
     each duplicate or misplaced entry (the file is sorted, so a review reads it at a glance)."""
     problems = [
-        f"{name}: neither Alembic's bookkeeping table nor an object of Procrastinate"
+        f"{name}: neither a bookkeeping table of the migrations nor an object of the job engine"
         for name in names
-        if name != BOOKKEEPING_TABLE and JOB_ENGINE_WORD not in name
+        if name not in backend.bookkeeping_tables and backend.job_engine_word not in name
     ]
     if len(set(names)) != len(names):
         problems.append("a name is listed twice")
@@ -113,15 +140,16 @@ def unused_exclusions(dump: str, excluded: frozenset[str]) -> list[str]:
     return sorted(excluded - named)
 
 
-def leaked_private_objects(snapshot: str) -> list[str]:
+def leaked_private_objects(snapshot: str, backend: BackendSchema) -> list[str]:
     """Name what a snapshot still holds of the bookkeeping or the job engine: a missing entry."""
-    return [word for word in (BOOKKEEPING_TABLE, JOB_ENGINE_WORD) if word in snapshot.lower()]
+    private_words = (*backend.bookkeeping_tables, backend.job_engine_word)
+    return [word for word in private_words if word in snapshot.lower()]
 
 
-def snapshot_from_dump(dump: str, exclusions_text: str) -> str:
+def snapshot_from_dump(dump: str, exclusions_text: str, backend: BackendSchema) -> str:
     """Normalize a dump with an exclusion file; refuse an entry that is wrong or unused."""
     names = parse_exclusions(exclusions_text)
-    problems = exclusion_problems(names)
+    problems = exclusion_problems(names, backend)
     excluded = frozenset(names)
     problems += [
         f"{name}: names no object of the database" for name in unused_exclusions(dump, excluded)
@@ -129,7 +157,7 @@ def snapshot_from_dump(dump: str, exclusions_text: str) -> str:
     snapshot = normalize(dump, excluded)
     problems += [
         f"the snapshot still holds objects of '{word}': list them in the exclusion file"
-        for word in leaked_private_objects(snapshot)
+        for word in leaked_private_objects(snapshot, backend)
     ]
     if problems:
         raise ValueError("\n".join(problems))
@@ -209,13 +237,14 @@ def _psql(server: DatabaseServer, root: Path, statement: str) -> None:
     )
 
 
-def dump_of_migrated_database(
+@contextmanager
+def throwaway_database(
     root: Path, server: DatabaseServer, environment: Mapping[str, str]
-) -> str:
-    """Migrate a throwaway copy of the empty test database as the owner; return its schema dump.
+) -> Iterator[dict[str, str]]:
+    """Copy the empty test database; give the environment that names the copy to a migration tool.
 
-    The copy is made from the test server's empty database, which carries the roles' rights on
-    the schema (ADR-0081). It is dropped whatever happens.
+    The test server's empty database carries the roles' rights on the schema (ADR-0081). The copy
+    is dropped whatever happens.
     """
     name = f"snapshot_{secrets.token_hex(4)}"
     _psql(
@@ -227,42 +256,54 @@ def dump_of_migrated_database(
         # Under `mise run` the migration URL is already set, to the development database; outside
         # it, `mise.toml` builds it from these two variables. Both are set, so either way the
         # migration reaches the copy and never the development database.
-        migrating = {
+        yield {
             **environment,
             "POSTGRES_PORT": server.port,
             "POSTGRES_DB": name,
             MIGRATION_URL_VARIABLE: owner_url(server, name),
         }
-        _run(
-            ["uv", "run", "--locked", "--directory", "backend", "alembic", "upgrade", "heads"],
-            root,
-            migrating,
-        )
-        return _run(
-            [
-                "docker",
-                "compose",
-                "exec",
-                "-T",
-                "postgres-test",
-                "pg_dump",
-                "-U",
-                server.superuser,
-                "--schema-only",
-                name,
-            ],  # fmt: skip
-            root,
-        )
     finally:
         _psql(server, root, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
+def run_migrations(root: Path, command: tuple[str, ...], migrating: Mapping[str, str]) -> None:
+    """Run a backend's migration command on the database `migrating` names."""
+    _run(list(command), root, migrating)
+
+
+def schema_dump(root: Path, server: DatabaseServer, migrating: Mapping[str, str]) -> str:
+    """Dump the schema of the database `migrating` names, with the server's own `pg_dump`."""
+    return _run(
+        [
+            "docker",
+            "compose",
+            "exec",
+            "-T",
+            "postgres-test",
+            "pg_dump",
+            "-U",
+            server.superuser,
+            "--schema-only",
+            migrating["POSTGRES_DB"],
+        ],  # fmt: skip
+        root,
+    )
+
+
+def local_test_server(root: Path, environment: Mapping[str, str]) -> DatabaseServer:
+    """The test server of this checkout: `.env.example`'s values, unless the environment has others."""
+    defaults = read_environment_defaults((root / ENV_EXAMPLE).read_text(encoding="utf-8"))
+    return database_server_from({**defaults, **environment})
+
+
 def produce(root: Path, environment: Mapping[str, str]) -> str:
     """Return the snapshot the reference backend's migrations produce."""
-    defaults = read_environment_defaults((root / ENV_EXAMPLE).read_text(encoding="utf-8"))
-    server = database_server_from({**defaults, **environment})
-    dump = dump_of_migrated_database(root, server, environment)
-    return snapshot_from_dump(dump, (root / EXCLUSIONS).read_text(encoding="utf-8"))
+    server = local_test_server(root, environment)
+    with throwaway_database(root, server, environment) as migrating:
+        run_migrations(root, FASTAPI.upgrade, migrating)
+        dump = schema_dump(root, server, migrating)
+    exclusions_text = (root / FASTAPI.exclusions).read_text(encoding="utf-8")
+    return snapshot_from_dump(dump, exclusions_text, FASTAPI)
 
 
 def check(root: Path, environment: Mapping[str, str]) -> list[str]:
