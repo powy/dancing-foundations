@@ -6,19 +6,25 @@ sessions are moved in the database, since the defaults are counted in days.
 
 import re
 from datetime import datetime, timedelta
+from typing import Any
 
 import pytest
 from database_access import owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
-from foundation_auth.email_change import EmailChangedEmail, EmailChangeEmail
+from foundation_auth.email_change import (
+    EmailChangedEmail,
+    EmailChangeEmail,
+    EmailChangeOutcome,
+    complete_email_change,
+)
 from foundation_auth.tokens import hash_token
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_bearer_sign_in import api_with, bearer_sign_in
 from test_sign_in import PASSPHRASE, cookie_value, create_account, new_address, sign_in
 
 from app.core.clock import utc_now
-from app.platform.accounts import auth_emails
+from app.platform.accounts import auth_emails, email_change_routes
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -254,3 +260,58 @@ def test_an_email_change_that_fails_at_its_last_step_ends_no_session(
 
         assert api.get(ACCOUNT, headers=other).json()["email"] == address
         assert status_of(api, current) == 200
+
+
+@pytest.mark.req("CASE-MOBILE-005")
+def test_a_refused_email_change_records_no_use_of_the_session(
+    cloned_database: ClonedDatabase,
+) -> None:
+    address, wanted = new_address(), new_address()
+    create_account(cloned_database, address)
+    recorded = (
+        "SELECT s.last_seen_at, a.last_active_at, a.inactivity_warned_at"
+        " FROM sessions s JOIN accounts a ON a.id = s.account_id"
+    )
+
+    with api_with(cloned_database, bearer_sessions_enabled=True) as api:
+        current = bearer_session(api, address)
+        link = ask_email_change(api, cloned_database, current, wanted)
+        create_account(cloned_database, wanted)
+        # Its next use is due to be recorded.
+        age_sessions(cloned_database, last_seen="3 days", expires_in="1 day")
+        owner_query(
+            cloned_database,
+            "UPDATE accounts SET last_active_at = now() - interval '3 days',"
+            " inactivity_warned_at = now() - interval '1 day'",
+        )
+        before = owner_query(cloned_database, recorded)
+
+        taken = api.post(COMPLETE, json={"token": link}, headers=current)
+        unknown = api.post(COMPLETE, json={"token": "A" * 43}, headers=current)
+
+    assert (taken.status_code, unknown.status_code) == (409, 400)
+    assert owner_query(cloned_database, recorded) == before
+
+
+@pytest.mark.req("CASE-MOBILE-005")
+def test_a_bearer_session_ended_while_the_change_is_confirmed_ends_no_other(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address, wanted = new_address(), new_address()
+    create_account(cloned_database, address)
+
+    async def complete_after_a_sign_out(*arguments: Any) -> EmailChangeOutcome:
+        owner_query(cloned_database, "DELETE FROM sessions WHERE client_name = 'signed out'")
+        return await complete_email_change(*arguments)
+
+    monkeypatch.setattr(email_change_routes, "complete_email_change", complete_after_a_sign_out)
+    with api_with(cloned_database, bearer_sessions_enabled=True) as api:
+        other = bearer_session(api, address)
+        signed_in = bearer_sign_in(api, address, client_name="signed out").json()
+        current = {"Authorization": f"Bearer {signed_in['token']}"}
+        link = ask_email_change(api, cloned_database, current, wanted)
+
+        response = api.post(COMPLETE, json={"token": link}, headers=current)
+
+        assert response.status_code == 204
+        assert api.get(ACCOUNT, headers=other).json()["email"] == wanted

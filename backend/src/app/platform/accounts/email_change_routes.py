@@ -16,6 +16,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request, Response
 from foundation_auth.email_change import (
+    ConfirmingBearer,
     EmailChangeAsked,
     EmailChangeCompletion,
     EmailChanged,
@@ -25,13 +26,14 @@ from foundation_auth.email_change import (
 )
 from foundation_auth.emails import normalize_email
 from foundation_auth.reauthentication import CurrentSession
+from foundation_auth.sessions import BEARER_TRANSPORT
 from foundation_auth.sign_up import AddressTaken, LinkNotUsable
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import find_bearer_session_of
+from app.core.current_session import session_token_of
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
@@ -86,6 +88,14 @@ def _email_context(settings: Settings, public_url: str) -> EmailContext:
         application=settings.application_name,
         link_lifetime_seconds=settings.email_change_link_lifetime_seconds,
     )
+
+
+def _confirming_bearer(request: Request, settings: Settings) -> ConfirmingBearer | None:
+    """The bearer token of the request, or `None` for a cookie, for no token, or while they are off."""
+    token = session_token_of(request, settings)
+    if token.value is None or token.transport != BEARER_TRANSPORT:
+        return None
+    return ConfirmingBearer(token.value, settings.session_lifetimes(BEARER_TRANSPORT))
 
 
 @router.post(
@@ -149,7 +159,6 @@ async def complete(body: EmailChangeCompleteRequest, request: Request) -> Respon
     language = body.language or settings.enabled_locales[0]
     if language not in settings.enabled_locales:
         return refuse_fields(invalid_field("language", FIELD_INVALID_CHOICE.code))
-    bearer_session = await find_bearer_session_of(request)
     outcome: EmailChangeOutcome = LinkNotUsable()
     # One block: every write together. Only a completed change commits.
     async with unit_of_work(engine_of(request)) as session:
@@ -160,7 +169,7 @@ async def complete(body: EmailChangeCompleteRequest, request: Request) -> Respon
                 token_value=body.token,
                 language=language,
                 request_id=current_request_id.get(),
-                bearer_session=bearer_session,
+                bearer=_confirming_bearer(request, settings),
             ),
             utc_now(),
         )
