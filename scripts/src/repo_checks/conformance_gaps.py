@@ -19,6 +19,8 @@ from typing import Literal
 type GapKind = Literal["case", "operation", "table"]
 
 GAP_KINDS: tuple[GapKind, ...] = ("case", "operation", "table")
+REFERENCE_BACKEND = "fastapi"
+BACKEND_FOLDER_PREFIX = "backend-"
 ENTRY_KEYS = frozenset({*GAP_KINDS, "reason", "expires"})
 
 
@@ -49,9 +51,14 @@ class RefusedGapsError(ValueError):
         self.problems = tuple(problems)
 
 
+def backend_folder(backend: str) -> Path:
+    """The folder of a backend beside the reference, relative to the repository."""
+    return Path(f"{BACKEND_FOLDER_PREFIX}{backend}")
+
+
 def gaps_file(backend: str) -> Path:
     """Where a backend declares its gaps, relative to the repository."""
-    return Path(f"backend-{backend}") / "conformance-gaps.toml"
+    return backend_folder(backend) / "conformance-gaps.toml"
 
 
 def parse_gaps(text: str) -> tuple[Gap, ...]:
@@ -82,8 +89,7 @@ def _parsed_entry(entry: dict[str, object]) -> Gap | list[str]:
     """Return the gap an entry declares, or everything that is wrong with it."""
     problems = [f"unknown key: {key}" for key in entry if key not in ENTRY_KEYS]
     named = [(kind, _text(entry[kind])) for kind in GAP_KINDS if kind in entry]
-    kind, name = named[0] if len(named) == 1 else (GAP_KINDS[0], "")
-    if not name:
+    if len(named) != 1 or not named[0][1]:
         problems.append(f"name one of {', '.join(GAP_KINDS)}")
     reason = _text(entry.get("reason"))
     if not reason:
@@ -92,7 +98,10 @@ def _parsed_entry(entry: dict[str, object]) -> Gap | list[str]:
     # A TOML date and time is read as a `datetime`, which is a `date` too.
     if not isinstance(expires, date) or isinstance(expires, datetime):
         return [*problems, "add expires = YYYY-MM-DD, a date and not a text"]
-    return problems or Gap(kind=kind, name=name, reason=reason, expires=expires)
+    if problems:
+        return problems
+    [(kind, name)] = named
+    return Gap(kind=kind, name=name, reason=reason, expires=expires)
 
 
 def _text(value: object) -> str:
@@ -104,6 +113,8 @@ def read_gaps(root: Path, backend: str) -> tuple[Gap, ...]:
     path = root / gaps_file(backend)
     if not path.is_file():
         return ()
+    if backend == REFERENCE_BACKEND:
+        raise RefusedGapsError([f"{gaps_file(backend)}: the reference backend declares no gap"])
     try:
         return parse_gaps(path.read_text(encoding="utf-8"))
     except RefusedGapsError as refusal:

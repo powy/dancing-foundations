@@ -2,7 +2,8 @@
 
 An operation a backend declares as a gap is left out of both documents before they are compared.
 What only that operation used goes with it, as a backend that has not built it has no schema for
-it either (ADR-0155, rule 11).
+it either (ADR-0155, rule 11). A security scheme is the exception: `security` names it without a
+reference, so it stays. The contract has none.
 """
 
 from collections.abc import Iterator, Mapping
@@ -10,6 +11,21 @@ from collections.abc import Iterator, Mapping
 from repo_checks.openapi_normalization import Json
 
 COMPONENT_REFERENCE = "#/components/"
+# What a path item may hold beside `parameters` and the like (OpenAPI 3.1).
+HTTP_METHODS = frozenset({"delete", "get", "head", "options", "patch", "post", "put", "trace"})
+
+
+def operation_identifiers(document: Mapping[str, Json]) -> frozenset[str]:
+    """Return the identifier of every operation of the document."""
+    paths = document.get("paths")
+    path_items = paths.values() if isinstance(paths, Mapping) else ()
+    return frozenset(
+        str(operation["operationId"])
+        for item in path_items
+        if isinstance(item, Mapping)
+        for method, operation in item.items()
+        if method in HTTP_METHODS and isinstance(operation, Mapping) and "operationId" in operation
+    )
 
 
 def without_operations(
@@ -55,9 +71,8 @@ def _without(path_item: Json, operations: frozenset[str]) -> Json:
 
 
 def _has_operation(path_item: Json) -> bool:
-    return isinstance(path_item, Mapping) and any(
-        isinstance(value, Mapping) and "operationId" in value for value in path_item.values()
-    )
+    # By method and not by identifier: an operation with no identifier must reach the comparison.
+    return isinstance(path_item, Mapping) and not HTTP_METHODS.isdisjoint(path_item)
 
 
 def _without_orphans(kind: str, named: Json, orphans: frozenset[str]) -> Json:

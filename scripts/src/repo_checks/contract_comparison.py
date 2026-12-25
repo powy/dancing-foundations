@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from repo_checks import api_client, contract
-from repo_checks.conformance_gaps import RefusedGapsError, declared_gaps
+from repo_checks.conformance_gaps import RefusedGapsError, backend_folder, declared_gaps
 from repo_checks.openapi_normalization import normalized_text
 from repo_checks.openapi_operations import without_operations
 from repo_checks.text_difference import shown_difference
@@ -48,7 +48,7 @@ def comparisons_for(backend: str) -> tuple[Comparison, ...]:
     return tuple(
         Comparison(
             committed=document.path,
-            generated=Path(f"backend-{backend}") / f"{document.path.stem}.generated.json",
+            generated=backend_folder(backend) / f"{document.path.stem}.generated.json",
         )
         for document in contract.DOCUMENTS
     )

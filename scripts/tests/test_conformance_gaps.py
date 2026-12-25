@@ -77,6 +77,14 @@ def test_a_backend_with_no_gap_file_declares_nothing(tmp_path: Path) -> None:
 
 
 @pytest.mark.req("CTR-R36")
+def test_the_reference_cannot_declare_a_gap(tmp_path: Path) -> None:
+    write_gaps(tmp_path, "fastapi", GAPS)
+
+    with pytest.raises(RefusedGapsError, match=r"backend-fastapi/conformance-gaps\.toml"):
+        declared_gaps(tmp_path, "fastapi", TODAY)
+
+
+@pytest.mark.req("CTR-R36")
 def test_a_gap_fails_from_its_end_date_on(tmp_path: Path) -> None:
     # The date is the first day the gap no longer holds, as for a security exception (ADR-0078).
     write_gaps(tmp_path, "nest", GAPS)

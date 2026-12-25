@@ -94,3 +94,54 @@ def test_nothing_declared_leaves_the_schema_as_it_is() -> None:
 
     assert without_tables(whole, frozenset()) == whole
     assert without_tables(whole, frozenset({"accounts"})) == whole
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_function_of_the_same_name_with_other_arguments_stays() -> None:
+    overload = """\
+CREATE FUNCTION public.purge_files(label text) RETURNS integer
+    LANGUAGE sql
+    AS $$ SELECT 1 $$;
+
+GRANT ALL ON FUNCTION public.purge_files(label text) TO app_user;"""
+
+    assert without_tables(schema(FILES, overload), frozenset({"files"})) == schema(overload)
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_sequence_goes_with_the_table_that_owns_it() -> None:
+    def sequence_of(table: str) -> str:
+        return f"""\
+ALTER SEQUENCE public.{table}_number_seq OWNED BY public.{table}.number;
+
+CREATE SEQUENCE public.{table}_number_seq
+    START WITH 1;
+
+GRANT USAGE ON SEQUENCE public.{table}_number_seq TO app_user;"""
+
+    whole = schema(FILES, sequence_of("files"), KEPT, sequence_of("items"))
+
+    assert without_tables(whole, frozenset({"files"})) == schema(KEPT, sequence_of("items"))
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_comment_after_a_statement_left_out_stays() -> None:
+    comment = "COMMENT ON TABLE public.items IS 'What a person keeps';"
+
+    assert without_tables(schema(FILES, comment), frozenset({"files"})) == schema(comment)
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_function_run_by_a_constraint_trigger_of_another_table_stays() -> None:
+    declared = (
+        "CREATE TRIGGER files_check AFTER INSERT ON public.files"
+        " FOR EACH ROW EXECUTE FUNCTION public.check_owner();"
+    )
+    kept = """\
+CREATE CONSTRAINT TRIGGER items_check AFTER INSERT ON public.items FOR EACH ROW EXECUTE FUNCTION public.check_owner();
+
+CREATE FUNCTION public.check_owner() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$ BEGIN RETURN NEW; END $$;"""
+
+    assert without_tables(schema(declared, kept), frozenset({"files"})) == schema(kept)

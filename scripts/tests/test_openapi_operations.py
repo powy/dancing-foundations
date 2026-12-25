@@ -65,6 +65,17 @@ def test_a_path_goes_with_its_last_operation() -> None:
 
 
 @pytest.mark.req("CTR-R36")
+def test_an_operation_with_no_identifier_keeps_its_path() -> None:
+    document = copy.deepcopy(DOCUMENT)
+    document["paths"]["/shapes"]["post"] = {"responses": {"204": {}}}
+
+    left: Any = without_operations(document, frozenset({"shapes_get"}))
+
+    # It is an undeclared difference: it must still reach the comparison.
+    assert left["paths"]["/shapes"] == {"post": {"responses": {"204": {}}}}
+
+
+@pytest.mark.req("CTR-R36")
 def test_a_component_named_by_a_discriminator_goes_too() -> None:
     left: Any = without_operations(DOCUMENT, frozenset({"shapes_get"}))
 

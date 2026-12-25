@@ -32,8 +32,8 @@ expires = 2027-06-01
 | Check of the backend | What a gap leaves out |
 | --- | --- |
 | `mise run contract-compare -- <name>` | A declared operation, in both API documents, with the components only it uses |
-| `mise run schema-compare -- <name>` | A declared table, in both schemas, with its constraints, indexes, triggers and rights, the foreign keys of other tables that refer to it, and the functions that name it or that only its triggers run |
-| `BACKEND=<name> mise run conformance` | The tests of a declared `CONF-` case, shown as skipped. A case that goes through every operation of the document is declared too while an operation is missing |
+| `mise run schema-compare -- <name>` | A declared table, in both schemas, with its constraints, indexes, triggers and rights, the foreign keys of other tables that refer to it, the sequences it owns, and the functions that name it or that only its triggers run |
+| `BACKEND=<name> mise run conformance` | The tests of a declared `CONF-` case, shown as skipped. A case that goes through every operation of the document is declared too while an operation is missing, and then proves nothing of the routes already built: `CONF-ORG-001`, which checks that a request with no session is refused, is one |
 | `python -m repo_checks.behavior_cases coverage --backend <name> <junit.xml>…` | A declared `CASE-` case, which needs no passing test |
 
 Anything else that differs fails, as before.

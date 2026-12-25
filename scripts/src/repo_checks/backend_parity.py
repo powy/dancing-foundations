@@ -9,7 +9,6 @@ too, which never waits for another backend. The checks of the backend itself fai
 """
 
 import json
-import re
 import sys
 from collections import Counter
 from collections.abc import Mapping
@@ -17,6 +16,7 @@ from pathlib import Path
 
 from repo_checks import behavior_cases, contract
 from repo_checks.conformance_gaps import (
+    BACKEND_FOLDER_PREFIX,
     GAP_KINDS,
     Gap,
     GapKind,
@@ -24,13 +24,13 @@ from repo_checks.conformance_gaps import (
     gaps_file,
     read_gaps,
 )
+from repo_checks.openapi_operations import operation_identifiers
 from repo_checks.schema_snapshot import SNAPSHOT
-from repo_checks.schema_tables import CREATED_TABLE
+from repo_checks.schema_tables import table_names
 
 PAGE = Path("docs/backends.md")
 START_MARKER = "<!-- The parity table, written by `mise run generate:parity`: do not edit. -->"
 END_MARKER = "<!-- End of the parity table. -->"
-BACKEND_FOLDER_PREFIX = "backend-"
 
 
 def names_of_the_contract(root: Path) -> Mapping[GapKind, frozenset[str]]:
@@ -43,14 +43,8 @@ def names_of_the_contract(root: Path) -> Mapping[GapKind, frozenset[str]]:
     schema = (root / SNAPSHOT).read_text(encoding="utf-8")
     return {
         "case": frozenset(entry.identifier for entry in behavior_cases.entries(cases)),
-        "operation": frozenset(
-            operation["operationId"]
-            for document in documents
-            for path_item in document["paths"].values()
-            for operation in path_item.values()
-            if "operationId" in operation
-        ),
-        "table": frozenset(re.findall(CREATED_TABLE, schema)),
+        "operation": frozenset().union(*map(operation_identifiers, documents)),
+        "table": table_names(schema),
     }
 
 
