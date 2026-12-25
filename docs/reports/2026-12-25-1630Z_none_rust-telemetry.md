@@ -50,6 +50,7 @@ What deserves the most attention: `crates/core/src/logs.rs`, which decides what 
 - To verify on GitHub: the jobs `lint (rust)` and `test (rust)` run and pass.
 
 ## Verification
+The fast check passed; only this section was edited after it. Its last line: "ci-check: every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)". It does not run the Rust tasks.
 By hand on the final code, all passed: `mise run lint:rust`, `mise run test:rust` (117 tests) and `mise run scan:dependencies`, on a machine where a wrapper around zig stood in for `cc`.
 Red tests: 27 of 105 failed before the code existed. The arbiter asked for five changes to the tests, made as written.
 Deliberate faults: eight, each failed the test meant for it (an exporter without an endpoint, a fixed sampler, a fixed log level, a panic line without identifiers, no panic on the span, an unknown method in the name of a span, the SDK's limits of durations, no traces sent).
