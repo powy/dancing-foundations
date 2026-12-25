@@ -6,10 +6,10 @@ against a hash, the stored one or the dummy one made at start. The password is c
 units of work, with no transaction open (rule 4). `POST /api/auth/sign-out` ends the session of the
 request on the server and clears the cookie.
 
-The bearer sign-in (`bearer_sign_in_routes.py`) shares `sign_in_with_password`.
-
 Both are checked for CSRF like every request that changes state, by the guard that runs before
 routing (`core/session_guard.py`).
+
+The bearer sign-in (`bearer_sign_in_routes.py`) shares `sign_in_with_password`.
 """
 
 import datetime as dt

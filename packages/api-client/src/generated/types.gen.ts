@@ -2214,6 +2214,10 @@ export type AuthSignInBearerErrors = {
      */
     401: UnauthenticatedProblem;
     /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
      * Validation failed
      */
     422: ValidationFailedProblem;

@@ -10,7 +10,7 @@ A session cookie the request carried is left alone: this answer could not clear 
 
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, Response
+from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
 from foundation_auth.session_store import BearerClient
 from foundation_auth.sign_in import OpenSession
@@ -19,8 +19,14 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.core.clock import format_instant
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
+from app.core.problem_codes import (
+    NOT_FOUND,
+    SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
+    UNAUTHENTICATED,
+)
 from app.core.problem_openapi import problem_responses
+from app.core.problems import ProblemError
 from app.platform.accounts.sign_in_routes import NO_STORE, SignInRequest, sign_in_with_password
 
 
@@ -28,7 +34,7 @@ def require_bearer_sessions(request: Request) -> None:
     """`404` while bearer sessions are off, as for a route that does not exist."""
     settings: Settings = request.app.state.settings
     if not settings.bearer_sessions_enabled:
-        raise HTTPException(status_code=404)
+        raise ProblemError(NOT_FOUND)
 
 
 router = api_router(dependencies=[Depends(require_bearer_sessions)])
@@ -67,7 +73,7 @@ class BearerSession(BaseModel):
     "/api/auth/sign-in/bearer",
     operation_id="auth_sign_in_bearer",
     response_model=BearerSession,
-    responses=problem_responses(UNAUTHENTICATED, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
+    responses=problem_responses(UNAUTHENTICATED, NOT_FOUND, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
 )
 async def sign_in_bearer(body: BearerSignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
