@@ -7,7 +7,7 @@
 - **Feature flag:** none
 
 ## Context
-A second backend needs one switch that says which backend the common commands act on (CTR-R34, ADR-0123). `BACKEND`, `fastapi` by default, is read by `mise.toml`: setup, migrate, seed, the development servers and the image build now run the task that carries the backend's suffix, such as `migrate:fastapi`, and `dev`, `e2e` and `conformance` follow through them. A backend that is not in the repository is refused by name; no other one runs in its place. A project that keeps one backend deletes the others, so the checks of the whole repository, the dependency scan and the CI plan leave FastAPI's part out once `backend/` is gone. With the default, every task runs what it ran before.
+A second backend needs one switch that says which backend the common commands act on (CTR-R34, ADR-0123). `BACKEND`, `fastapi` by default, is read by `mise.toml`: setup, migrate, seed, the development servers and the image build now run the task that carries the backend's suffix, such as `migrate:fastapi`, and `dev`, `e2e` and `conformance` follow through them. A backend that is not in the repository is refused by name; no other one runs in its place. A project that keeps one backend deletes the others, so the checks of the whole repository, the dependency scan and the CI plan leave FastAPI's part out once `backend/` is gone. With the default, every task runs what it ran before. The conformance cases that count sign-in attempts now stay inside one rate-limit window: they failed when a window ended between two attempts.
 
 ## Decisions made during the work
 - To confirm: the Compose files do not read `BACKEND`, although CTR-R34 and ADR-0123 (rule 5) say they do.
@@ -19,6 +19,8 @@ A second backend needs one switch that says which backend the common commands ac
 - To confirm: the checks that compare a file with FastAPI's code (the API document, the problem codes, the release flags) are left out with `backend/`.
   The kept backend needs its own, in its `lint:<backend>` task. Alternative: none works until another backend exists.
 - To confirm: three tests of `scripts/` that read FastAPI's files are skipped, not failed, when that backend is absent. The registry of problem codes, which belongs to no backend, keeps a check of its own.
+- To confirm: the cases of CONF-AUTH-013 are corrected here, although they do not concern `BACKEND`.
+  They now wait for a fresh window, as the cases across two processes did; what they expect does not change. Alternative: a pull request of its own.
 
 ## What was tried
 The wrappers first used mise's `{ task = "migrate:…" }` form. It drops the arguments, so `mise run migrate -- --sql`, which prints the SQL, would have migrated the development database. They now call `mise run "migrate:$BACKEND" --`, which passes them on.
@@ -26,8 +28,10 @@ The wrappers first used mise's `{ task = "migrate:…" }` form. It drops the arg
 ## Findings
 Without `backend/`, the deletion pull request lists the deleted files as changed, so the CI plan asked for jobs that could only fail; `ci_plan.py` now looks at which folders exist.
 mise reads `*` in a task's name as a pattern, so `BACKEND` is reduced to the characters of a name.
+The two cases of CONF-AUTH-013 failed now and then, whatever the backend: a sign-in window is fixed and ends on the minute, so attempts made on both sides of that instant are counted from one again, and the fourth is answered 401 instead of 429.
 
 ## Open points
+- The workflows set no `BACKEND`, so CI acts on `fastapi`. A project that keeps another backend must set it there, or change the default in `mise.toml`; the steps that keep one backend are to say so.
 - The end-to-end stack still runs `alembic` and a Python health check directly, so an image of another backend cannot start in it yet.
 - `mise run test:image` builds the chosen backend's image, then runs tests written for FastAPI's image; they are to be split when a second image exists.
 - The tests of `scripts/` tolerate a deleted `backend/`, not the deletion of its Dockerfile and `:fastapi` tasks: `test_image.py` and `test_backend_tasks.py` need them. This belongs to the same steps as the next point.
