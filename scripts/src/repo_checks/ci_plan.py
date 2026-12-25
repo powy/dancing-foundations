@@ -257,19 +257,21 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     return ALL_JOBS
 
 
-def main(arguments: list[str], changed_paths_text: str) -> int:
+def main(arguments: list[str], changed_paths_text: str, repository_root: Path) -> int:
     """Append `jobs=<JSON list>` to the output file GitHub gives the step.
 
     `arguments` holds that file's path; `changed_paths_text` holds the changed paths as
-    `git diff --name-only -z` prints them, each ended by a NUL character.
+    `git diff --name-only -z` prints them, each ended by a NUL character. `repository_root` is
+    the checkout, whose folders say which backends are there.
     """
     changed_paths = [path for path in changed_paths_text.split("\0") if path]
     if not changed_paths:
         # A pull request always changes a path: an empty list means the list was not made.
         sys.stderr.write("ci plan: no changed path was given, so no job can be planned.\n")
         return 1
-    # The workflow runs this from the root of the checkout.
-    present_folders = {folder for folder in JOBS_OF_ONE_BACKEND if Path(folder).is_dir()}
+    present_folders = {
+        folder for folder in JOBS_OF_ONE_BACKEND if (repository_root / folder).is_dir()
+    }
     jobs = sorted(
         jobs_without_absent_backends(jobs_for_changed_paths(changed_paths), present_folders)
     )
@@ -282,4 +284,4 @@ def main(arguments: list[str], changed_paths_text: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], sys.stdin.read()))
+    sys.exit(main(sys.argv[1:], sys.stdin.read(), Path.cwd()))

@@ -166,7 +166,7 @@ def test_the_build_labels_the_image_then_removes_only_the_unnamed_ones_of_the_pr
 
     assert "--label dancing.build=true" in mise["tasks"]["build:image:fastapi"]["run"]
     # Then the removal, whichever backend's image was built (CTR-R34).
-    assert set(commands[0]) == {"task"}
+    assert commands[0] == 'mise run "build:image:$BACKEND"'
     assert commands[1] == "docker image prune --force --filter label=dancing.build=true"
 
 

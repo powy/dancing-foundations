@@ -228,7 +228,7 @@ def test_the_dependency_scan_reads_every_lockfile_of_the_repository(
 
     named = {word.removeprefix("--lockfile=") for word in command.split() if "--lockfile" in word}
     # The task leaves these two out once a project has deleted the FastAPI backend (CTR-R34).
-    if not (repository_root / "backend").is_dir():
+    if not (repository_root / "backend/pyproject.toml").is_file():
         named -= {"backend/uv.lock", "packages/auth/uv.lock"}
 
     assert lockfiles

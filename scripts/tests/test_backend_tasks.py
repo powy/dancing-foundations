@@ -9,8 +9,8 @@ import re
 import shlex
 import shutil
 import tomllib
-from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 from temporary_repository import TemporaryRepository
@@ -21,9 +21,9 @@ ENVIRONMENTS_FILE = "environments.txt"
 # It writes down its call, and what the application reads of the environment in development (without
 # it, the application assumes production); then it fails for FastAPI's calls when a test asks for it.
 RECORDING_TOOL = """#!/bin/sh
-echo "{tool} $*" >> {folder}/calls.txt
+echo "{tool} $*" >> {folder}/{calls_file}
 echo "$APP_ENVIRONMENT $APP_SESSION_COOKIE_NAME $APP_SESSION_COOKIE_SECURE: $*" \\
-  >> {folder}/environments.txt
+  >> {folder}/{environments_file}
 case "$FASTAPI_FAILS $*" in "yes "*"--directory backend"*) exit 1 ;; esac
 """
 FASTAPI_FOLDERS = ("backend", "packages/auth")
@@ -50,7 +50,6 @@ FASTAPI_CHECKS = {
     ),
     "typecheck": ("--directory backend mypy", "--directory packages/auth mypy"),
     "test:unit": ("--directory backend pytest", "--directory packages/auth pytest"),
-    "scan:dependencies": ("--lockfile=backend/uv.lock", "--lockfile=packages/auth/uv.lock"),
 }
 VARIABLES_OF_THE_TASKS = (
     "BACKEND",
@@ -60,7 +59,11 @@ VARIABLES_OF_THE_TASKS = (
     "APP_SESSION_COOKIE_SECURE",
 )
 
-type MakeCheckout = Callable[..., TemporaryRepository]
+
+class MakeCheckout(Protocol):
+    def __call__(
+        self, *, backend: str | None = None, extra_tasks: str = ""
+    ) -> TemporaryRepository: ...
 
 
 def calls_of(checkout: TemporaryRepository) -> list[str]:
@@ -86,7 +89,13 @@ def make_checkout(repository_root: Path, tmp_path: Path) -> MakeCheckout:
         for tool in RECORDED_TOOLS:
             script = tools_folder / tool
             script.write_text(
-                RECORDING_TOOL.format(tool=tool, folder=shlex.quote(str(folder))), encoding="utf-8"
+                RECORDING_TOOL.format(
+                    tool=tool,
+                    folder=shlex.quote(str(folder)),
+                    calls_file=CALLS_FILE,
+                    environments_file=ENVIRONMENTS_FILE,
+                ),
+                encoding="utf-8",
             )
             script.chmod(0o755)
         mise = (repository_root / "mise.toml").read_text(encoding="utf-8")
@@ -106,6 +115,7 @@ def make_checkout(repository_root: Path, tmp_path: Path) -> MakeCheckout:
         checkout.write("mise.toml", mise + extra_tasks)
         for backend_folder in FASTAPI_FOLDERS:
             checkout.write(f"{backend_folder}/uv.lock", "")
+            checkout.write(f"{backend_folder}/pyproject.toml", "")
         return checkout
 
     return make
@@ -179,45 +189,109 @@ def test_a_backend_that_is_not_there_is_refused_and_no_other_takes_its_place(
 
 
 @pytest.mark.req("CTR-R34")
-def test_the_setting_is_read_from_the_environment_file(
-    make_checkout: MakeCheckout, repository_root: Path
+@pytest.mark.parametrize("task", ["migrate", "seed", "dev:api", "dev:worker"])
+def test_the_arguments_of_a_task_reach_the_command_of_the_backend(
+    make_checkout: MakeCheckout, task: str
 ) -> None:
+    # Lost, `mise run migrate -- --sql` would migrate instead of printing the SQL.
+    checkout = make_checkout()
+
+    checkout.succeed("mise", "run", task, "--", "--sql")
+
+    [call] = [call for call in calls_of(checkout) if call.startswith(FASTAPI_CALLS[task])]
+    assert call.endswith("--sql")
+
+
+@pytest.mark.req("CTR-R34")
+def test_seeding_migrates_once(make_checkout: MakeCheckout) -> None:
+    checkout = make_checkout()
+
+    checkout.succeed("mise", "run", "seed")
+
+    assert calls_of(checkout).count(FASTAPI_CALLS["migrate"]) == 1
+
+
+@pytest.mark.req("CTR-R34")
+@pytest.mark.parametrize("value", ["*", "fast*", "nest; docker x"])
+def test_a_value_that_is_no_backend_name_matches_no_task(
+    make_checkout: MakeCheckout, value: str
+) -> None:
+    # mise reads `*` in a task's name as a pattern: `migrate:*` would migrate with every backend.
+    checkout = make_checkout(backend=value)
+
+    outcome = checkout.run("mise", "run", "migrate")
+
+    assert outcome.exit_code != 0, outcome.output
+    assert calls_of(checkout) == []
+
+
+@pytest.mark.req("CTR-R34")
+def test_the_setting_is_read_from_the_environment_file(make_checkout: MakeCheckout) -> None:
     checkout = make_checkout(extra_tasks='\n[tasks."migrate:nest"]\nrun = "docker nest"\n')
     checkout.write(".env", "BACKEND=nest\n")
 
     checkout.succeed("mise", "run", "migrate")
 
     assert "docker nest" in calls_of(checkout)
+
+
+@pytest.mark.req("CTR-R34")
+def test_the_environment_file_wins_over_the_command_line(
+    make_checkout: MakeCheckout, repository_root: Path
+) -> None:
+    # As for every value of `.env`; the example file says so, and names the default.
+    checkout = make_checkout(backend="nest")
+    checkout.write(".env", "BACKEND=fastapi\n")
+
+    checkout.succeed("mise", "run", "migrate")
+
+    assert FASTAPI_CALLS["migrate"] in calls_of(checkout)
     example = (repository_root / ".env.example").read_text(encoding="utf-8").splitlines()
     assert "BACKEND=fastapi" in example
 
 
+def calls_without_fastapi(checkout: TemporaryRepository, task: str) -> list[str]:
+    """Delete the FastAPI backend, run the task again and return the calls it then makes."""
+    (checkout.folder / CALLS_FILE).unlink()
+    for backend_folder in FASTAPI_FOLDERS:
+        shutil.rmtree(checkout.folder / backend_folder)
+    # Git leaves the ignored files of a deleted folder on a machine: they are not a backend.
+    (checkout.folder / "backend" / ".venv").mkdir(parents=True)
+    checkout.succeed("mise", "run", task)
+    return calls_of(checkout)
+
+
 @pytest.mark.req("CTR-R34")
 @pytest.mark.parametrize("task", FASTAPI_CHECKS)
-def test_a_check_of_the_whole_repository_leaves_out_a_removed_backend(
+def test_a_check_of_the_whole_repository_leaves_out_only_the_removed_backend(
     make_checkout: MakeCheckout, task: str
 ) -> None:
     checkout = make_checkout()
     checkout.succeed("mise", "run", task)
     calls_with_the_backend = calls_of(checkout)
-    (checkout.folder / CALLS_FILE).unlink()
-    for backend_folder in FASTAPI_FOLDERS:
-        shutil.rmtree(checkout.folder / backend_folder)
 
-    checkout.succeed("mise", "run", task)
+    calls = calls_without_fastapi(checkout, task)
 
-    calls = calls_of(checkout)
     for check in FASTAPI_CHECKS[task]:
         assert any(check in call for call in calls_with_the_backend), check
-    assert calls, "the task ran nothing at all"
-    assert [call for call in calls if READS_FASTAPI.search(call)] == []
-    # What concerns the rest of the repository still runs; the scan is one call, cut shorter.
-    if task != "scan:dependencies":
-        rest = [call for call in calls_with_the_backend if not READS_FASTAPI.search(call)]
-        assert sorted(calls) == sorted(rest)
-    else:
-        assert "--lockfile=scripts/uv.lock" in calls[0]
-        assert "--lockfile=pnpm-lock.yaml" in calls[0]
+    rest = [call for call in calls_with_the_backend if not READS_FASTAPI.search(call)]
+    assert rest, "the task ran nothing but the backend's checks"
+    assert sorted(calls) == sorted(rest)
+
+
+@pytest.mark.req("CTR-R34")
+def test_the_dependency_scan_leaves_out_only_the_lockfiles_of_the_removed_backend(
+    make_checkout: MakeCheckout,
+) -> None:
+    checkout = make_checkout()
+    checkout.succeed("mise", "run", "scan:dependencies")
+    [scan_with_the_backend] = calls_of(checkout)
+
+    [scan] = calls_without_fastapi(checkout, "scan:dependencies")
+
+    removed = {"--lockfile=backend/uv.lock", "--lockfile=packages/auth/uv.lock"}
+    assert removed <= set(scan_with_the_backend.split())
+    assert scan.split() == [word for word in scan_with_the_backend.split() if word not in removed]
 
 
 @pytest.mark.req("CTR-R34")
