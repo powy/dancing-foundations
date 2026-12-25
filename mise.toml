@@ -375,7 +375,7 @@ run = "uv run --locked --directory scripts pytest -m image"
 # The scanner asks osv.dev and deps.dev, so this task needs the network.
 [tasks."scan:dependencies"]
 description = "Scan the lockfiles for known vulnerabilities and refused licenses"
-run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense,Unicode-3.0 --lockfile=scripts/uv.lock --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock --lockfile=pnpm-lock.yaml --lockfile=backend-rust/Cargo.lock"
+run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense,Unicode-3.0,Zlib --lockfile=scripts/uv.lock --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock --lockfile=pnpm-lock.yaml --lockfile=backend-rust/Cargo.lock"
 
 # The development database and Mailpit. `--wait` returns once each service is healthy.
 [tasks."services:dev"]
