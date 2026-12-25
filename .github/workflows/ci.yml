@@ -505,7 +505,8 @@ jobs:
       - name: Lint the Rust backend and check its dependencies
         run: mise run lint:rust
 
-  # The tests of the Rust backend, those of its boundaries and of its lint rules included.
+  # The tests of the Rust backend, those of its boundaries and of its lint rules included. The task
+  # starts the test services first: readiness is tested against a real database.
   test-rust:
     name: test (rust)
     needs: changes

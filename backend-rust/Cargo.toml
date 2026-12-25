@@ -3,7 +3,7 @@
 # `tests/boundaries.rs` refuses a crate placed elsewhere, or that depends on a level it may not.
 [workspace]
 resolver = "3"
-members = ["crates/core", "tests"]
+members = ["crates/app", "crates/core", "tests"]
 
 [workspace.package]
 version = "0.0.0"
@@ -15,8 +15,10 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1.0"
+app-core = { path = "crates/core" }
 # Only what is used: no form, no WebSocket, no HTTP/2, which stays between the proxy and the client.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+clap = { version = "4.6", features = ["derive"] }
 secrecy = "0.10.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -26,6 +28,7 @@ serde_urlencoded = "0.7.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots"] }
 tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["catch-panic"] }
 tracing = "0.1.45"
 url = "2.5"
 uuid = { version = "1.29", features = ["serde", "v4", "v7"] }
