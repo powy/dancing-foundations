@@ -4,7 +4,6 @@ What a request shows is checked by the conformance suite (`CONF-OPS-013` to `CON
 what only the database, the clock or the work done shows.
 """
 
-import time
 from collections.abc import Iterator
 
 import httpx
@@ -22,11 +21,14 @@ from test_operator_sign_in import (
     WRONG_PASSPHRASE,
     Enrolled,
     add_enrolled_operator,
+    codes_left,
+    end_windows,
     give_password,
     post,
     recovery,
     refusal,
     settings_for,
+    wait_for_time_in_window,
 )
 
 from app.backoffice import create_backoffice_app
@@ -43,14 +45,7 @@ WRONG_CODE = recovery("AAAA-AAAA-AAAA-AAAA-AAAA-AAAA")
 
 @pytest.fixture(autouse=True)
 def window_with_time_left(cloned_database: ClonedDatabase) -> None:
-    """Wait for the next window when the current one is about to end: a test that counts must not
-    straddle two. The windows are cut from the database's clock."""
-    ((left,),) = owner_query(
-        cloned_database, "SELECT 900 - extract(epoch FROM clock_timestamp()) % 900"
-    )
-    seconds = float(str(left))
-    if seconds < 15:
-        time.sleep(seconds + 0.5)
+    wait_for_time_in_window(cloned_database)
 
 
 @pytest.fixture
@@ -86,15 +81,6 @@ def client_with(database: ClonedDatabase, **changes: object) -> TestClient:
 def counters(database: ClonedDatabase) -> list[tuple[str, int]]:
     rows = owner_query(database, "SELECT key, count FROM rate_limit_counters ORDER BY key")
     return [(str(key), int(str(total))) for key, total in rows]
-
-
-def end_windows(database: ClonedDatabase) -> None:
-    """Move every counter one window back, as if 15 minutes had passed."""
-    owner_query(
-        database,
-        "UPDATE rate_limit_counters SET window_start = window_start - interval '15 minutes',"
-        " window_end = window_end - interval '15 minutes'",
-    )
 
 
 def wrong_passwords(api: TestClient, times: int) -> list[httpx.Response]:
@@ -284,8 +270,4 @@ def test_without_the_limiter_both_steps_refuse_and_do_nothing(
         assert refusal(post(api, FACTOR, right)) == UNAVAILABLE
 
     assert checks == []
-    assert owner_query(
-        cloned_database,
-        "SELECT cardinality(recovery_code_hashes) FROM operator_factors"
-        " WHERE type = 'recovery_codes'",
-    ) == [(10,)]
+    assert codes_left(cloned_database) == 10

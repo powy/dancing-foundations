@@ -5,7 +5,7 @@ application. What a request to the proof's address shows is checked by the confo
 (`CONF-OPS-016` to `CONF-OPS-018`); here, what only the database or the clock shows.
 """
 
-import time
+import datetime as dt
 from collections.abc import Iterator
 from typing import Annotated, cast
 
@@ -16,8 +16,10 @@ from database_access import owner_query
 from database_server import ClonedDatabase
 from fastapi import Depends
 from fastapi.testclient import TestClient
+from foundation_auth.sessions import SessionLifetimes
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_operator_sign_in import (
     FACTOR,
     OPERATOR_ID,
@@ -26,6 +28,8 @@ from test_operator_sign_in import (
     Enrolled,
     add_enrolled_operator,
     both_at_once,
+    codes_left,
+    end_windows,
     give_password,
     post,
     read_session,
@@ -35,13 +39,14 @@ from test_operator_sign_in import (
     sign_in,
     suspend,
     totp,
+    wait_for_time_in_window,
 )
 
 from app.backoffice import create_backoffice_app
 from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.platform.operators.api import require_fresh_proof
-from app.platform.operators.sessions import SignedInOperator
+from app.platform.operators.sessions import SignedInOperator, find_session
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -55,13 +60,7 @@ WRONG_CODE = recovery("AAAA-AAAA-AAAA-AAAA-AAAA-AAAA")
 
 @pytest.fixture(autouse=True)
 def window_with_time_left(cloned_database: ClonedDatabase) -> None:
-    """Wait for the next window of the attempts when the current one is about to end."""
-    ((left,),) = owner_query(
-        cloned_database, "SELECT 900 - extract(epoch FROM clock_timestamp()) % 900"
-    )
-    seconds = float(str(left))
-    if seconds < 15:
-        time.sleep(seconds + 0.5)
+    wait_for_time_in_window(cloned_database)
 
 
 @pytest.fixture
@@ -106,15 +105,6 @@ def sessions(database: ClonedDatabase) -> dict[str, tuple[object, ...]]:
         " FROM operator_sessions",
     )
     return {str(identifier): tuple(values) for identifier, *values in rows}
-
-
-def codes_left(database: ClonedDatabase) -> int:
-    ((left,),) = owner_query(
-        database,
-        "SELECT cardinality(recovery_code_hashes) FROM operator_factors"
-        " WHERE type = 'recovery_codes'",
-    )
-    return int(str(left))
 
 
 @pytest.mark.req("CASE-OPS-019")
@@ -268,6 +258,27 @@ def test_a_session_that_ends_before_the_code_is_checked_uses_no_code_up(
     assert codes_left(cloned_database) == 9
 
 
+@pytest.mark.req("CASE-OPS-020")
+def test_a_session_that_ends_once_it_is_read_uses_no_code_up(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    operator: Enrolled,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def then_ended(
+        session: AsyncSession, token: str | None, lifetimes: SessionLifetimes, now: dt.datetime
+    ) -> SignedInOperator | None:
+        found = await find_session(session, token, lifetimes, now)
+        owner_query(cloned_database, "DELETE FROM operator_sessions")
+        return found
+
+    sign_in(api, recovery(operator.recovery_codes[0]))
+    monkeypatch.setattr("app.platform.operators.fresh_proof.find_session", then_ended)
+
+    assert refusal(post(api, STEP_UP, recovery(operator.recovery_codes[1]))) == SESSION_REQUIRED
+    assert codes_left(cloned_database) == 9
+
+
 @pytest.mark.req("CASE-OPS-021")
 @pytest.mark.req("BKO-R8")
 def test_the_sixth_proof_of_a_window_is_refused_and_uses_no_code_up(
@@ -285,11 +296,7 @@ def test_the_sixth_proof_of_a_window_is_refused_and_uses_no_code_up(
     ]
     assert not [key for key in keys if str(OPERATOR_ID) in key]
 
-    owner_query(
-        cloned_database,
-        "UPDATE rate_limit_counters SET window_start = window_start - interval '15 minutes',"
-        " window_end = window_end - interval '15 minutes'",
-    )
+    end_windows(cloned_database)
     assert post(api, STEP_UP, right).status_code == 200
 
 

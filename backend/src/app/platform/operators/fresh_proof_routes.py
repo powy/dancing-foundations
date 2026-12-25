@@ -69,7 +69,7 @@ async def require_fresh_proof(
         SERVICE_UNAVAILABLE,
     ),
 )
-async def step_up(
+async def give_fresh_proof(
     body: OperatorSecondFactorRequest,
     request: Request,
     signed_in: Annotated[SignedInOperator, Depends(require_operator_session)],
@@ -82,7 +82,7 @@ async def step_up(
     async with unit_of_work(engine_of(request)) as session:
         outcome = await prove_again(
             session,
-            signed_in,
+            signed_in.operator_id,
             token_in(request, operator_session_cookie(settings)),
             SecondFactorProof(body.second_factor, body.code),
             totp_key_of(settings),

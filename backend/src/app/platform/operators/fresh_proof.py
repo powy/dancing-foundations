@@ -5,11 +5,12 @@ moves the instant of the session it is given in, and of no other.
 """
 
 import datetime as dt
+import uuid
 from dataclasses import dataclass, replace
 from typing import Final
 
 from foundation_auth.second_factor import TotpEncryptionKey
-from foundation_auth.sessions import SessionLifetimes
+from foundation_auth.sessions import SessionLifetimes, is_recent
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,12 +32,12 @@ class FreshProofRefused:
 
 
 def proof_is_fresh(proved_at: dt.datetime, now: dt.datetime) -> bool:
-    return now - proved_at < FRESH_PROOF_LIFETIME
+    return is_recent(now, proved_at, FRESH_PROOF_LIFETIME)
 
 
 async def prove_again(  # noqa: PLR0913 - what the proof needs, each on its own
     session: AsyncSession,
-    signed_in: SignedInOperator,
+    operator_id: uuid.UUID,
     session_token: str | None,
     proof: SecondFactorProof,
     key: TotpEncryptionKey,
@@ -45,12 +46,16 @@ async def prove_again(  # noqa: PLR0913 - what the proof needs, each on its own
 ) -> SignedInOperator | SessionEnded | FreshProofRefused:
     """Use the code up and write the instant of the proof on the session, on the caller's
     transaction."""
-    await session.execute(
-        select(Operator.id).where(Operator.id == signed_in.operator_id).with_for_update()
-    )
+    await session.execute(select(Operator.id).where(Operator.id == operator_id).with_for_update())
     # Read again once the lock is held: the attempt was counted since the session was found.
     current = await find_session(session, session_token, lifetimes, now)
     if current is None:
+        return SessionEnded()
+    # A sign-out takes no lock on the operator: this one makes it wait, or finds its work done.
+    held = await session.scalar(
+        select(OperatorSession.id).where(OperatorSession.id == current.session_id).with_for_update()
+    )
+    if held is None:
         return SessionEnded()
     if not await use_second_factor(session, current.operator_id, proof, key, now):
         return FreshProofRefused()

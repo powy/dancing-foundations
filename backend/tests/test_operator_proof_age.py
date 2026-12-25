@@ -17,6 +17,8 @@ NOW = dt.datetime(2026, 12, 25, 12, 0, tzinfo=dt.UTC)
         (dt.timedelta(minutes=5) - dt.timedelta(microseconds=1), True),
         (dt.timedelta(minutes=5), False),
         (dt.timedelta(hours=11), False),
+        # An instant in the future is no proof.
+        (-dt.timedelta(seconds=1), False),
     ],
 )
 def test_a_proof_is_fresh_for_less_than_five_minutes(age: dt.timedelta, *, fresh: bool) -> None:
