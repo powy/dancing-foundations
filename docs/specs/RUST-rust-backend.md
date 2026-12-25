@@ -75,7 +75,7 @@ Structure and tooling
 - RUST-R28: A feature crate cannot depend on another feature crate, `core` on no workspace crate, a platform crate on no feature; a test fails on a manifest that breaks this.
 - RUST-R29: The workspace contains no `unsafe` code; `unwrap`, `expect`, `panic!`, printing macros, direct clock, environment and identifier calls outside `core`, and wildcard arms on outcome enums fail the lint.
 - RUST-R30: Dependencies with a known vulnerability, a license outside ADR-0094's list, a source other than crates.io, or a banned crate fail CI; the image is scanned with its embedded dependency list.
-- RUST-R31: `mise run setup`, `dev`, `test`, `lint`, `e2e` work with `BACKEND=rust` on a clean machine with no tool installed by hand.
+- RUST-R31: `mise run setup`, `dev`, `test`, `lint`, `e2e` work with `BACKEND=rust` on a clean machine with no tool installed by hand, except a C toolchain (RUST-D51).
 
 ## Constraints
 
@@ -105,6 +105,7 @@ Structure and tooling
 | RUST-Q11 | When is the Rust backend built? | After the Nest.js backend, which itself starts once the example feature (`items`) and the mobile session routes (ADR-0107) exist on FastAPI (R13). The contract files and the first conformance cases are made during the base's first steps (spec CTR), not by this spec | Built in parallel, it chases a moving contract and the gaps file grows | | |
 | RUST-Q12 | Does the Rust backend implement the backoffice and mobile session routes? | Yes, as its last slices (S8, S9), as declared gaps until then. For the backoffice the minimum is sign-in, operators, accounts and health; other modules may stay declared gaps, left out of the manifest (R5, ADR-0191) | A project choosing Rust has no backoffice or mobile application | | |
 | RUST-Q13 | Environment variable names: equal across backends? | Yes, the names of `contract/settings.md`: a shared setting never carries a framework word; a setting only one backend reads carries that backend's prefix (R10) | Two `.env.example` files and two deployment guides | | |
+| RUST-Q14 | (from S0b) CodeQL analyzes Rust by compiling and running the `build.rs` scripts of the code and of its dependencies. ADR-0095 (accepted) lets no code of the repository run in the CodeQL job, the one with a write permission. How is Rust analyzed? | Not analyzed until answered. Recommended: a job with a read-only token analyzes Rust and uploads nothing; a second one, which runs no code, sends its results; ADR-0095 is amended | `rust` joins the matrix as it is, and ADR-0095 accepts that build scripts run beside the write permission | | |
 
 ## Decisions
 
@@ -174,7 +175,7 @@ From consolidation (rulings of `RECONCILIATION.md`; each is a default the owner 
 
 From S0b
 
-- RUST-D51 (by: agent, from S0b): A C toolchain on the machine (`cc`) is the one prerequisite of this backend that mise does not install; `setup:rust` stops with the name of the package when it is missing, and GitHub's runner images have it. Why: Rust links with the system's linker, and later crates compile C (mimalloc, the TLS provider). It narrows RUST-R31. Alternative: a linker pinned by mise (zig), a tool no record covers. ADR: none
+- RUST-D51 (by: agent, from S0b): A C toolchain on the machine (`cc`) is the one prerequisite of this backend that mise does not install; `setup:rust` stops with the name of the package when it is missing, and GitHub's runner images have it. Why: Rust links with the system's linker, and later crates compile C (mimalloc, the TLS provider). Alternative: a linker pinned by mise (zig), a tool no record covers. ADR: none
 - RUST-D52 (by: agent, from S0b): The crate in `crates/core` is the package `app-core`. Why: a dependency named `core` hides Rust's own `core` library. ADR: none
 
 ### Each backend decision of the base and its Rust counterpart
@@ -214,7 +215,7 @@ From S0b
 - **Placement:** `backend-rust/` (workspace of ADR-0178, with the crate `auth` inside it), `contract/` at the root (the files of *Contracts*, owned by no backend), `conformance/` beside `e2e/`, the Rust email templates inside `backend-rust/`, `infra/docker/Dockerfile.rust` (ADR-0123).
 - **mise tasks:** `BACKEND` selects the backend for `setup`, `dev`, `dev:api`, `dev:worker`, `migrate`, `seed`, `test`, `lint`, `e2e`, `build:image`, `conformance`, `compare:schema`, `compare:contract` (shared tasks, the same for every backend). This backend's own tasks, named `<task>:<backend>` as for every backend: `test:rust`, `test:unit:rust`, `lint:rust`, `db:revision:rust` (creates an up and down pair), `generate:openapi:rust`; and `sqlx:prepare`. The `typecheck` task is `cargo check` here.
 - **lefthook:** `cargo fmt --check` on commit for staged `.rs` files; Clippy on push (it compiles, so it is too slow for a commit hook).
-- **CI jobs,** selected by path as the others (ADR-0037, ADR-0102's `ci_plan.py`), named `<job> (<backend>)` as for every backend: `lint (rust)` (fmt, Clippy, `sqlx prepare --check`, cargo-deny, metadata test), `test (rust)` (nextest with the test PostgreSQL, case-coverage check), `image (rust)` (build, checks of ADR-0100, Trivy), `contract-compare (rust)` (ADR-0120, ADR-0174; both documents), `schema-compare (rust)` (ADR-0121, ADR-0173) and `conformance (rust)` (ADR-0124) with the Rust image. These run on every pull request that touches `backend-rust/`, `contract/` or `conformance/`, and join the aggregate check. In the merge queue: one smoke journey on the Rust image (sign up, sign in, one item; one operator sign-in). Nightly: the full Playwright suite (web and backoffice) on the Rust image, non-blocking, reported. Squawk, OSV-Scanner, zizmor, Betterleaks and CodeQL cover the new files by configuration.
+- **CI jobs,** selected by path as the others (ADR-0037, ADR-0102's `ci_plan.py`), named `<job> (<backend>)` as for every backend: `lint (rust)` (fmt, Clippy, `sqlx prepare --check`, cargo-deny, metadata test), `test (rust)` (nextest with the test PostgreSQL, case-coverage check), `image (rust)` (build, checks of ADR-0100, Trivy), `contract-compare (rust)` (ADR-0120, ADR-0174; both documents), `schema-compare (rust)` (ADR-0121, ADR-0173) and `conformance (rust)` (ADR-0124) with the Rust image. These run on every pull request that touches `backend-rust/`, `contract/` or `conformance/`, and join the aggregate check. In the merge queue: one smoke journey on the Rust image (sign up, sign in, one item; one operator sign-in). Nightly: the full Playwright suite (web and backoffice) on the Rust image, non-blocking, reported. Squawk, OSV-Scanner, zizmor and Betterleaks cover the new files by configuration; CodeQL waits for RUST-Q14.
 - **The same Playwright tests:** the end-to-end stack takes the image as a parameter; nothing in `e2e/` knows which backend runs. The mobile Maestro flows run on the reference backend only.
 
 ### Honest cost, and when to pick this backend

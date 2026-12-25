@@ -8,7 +8,9 @@ name: CodeQL
 # a merge while an alert is open or the results are missing. So no path filter here: a
 # pull request without results would stay blocked.
 #
-# A new language is added to the matrix; `test_codeql_workflow.py` lists them.
+# A new language is added to the matrix; `test_codeql_workflow.py` lists them. Rust is left out: its
+# analysis compiles and runs the build scripts of the code and of its dependencies, which this job,
+# the one that may write, must not do (ADR-0095; question RUST-Q14 of the Rust spec).
 
 on:
   pull_request:
@@ -40,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, javascript-typescript, python, rust]
+        language: [actions, javascript-typescript, python]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

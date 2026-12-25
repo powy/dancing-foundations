@@ -14,8 +14,8 @@ import pytest
 from workflows import read_workflow
 
 CODEQL_ACTION = re.compile(r"github/codeql-action/(?P<part>init|analyze)@(?P<commit>[0-9a-f]{40})")
-# The languages the repository holds.
-LANGUAGES = {"actions", "javascript-typescript", "python", "rust"}
+# The languages the repository holds, Rust apart: its analysis would run code (RUST-Q14).
+LANGUAGES = {"actions", "javascript-typescript", "python"}
 
 
 @pytest.fixture(scope="module")
