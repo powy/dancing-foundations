@@ -127,8 +127,8 @@ E2E_STACK_JOBS = frozenset({"unit", "conformance"})
 # The mock identity provider's issuers: the services start it for the backend's tests, and the
 # conformance stack mounts the same configuration for its provider cases (CTR-R28).
 OIDC_PROVIDER_FOLDER = "infra/oidc/"
-# The Rust backend, a workspace of its own that no other job reads (ADR-0123, rule 8). Its lockfile
-# is scanned by the security job, which every change runs.
+# The Rust backend, which no job of another backend or of a client reads (ADR-0123, rule 8). Its
+# lockfile is scanned by the security job, which every change runs.
 RUST_FOLDER = "backend-rust/"
 RUST_JOBS = frozenset({"lint-rust", "test-rust"})
 # The contract folder and the conformance suite (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every

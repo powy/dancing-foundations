@@ -414,15 +414,15 @@ run = [
   "cargo fetch --locked",
 ]
 
-# `CARGO_BUILD_WARNINGS` makes every warning an error, Cargo's own included (an unused dependency, a
-# crate that does not inherit the lints). cargo-deny reads the advisory database from the network.
+# `CARGO_BUILD_WARNINGS` makes every warning an error, Cargo's own included (an unused dependency).
+# cargo-deny reads the advisory database from the network.
 [tasks."lint:rust"]
 description = "Check the format of the Rust backend, lint it, and check its dependencies (needs the network)"
 dir = "backend-rust"
 env = { CARGO_BUILD_WARNINGS = "deny" }
 run = [
   "cargo fmt --all --check",
-  "cargo clippy --workspace --all-targets --locked",
+  "cargo clippy --workspace --all-targets --all-features --locked",
   "cargo deny --locked check",
 ]
 

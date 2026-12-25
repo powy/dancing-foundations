@@ -89,13 +89,13 @@ def test_the_rust_version_is_exact_and_the_manifest_states_the_same(repository_r
     folder = repository_root / "backend-rust"
     toolchain = tomllib.loads((folder / "rust-toolchain.toml").read_text(encoding="utf-8"))
     manifest = tomllib.loads((folder / "Cargo.toml").read_text(encoding="utf-8"))
-    mise_configuration = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))
 
     version = toolchain["toolchain"]["channel"]
     assert is_exact_version(version)
     assert manifest["workspace"]["package"]["rust-version"] == version
-    # An entry in `mise.toml` would override the toolchain file (ADR-0181).
-    assert "rust" not in mise_configuration["tools"]
+    # An entry in a `mise.toml` would override the toolchain file (ADR-0181).
+    for configuration_file in (repository_root / "mise.toml", folder / "mise.toml"):
+        assert "rust" not in tomllib.loads(configuration_file.read_text(encoding="utf-8"))["tools"]
 
 
 def test_the_package_manager_field_of_the_workspace_is_the_pnpm_that_mise_pins(

@@ -45,6 +45,8 @@ mod rust_r30 {
         let output = Command::new(env!("CARGO"))
             .args(["deny", "check", "bans", "licenses", "sources"])
             .current_dir(folder.join("project"))
+            // The library from Git is downloaded beside the project, not among the machine's own.
+            .env("CARGO_HOME", folder.join("cargo-home"))
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&output.stderr).into_owned();

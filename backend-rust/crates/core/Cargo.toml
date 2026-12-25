@@ -1,7 +1,7 @@
 [package]
 # Not `core`: a dependency of that name would hide Rust's own `core` library.
 name = "app-core"
-description = "The level every other crate of the backend may use"
+description = "The lowest level of the backend, which every crate but auth may use"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,3 @@ publish.workspace = true
 
 [lints]
 workspace = true
-

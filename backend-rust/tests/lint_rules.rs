@@ -74,6 +74,12 @@ mod rust_r29 {
             "clippy::wildcard_enum_match_arm",
         ),
         (
+            "wildcard_arm_for_one_variant",
+            "pub(crate) enum Outcome { Done, Refused }\n\
+             pub(crate) fn f(o: &Outcome) -> u8 { match o { Outcome::Done => 1, _ => 2 } }",
+            "clippy::match_wildcard_for_single_variants",
+        ),
+        (
             "lock_across_await",
             "pub(crate) async fn f(m: &std::sync::Mutex<u8>) {\n\
              if let Ok(guard) = m.lock() { std::future::ready(()).await; drop(guard); } }",

@@ -1,4 +1,5 @@
-# The one place that names the Rust version (ADR-0181): rustup and mise both read it.
+# The Rust version (ADR-0181), read by rustup and mise. `rust-version` in `Cargo.toml` repeats it,
+# and a test of `scripts/` compares the two.
 [toolchain]
 channel = "1.100.1"
 profile = "minimal"

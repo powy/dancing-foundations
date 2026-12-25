@@ -256,6 +256,10 @@ def test_the_rust_dependency_check_accepts_the_same_licenses_and_holds_no_except
     # An exception needs a reason and a date (ADR-0078), which `exception_dates` does not read in
     # this file: the change that brings the first one adds that check.
     assert not {"exceptions", "clarify"} & rules["licenses"].keys()
+    assert rules["licenses"]["include-dev"] is True
+    # Nothing is left out of the graph, and nothing optional is skipped.
+    assert rules["graph"] == {"all-features": True}
+    assert rules["bans"]["wildcards"] == "deny"
     assert not {"skip", "skip-tree"} & rules["bans"].keys()
     # Nothing but these two: any other key of the table widens what is accepted.
     assert rules["sources"] == {"unknown-registry": "deny", "unknown-git": "deny"}
