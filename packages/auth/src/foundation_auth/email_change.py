@@ -217,8 +217,8 @@ async def complete_email_change(
 
     A usable bearer session of the account that confirms the change is kept, and every other
     session of the account ends: its token cannot be replaced in place (ADR-0107). Without one,
-    sessions are left as they are: the change needed a recent proof of identity, and the account's password did
-    not change.
+    sessions are left as they are: the change needed a recent proof of identity, and the
+    account's password did not change.
     """
     token_hash = hash_token(completion.token_value)
     if token_hash is None:
