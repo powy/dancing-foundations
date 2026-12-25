@@ -29,7 +29,8 @@ async function bearerToken(account: Account): Promise<string> {
   return data.token;
 }
 
-const readAccount = (headers: Headers): Promise<Response> => plainFetch("/api/account", { headers });
+const readAccount = (headers: Headers): Promise<Response> =>
+  plainFetch("/api/account", { headers });
 
 const statusOf = async (headers: Headers): Promise<number> => (await readAccount(headers)).status;
 
@@ -100,7 +101,8 @@ describe("a request with a bearer token", () => {
 
       expect(answer.status, operation.operationId).toBe(401);
       expect(answer.headers.get("www-authenticate"), operation.operationId).toBe("Bearer");
-      expect(answer.headers.get("cache-control"), operation.operationId).toBe("no-store");
+      const cache = operation.path.startsWith("/api/orgs") ? "private, no-store" : "no-store";
+      expect(answer.headers.get("cache-control"), operation.operationId).toBe(cache);
       const text = await answer.text();
       expect(JSON.parse(text).code, operation.operationId).toBe("unauthenticated");
       expect(text).not.toContain(UNKNOWN_TOKEN);
