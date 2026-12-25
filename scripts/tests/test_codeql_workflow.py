@@ -15,7 +15,7 @@ from workflows import read_workflow
 
 CODEQL_ACTION = re.compile(r"github/codeql-action/(?P<part>init|analyze)@(?P<commit>[0-9a-f]{40})")
 # The languages the repository holds.
-LANGUAGES = {"actions", "javascript-typescript", "python"}
+LANGUAGES = {"actions", "javascript-typescript", "python", "rust"}
 
 
 @pytest.fixture(scope="module")

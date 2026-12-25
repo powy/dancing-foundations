@@ -95,6 +95,28 @@ def test_a_change_to_the_contract_needs_the_conformance_job_and_the_jobs_of_the_
         "unit",
         "web",
         "conformance",
+        "lint-rust",
+        "test-rust",
+        "security",
+    }
+
+
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "backend-rust/Cargo.lock",
+        "backend-rust/deny.toml",
+        "backend-rust/crates/core/src/lib.rs",
+    ],
+)
+def test_a_change_to_the_rust_backend_needs_its_own_jobs_and_the_unit_tests(
+    changed_path: str,
+) -> None:
+    # Nothing of the reference backend or of the clients reads this folder (ADR-0123, rule 8).
+    assert jobs_for_changed_paths([changed_path]) == {
+        "lint-rust",
+        "test-rust",
+        "unit",
         "security",
     }
 
@@ -112,6 +134,8 @@ def test_a_change_to_the_schema_snapshot_also_needs_the_database_job(changed_pat
         "web",
         "conformance",
         "database",
+        "lint-rust",
+        "test-rust",
         "security",
     }
 

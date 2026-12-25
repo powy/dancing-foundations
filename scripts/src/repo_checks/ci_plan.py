@@ -26,6 +26,8 @@ ALL_JOBS = frozenset(
         "image",
         "conformance",
         "clean-start",
+        "lint-rust",
+        "test-rust",
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
@@ -125,12 +127,16 @@ E2E_STACK_JOBS = frozenset({"unit", "conformance"})
 # The mock identity provider's issuers: the services start it for the backend's tests, and the
 # conformance stack mounts the same configuration for its provider cases (CTR-R28).
 OIDC_PROVIDER_FOLDER = "infra/oidc/"
+# The Rust backend, a workspace of its own that no other job reads (ADR-0123, rule 8). Its lockfile
+# is scanned by the security job, which every change runs.
+RUST_FOLDER = "backend-rust/"
+RUST_JOBS = frozenset({"lint-rust", "test-rust"})
 # The contract folder and the conformance suite (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every
 # client. The conformance job runs the suite on the production image; the one client is the frontend's, whose lint (the
 # freshness of the document and of the client), types and tests run in these jobs. Each backend
 # or client added later is one more entry in the union, and the conformance job one more job.
 CONTRACT_PATHS = ("contract/", "conformance/")
-CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"}
+CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"} | RUST_JOBS
 # The schema snapshot is produced by migrating a database of the test server: a change to it, to what
 # it leaves out, or to the code that makes it also runs the `database` job, where `check:schema` is
 # (CTR-R17).
@@ -227,6 +233,9 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
         return BACKEND_JOBS | STORAGE_JOBS
     if changed_path.startswith("backend/"):
         return BACKEND_JOBS | STORAGE_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
+    if changed_path.startswith(RUST_FOLDER):
+        # The unit tests compare its versions and its accepted licenses with the repository's.
+        return RUST_JOBS | {"unit"}
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
     if changed_path in CONFORMANCE_DRIVER_FILES:
