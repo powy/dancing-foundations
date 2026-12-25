@@ -285,6 +285,38 @@ def test_a_rust_list_that_cannot_be_read_is_refused(source: str) -> None:
         declared_rust_flags(source)
 
 
+@pytest.mark.req("RUST-R26")
+@pytest.mark.parametrize(
+    "description",
+    ["/orgs/{organization_id}/reports", "a[0];", "see // there", r"the \"new\" page {"],
+    ids=["braces", "end of a list", "slashes", "quotes"],
+)
+def test_the_text_of_a_rust_description_changes_nothing(description: str) -> None:
+    source = rust_flag_list("new_checkout", "beta_reports").replace('"d"', f'"{description}"')
+
+    assert declared_rust_flags(source) == ["new_checkout", "beta_reports"]
+
+
+RUST_CONSTANT = (
+    'pub const BETA_REPORTS: FlagDefinition = FlagDefinition { name: "beta_reports" };\n'
+)
+
+
+@pytest.mark.req("RUST-R26")
+def test_a_rust_flag_with_a_constant_of_its_own_is_read_from_the_list() -> None:
+    source = RUST_CONSTANT + rust_flag_list("new_checkout").replace(
+        "];\n", "    BETA_REPORTS,\n];\n"
+    )
+
+    assert declared_rust_flags(source) == ["new_checkout", "beta_reports"]
+
+
+@pytest.mark.req("RUST-R26")
+def test_a_rust_flag_the_list_leaves_out_is_refused() -> None:
+    with pytest.raises(ValueError, match="FLAGS does not list BETA_REPORTS"):
+        declared_rust_flags(RUST_CONSTANT + rust_flag_list())
+
+
 def check_two_lists(
     repository: TemporaryRepository, python: str, rust: str, others: dict[str, str]
 ) -> int:

@@ -23,9 +23,13 @@ DEFINITION_CLASS = "FlagDefinition"
 RUST_FLAG_LIST = re.compile(
     r"\bFLAGS: &\[FlagDefinition\] = &\[(?P<definitions>.*?)\];", flags=re.DOTALL
 )
-RUST_DEFINITION = re.compile(r'FlagDefinition\s*\{\s*name:\s*"([^"]*)"[^{}]*\}')
-# After a space or at the start of a line: the `//` of an address is not one.
-RUST_COMMENT = re.compile(r"(?:^|(?<=\s))//.*", flags=re.MULTILINE)
+# Read after `_without_rust_texts`, which leaves a number in place of each text.
+RUST_DEFINITION = r'FlagDefinition\s*\{\s*name:\s*"(?P<text>\d+)"[^{}]*\}'
+RUST_LISTED = re.compile(rf"{RUST_DEFINITION}|\b(?P<constant>[A-Z][A-Z0-9_]*)\b")
+RUST_CONSTANT = re.compile(r"\b(?:const|static) (?P<constant>\w+): FlagDefinition\b")
+RUST_CONSTANT_DEFINITION = re.compile(rf"{RUST_CONSTANT.pattern}\s*=\s*{RUST_DEFINITION}\s*;")
+# A text is matched before a comment, so the `//` of an address does not start one.
+RUST_TEXT_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*', flags=re.DOTALL)
 MAX_AGE = timedelta(weeks=8)
 # The decision record and the guides write the pattern with a placeholder (`<name>`), which
 # this does not match; the tests of this check build their examples at run time.
@@ -61,22 +65,55 @@ def declared_flags(flags_source: str) -> list[str]:
     return names
 
 
+def _without_rust_texts(source: str) -> tuple[str, list[str]]:
+    """Return the source with no comment and each text replaced by its number, and the texts.
+
+    What a description says (a brace, `];`, `//`) can then not be taken for code.
+    """
+    texts: list[str] = []
+
+    def replacement(match: re.Match[str]) -> str:
+        if match[0].startswith("//"):
+            return ""
+        texts.append(match[0][1:-1])
+        return f'"{len(texts) - 1}"'
+
+    return RUST_TEXT_OR_COMMENT.sub(replacement, source), texts
+
+
 def declared_rust_flags(flags_source: str) -> list[str]:
     """Return the names of the flags the constant `FLAGS` of the Rust list declares, in order.
 
-    Each is a `FlagDefinition { … }` written in the list, whose name is a text literal. Anything
-    else cannot be read without compiling the code, so it is refused.
+    Each is a `FlagDefinition { … }` whose name is a text literal, written in the list or in a
+    constant of the same file that the list names. Anything else cannot be read without compiling
+    the code, so it is refused; so is a constant the list leaves out, which would never be on.
     """
-    flag_list = RUST_FLAG_LIST.search(RUST_COMMENT.sub("", flags_source))
+    source, texts = _without_rust_texts(flags_source)
+    flag_list = RUST_FLAG_LIST.search(source)
     if flag_list is None:
         message = "no `FLAGS: &[FlagDefinition] = &[…];` to read"
         raise ValueError(message)
-    definitions = flag_list["definitions"]
-    names = RUST_DEFINITION.findall(definitions)
-    if RUST_DEFINITION.sub("", definitions).strip(" \n,"):
-        message = "write each flag in `FLAGS`, with its name first and as a text literal"
+    listed = list(RUST_LISTED.finditer(flag_list["definitions"]))
+    constants = {
+        definition["constant"]: definition["text"]
+        for definition in RUST_CONSTANT_DEFINITION.finditer(source)
+    }
+    is_unreadable = RUST_LISTED.sub("", flag_list["definitions"]).strip(" \n,") or any(
+        entry["constant"] and entry["constant"] not in constants for entry in listed
+    )
+    if is_unreadable:
+        message = (
+            "write each flag of `FLAGS` in the list or as a constant of this file, "
+            "with its name first and as a text literal"
+        )
         raise ValueError(message)
-    return names
+    left_out = {constant["constant"] for constant in RUST_CONSTANT.finditer(source)} - {
+        entry["constant"] for entry in listed
+    }
+    if left_out:
+        message = f"FLAGS does not list {', '.join(sorted(left_out))}"
+        raise ValueError(message)
+    return [texts[int(entry["text"] or constants[entry["constant"]])] for entry in listed]
 
 
 def cleanup_comments(files: Mapping[str, str]) -> dict[str, list[str]]:
@@ -113,7 +150,7 @@ def comments_about(
     its flags. One that names no backend's flag is left to the reference, to be reported once.
     """
     folders = tuple(other.folder for other in declared)
-    is_known = {name for names in declared.values() for name in names}
+    known_names = {name for names in declared.values() for name in names}
     kept = {
         name: [
             place
@@ -121,7 +158,9 @@ def comments_about(
             if place.startswith(backend.folder)
             or (
                 not place.startswith(folders)
-                and (name in declared[backend] or (backend == REFERENCE and name not in is_known))
+                and (
+                    name in declared[backend] or (backend == REFERENCE and name not in known_names)
+                )
             )
         ]
         for name, places in cited.items()
