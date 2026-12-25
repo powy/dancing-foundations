@@ -44,7 +44,8 @@ What deserves the most attention: the banned calls in `clippy.toml`, the levels 
 
 ## Verification
 `mise run test:rust` (11 tests), `mise run lint:rust`, the 777 tests of `scripts/`, `mise run lint`, `mise run typecheck` and `mise run scan:dependencies` passed.
-Each rule was seen failing once: with the rules removed, 8 of the 11 Rust tests fail (the other 3 check that correct code is accepted), and each setting changed in the configuration fails its Python test. The hooks were tried on a clone.
+The fast check passed; only this section was edited after it. Its last line: "every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)". It does not run the Rust tasks, which were run by hand. It ran the conformance suite on the reference backend (210 tests), which is the check RUST-S0a asks for.
+With the rules removed, 8 of the 11 Rust tests fail; the other 3 check that correct code is accepted. Eight settings changed one at a time each fail one Python test, and so does a crate with an empty lints table or its own. The assertions added after the review on `include-dev`, `all-features` and `wildcards` were not seen failing. The hooks were tried on a clone.
 Red tests: the arbiter asked for five additions, then approved them.
 Review: four reviews (correctness, design, risk, and a general one), then an arbiter. Two blocking findings: a crate could escape the lints with a table of its own (fixed, with a test), and CodeQL would run build scripts beside a write permission (Rust left out, RUST-Q14). The minor ones are fixed or listed under "Open points".
 General review: done
