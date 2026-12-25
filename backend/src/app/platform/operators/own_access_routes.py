@@ -30,7 +30,7 @@ from app.core.process import password_hashing_of
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.operators.attempts import refuse_password_attempt
 from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE
-from app.platform.operators.fresh_proof_routes import fresh_proof_unit_of_work
+from app.platform.operators.fresh_proof_routes import fresh_proof_unit_of_work, require_fresh_proof
 from app.platform.operators.models import SecondFactor
 from app.platform.operators.own_access import (
     PasswordChange,
@@ -98,7 +98,7 @@ class OperatorSessionList(BaseModel):
 async def change_own_password(
     body: OperatorPasswordChangeRequest,
     request: Request,
-    signed_in: Annotated[SignedInOperator, Depends(require_operator_session)],
+    signed_in: Annotated[SignedInOperator, Depends(require_fresh_proof)],
 ) -> Response:
     settings: Settings = request.app.state.settings
     # First: a password to choose again must not cost the person an attempt.
@@ -171,7 +171,7 @@ async def read_sessions(
     },
 )
 async def revoke_other_sessions(
-    request: Request, signed_in: Annotated[SignedInOperator, Depends(require_operator_session)]
+    request: Request, signed_in: Annotated[SignedInOperator, Depends(require_fresh_proof)]
 ) -> Response:
     now = utc_now()
     async with fresh_proof_unit_of_work(request, signed_in, now) as session:

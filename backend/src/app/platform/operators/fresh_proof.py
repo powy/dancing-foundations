@@ -81,6 +81,6 @@ async def prove_again(  # noqa: PLR0913 - what the proof needs, each on its own
     await session.execute(
         update(OperatorSession)
         .where(OperatorSession.id == current.session_id)
-        .values(second_factor_proved_at=now)
+        .values(second_factor_proved_at=now, token_hash=new_token_hash)
     )
     return replace(current, second_factor_proved_at=now)

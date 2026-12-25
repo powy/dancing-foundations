@@ -13,6 +13,7 @@ from typing import Annotated, assert_never
 
 from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
+from foundation_auth.sessions import set_cookie_header
 from foundation_auth.tokens import issue_token
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,7 +85,11 @@ async def fresh_proof_unit_of_work(
     """
 
     async def guard(session: AsyncSession) -> None:
-        await hold_session(session, session_in_use(request, signed_in), now)
+        held = await hold_session(session, session_in_use(request, signed_in), now)
+        if isinstance(held, SessionEnded):
+            raise ProblemError(OPERATOR_SESSION_REQUIRED, headers=NO_STORE)
+        if not proof_is_fresh(held.second_factor_proved_at, now):
+            raise ProblemError(STEP_UP_REQUIRED, headers=NO_STORE)
 
     async with unit_of_work(engine_of(request), guard=guard) as session:
         yield session
@@ -127,9 +132,11 @@ async def give_fresh_proof(
         )
     match outcome:
         case SignedInOperator():
+            max_age = int((outcome.expires_at - now).total_seconds())
+            cookie = set_cookie_header(operator_session_cookie(settings), token.value, max_age)
             return JSONResponse(
                 shown_session(outcome).model_dump(mode="json"),
-                headers=NO_STORE,
+                headers={**NO_STORE, "Set-Cookie": cookie},
             )
         case SessionEnded():
             return problem(OPERATOR_SESSION_REQUIRED, headers=NO_STORE)

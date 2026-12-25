@@ -47,7 +47,7 @@ from app.platform.operators.enrollment import (
     replace_authenticator,
 )
 from app.platform.operators.factors import store_new_authenticator
-from app.platform.operators.fresh_proof_routes import fresh_proof_unit_of_work
+from app.platform.operators.fresh_proof_routes import fresh_proof_unit_of_work, require_fresh_proof
 from app.platform.operators.own_access import (
     AuthenticatorNotFound,
     AuthenticatorRemovable,
@@ -236,7 +236,7 @@ async def _confirm_another_authenticator(request: Request, code: str) -> Respons
 async def delete_factor(
     factor_id: uuid.UUID,
     request: Request,
-    signed_in: Annotated[SignedInOperator, Depends(require_operator_session)],
+    signed_in: Annotated[SignedInOperator, Depends(require_fresh_proof)],
 ) -> Response:
     now = utc_now()
     async with fresh_proof_unit_of_work(request, signed_in, now) as session:
@@ -259,7 +259,7 @@ async def delete_factor(
     responses=problem_responses(OPERATOR_SESSION_REQUIRED, STEP_UP_REQUIRED, CSRF_FAILED),
 )
 async def generate_recovery_codes(
-    request: Request, signed_in: Annotated[SignedInOperator, Depends(require_operator_session)]
+    request: Request, signed_in: Annotated[SignedInOperator, Depends(require_fresh_proof)]
 ) -> Response:
     recovery_codes = issue_recovery_codes()
     now = utc_now()
@@ -272,7 +272,7 @@ async def generate_recovery_codes(
 
 async def _freshly_proved(request: Request) -> SignedInOperator:
     """What the dependency gives, for a route that an enrollment opens too."""
-    return await require_operator_session(request)
+    return await require_fresh_proof(await require_operator_session(request))
 
 
 def _enrollment_token(request: Request) -> str | None:
