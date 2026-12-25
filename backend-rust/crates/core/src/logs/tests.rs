@@ -126,6 +126,19 @@ mod rust_r5 {
     }
 
     #[test]
+    fn a_message_that_is_not_a_text_is_still_the_only_message() {
+        let text = text_of(LogLevel::Info, || {
+            tracing::info!(message = 3);
+            tracing::info!(message = true);
+        });
+
+        // As text: reading the JSON would hide a key written twice.
+        assert_eq!(text.matches("\"message\":").count(), 2, "{text}");
+        assert!(text.contains(r#""message":"3""#), "{text}");
+        assert!(text.contains(r#""message":"true""#), "{text}");
+    }
+
+    #[test]
     fn a_line_break_in_an_event_does_not_break_the_line() {
         let text = text_of(LogLevel::Info, || {
             tracing::info!(name = "a\nb", "two\nlines");
@@ -247,6 +260,72 @@ mod rust_r25 {
         assert_eq!(critical["exception"], expected);
     }
 
+    /// The `::` of a path is not the `:` that comes before a secret.
+    #[test]
+    fn the_type_and_the_frames_of_an_exception_keep_the_names_that_look_like_secrets() {
+        let exception = Exception {
+            kind: "password_hash::errors::Error",
+            stack: "at a.rs:1:2\napp_auth::session_token::verify",
+        };
+        let expected = json!({"type": exception.kind, "stack": exception.stack});
+
+        let line = line_of(|| {
+            tracing::error!(
+                exception.r#type = exception.kind,
+                exception.stack = exception.stack,
+                "failed"
+            );
+        });
+        assert_eq!(line["exception"], expected);
+        let critical: Value =
+            serde_json::from_str(&critical_line("failed", Some(exception))).unwrap();
+        assert_eq!(critical["exception"], expected);
+    }
+
+    /// `SQLx` writes a wrong line of the password file, and the errors of the server.
+    #[test]
+    fn no_text_of_a_library_is_written() {
+        let text = text_of(LogLevel::Debug, || {
+            tracing::warn!(
+                target: "sqlx_postgres::options::pgpass",
+                line = SECRET,
+                error = %SECRET,
+                raw = ?SECRET,
+                attempts = 3,
+                "Malformed line: {SECRET}"
+            );
+            tracing::warn!(target: "application", line = SECRET, "not ours");
+        });
+
+        assert!(!text.contains(SECRET), "{text}");
+        assert!(!text.contains("not ours"), "{text}");
+        let line: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+        assert_eq!(line["level"], "WARNING");
+        assert_eq!(line["logger"], "sqlx_postgres::options::pgpass");
+        assert_eq!(line["attempts"], 3);
+        for field in ["line", "error", "raw"] {
+            assert_eq!(line[field], "[redacted]", "{field}");
+        }
+        // The name of the event, which is written in the code of the library.
+        let message = line["message"].as_str().unwrap();
+        assert!(message.starts_with("event "), "{message}");
+    }
+
+    #[test]
+    fn the_texts_of_our_own_crates_are_written() {
+        for target in ["app", "app.access", "app::health", "app_core::database"] {
+            // The target of an event is a constant: one event for each.
+            let line = line_of(|| match target {
+                "app" => tracing::info!(target: "app", name = "a chair", "created"),
+                "app.access" => tracing::info!(target: "app.access", name = "a chair", "created"),
+                "app::health" => tracing::info!(target: "app::health", name = "a chair", "created"),
+                _ => tracing::info!(target: "app_core::database", name = "a chair", "created"),
+            });
+            assert_eq!(line["message"], "created", "{target}");
+            assert_eq!(line["name"], "a chair", "{target}");
+        }
+    }
+
     /// The HTTP libraries write the address of each call, which may be a secret.
     #[test]
     fn the_http_libraries_and_the_exporters_write_only_their_warnings() {
@@ -254,12 +333,12 @@ mod rust_r25 {
             tracing::debug!(target: "hyper_util::client::legacy::pool", "address");
             tracing::info!(target: "opentelemetry-otlp", "address");
             tracing::info!(target: "h2::client", "address");
-            tracing::warn!(target: "opentelemetry_sdk", name = "Export.Failed", "");
-            tracing::info!(target: "hyperion", "not a library");
+            tracing::warn!(name: "Export.Failed", target: "opentelemetry_sdk", "");
+            tracing::info!(target: "hyperion", "not one of them");
         });
 
-        let messages: Vec<_> = lines.iter().map(|line| &line["message"]).collect();
-        assert_eq!(messages, ["", "not a library"]);
-        assert_eq!(lines[0]["name"], "Export.Failed");
+        let loggers: Vec<_> = lines.iter().map(|line| &line["logger"]).collect();
+        assert_eq!(loggers, ["opentelemetry_sdk", "hyperion"]);
+        assert_eq!(lines[0]["message"], "Export.Failed");
     }
 }

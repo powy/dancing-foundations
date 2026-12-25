@@ -3,19 +3,18 @@
 //! The SDK and its exporters read their other variables themselves (`OTEL_EXPORTER_OTLP_HEADERS`,
 //! `OTEL_BSP_*`, `OTEL_RESOURCE_ATTRIBUTES`), as `contract/settings.md` says.
 
-use std::time::Duration;
+use std::env;
 
 use opentelemetry::metrics::{Meter, MeterProvider, NoopMeterProvider};
 use opentelemetry::trace::{TraceContextExt, TracerProvider};
 use opentelemetry::{Context, KeyValue};
-use opentelemetry_otlp::{
-    ExporterBuildError, MetricExporter, SpanExporter, WithExportConfig, WithHttpConfig,
-};
+use opentelemetry_otlp::{MetricExporter, SpanExporter, WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
 use opentelemetry_sdk::trace::{Sampler, SdkTracerProvider};
 use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
+use tracing::subscriber::with_default;
 use tracing_subscriber::Layer;
 use tracing_subscriber::filter::filter_fn;
 use tracing_subscriber::layer::SubscriberExt;
@@ -27,7 +26,7 @@ use crate::failure::Failure;
 use crate::logs::{json_lines, write_to_stderr};
 use crate::settings::{TelemetrySettings, TracesSampler};
 use crate::variables::InvalidVariable;
-use export_client::ExportClient;
+use export_client::{ExportClient, request_timeout};
 
 mod export_client;
 
@@ -69,13 +68,18 @@ pub fn start_telemetry(settings: &TelemetrySettings) -> Result<Telemetry, Failur
     let resource = Resource::builder()
         .with_service_name(settings.service_name.clone())
         .build();
+    // An exporter warns of the variables it ignores while it is made: the logs come first.
+    let logs = registry().with(json_lines(settings.log_level, write_to_stderr));
+    let (span_exporter, metric_exporter) = with_default(logs, || {
+        Ok::<_, Failure>((span_exporter(settings)?, metric_exporter(settings)?))
+    })?;
     let mut tracer_provider = SdkTracerProvider::builder()
         .with_resource(resource.clone())
         .with_sampler(sampler(settings));
-    if let Some(exporter) = span_exporter(settings)? {
+    if let Some(exporter) = span_exporter {
         tracer_provider = tracer_provider.with_batch_exporter(exporter);
     }
-    let meter_provider = metric_exporter(settings)?.map(|exporter| {
+    let meter_provider = metric_exporter.map(|exporter| {
         SdkMeterProvider::builder()
             .with_resource(resource)
             .with_periodic_exporter(exporter)
@@ -126,12 +130,14 @@ fn span_exporter(settings: &TelemetrySettings) -> Result<Option<SpanExporter>, F
     let Some(address) = traces_address(settings)? else {
         return Ok(None);
     };
+    let timeout = request_timeout("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", from_environment);
     let exporter = SpanExporter::builder()
         .with_http()
-        .with_http_client(ExportClient::for_address(&address)?)
+        .with_http_client(ExportClient::for_address(&address, timeout)?)
         .with_endpoint(address.as_str())
+        .with_timeout(timeout)
         .build()
-        .map_err(|refusal| without_its_text(&refusal, TRACES_ENDPOINT))?;
+        .map_err(|_| refused_exporter(TRACES_ENDPOINT))?;
     Ok(Some(exporter))
 }
 
@@ -140,19 +146,26 @@ fn metric_exporter(settings: &TelemetrySettings) -> Result<Option<MetricExporter
     let Some(address) = metrics_address(settings)? else {
         return Ok(None);
     };
+    let timeout = request_timeout("OTEL_EXPORTER_OTLP_METRICS_TIMEOUT", from_environment);
     let exporter = MetricExporter::builder()
         .with_http()
-        .with_http_client(ExportClient::for_address(&address)?)
+        .with_http_client(ExportClient::for_address(&address, timeout)?)
         .with_endpoint(address.as_str())
+        .with_timeout(timeout)
         .build()
-        .map_err(|refusal| without_its_text(&refusal, METRICS_ENDPOINT))?;
+        .map_err(|_| refused_exporter(METRICS_ENDPOINT))?;
     Ok(Some(exporter))
 }
 
-/// The refusal quotes the address, which may hold a password.
-fn without_its_text(_: &ExporterBuildError, endpoint: &str) -> Failure {
+/// In place of the exporter's own refusal, which quotes the address.
+fn refused_exporter(endpoint: &str) -> Failure {
     anyhow::anyhow!("the exporter of {endpoint} or {COMMON_ENDPOINT} refuses its OTEL_* variables")
         .into()
+}
+
+/// A variable of the SDK, which is no setting of the contract.
+fn from_environment(variable: &str) -> Option<String> {
+    env::var(variable).ok()
 }
 
 /// Where the traces go: none when no endpoint is set, and then nothing leaves the process.
@@ -193,10 +206,18 @@ fn signal_address(
 }
 
 fn http_address(variable: &str, text: &str) -> Result<Url, InvalidVariable> {
-    Url::parse(text)
+    let address = Url::parse(text)
         .ok()
         .filter(|address| matches!(address.scheme(), "http" | "https"))
-        .ok_or_else(|| InvalidVariable::new(variable, "be an address in http or https"))
+        .ok_or_else(|| InvalidVariable::new(variable, "be an address in http or https"))?;
+    if !address.username().is_empty() || address.password().is_some() {
+        // The client would not send them.
+        return Err(InvalidVariable::new(
+            variable,
+            "hold no user and no password: OTEL_EXPORTER_OTLP_HEADERS carries them",
+        ));
+    }
+    Ok(address)
 }
 
 fn sampler(settings: &TelemetrySettings) -> Sampler {
@@ -210,9 +231,6 @@ fn sampler(settings: &TelemetrySettings) -> Sampler {
         TracesSampler::ParentBasedTraceIdRatio => Sampler::ParentBased(Box::new(ratio)),
     }
 }
-
-/// How long one export may take, OpenTelemetry's default.
-const EXPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[cfg(test)]
 mod tests;

@@ -14,18 +14,22 @@ use tracing::field::{Field, Visit};
 use tracing::level_filters::LevelFilter;
 use tracing::{Event, Level, Metadata, Subscriber};
 use tracing_subscriber::filter::filter_fn;
-use tracing_subscriber::fmt::format::Writer;
-use tracing_subscriber::fmt::time::{FormatTime, SystemTime};
 use tracing_subscriber::layer;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::{Layer, layer::Filter};
 
+use crate::clock::utc_now_text;
 use crate::redaction::{REDACTED, redact_field, redact_text};
 use crate::request_id::current_request_id;
 use crate::settings::LogLevel;
 
 /// The libraries that write the address of each call, which may be a secret, below `WARNING`.
 const QUIET_LIBRARIES: [&str; 5] = ["h2", "hyper", "hyper_util", "opentelemetry", "rustls"];
+
+/// The start of the targets of our own crates. The texts of every other event are not written:
+/// a library may put anything there, as `SQLx` does with a line of the password file. Its line
+/// keeps the event's name, its numbers and its booleans (RUST-D66).
+const OUR_CRATES: &str = "app";
 
 /// What a line says of an error or a panic: never its message, which may quote a value.
 #[derive(Clone, Copy, Debug)]
@@ -50,11 +54,11 @@ pub fn critical_line(message: &str, exception: Option<Exception<'_>>) -> String 
     if let Some(Exception { kind, stack }) = exception {
         fields.insert(
             "exception".to_owned(),
-            json!({"type": kind, "stack": redact_text(stack)}),
+            json!({"type": kind, "stack": stack}),
         );
     }
     text_of(&Line {
-        timestamp: now(),
+        timestamp: utc_now_text(),
         level: "CRITICAL",
         message: redact_text(message),
         identifiers: current_identifiers(),
@@ -106,14 +110,6 @@ fn text_of(line: &Line) -> String {
     serde_json::to_string(line).map_or_else(|_| String::new(), |text| text + "\n")
 }
 
-/// The instant with six fractional digits (ADR-0063).
-fn now() -> String {
-    let mut text = String::new();
-    // Writing to a text does not fail.
-    let _ = SystemTime.format_time(&mut Writer::new(&mut text));
-    text
-}
-
 fn events_from<S>(level: LogLevel) -> impl Filter<S> {
     let minimum = match level {
         LogLevel::Debug => LevelFilter::DEBUG,
@@ -131,14 +127,16 @@ fn events_from<S>(level: LogLevel) -> impl Filter<S> {
     .with_max_level_hint(minimum)
 }
 
-/// Whether the target is a quiet library, one of its modules (`hyper::proto`) or one of its
-/// companions (`opentelemetry-otlp`, `opentelemetry_sdk`).
 fn is_quiet(target: &str) -> bool {
-    QUIET_LIBRARIES.iter().any(|library| {
-        target
-            .strip_prefix(library)
-            .is_some_and(|rest| !rest.starts_with(|next: char| next.is_ascii_alphanumeric()))
-    })
+    QUIET_LIBRARIES.iter().any(|library| is_of(target, library))
+}
+
+/// Whether the target is this crate, one of its modules (`hyper::proto`) or one of its companions
+/// (`opentelemetry-otlp`, `app_core`).
+fn is_of(target: &str, name: &str) -> bool {
+    target
+        .strip_prefix(name)
+        .is_some_and(|rest| !rest.starts_with(|next: char| next.is_ascii_alphanumeric()))
 }
 
 fn level_name(metadata: &Metadata<'_>) -> &'static str {
@@ -160,16 +158,24 @@ where
     W: Fn(&str) + Send + Sync + 'static,
 {
     fn on_event(&self, event: &Event<'_>, _: layer::Context<'_, S>) {
-        let mut fields = Fields::default();
+        let metadata = event.metadata();
+        let mut fields = Fields {
+            // An unknown target is a library's.
+            is_of_a_library: !is_of(metadata.target(), OUR_CRATES),
+            ..Fields::default()
+        };
         event.record(&mut fields);
-        fields.others.insert(
-            "logger".to_owned(),
-            event.metadata().target().to_owned().into(),
-        );
+        fields
+            .others
+            .insert("logger".to_owned(), metadata.target().to_owned().into());
         (self.write)(&text_of(&Line {
-            timestamp: now(),
-            level: level_name(event.metadata()),
-            message: fields.message,
+            timestamp: utc_now_text(),
+            level: level_name(metadata),
+            message: if fields.is_of_a_library {
+                metadata.name().to_owned()
+            } else {
+                fields.message
+            },
             identifiers: current_identifiers(),
             fields: fields.others,
         }));
@@ -179,44 +185,49 @@ where
 /// The fields of an event, already redacted.
 #[derive(Default)]
 struct Fields {
+    is_of_a_library: bool,
     message: String,
     others: Map<String, Value>,
 }
 
 impl Fields {
-    fn insert_text(&mut self, name: &str, text: &str) {
-        if name == "message" {
-            self.message = redact_text(text);
-        } else {
-            self.insert(name, text.into());
+    /// A field never replaces a key that every line has.
+    fn insert(&mut self, name: &str, value: Value) {
+        match name {
+            "timestamp" | "level" | "request_id" | "trace_id" | "span_id" => {}
+            "message" => {
+                self.message = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), redact_text);
+            }
+            _ if self.is_of_a_library && value.is_string() => {
+                self.others.insert(name.to_owned(), REDACTED.into());
+            }
+            // Names of the code, where `session_token::verify` looks like a secret and is none.
+            "exception.type" => self.insert_in_exception("type", value),
+            "exception.stack" => self.insert_in_exception("stack", value),
+            _ => {
+                self.others
+                    .insert(name.to_owned(), redact_field(name, value));
+            }
         }
     }
 
-    /// `exception.type` is the `type` of the object `exception`. A field never replaces a key that
-    /// every line has.
-    fn insert(&mut self, name: &str, value: Value) {
-        let value = redact_field(name, value);
-        if let Some(part) = name.strip_prefix("exception.") {
-            let exception = self.others.entry("exception").or_insert_with(|| json!({}));
-            if let Some(exception) = exception.as_object_mut() {
-                exception.insert(part.to_owned(), value);
-            }
-        } else if !matches!(
-            name,
-            "timestamp" | "level" | "request_id" | "trace_id" | "span_id"
-        ) {
-            self.others.insert(name.to_owned(), value);
+    fn insert_in_exception(&mut self, part: &str, value: Value) {
+        let exception = self.others.entry("exception").or_insert_with(|| json!({}));
+        if let Some(exception) = exception.as_object_mut() {
+            exception.insert(part.to_owned(), value);
         }
     }
 }
 
 impl Visit for Fields {
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
-        self.insert_text(field.name(), &format!("{value:?}"));
+        self.insert(field.name(), format!("{value:?}").into());
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.insert_text(field.name(), value);
+        self.insert(field.name(), value.into());
     }
 
     fn record_bool(&mut self, field: &Field, value: bool) {

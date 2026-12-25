@@ -9,7 +9,7 @@ pub mod flags;
 pub mod ids;
 pub mod logs;
 pub mod problems;
-pub mod redaction;
+mod redaction;
 pub mod request_id;
 pub mod request_trace;
 pub mod routing;

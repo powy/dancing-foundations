@@ -54,7 +54,6 @@ pub(crate) fn assemble(routes: Vec<Route<AppState>>, state: AppState) -> Router 
 /// A panic is a bug: the request fails and the process goes on (ADR-0179, rule 8). `panics.rs`
 /// writes where it happened.
 fn answer_panic(_: Box<dyn Any + Send>) -> Response {
-    tracing::error!("the request panicked");
     Problem::new(Code::InternalError).into_response()
 }
 

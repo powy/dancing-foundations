@@ -3,13 +3,12 @@
 //! of HTTP's is `_OTHER`.
 
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::Method;
+use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
 use axum::response::Response;
 use opentelemetry::KeyValue;
 use opentelemetry::metrics::{Histogram, Meter};
-use opentelemetry::propagation::TextMapPropagator;
-use opentelemetry_http::HeaderExtractor;
+use opentelemetry::propagation::{Extractor, TextMapPropagator};
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use tracing::field::Empty;
 use tracing::{Instrument, Span};
@@ -27,6 +26,7 @@ const DURATION_LIMITS: [f64; 14] = [
 /// What the access line says of a request no route took: a scanner's address is not recorded.
 const UNMATCHED_ROUTE: &str = "unmatched";
 const UNKNOWN_METHOD: &str = "_OTHER";
+const TRACE_PARENT: &str = "traceparent";
 
 /// The measures of the requests: their rate, their errors and their duration are in one.
 #[derive(Clone, Debug)]
@@ -61,7 +61,7 @@ pub async fn record_request(
         .get::<MatchedPath>()
         .map(|path| path.as_str().to_owned());
     let span = request_span(method, route.as_deref());
-    let caller = TraceContextPropagator::new().extract(&HeaderExtractor(request.headers()));
+    let caller = TraceContextPropagator::new().extract(&ParentOnly(request.headers()));
     // Refused only when no span is recorded, as in a test that records nothing.
     let _ = span.set_parent(caller);
 
@@ -98,6 +98,21 @@ pub async fn record_request(
     }
     .instrument(span)
     .await
+}
+
+/// The caller's `traceparent` and not its `tracestate`, a free text that the span would carry.
+struct ParentOnly<'a>(&'a HeaderMap);
+
+impl Extractor for ParentOnly<'_> {
+    fn get(&self, key: &str) -> Option<&str> {
+        (key == TRACE_PARENT)
+            .then(|| self.0.get(key)?.to_str().ok())
+            .flatten()
+    }
+
+    fn keys(&self) -> Vec<&str> {
+        vec![TRACE_PARENT]
+    }
 }
 
 fn request_span(method: &str, route: Option<&str>) -> Span {

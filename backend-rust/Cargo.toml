@@ -24,9 +24,12 @@ clap = { version = "4.6", features = ["derive"] }
 # TLS of the exporters: rustls with `ring` and the certificates of the machine, as for the database
 # (RUST-D57, RUST-D62).
 hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
+# The client of the exporters. Its feature `http2` would turn HTTP/2 on in the server too, and so
+# does the feature `hyper` of `opentelemetry-http`.
+hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 # One set, pinned and updated together (RUST-D17): the bridge to `tracing` follows with its own number.
 opentelemetry = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
-opentelemetry-http = { version = "=0.33.1", default-features = false, features = ["hyper"] }
+opentelemetry-http = { version = "=0.33.1", default-features = false }
 opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = ["http-proto", "internal-logs", "metrics", "trace"] }
 opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
 regex = "1.13"

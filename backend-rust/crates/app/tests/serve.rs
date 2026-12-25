@@ -67,7 +67,9 @@ mod support {
 
 #[cfg(test)]
 mod rust_r7 {
-    use std::net::TcpListener;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::Duration;
 
     use serde_json::Value;
 
@@ -130,6 +132,36 @@ mod rust_r7 {
         }
     }
 
+    /// HTTP/2 stays between the proxy and the client. A feature of a library may turn it on.
+    #[tokio::test]
+    async fn the_process_does_not_speak_http_2() {
+        let port = free_port();
+        let settings = [
+            ("APP_DATABASE_URL", NO_DATABASE),
+            ("APP_PORT", &port.to_string()),
+        ];
+        let _running = Running(program(&["serve"], &settings).spawn().unwrap());
+        first_answer(port, "/healthz").await;
+
+        let mut connection = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        connection
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        // What a client says first, with empty settings.
+        connection
+            .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0")
+            .unwrap();
+        let mut answer = [0; 9];
+        let length = connection.read(&mut answer).unwrap_or(0);
+
+        // An answer in HTTP/2 starts with a frame of settings.
+        let answer = &answer[..length];
+        assert!(
+            answer.is_empty() || answer.starts_with(b"HTTP/1.1"),
+            "{answer:?}"
+        );
+    }
+
     #[test]
     fn a_wrong_argument_is_refused() {
         assert_eq!(refusal(&["unknown"], &[]).0, Some(2));
@@ -139,19 +171,90 @@ mod rust_r7 {
 
 #[cfg(test)]
 mod rust_r25 {
+    use std::fs::OpenOptions;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    use std::os::unix::fs::OpenOptionsExt;
     use std::sync::mpsc::{Receiver, channel};
     use std::thread;
     use std::time::Duration;
 
     use serde_json::Value;
+    use tokio::time::Instant;
 
-    use super::support::{NO_DATABASE, Running, first_answer, free_port, program};
+    use super::support::{NO_DATABASE, Running, first_answer, free_port, program, refusal};
 
-    /// A collector that accepts everything, and what it is sent: the head and the body of each
-    /// request.
-    fn collector() -> (u16, Receiver<(String, Vec<u8>)>) {
+    /// The head and the body of a request to the collector.
+    type Export = (String, Vec<u8>);
+
+    /// The next export. The deadline is that of the whole test: other exports do not move it.
+    fn next_export(received: &Receiver<Export>, deadline: Instant) -> Export {
+        received
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .unwrap()
+    }
+
+    fn deadline() -> Instant {
+        Instant::now() + Duration::from_secs(20)
+    }
+
+    /// What a process writes when it starts with these settings, then stops because its port is
+    /// taken.
+    fn lines_of_a_start(settings: &[(&str, &str)]) -> (String, Vec<Value>) {
+        let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = taken.local_addr().unwrap().port().to_string();
+        let mut all = vec![("APP_DATABASE_URL", NO_DATABASE), ("APP_PORT", &port)];
+        all.extend(settings);
+        let (_, text) = refusal(&["serve"], &all);
+        let lines = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        (text, lines)
+    }
+
+    #[test]
+    fn a_wrong_line_of_the_password_file_is_reported_without_its_text() {
+        let path = concat!(env!("CARGO_TARGET_TMPDIR"), "/wrong-password-file");
+        // SQLx ignores a file that others may read.
+        OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)
+            .unwrap()
+            .write_all(b"marker-7c1f\n")
+            .unwrap();
+
+        let (text, lines) = lines_of_a_start(&[("PGPASSFILE", path)]);
+
+        assert!(!text.contains("marker-7c1f"), "{text}");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line["logger"] == "sqlx_postgres::options::pgpass"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_variable_that_the_exporter_ignores_is_reported_without_its_value() {
+        let (text, lines) = lines_of_a_start(&[
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1"),
+            ("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc"),
+        ]);
+
+        assert!(!text.contains("grpc"), "{text}");
+        assert!(
+            lines.iter().any(|line| line["level"] == "WARNING"
+                && line["message"] == "Exporter.Config.InvalidEnvironmentVariable"),
+            "{text}"
+        );
+    }
+
+    /// A collector that accepts everything, and what it is sent.
+    fn collector() -> (u16, Receiver<Export>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (sender, received) = channel();
@@ -209,8 +312,9 @@ mod rust_r25 {
         first_answer(port, "/healthz?token=marker-7c1f").await;
 
         let (mut has_traces, mut has_metrics) = (false, false);
+        let deadline = deadline();
         while !(has_traces && has_metrics) {
-            let (head, body) = received.recv_timeout(Duration::from_secs(20)).unwrap();
+            let (head, body) = next_export(&received, deadline);
             assert!(holds(&body, "example-service"), "{head}");
             assert!(!holds(&body, "marker-7c1f"), "{head}");
             has_traces |= head.starts_with("post /v1/traces ") && holds(&body, "GET /healthz");
@@ -255,8 +359,9 @@ mod rust_r25 {
 
         // Once the request is measured, its span would come within these exports.
         let mut exports_with_the_request = 0;
+        let deadline = deadline();
         while exports_with_the_request < 5 {
-            let (head, body) = received.recv_timeout(Duration::from_secs(20)).unwrap();
+            let (head, body) = next_export(&received, deadline);
             assert!(head.starts_with("post /v1/metrics "), "{head}");
             if holds(&body, "http.server.request.duration") {
                 exports_with_the_request += 1;

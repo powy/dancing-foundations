@@ -109,6 +109,28 @@ mod rust_r25 {
         }
     }
 
+    /// The client would send neither, and every export would be refused.
+    #[test]
+    fn an_endpoint_with_a_user_or_a_password_is_refused_without_its_value() {
+        for name in [
+            "OTEL_EXPORTER_OTLP_ENDPOINT",
+            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+        ] {
+            for user in ["someone:hunter2", "hunter2", ":hunter2"] {
+                let address = format!("https://{user}@collector");
+                let settings = settings(&[(name, &address)]);
+                let refusal = traces_address(&settings)
+                    .and_then(|_| metrics_address(&settings))
+                    .unwrap_err()
+                    .to_string();
+                assert!(refusal.starts_with(name), "{refusal}");
+                assert!(refusal.contains("OTEL_EXPORTER_OTLP_HEADERS"), "{refusal}");
+                assert!(!refusal.contains("hunter2"), "{refusal}");
+            }
+        }
+    }
+
     #[test]
     fn each_sampler_name_makes_its_sampler() {
         for (name, expected) in [

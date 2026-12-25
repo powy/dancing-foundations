@@ -232,6 +232,21 @@ async fn a_request_continues_the_trace_of_its_caller() {
     assert_eq!(access_lines(&recorded)[2]["trace_id"], trace);
 }
 
+/// `tracestate` is free text, which a span would carry to the provider.
+#[tokio::test]
+async fn the_state_that_a_caller_adds_to_its_trace_is_not_recorded() {
+    let state = format!("vendor={MARKER}");
+    let headers = [("traceparent", PARENT), ("tracestate", state.as_str())];
+
+    let recorded = record(vec![get_with("/healthz", &headers)]).await;
+
+    assert_eq!(
+        recorded.spans[0].parent_span_id.to_string(),
+        "b7ad6b7169203331"
+    );
+    assert!(!recorded.text.contains(MARKER), "{}", recorded.text);
+}
+
 #[tokio::test]
 async fn a_failure_is_on_the_span_and_in_the_lines_by_its_type_and_its_place() {
     let recorded = record(vec![get("/fails")]).await;
@@ -276,6 +291,8 @@ async fn a_panic_leaves_a_failed_span_and_an_access_line() {
 
     let span = &recorded.spans[0];
     assert_eq!(span.status, Status::error(""));
+    // The hook writes the one line of the panic.
+    assert_eq!(recorded.lines.len(), 1, "{:?}", recorded.lines);
     assert_eq!(access_lines(&recorded)[0]["status"], 500);
     let text = reports.recv().unwrap();
     let line: Value = serde_json::from_str(&text).unwrap();
