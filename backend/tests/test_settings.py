@@ -69,9 +69,45 @@ def test_a_host_prefixed_cookie_that_is_not_secure_is_refused_outside_production
 
 @pytest.mark.req("CASE-SESSION-002")
 def test_the_session_lifetimes_default_to_90_days_and_14_days() -> None:
-    lifetimes = Settings().session_lifetimes()
+    lifetimes = Settings().session_lifetimes("cookie")
 
     assert (lifetimes.absolute.days, lifetimes.idle.days) == (90, 14)
+
+
+@pytest.mark.req("MOB-R11")
+@pytest.mark.req("CASE-MOBILE-004")
+def test_the_bearer_lifetimes_default_to_a_year_and_90_days_and_have_their_own_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    default = Settings().session_lifetimes("bearer")
+    monkeypatch.setenv("APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS", "7200")
+    monkeypatch.setenv("APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS", "3600")
+    chosen = load_settings()
+
+    assert (default.absolute.days, default.idle.days) == (365, 90)
+    bearer = chosen.session_lifetimes("bearer")
+    assert (bearer.absolute.total_seconds(), bearer.idle.total_seconds()) == (7200, 3600)
+    cookie = chosen.session_lifetimes("cookie")
+    assert (cookie.absolute.days, cookie.idle.days) == (90, 14)
+
+
+@pytest.mark.req("MOB-R11")
+@pytest.mark.req("CASE-MOBILE-004")
+@pytest.mark.parametrize("prefix", ["session", "bearer_session"])
+@pytest.mark.parametrize("bearer_sessions_enabled", [True, False])
+def test_an_idle_lifetime_above_the_absolute_one_stops_the_start_naming_both_settings(
+    prefix: str, bearer_sessions_enabled: bool
+) -> None:
+    absolute, idle = f"{prefix}_absolute_lifetime_seconds", f"{prefix}_idle_lifetime_seconds"
+    common = {"environment": "test", "bearer_sessions_enabled": bearer_sessions_enabled}
+
+    equal = Settings.model_validate({**common, absolute: 60, idle: 60})
+    with pytest.raises(ValidationError) as refused:
+        Settings.model_validate({**common, absolute: 60, idle: 61})
+
+    assert getattr(equal, idle) == 60
+    assert f"APP_{idle.upper()}" in str(refused.value)
+    assert f"APP_{absolute.upper()}" in str(refused.value)
 
 
 @pytest.mark.req("CASE-SESSION-003")

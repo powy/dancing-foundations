@@ -24,6 +24,7 @@ OLD_CREDENTIAL = "8 days"
 RECENT_CREDENTIAL = "6 days"
 HASH = "decode(md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text), 'hex')"
 IDLE_SECONDS = 14 * 24 * 3600
+BEARER_IDLE_SECONDS = 90 * 24 * 3600
 
 
 def run_purge(database: ClonedDatabase, purge: str, **options: int) -> int:
@@ -137,6 +138,26 @@ def add_session(
     )
 
 
+def add_idle_session(
+    database: ClonedDatabase, account_id: str, transport: str, last_seen: str
+) -> None:
+    owner_query(
+        database,
+        "INSERT INTO sessions (id, account_id, token_hash, transport, created_at, last_seen_at,"  # noqa: S608
+        f" expires_at) VALUES (gen_random_uuid(), '{account_id}', {HASH}, '{transport}',"
+        f" now() - interval '200 days', now() - interval '{last_seen}', now() + interval '60 days')",
+    )
+
+
+def purge_sessions(database: ClonedDatabase) -> int:
+    return run_purge(
+        database,
+        "purge_expired_sessions_in_batches",
+        idle_seconds=IDLE_SECONDS,
+        bearer_idle_seconds=BEARER_IDLE_SECONDS,
+    )
+
+
 def test_the_session_purge_counts_from_the_absolute_expiry_the_idle_expiry_or_the_revocation(
     cloned_database: ClonedDatabase,
 ) -> None:
@@ -154,15 +175,43 @@ def test_the_session_purge_counts_from_the_absolute_expiry_the_idle_expiry_or_th
     # Live: never purged, however old it is.
     add_session(cloned_database, account_id, expires="-1 day", last_seen="1 hour")
 
-    assert (
-        run_purge(cloned_database, "purge_expired_sessions_in_batches", idle_seconds=IDLE_SECONDS)
-        == 3
-    )
+    assert purge_sessions(cloned_database) == 3
     assert count(cloned_database, "sessions") == 4
-    assert (
-        run_purge(cloned_database, "purge_expired_sessions_in_batches", idle_seconds=IDLE_SECONDS)
-        == 0
-    )
+    assert purge_sessions(cloned_database) == 0
+
+
+@pytest.mark.req("CASE-MOBILE-004")
+def test_the_session_purge_counts_the_idle_expiry_of_a_bearer_session_with_its_own_lifetime(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    # The first was last used 90 + 8 days ago. The second is not yet 7 days past its idle expiry;
+    # the last two can still be used, though a cookie session of that age is purged.
+    for last_seen in ("98 days", "95 days", "89 days", "22 days"):
+        add_idle_session(cloned_database, account_id, "bearer", last_seen)
+
+    assert purge_sessions(cloned_database) == 1
+    assert count(cloned_database, "sessions") == 3
+
+
+@pytest.mark.req("CASE-MOBILE-004")
+def test_the_session_purge_task_reads_the_idle_lifetime_of_each_transport(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS", str(60 * 24 * 3600))
+    account_id, _ = create_account(cloned_database)
+    # A bearer session ends here after 60 days, a cookie one after 14; each is kept 7 days more.
+    for transport, last_seen in (
+        ("bearer", "68 days"),
+        ("bearer", "66 days"),
+        ("bearer", "22 days"),
+        ("cookie", "22 days"),
+        ("cookie", "20 days"),
+    ):
+        add_idle_session(cloned_database, account_id, transport, last_seen)
+
+    assert run_purge(cloned_database, "_purge_expired_sessions") == 2
+    assert count(cloned_database, "sessions") == 3
 
 
 def add_token(
