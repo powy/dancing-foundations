@@ -24,6 +24,8 @@ from app.core.problem_codes import (
     CSRF_FAILED,
     INCORRECT_SECOND_FACTOR,
     OPERATOR_SESSION_REQUIRED,
+    SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
     UNAUTHENTICATED,
 )
 from app.core.problem_openapi import problem_responses
@@ -111,7 +113,7 @@ async def require_operator_session(request: Request) -> SignedInOperator:
     # 401: one answer whether the address, the password or the operator's status is the reason.
     responses={
         204: {"description": "The password is right; the cookie carries the pending sign-in."},
-        **problem_responses(UNAUTHENTICATED),
+        **problem_responses(UNAUTHENTICATED, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
     },
 )
 async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
@@ -154,7 +156,13 @@ async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
     response_model=OperatorSessionResponse,
     # 401: no sign-in awaits its second factor. 403: the code is wrong or already used, or the
     # request has no proof of its origin (`core/session_guard.py`).
-    responses=problem_responses(OPERATOR_SESSION_REQUIRED, INCORRECT_SECOND_FACTOR, CSRF_FAILED),
+    responses=problem_responses(
+        OPERATOR_SESSION_REQUIRED,
+        INCORRECT_SECOND_FACTOR,
+        CSRF_FAILED,
+        TOO_MANY_REQUESTS,
+        SERVICE_UNAVAILABLE,
+    ),
 )
 async def prove_second_factor(body: OperatorSecondFactorRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
