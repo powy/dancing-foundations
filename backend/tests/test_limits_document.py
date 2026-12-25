@@ -18,7 +18,8 @@ SETTING_NAME = re.compile(r"`([A-Z0-9_]+)`(?! in )")
 CONSTANT = re.compile(r"`([^`]+)` in `([^`]+)`")
 # `NAME`, or `NAME["key"].attribute` for a limit held in a table of them.
 CONSTANT_EXPRESSION = re.compile(r'(\w+)(?:\["(\w+)"\]\.(\w+))?')
-QUANTITY = re.compile(r"([\d,]+) ([A-Za-z]+)")
+# Whole numbers only: a decimal one is not read, so its line fails.
+QUANTITY = re.compile(r"(?<![\d.,])([\d,]+) ([A-Za-z]+)")
 # Any other unit (`characters`, `attempts`) counts one by one.
 UNIT_SIZES = {
     "minutes": 60,
@@ -157,7 +158,9 @@ def test_every_setting_that_is_a_limit_is_in_the_document_and_no_other(
     named = {name for limit in limits for name in SETTING_NAME.findall(limit.set_by)}
 
     assert setting_defaults.keys() >= NOT_LIMITS, "in NOT_LIMITS but no longer a setting"
-    assert named == setting_defaults.keys() - NOT_LIMITS
+    limiting = setting_defaults.keys() - NOT_LIMITS
+    assert limiting - named == set(), "a setting is neither in docs/limits.md nor in NOT_LIMITS"
+    assert named - limiting == set(), "in docs/limits.md, but in NOT_LIMITS or no longer a setting"
 
 
 def test_each_default_is_the_one_of_its_setting_or_constant(
