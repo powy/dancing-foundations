@@ -172,6 +172,11 @@ From consolidation (rulings of `RECONCILIATION.md`; each is a default the owner 
 - RUST-D49 (from consolidation, R17 and R19): The mobile additions to the contract are accepted as MOB (the mobile spec, not in the repository yet) lists them and are built in slice S8; route names stay proposals. The mobile framework record is ADR-0138; ADR-0101 is the end-to-end stack.
 - RUST-D50 (from consolidation, R22 and R24): License additions (`Unicode-3.0`, `Zlib`) are dated amendments of ADR-0094 made with the first `Cargo.lock`. Instants have six fractional digits everywhere; cursor content, `ETag`, idempotency fingerprint and rate-limit key are opaque and private to this backend, so they are not compared. The rate-limit key is not in `contract/stored-formats.md` (R31).
 
+From S0b
+
+- RUST-D51 (by: agent, from S0b): A C toolchain on the machine (`cc`) is the one prerequisite of this backend that mise does not install; `setup:rust` stops with the name of the package when it is missing, and GitHub's runner images have it. Why: Rust links with the system's linker, and later crates compile C (mimalloc, the TLS provider). It narrows RUST-R31. Alternative: a linker pinned by mise (zig), a tool no record covers. ADR: none
+- RUST-D52 (by: agent, from S0b): The crate in `crates/core` is the package `app-core`. Why: a dependency named `core` hides Rust's own `core` library. ADR: none
+
 ### Each backend decision of the base and its Rust counterpart
 
 | Base record | In Rust | Where |
