@@ -1,7 +1,9 @@
 """Release flags and their cleanup comments agree, and old flags are reported (ADR-0089).
 
-Blocking: every flag declared in the backend's flag list has at least one cleanup comment
-(`FLAG-CLEANUP(<name>): <what to remove>`), and every such comment names a declared flag.
+Blocking: every flag declared in a backend's flag list has at least one cleanup comment
+(`FLAG-CLEANUP(<name>): <what to remove>`), and every such comment names a declared flag. Each
+backend has its own list, which answers for the comments of its folder; a comment outside every
+backend may name a flag of any.
 Non-blocking: a flag whose declaring commit is older than eight weeks is listed as a warning.
 Its age comes from git history, so nobody writes a date; the job fetches the history it needs.
 """
@@ -10,12 +12,20 @@ import ast
 import re
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 FLAGS_FILE = "backend/src/app/core/flags.py"
+RUST_FLAGS_FILE = "backend-rust/crates/core/src/flags.rs"
 DEFINITION_CLASS = "FlagDefinition"
+RUST_FLAG_LIST = re.compile(
+    r"\bFLAGS: &\[FlagDefinition\] = &\[(?P<definitions>.*?)\];", flags=re.DOTALL
+)
+RUST_DEFINITION = re.compile(r'FlagDefinition\s*\{\s*name:\s*"([^"]*)"[^{}]*\}')
+# After a space or at the start of a line: the `//` of an address is not one.
+RUST_COMMENT = re.compile(r"(?:^|(?<=\s))//.*", flags=re.MULTILINE)
 MAX_AGE = timedelta(weeks=8)
 # The decision record and the guides write the pattern with a placeholder (`<name>`), which
 # this does not match; the tests of this check build their examples at run time.
@@ -51,6 +61,24 @@ def declared_flags(flags_source: str) -> list[str]:
     return names
 
 
+def declared_rust_flags(flags_source: str) -> list[str]:
+    """Return the names of the flags the constant `FLAGS` of the Rust list declares, in order.
+
+    Each is a `FlagDefinition { … }` written in the list, whose name is a text literal. Anything
+    else cannot be read without compiling the code, so it is refused.
+    """
+    flag_list = RUST_FLAG_LIST.search(RUST_COMMENT.sub("", flags_source))
+    if flag_list is None:
+        message = "no `FLAGS: &[FlagDefinition] = &[…];` to read"
+        raise ValueError(message)
+    definitions = flag_list["definitions"]
+    names = RUST_DEFINITION.findall(definitions)
+    if RUST_DEFINITION.sub("", definitions).strip(" \n,"):
+        message = "write each flag in `FLAGS`, with its name first and as a text literal"
+        raise ValueError(message)
+    return names
+
+
 def cleanup_comments(files: Mapping[str, str]) -> dict[str, list[str]]:
     """Return, for each flag name a cleanup comment cites, the places (`path:line`) that cite it."""
     places: dict[str, list[str]] = {}
@@ -63,7 +91,47 @@ def cleanup_comments(files: Mapping[str, str]) -> dict[str, list[str]]:
     return places
 
 
-def problems_in_flags(declared: list[str], cited: Mapping[str, list[str]]) -> list[str]:
+@dataclass(frozen=True)
+class Backend:
+    """A backend's folder, its flag list, and how the names are read from it."""
+
+    folder: str
+    flags_file: str
+    declared_in: Callable[[str], list[str]]
+
+
+REFERENCE = Backend("backend/", FLAGS_FILE, declared_flags)
+RUST = Backend("backend-rust/", RUST_FLAGS_FILE, declared_rust_flags)
+
+
+def comments_about(
+    backend: Backend, declared: Mapping[Backend, list[str]], cited: Mapping[str, list[str]]
+) -> dict[str, list[str]]:
+    """Return the comments the flag list of this backend answers for.
+
+    Those of its own folder, and those outside every backend (the frontend's) that name one of
+    its flags. One that names no backend's flag is left to the reference, to be reported once.
+    """
+    folders = tuple(other.folder for other in declared)
+    is_known = {name for names in declared.values() for name in names}
+    kept = {
+        name: [
+            place
+            for place in places
+            if place.startswith(backend.folder)
+            or (
+                not place.startswith(folders)
+                and (name in declared[backend] or (backend == REFERENCE and name not in is_known))
+            )
+        ]
+        for name, places in cited.items()
+    }
+    return {name: places for name, places in kept.items() if places}
+
+
+def problems_in_flags(
+    declared: list[str], cited: Mapping[str, list[str]], flags_file: str = FLAGS_FILE
+) -> list[str]:
     """Return what is wrong between the declarations and the comments; none when they agree."""
     problems = [
         f"{name} is declared and has no FLAG-CLEANUP({name}) comment: mark every line that "
@@ -72,7 +140,7 @@ def problems_in_flags(declared: list[str], cited: Mapping[str, list[str]]) -> li
         if name not in cited
     ]
     problems.extend(
-        f"{place} names the flag {name}, which {FLAGS_FILE} does not declare: declare it, "
+        f"{place} names the flag {name}, which {flags_file} does not declare: declare it, "
         "or remove the comment."
         for name, places in cited.items()
         if name not in declared
@@ -116,7 +184,9 @@ def tracked_texts(repository_root: Path) -> dict[str, str]:
     return texts
 
 
-def first_declaration_dates(repository_root: Path, names: list[str]) -> dict[str, datetime]:
+def first_declaration_dates(
+    repository_root: Path, names: list[str], flags_file: str = FLAGS_FILE
+) -> dict[str, datetime]:
     """Return the date of the first commit that wrote each flag's name in the flag list.
 
     A flag with no such commit yet (not committed) has no date, so it is not old.
@@ -132,7 +202,7 @@ def first_declaration_dates(repository_root: Path, names: list[str]) -> dict[str
             "--format=%aI",
             f'-S"{name}"',
             "--",
-            FLAGS_FILE,
+            flags_file,
         ).splitlines()
         if history:
             dates[name] = datetime.fromisoformat(history[0]).astimezone(UTC)
@@ -145,26 +215,36 @@ def main(arguments: list[str], now: datetime) -> int:
         sys.stderr.write("flag cleanup: give the repository's folder as the only argument.\n")
         return 1
     repository_root = Path(arguments[0])
-    flags_file = repository_root / FLAGS_FILE
-    if not flags_file.is_file():
-        # A missing list means the check read nothing: it must not pass.
-        sys.stderr.write(f"::error::flag cleanup: {FLAGS_FILE} not found.\n")
-        return 1
-    try:
-        declared = declared_flags(flags_file.read_text(encoding="utf-8"))
-    except (SyntaxError, ValueError) as error:
-        sys.stderr.write(f"::error::flag cleanup: {FLAGS_FILE}: {error}.\n")
-        return 1
-    problems = problems_in_flags(declared, cleanup_comments(tracked_texts(repository_root)))
+    # A project may leave the Rust backend out; the reference is always there.
+    has_rust = (repository_root / RUST.folder).is_dir()
+    declared: dict[Backend, list[str]] = {}
+    for backend in (REFERENCE, RUST) if has_rust else (REFERENCE,):
+        flags_file = repository_root / backend.flags_file
+        if not flags_file.is_file():
+            # A missing list means the check read nothing: it must not pass.
+            sys.stderr.write(f"::error::flag cleanup: {backend.flags_file} not found.\n")
+            return 1
+        try:
+            declared[backend] = backend.declared_in(flags_file.read_text(encoding="utf-8"))
+        except (SyntaxError, ValueError) as error:
+            sys.stderr.write(f"::error::flag cleanup: {backend.flags_file}: {error}.\n")
+            return 1
+    cited = cleanup_comments(tracked_texts(repository_root))
+    problems: list[str] = []
+    for backend, names in declared.items():
+        about = comments_about(backend, declared, cited)
+        problems.extend(problems_in_flags(names, about, backend.flags_file))
+        dates = first_declaration_dates(repository_root, names, backend.flags_file)
+        for warning in stale_flags(dates, now):
+            # A warning never fails the job: a date must not block an unrelated pull request.
+            sys.stdout.write(f"::warning::flag cleanup: {warning}\n")
     for problem in problems:
         sys.stderr.write(f"::error::flag cleanup: {problem}\n")
-    for warning in stale_flags(first_declaration_dates(repository_root, declared), now):
-        # A warning never fails the job: a date must not block an unrelated pull request.
-        sys.stdout.write(f"::warning::flag cleanup: {warning}\n")
     if problems:
         sys.stderr.write("See ADR-0089, point 8.\n")
         return 1
-    sys.stdout.write(f"{len(declared)} declared flag(s); every one has its cleanup comment.\n")
+    count = sum(len(names) for names in declared.values())
+    sys.stdout.write(f"{count} declared flag(s); every one has its cleanup comment.\n")
     return 0
 
 

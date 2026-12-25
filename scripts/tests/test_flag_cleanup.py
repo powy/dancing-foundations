@@ -13,8 +13,10 @@ from temporary_repository import TemporaryRepository
 
 from repo_checks.flag_cleanup import (
     FLAGS_FILE,
+    RUST_FLAGS_FILE,
     cleanup_comments,
     declared_flags,
+    declared_rust_flags,
     first_declaration_dates,
     main,
     problems_in_flags,
@@ -225,3 +227,148 @@ def test_a_missing_flag_list_does_not_pass(
 
 def test_the_flags_of_this_repository_are_marked(repository_root: Path) -> None:
     assert main([str(repository_root)], NOW) == 0
+
+
+def rust_flag_list(*names: str) -> str:
+    definitions = "".join(
+        f'    FlagDefinition {{\n        name: "{name}",\n        description: "d",\n    }},\n'
+        for name in names
+    )
+    return (
+        "pub struct FlagDefinition {\n    pub name: &'static str,\n}\n"
+        f"pub const FLAGS: &[FlagDefinition] = &[\n{definitions}];\n"
+    )
+
+
+def rust_comment(name: str) -> str:
+    return comment(name).replace("#", "//")
+
+
+@pytest.mark.req("RUST-R26")
+def test_the_names_are_read_from_the_rust_list() -> None:
+    assert declared_rust_flags(rust_flag_list("new_checkout", "beta_reports")) == [
+        "new_checkout",
+        "beta_reports",
+    ]
+    assert declared_rust_flags("pub const FLAGS: &[FlagDefinition] = &[];\n") == []
+
+
+@pytest.mark.req("RUST-R26")
+def test_a_rust_definition_left_in_a_comment_declares_nothing() -> None:
+    source = rust_flag_list("new_checkout").replace(
+        "= &[\n", '= &[\n    // FlagDefinition { name: "removed" },\n'
+    )
+
+    assert declared_rust_flags(source) == ["new_checkout"]
+
+
+@pytest.mark.req("RUST-R26")
+@pytest.mark.parametrize(
+    "source",
+    [
+        "",
+        rust_flag_list("new_checkout").replace('"new_checkout"', "NEW_CHECKOUT"),
+        "pub const FLAGS: &[FlagDefinition] = &[NEW_CHECKOUT];\n",
+        "pub const FLAGS: &[FlagDefinition] = OTHER_FLAGS;\n",
+        rust_flag_list("new_checkout").replace("];\n", "    BETA_REPORTS,\n];\n"),
+    ],
+    ids=[
+        "no list",
+        "name not a literal",
+        "definition written elsewhere",
+        "list written elsewhere",
+        "one definition of two written elsewhere",
+    ],
+)
+def test_a_rust_list_that_cannot_be_read_is_refused(source: str) -> None:
+    with pytest.raises(ValueError, match="FLAGS"):
+        declared_rust_flags(source)
+
+
+def check_two_lists(
+    repository: TemporaryRepository, python: str, rust: str, others: dict[str, str]
+) -> int:
+    repository.write(FLAGS_FILE, python)
+    repository.write(RUST_FLAGS_FILE, rust)
+    for path, text in others.items():
+        repository.write(path, text)
+    commit_on(repository, "2026-12-01", "declare the flags")
+    return main([str(repository.folder)], NOW)
+
+
+@pytest.mark.req("RUST-R26")
+def test_a_flag_of_both_backends_and_of_the_frontend_passes(
+    repository: TemporaryRepository,
+) -> None:
+    exit_code = check_two_lists(
+        repository,
+        flag_list("shared") + comment("shared"),
+        rust_flag_list("shared", "rust_only") + rust_comment("shared"),
+        {
+            "backend-rust/crates/app/src/lib.rs": rust_comment("rust_only"),
+            "frontend/src/a.ts": rust_comment("shared") + rust_comment("rust_only"),
+        },
+    )
+
+    assert exit_code == 0
+
+
+@pytest.mark.req("RUST-R26")
+def test_a_rust_flag_marked_in_the_other_backend_only_fails(
+    repository: TemporaryRepository, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = check_two_lists(
+        repository,
+        flag_list("shared") + comment("shared"),
+        rust_flag_list("shared"),
+        {},
+    )
+
+    assert exit_code == 1
+    assert "shared is declared and has no" in capsys.readouterr().err
+
+
+@pytest.mark.req("RUST-R26")
+def test_a_comment_in_a_backend_that_does_not_declare_the_flag_fails(
+    repository: TemporaryRepository, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = check_two_lists(
+        repository,
+        flag_list("python_only") + comment("python_only"),
+        rust_flag_list("rust_only") + rust_comment("rust_only"),
+        {
+            "backend-rust/crates/app/src/lib.rs": rust_comment("python_only"),
+            "backend/other.py": comment("rust_only"),
+            "frontend/src/a.ts": rust_comment("ghost"),
+        },
+    )
+
+    errors = capsys.readouterr().err
+    assert exit_code == 1
+    assert "backend-rust/crates/app/src/lib.rs:1 names the flag python_only" in errors
+    assert "backend/other.py:1 names the flag rust_only" in errors
+    assert errors.count("frontend/src/a.ts:1 names the flag ghost") == 1
+
+
+@pytest.mark.req("RUST-R26")
+def test_an_old_rust_flag_is_a_warning(
+    repository: TemporaryRepository, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = check_two_lists(
+        repository, "FLAGS = ()\n", rust_flag_list("old_flag") + rust_comment("old_flag"), {}
+    )
+
+    assert exit_code == 0
+    assert "old_flag has been declared since 2026-12-01" in capsys.readouterr().out
+
+
+@pytest.mark.req("RUST-R26")
+def test_a_rust_backend_with_no_flag_list_does_not_pass(
+    repository: TemporaryRepository, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repository.write(FLAGS_FILE, "FLAGS = ()\n")
+    repository.write("backend-rust/Cargo.toml", "[workspace]\n")
+    commit_on(repository, "2027-02-20", "add the backend")
+
+    assert main([str(repository.folder)], NOW) == 1
+    assert f"{RUST_FLAGS_FILE} not found" in capsys.readouterr().err
