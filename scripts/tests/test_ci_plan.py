@@ -123,8 +123,18 @@ def test_a_change_to_the_schema_snapshot_also_needs_the_database_job(changed_pat
 
 
 @pytest.mark.req("CTR-R17")
-def test_a_change_to_the_code_that_makes_the_snapshot_runs_the_backend_jobs() -> None:
-    assert jobs_for_changed_paths(["scripts/src/repo_checks/schema_snapshot.py"]) == {
+@pytest.mark.parametrize(
+    "changed_path",
+    [
+        "scripts/src/repo_checks/schema_snapshot.py",
+        "scripts/src/repo_checks/schema_comparison.py",
+        "scripts/tests/test_schema_comparison.py",
+    ],
+)
+def test_a_change_to_the_code_that_makes_or_compares_the_snapshot_runs_the_backend_jobs(
+    changed_path: str,
+) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {
         "lint",
         "typecheck",
         "unit",
