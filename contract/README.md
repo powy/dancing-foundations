@@ -36,7 +36,7 @@ Change the FastAPI code, then run `mise run generate:contract` and `mise run gen
 
 ## Comparing another backend's document
 
-Another backend generates its own document, `backend-<name>/openapi.generated.json`, never committed. `mise run contract-compare -- <name>` brings it and `openapi.json` to one form, then requires an identical generated client and no `oasdiff` difference. The accepted differences are what `scripts/src/repo_checks/openapi_normalization.py` removes or rewrites: the spelling of a nullable field, the order of keys, free text (`title`, `summary`, `description`, examples) and extensions other than `x-operator-*`. The order of an enumeration and the names of the components count: the client shows them.
+Another backend generates its own document, `backend-<name>/openapi.generated.json`, never committed. `mise run contract-compare -- <name>` brings it and `openapi.json` to one form, then requires an identical generated client and no `oasdiff` difference. The accepted differences are what `scripts/src/repo_checks/openapi_normalization.py` removes or rewrites: the spelling of a nullable field, the order of keys, of `required` fields and of `parameters`, free text (`title`, `summary`, `description`, examples) and extensions other than `x-operator-*`. Anything else fails, the order of an enumeration and the names of the components included.
 
 ## Problem codes
 

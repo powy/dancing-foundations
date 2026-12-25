@@ -247,6 +247,84 @@ def test_oasdiff_reports_a_planted_difference_whichever_side_holds_it(
     assert oasdiff_report(committed, committed) == ""
 
 
+def _with_etag_schema(schema: Document) -> Document:
+    document = copy.deepcopy(COMMITTED)
+    get_operation(document)["responses"]["200"]["headers"]["ETag"] = schema
+    return document
+
+
+@pytest.mark.req("CTR-R35")
+@pytest.mark.parametrize(
+    ("committed_header", "generated_header", "shown_line"),
+    [
+        (
+            {"schema": {"type": "object"}, "explode": False},
+            {"schema": {"type": "object"}, "explode": True},
+            r'"explode"',
+        ),
+        (
+            {"schema": {"type": "string", "enum": ["weak", "strong"]}},
+            {"schema": {"type": "string", "enum": ["strong", "weak"]}},
+            r'"weak"',
+        ),
+    ],
+    ids=["the serialization of a header", "the order of an enumeration in a header"],
+)
+def test_a_difference_neither_tool_has_to_show_fails(
+    compare: Callable[[Document, Document], list[str]],
+    committed_header: Document,
+    generated_header: Document,
+    shown_line: str,
+) -> None:
+    # The only accepted differences are those the normalization removes (CTR-D27).
+    problems = compare(_with_etag_schema(committed_header), _with_etag_schema(generated_header))
+
+    assert re.search(rf"^[-+]\s*{shown_line}", "\n".join(problems), re.MULTILINE)
+    assert "not shown" not in "\n".join(problems)
+
+
+@pytest.mark.req("CTR-R35")
+def test_a_long_difference_says_how_much_is_not_shown(
+    compare: Callable[[Document, Document], list[str]],
+) -> None:
+    generated = copy.deepcopy(COMMITTED)
+    for number in range(100):
+        item_schema(generated)["properties"][f"field_{number}"] = {"type": "string"}
+
+    problems = compare(COMMITTED, generated)
+
+    assert re.search(r"^\.\.\. \d+ more lines not shown$", problems[-1], re.MULTILINE)
+
+
+@pytest.mark.req("CTR-R35")
+def test_oasdiff_tells_a_component_from_its_copy_in_a_union(tmp_path: Path) -> None:
+    def union_of(branch: Document) -> str:
+        document = copy.deepcopy(COMMITTED)
+        item_schema(document)["properties"]["theme"] = {"anyOf": [branch, {"type": "null"}]}
+        document["components"]["schemas"]["Theme"] = THEMES
+        return normalized_text(document)
+
+    committed, generated = tmp_path / "committed.json", tmp_path / "generated.json"
+    committed.write_text(union_of({"$ref": "#/components/schemas/Theme"}), encoding="utf-8")
+    generated.write_text(union_of(THEMES), encoding="utf-8")
+
+    assert oasdiff_report(committed, generated)
+
+
+@pytest.mark.req("CTR-R35")
+def test_the_options_of_oasdiff_do_not_come_from_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = tmp_path / "options.yaml"
+    options.write_text("exclude-elements: [extensions]\n", encoding="utf-8")
+    monkeypatch.setenv("OASDIFF_CONFIG", str(options))
+    planted = copy.deepcopy(COMMITTED)
+    _change_capability(planted)
+    committed = write_document(tmp_path / "committed.json", COMMITTED)
+
+    assert oasdiff_report(committed, write_document(tmp_path / "generated.json", planted))
+
+
 @pytest.mark.req("CTR-R35")
 def test_a_document_oasdiff_cannot_read_is_an_error_not_an_equality(tmp_path: Path) -> None:
     committed = write_document(tmp_path / "committed.json", COMMITTED)

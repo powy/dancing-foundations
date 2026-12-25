@@ -7,15 +7,18 @@ gates, both blocking (CTR-R35):
 
 - the API client generated from each is identical: a frontend works unchanged with either backend;
 - `oasdiff` reports no difference: it sees what the client does not show, such as response headers.
+
+What neither sees still fails, such as the order of an enumeration in a header: the accepted
+differences are those the normalization removes, and no other (CTR-D27).
 """
 
 import difflib
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from itertools import islice
 from pathlib import Path
 
 from repo_checks import api_client, contract
@@ -80,7 +83,7 @@ def _differences(
         report = oasdiff_report(committed, generated)
     if report:
         problems.append(f"oasdiff reports a difference:\n{report}")
-    if problems:
+    if committed_text != generated_text:
         shown = _shown_difference(comparison, committed_text, generated_text)
         problems.append(f"the normalized documents differ:\n{shown}")
     return problems
@@ -113,8 +116,14 @@ def _one_way_report(base: Path, revision: Path) -> str:
             "--match-inline-refs=false",
             "--allow-external-refs=false",
         ],
-        # The tool reads its options from a file of the current folder: there is none here.
+        # The tool also reads options from a file, of the current folder or named by a variable:
+        # one could leave differences out. There is none here.
         cwd=base.parent,
+        env={
+            name: value
+            for name, value in os.environ.items()  # noqa: TID251 - only to pass it on, reduced
+            if not name.startswith("OASDIFF_")
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -129,15 +138,19 @@ def _one_way_report(base: Path, revision: Path) -> str:
 
 
 def _shown_difference(comparison: Comparison, committed_text: str, generated_text: str) -> str:
-    """Return the first lines that differ between the normalized documents."""
-    lines = difflib.unified_diff(
-        committed_text.splitlines(),
-        generated_text.splitlines(),
-        fromfile=str(comparison.committed),
-        tofile=str(comparison.generated),
-        lineterm="",
+    """Return the first lines that differ, and how many more there are."""
+    lines = list(
+        difflib.unified_diff(
+            committed_text.splitlines(),
+            generated_text.splitlines(),
+            fromfile=str(comparison.committed),
+            tofile=str(comparison.generated),
+            lineterm="",
+        )
     )
-    return "\n".join(islice(lines, SHOWN_DIFFERENCE_LINES))
+    hidden_count = len(lines) - SHOWN_DIFFERENCE_LINES
+    end = [f"... {hidden_count} more lines not shown"] if hidden_count > 0 else []
+    return "\n".join([*lines[:SHOWN_DIFFERENCE_LINES], *end])
 
 
 def main(arguments: list[str]) -> int:

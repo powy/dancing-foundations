@@ -189,3 +189,45 @@ def test_a_normalized_document_is_already_in_its_canonical_form() -> None:
     once = normalized_text(document)
 
     assert normalized_text(json.loads(once)) == once
+
+
+@pytest.mark.req("CTR-R6")
+def test_the_order_of_required_fields_and_of_parameters_does_not_matter() -> None:
+    page: dict[str, Json] = {"in": "query", "name": "page", "required": True}
+    item: dict[str, Json] = {"in": "path", "name": "item_id", "required": True}
+    shared: dict[str, Json] = {"$ref": "#/components/parameters/Language"}
+
+    assert normalized({"required": ["title", "id"]}) == {"required": ["id", "title"]}
+    assert normalized({"parameters": [page, shared, item]}) == {"parameters": [shared, item, page]}
+
+
+@pytest.mark.req("CTR-R6")
+@pytest.mark.parametrize(
+    "constraint",
+    [
+        {"$ref": "#/components/schemas/Name"},
+        {"$dynamicRef": "#name"},
+        {"allOf": [{"type": "string"}]},
+        {"anyOf": [{"type": "string"}]},
+        {"oneOf": [{"type": "string"}]},
+        {"not": {"type": "null"}},
+        {"if": {"type": "null"}, "then": False},
+    ],
+)
+def test_a_constraint_that_applies_to_null_too_keeps_the_schema_as_written(
+    constraint: dict[str, Json],
+) -> None:
+    # Moved beside the other type, it would no longer refuse null.
+    schema: dict[str, Json] = {"type": ["string", "null"], **constraint}
+
+    assert normalized(schema) == schema
+
+
+@pytest.mark.req("CTR-R6")
+def test_the_names_of_security_schemes_are_kept() -> None:
+    # Without its name, a requirement is `{}`: anonymous access.
+    operation: dict[str, Json] = {"security": [{"x-session": []}, {"title": ["read"]}]}
+    fields: dict[str, Json] = {"properties": {"security": {"type": "string", "title": "Security"}}}
+
+    assert normalized(operation) == operation
+    assert normalized(fields) == {"properties": {"security": {"type": "string"}}}
