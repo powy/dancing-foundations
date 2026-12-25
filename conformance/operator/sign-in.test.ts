@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { newAddress, PHRASE, signUpAccount } from "../src/account.js";
 import { call, operatorProcess, proofFor } from "../src/instances.js";
 import {
+  attributesOf,
   authenticatorCode,
   cookieSetBy,
   type EnrolledOperator,
@@ -14,21 +15,13 @@ import {
   readSession,
   refusalOf,
   SESSION,
+  STRICT,
   WITH_INVITATIONS,
 } from "../src/operators.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 const UNKNOWN_TOKEN = "A".repeat(43);
 const SESSION_REQUIRED = { status: 401, body: { code: "operator_session_required" } };
-
-/** The attributes of a cookie an answer sets, but its lifetime. */
-function attributesOf(response: Response, name: string): string[] {
-  const line = response.headers.getSetCookie().find((entry) => entry.startsWith(`${name}=`));
-  const [, ...attributes] = (line ?? "").split("; ");
-  return attributes.filter((attribute) => !attribute.startsWith("Max-Age=")).sort();
-}
-
-const STRICT = ["HttpOnly", "Path=/", "SameSite=Strict", "Secure"];
 
 describe("the sign-in of an operator", () => {
   // An enrollment takes seconds, so the cases share two operators: one for the refusals and one for

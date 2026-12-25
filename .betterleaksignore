@@ -42,3 +42,7 @@ d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:infra/e2e/conformance.yml:generic-passw
 d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:infra/e2e/conformance.yml:generic-password:158
 # expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), the one of `infra/e2e/docker-compose.yml`, not a secret
 d57d04504881039b5e9b9968f97d18dc39f34241:infra/e2e/conformance.yml:generic-password:158
+# The generated operator document maps the public code `incorrect_password` to the name of its schema: a line of
+# the OpenAPI discriminator, with no value of anything. Same rule: remove it once its pull request is merged.
+# expires 2027-03-31: a schema name of the generated API document, not a secret
+contract/openapi-operator.json:generic-password:1352

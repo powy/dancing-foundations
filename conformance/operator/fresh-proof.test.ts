@@ -1,17 +1,19 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { call, operatorProcess, proofFor } from "../src/instances.js";
 import {
+  attributesOf,
   authenticatorCode,
   cookieSetBy,
   type EnrolledOperator,
   enrollOperator,
-  giveCode,
   givePassword,
+  openSession,
   PENDING,
   post,
   readSession,
   refusalOf,
   SESSION,
+  STRICT,
   WITH_INVITATIONS,
 } from "../src/operators.js";
 import { startInFreshWindow } from "../src/windows.js";
@@ -32,11 +34,6 @@ type Shown = { second_factor_proved_at: string };
 const proveAgain = (cookie: string | undefined, second_factor: string, code: string) =>
   post("step-up", { second_factor, code }, cookie);
 
-async function openSession(operator: EnrolledOperator, recoveryCode: string): Promise<string> {
-  const pending = cookieSetBy(await givePassword(operator.email), PENDING);
-  return cookieSetBy(await giveCode(pending, "recovery_code", recoveryCode), SESSION);
-}
-
 async function shownWith(cookie: string): Promise<Shown> {
   return (await (await readSession({ Cookie: cookie })).json()) as Shown;
 }
@@ -51,7 +48,7 @@ describe("the fresh proof of an operator", () => {
   }, WITH_INVITATIONS);
 
   it(
-    "CONF-OPS-016: moves the instant of the proof with a right code, and nothing with a wrong one",
+    "CONF-OPS-016: renews the proof and the token with a right code, and nothing with a wrong one",
     async () => {
       await startInFreshWindow(WINDOW_SECONDS);
       const [signIn = "", again = ""] = operator.recoveryCodes;
@@ -68,14 +65,22 @@ describe("the fresh proof of an operator", () => {
       expect(await shownWith(session)).toEqual(before);
 
       let last = before;
+      let cookie = session;
       for (const [factor, code] of [
         ["totp", authenticatorCode(operator.secret, 1)],
         ["recovery_code", again],
       ] as const) {
-        const proved = await proveAgain(session, factor, code);
+        const proved = await proveAgain(cookie, factor, code);
         expect(proved.status, factor).toBe(200);
         expect(proved.headers.get("cache-control")).toBe("no-store");
-        expect(proved.headers.getSetCookie()).toEqual([]);
+        // The session goes on under a new token: the one before opens nothing any more.
+        const renewed = cookieSetBy(proved, SESSION);
+        expect(renewed).not.toBe(cookie);
+        expect(attributesOf(proved, SESSION)).toEqual(STRICT);
+        expect(await refusalOf(await readSession({ Cookie: cookie }))).toMatchObject(
+          SESSION_REQUIRED,
+        );
+        cookie = renewed;
         const shown = (await proved.json()) as Shown;
         // Fixed-width UTC instants: their order as text is their order in time.
         expect(shown.second_factor_proved_at > last.second_factor_proved_at).toBe(true);
@@ -83,10 +88,10 @@ describe("the fresh proof of an operator", () => {
           ...before,
           second_factor_proved_at: "",
         });
-        expect(await shownWith(session)).toEqual(shown);
+        expect(await shownWith(cookie)).toEqual(shown);
         last = shown;
       }
-      expect(await refusalOf(await proveAgain(session, "recovery_code", again))).toMatchObject(
+      expect(await refusalOf(await proveAgain(cookie, "recovery_code", again))).toMatchObject(
         INCORRECT,
       );
     },
@@ -121,10 +126,10 @@ describe("the fresh proof of an operator", () => {
     async () => {
       await startInFreshWindow(WINDOW_SECONDS);
       const [first = "", second = "", used = "", unused = "", signIn = ""] = limited.recoveryCodes;
-      const session = await openSession(limited, first);
+      const opened = await openSession(limited, first);
       const other = await openSession(limited, second);
 
-      expect((await proveAgain(session, "recovery_code", used)).status).toBe(200);
+      const session = cookieSetBy(await proveAgain(opened, "recovery_code", used), SESSION);
       for (let attempt = 2; attempt <= LIMIT; attempt++) {
         const refused = await proveAgain(session, "recovery_code", WRONG_CODE);
         expect(await refusalOf(refused), `attempt ${attempt}`).toMatchObject(INCORRECT);

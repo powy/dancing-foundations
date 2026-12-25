@@ -53,8 +53,7 @@ ANSWERED_BY_THE_FRAMEWORK = frozenset(
 # The codes of ADR-0083 that no route declares yet, because the application has no route that
 # can return them. A route that declares one removes it from this list, and the test below fails
 # until it does.
-# `step_up_required`: every sensitive route of the operators' API will declare it (ADR-0116).
-AWAITING_THE_FIRST_ROUTE: frozenset[str] = frozenset({"step_up_required"})
+AWAITING_THE_FIRST_ROUTE: frozenset[str] = frozenset()
 
 
 def declared_codes(document: dict[str, Any]) -> set[str]:

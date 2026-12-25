@@ -1,7 +1,7 @@
 """An operator proves the second factor again, on a real database (BKO-R6, ADR-0116).
 
-No route of the operators' API is sensitive yet, so the tests add one of their own to the
-application. What a request to the proof's address shows is checked by the conformance suite
+The tests add a sensitive route of their own to the application, which does nothing but run.
+The operators' own are tested in `test_operator_own_access.py`. What a request to the proof's address shows is checked by the conformance suite
 (`CONF-OPS-016` to `CONF-OPS-018`); here, what only the database or the clock shows.
 """
 
@@ -17,6 +17,7 @@ from database_server import ClonedDatabase
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from foundation_auth.sessions import SessionLifetimes
+from foundation_auth.tokens import hash_token
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -98,11 +99,11 @@ def age_proofs(database: ClonedDatabase, age: str) -> None:
 
 
 def sessions(database: ClonedDatabase) -> dict[str, tuple[object, ...]]:
-    """Every column a proof must leave alone, then the instant of the proof, by session."""
+    """Every column a proof must leave alone, then the token and the instant it changes, by session."""
     rows = owner_query(
         database,
-        "SELECT id, token_hash, second_factor, created_at, expires_at, second_factor_proved_at"
-        " FROM operator_sessions",
+        "SELECT id, second_factor, created_at, expires_at, encode(token_hash, 'hex'),"
+        " second_factor_proved_at FROM operator_sessions",
     )
     return {str(identifier): tuple(values) for identifier, *values in rows}
 
@@ -175,9 +176,25 @@ def test_a_fresh_proof_changes_its_own_session_and_nothing_else_of_it(
     after = sessions(cloned_database)
     assert after[other] == before[other]
     # The factor that signed in stays the recovery code.
-    assert after[own][:-1] == before[own][:-1]
+    assert after[own][:-2] == before[own][:-2]
+    assert after[own][-2] == (hash_token(answer.cookies[SESSION_COOKIE]) or b"").hex()
     assert str(after[own][-1]) > str(before[own][-1])
     assert answer.json() == read_session(api).json()
+
+
+@pytest.mark.req("CASE-OPS-020")
+def test_the_token_a_session_had_before_a_proof_opens_nothing(
+    api: TestClient, operator: Enrolled
+) -> None:
+    copied = sign_in(api, recovery(operator.recovery_codes[0])).cookies[SESSION_COOKIE]
+
+    assert post(api, STEP_UP, totp()).status_code == 200
+
+    assert post(api, SENSITIVE).status_code == 200
+    api.cookies.clear()
+    api.cookies.set(SESSION_COOKIE, copied)
+    assert refusal(read_session(api)) == SESSION_REQUIRED
+    assert refusal(post(api, SENSITIVE)) == SESSION_REQUIRED
 
 
 @pytest.mark.req("CASE-OPS-020")

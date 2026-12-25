@@ -12,16 +12,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from foundation_auth.second_factor import (
-    TotpCodeRefused,
     TotpEncryptionKey,
-    encrypt_totp_secret,
     hash_enrollment_code,
 )
 from foundation_auth.tokens import hash_token
-from sqlalchemy import ColumnElement, delete, insert, select, update
+from sqlalchemy import ColumnElement, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.identifiers import new_identifier
 from app.platform.audit.api import (
     ACCESS_OPERATOR_ENROLLED,
     ACCESS_OPERATOR_INVITATION_ACCEPTED,
@@ -31,11 +28,14 @@ from app.platform.audit.api import (
     operator_actor,
     record_event,
 )
-from app.platform.operators.factors import check_authenticator
+from app.platform.operators.factors import (
+    confirm_new_authenticator,
+    replace_recovery_codes,
+    store_new_authenticator,
+)
 from app.platform.operators.models import (
     Operator,
     OperatorCredential,
-    OperatorFactor,
     OperatorInvitation,
     OperatorStatus,
 )
@@ -135,19 +135,7 @@ async def replace_authenticator(
     operator = await _enrolling_operator(session, enrollment_token, now)
     if operator is None:
         return NoEnrollment()
-    await session.execute(delete(OperatorFactor).where(OperatorFactor.operator_id == operator.id))
-    factor_id = new_identifier()
-    encrypted = encrypt_totp_secret(key, factor_id, secret)
-    session.add(
-        OperatorFactor(
-            id=factor_id,
-            operator_id=operator.id,
-            type="totp",
-            encrypted_secret=encrypted.encrypted_secret,
-            key_id=encrypted.key_id,
-            created_at=now,
-        )
-    )
+    await store_new_authenticator(session, operator.id, secret, key, now)
     return AuthenticatorReplaced(operator.email)
 
 
@@ -163,30 +151,9 @@ async def confirm_authenticator(  # noqa: PLR0913 - what the last step needs, ea
     operator = await _enrolling_operator(session, enrollment_token, now)
     if operator is None:
         return NoEnrollment()
-    factor = await session.scalar(
-        select(OperatorFactor).where(
-            OperatorFactor.operator_id == operator.id, OperatorFactor.type == "totp"
-        )
-    )
-    if factor is None:
+    if not await confirm_new_authenticator(session, operator.id, code, key, now):
         return IncorrectCode()
-    check = check_authenticator(factor, key, code, now)
-    if isinstance(check, TotpCodeRefused):
-        return IncorrectCode()
-    await session.execute(
-        update(OperatorFactor)
-        .where(OperatorFactor.id == factor.id)
-        .values(last_accepted_step=check.step)
-    )
-    session.add(
-        OperatorFactor(
-            id=new_identifier(),
-            operator_id=operator.id,
-            type="recovery_codes",
-            recovery_code_hashes=list(recovery_code_hashes),
-            created_at=now,
-        )
-    )
+    await replace_recovery_codes(session, operator.id, recovery_code_hashes, now)
     await session.execute(
         update(Operator)
         .where(Operator.id == operator.id)

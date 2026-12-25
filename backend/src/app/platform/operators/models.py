@@ -158,7 +158,7 @@ class OperatorSession(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     operator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("operators.id"))
     token_hash: Mapped[bytes] = mapped_column(LargeBinary)
-    second_factor: Mapped[str] = mapped_column(Text)
+    second_factor: Mapped[SecondFactor] = mapped_column(Text)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

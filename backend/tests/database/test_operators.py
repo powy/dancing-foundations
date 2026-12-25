@@ -137,6 +137,7 @@ def test_the_application_role_changes_only_the_columns_an_enrollment_a_sign_in_a
         ("operator_invitations", "token_hash"),
         ("operator_sessions", "last_seen_at"),
         ("operator_sessions", "second_factor_proved_at"),
+        ("operator_sessions", "token_hash"),
         ("operators", "last_sign_in_at"),
         ("operators", "status"),
         ("operators", "updated_at"),

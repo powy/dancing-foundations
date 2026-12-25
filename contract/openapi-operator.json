@@ -1,6 +1,61 @@
 {
   "components": {
     "schemas": {
+      "ConflictProblem": {
+        "properties": {
+          "code": {
+            "const": "conflict",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/conflict",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "ConflictProblem",
+        "type": "object"
+      },
       "CsrfFailedProblem": {
         "properties": {
           "code": {
@@ -98,6 +153,61 @@
           "params"
         ],
         "title": "FieldError",
+        "type": "object"
+      },
+      "IncorrectPasswordProblem": {
+        "properties": {
+          "code": {
+            "const": "incorrect_password",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 403,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/incorrect-password",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "IncorrectPasswordProblem",
         "type": "object"
       },
       "IncorrectSecondFactorProblem": {
@@ -216,6 +326,61 @@
         "title": "NoParams",
         "type": "object"
       },
+      "NotFoundProblem": {
+        "properties": {
+          "code": {
+            "const": "not_found",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 404,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/not-found",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "NotFoundProblem",
+        "type": "object"
+      },
       "OperatorAuthenticator": {
         "description": "A new authenticator secret, to put in an authenticator application.",
         "properties": {
@@ -250,6 +415,55 @@
         "title": "OperatorAuthenticatorConfirmRequest",
         "type": "object"
       },
+      "OperatorFactorList": {
+        "description": "What can prove the operator's second factor. The recovery codes are no factor of the list:\none can be the last way in, and they run out.",
+        "properties": {
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/OperatorFactorResponse"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "recovery_codes_left": {
+            "title": "Recovery Codes Left",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "factors",
+          "recovery_codes_left"
+        ],
+        "title": "OperatorFactorList",
+        "type": "object"
+      },
+      "OperatorFactorResponse": {
+        "description": "A confirmed factor of the signed-in operator.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "totp",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "created_at"
+        ],
+        "title": "OperatorFactorResponse",
+        "type": "object"
+      },
       "OperatorInvitationAcceptRequest": {
         "additionalProperties": false,
         "properties": {
@@ -274,6 +488,73 @@
           "password"
         ],
         "title": "OperatorInvitationAcceptRequest",
+        "type": "object"
+      },
+      "OperatorOpenSession": {
+        "description": "One of the operator's open sessions.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "second_factor": {
+            "enum": [
+              "totp",
+              "recovery_code"
+            ],
+            "title": "Second Factor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "is_current",
+          "second_factor",
+          "created_at",
+          "last_seen_at",
+          "expires_at"
+        ],
+        "title": "OperatorOpenSession",
+        "type": "object"
+      },
+      "OperatorPasswordChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "maxLength": 1024,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "password"
+        ],
+        "title": "OperatorPasswordChangeRequest",
         "type": "object"
       },
       "OperatorRecoveryCodes": {
@@ -325,6 +606,23 @@
           "code"
         ],
         "title": "OperatorSecondFactorRequest",
+        "type": "object"
+      },
+      "OperatorSessionList": {
+        "description": "Every open session of the operator, the latest sign-in first.",
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/OperatorOpenSession"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "title": "OperatorSessionList",
         "type": "object"
       },
       "OperatorSessionRequiredProblem": {
@@ -497,6 +795,61 @@
           "request_id"
         ],
         "title": "ServiceUnavailableProblem",
+        "type": "object"
+      },
+      "StepUpRequiredProblem": {
+        "properties": {
+          "code": {
+            "const": "step_up_required",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 403,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/step-up-required",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "StepUpRequiredProblem",
         "type": "object"
       },
       "TooManyRequestsProblem": {
@@ -672,6 +1025,34 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/operator/auth/factors": {
+      "get": {
+        "operationId": "operator_factors_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorFactorList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionRequiredProblem"
+                }
+              }
+            },
+            "description": "Operator session required"
+          }
+        },
+        "summary": "Read Factors"
+      }
+    },
     "/api/operator/auth/factors/totp": {
       "post": {
         "operationId": "operator_totp_enroll",
@@ -695,6 +1076,31 @@
               }
             },
             "description": "Operator session required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csrf_failed": "#/components/schemas/CsrfFailedProblem",
+                      "step_up_required": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CsrfFailedProblem"
+                    }
+                  ],
+                  "title": "Response 403 Operator Totp Enroll"
+                }
+              }
+            },
+            "description": "Fresh proof required, Request refused"
           }
         },
         "summary": "Enroll Totp"
@@ -722,7 +1128,10 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "The enrollment is over; the recovery codes, shown this once."
+          },
+          "204": {
+            "description": "The signed-in operator has one more authenticator."
           },
           "401": {
             "content": {
@@ -738,11 +1147,30 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IncorrectSecondFactorProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "csrf_failed": "#/components/schemas/CsrfFailedProblem",
+                      "incorrect_second_factor": "#/components/schemas/IncorrectSecondFactorProblem",
+                      "step_up_required": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IncorrectSecondFactorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CsrfFailedProblem"
+                    }
+                  ],
+                  "title": "Response 403 Operator Totp Confirm"
                 }
               }
             },
-            "description": "Incorrect second factor"
+            "description": "Incorrect second factor, Fresh proof required, Request refused"
           },
           "422": {
             "content": {
@@ -756,6 +1184,94 @@
           }
         },
         "summary": "Confirm Totp"
+      }
+    },
+    "/api/operator/auth/factors/{factor_id}": {
+      "delete": {
+        "operationId": "operator_factor_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "factor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Factor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The factor proves nothing any more."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionRequiredProblem"
+                }
+              }
+            },
+            "description": "Operator session required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csrf_failed": "#/components/schemas/CsrfFailedProblem",
+                      "step_up_required": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CsrfFailedProblem"
+                    }
+                  ],
+                  "title": "Response 403 Operator Factor Delete"
+                }
+              }
+            },
+            "description": "Fresh proof required, Request refused"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Delete Factor"
       }
     },
     "/api/operator/auth/invitations/accept": {
@@ -799,6 +1315,149 @@
         "summary": "Accept"
       }
     },
+    "/api/operator/auth/password": {
+      "post": {
+        "operationId": "operator_password_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorPasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The password is changed and the operator's other sessions ended."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionRequiredProblem"
+                }
+              }
+            },
+            "description": "Operator session required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csrf_failed": "#/components/schemas/CsrfFailedProblem",
+                      "incorrect_password": "#/components/schemas/IncorrectPasswordProblem",
+                      "step_up_required": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IncorrectPasswordProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CsrfFailedProblem"
+                    }
+                  ],
+                  "title": "Response 403 Operator Password Change"
+                }
+              }
+            },
+            "description": "Incorrect password, Fresh proof required, Request refused"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Change Own Password"
+      }
+    },
+    "/api/operator/auth/recovery-codes": {
+      "post": {
+        "operationId": "operator_recovery_codes_renew",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorRecoveryCodes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionRequiredProblem"
+                }
+              }
+            },
+            "description": "Operator session required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csrf_failed": "#/components/schemas/CsrfFailedProblem",
+                      "step_up_required": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CsrfFailedProblem"
+                    }
+                  ],
+                  "title": "Response 403 Operator Recovery Codes Renew"
+                }
+              }
+            },
+            "description": "Fresh proof required, Request refused"
+          }
+        },
+        "summary": "Generate Recovery Codes"
+      }
+    },
     "/api/operator/auth/session": {
       "get": {
         "operationId": "operator_session_get",
@@ -825,6 +1484,80 @@
           }
         },
         "summary": "Read Session"
+      }
+    },
+    "/api/operator/auth/sessions": {
+      "get": {
+        "operationId": "operator_sessions_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionRequiredProblem"
+                }
+              }
+            },
+            "description": "Operator session required"
+          }
+        },
+        "summary": "Read Sessions"
+      }
+    },
+    "/api/operator/auth/sessions/revoke-others": {
+      "post": {
+        "operationId": "operator_sessions_revoke_others",
+        "responses": {
+          "204": {
+            "description": "The session of the request is the only one left."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionRequiredProblem"
+                }
+              }
+            },
+            "description": "Operator session required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csrf_failed": "#/components/schemas/CsrfFailedProblem",
+                      "step_up_required": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StepUpRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CsrfFailedProblem"
+                    }
+                  ],
+                  "title": "Response 403 Operator Sessions Revoke Others"
+                }
+              }
+            },
+            "description": "Fresh proof required, Request refused"
+          }
+        },
+        "summary": "Revoke Other Sessions"
       }
     },
     "/api/operator/auth/sign-in": {
