@@ -65,12 +65,12 @@ INVITATIONS_DOOMED = text(
 
 # The delay starts at the first of the absolute expiry, the idle expiry (last use plus the idle
 # delay of the session's transport, a setting) and the revocation.
-SESSION_IDLE_SECONDS = (
+IDLE_DELAY_OF_TRANSPORT = (
     "CASE transport WHEN 'bearer' THEN CAST(:bearer_idle_seconds AS double precision)"
-    " ELSE CAST(:idle_seconds AS double precision) END"
+    " ELSE CAST(:cookie_idle_seconds AS double precision) END"
 )
 SESSION_END = (
-    f"least(expires_at, last_seen_at + make_interval(secs => {SESSION_IDLE_SECONDS}),"
+    f"least(expires_at, last_seen_at + make_interval(secs => {IDLE_DELAY_OF_TRANSPORT}),"
     " coalesce(revoked_at, expires_at))"
 )
 SESSIONS_DOOMED = text(
@@ -143,7 +143,7 @@ async def purge_invitations_in_batches(
 async def purge_expired_sessions_in_batches(
     session_factory: async_sessionmaker[AsyncSession],
     *,
-    idle_seconds: int,
+    cookie_idle_seconds: int,
     bearer_idle_seconds: int,
     days: int = EXPIRED_CREDENTIAL_RETENTION_DAYS,
 ) -> int:
@@ -153,7 +153,7 @@ async def purge_expired_sessions_in_batches(
         SESSIONS_DOOMED,
         {
             "days": days,
-            "idle_seconds": idle_seconds,
+            "cookie_idle_seconds": cookie_idle_seconds,
             "bearer_idle_seconds": bearer_idle_seconds,
         },
     )
@@ -210,7 +210,7 @@ async def _purge_expired_sessions(session_factory: async_sessionmaker[AsyncSessi
     settings = load_settings()
     return await purge_expired_sessions_in_batches(
         session_factory,
-        idle_seconds=settings.session_idle_lifetime_seconds,
+        cookie_idle_seconds=settings.session_idle_lifetime_seconds,
         bearer_idle_seconds=settings.bearer_session_idle_lifetime_seconds,
     )
 

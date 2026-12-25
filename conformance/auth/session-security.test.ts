@@ -34,7 +34,7 @@ import { plainFetch } from "../src/http.js";
 // of the mail catcher, so no case depends on another. The stack starts the backend from
 // `contract/conformance.env`: a cookie session lives 30 seconds from its last use, which with the update interval of
 // `CASE-SESSION-002` is 30 seconds from its creation, and 60 in all.
-const SESSION_IDLE_SECONDS = 30;
+const COOKIE_IDLE_SECONDS = 30;
 const COOKIE_ABSOLUTE_SECONDS = 60;
 
 async function readAccount(cookie: string | undefined) {
@@ -65,7 +65,9 @@ describe("the session cookie", () => {
       expect.arrayContaining(["httponly", "path=/", "samesite=lax", "secure"]),
     );
     expect(attributes.some((attribute) => /^domain=/i.test(attribute))).toBe(false);
-    const maxAge = Number(attributes.find((a) => /^max-age=\d+$/i.test(a))?.split("=")[1]);
+    const maxAge = Number(
+      attributes.find((attribute) => /^max-age=\d+$/i.test(attribute))?.split("=")[1],
+    );
     expect(maxAge).toBeGreaterThan(0);
     expect(maxAge).toBeLessThanOrEqual(COOKIE_ABSOLUTE_SECONDS);
     expect(JSON.stringify(data)).not.toContain(tokenOf(pair ?? ""));
@@ -186,7 +188,7 @@ describe("revocation and rotation", () => {
     const account = await signUpAccount();
     expect((await readAccount(account.cookie)).response?.status).toBe(200);
 
-    await new Promise((resolve) => setTimeout(resolve, (SESSION_IDLE_SECONDS + 2) * 1000));
+    await new Promise((resolve) => setTimeout(resolve, (COOKIE_IDLE_SECONDS + 2) * 1000));
     const expired = await readAccount(account.cookie);
     const unknown = await readAccount(`__Host-session=${"Y".repeat(43)}`);
 

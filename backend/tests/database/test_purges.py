@@ -119,33 +119,23 @@ def test_the_invitation_purge_counts_from_the_first_end_and_never_takes_an_open_
     assert run_purge(cloned_database, "purge_invitations_in_batches") == 0
 
 
-def add_session(
+def add_session(  # noqa: PLR0913 - the columns of one row
     database: ClonedDatabase,
     account_id: str,
     *,
     expires: str,
     last_seen: str = "1 minute",
     revoked: str | None = None,
+    transport: str = "cookie",
 ) -> None:
     revoked_at = "NULL" if revoked is None else f"now() - interval '{revoked}'"
     owner_query(
         database,
         "INSERT INTO sessions (id, account_id, token_hash, transport, created_at, last_seen_at,"  # noqa: S608
         " reauthenticated_at, expires_at, revoked_at) VALUES"
-        f" (gen_random_uuid(), '{account_id}', {HASH}, 'cookie', now() - interval '200 days',"
+        f" (gen_random_uuid(), '{account_id}', {HASH}, '{transport}', now() - interval '200 days',"
         f" now() - interval '{last_seen}', now() - interval '200 days',"
         f" now() - interval '{expires}', {revoked_at})",
-    )
-
-
-def add_idle_session(
-    database: ClonedDatabase, account_id: str, transport: str, last_seen: str
-) -> None:
-    owner_query(
-        database,
-        "INSERT INTO sessions (id, account_id, token_hash, transport, created_at, last_seen_at,"  # noqa: S608
-        f" expires_at) VALUES (gen_random_uuid(), '{account_id}', {HASH}, '{transport}',"
-        f" now() - interval '200 days', now() - interval '{last_seen}', now() + interval '60 days')",
     )
 
 
@@ -153,7 +143,7 @@ def purge_sessions(database: ClonedDatabase) -> int:
     return run_purge(
         database,
         "purge_expired_sessions_in_batches",
-        idle_seconds=IDLE_SECONDS,
+        cookie_idle_seconds=IDLE_SECONDS,
         bearer_idle_seconds=BEARER_IDLE_SECONDS,
     )
 
@@ -188,7 +178,9 @@ def test_the_session_purge_counts_the_idle_expiry_of_a_bearer_session_with_its_o
     # The first was last used 90 + 8 days ago. The second is not yet 7 days past its idle expiry;
     # the last two can still be used, though a cookie session of that age is purged.
     for last_seen in ("98 days", "95 days", "89 days", "22 days"):
-        add_idle_session(cloned_database, account_id, "bearer", last_seen)
+        add_session(
+            cloned_database, account_id, expires="-60 days", last_seen=last_seen, transport="bearer"
+        )
 
     assert purge_sessions(cloned_database) == 1
     assert count(cloned_database, "sessions") == 3
@@ -208,7 +200,13 @@ def test_the_session_purge_task_reads_the_idle_lifetime_of_each_transport(
         ("cookie", "22 days"),
         ("cookie", "20 days"),
     ):
-        add_idle_session(cloned_database, account_id, transport, last_seen)
+        add_session(
+            cloned_database,
+            account_id,
+            expires="-60 days",
+            last_seen=last_seen,
+            transport=transport,
+        )
 
     assert run_purge(cloned_database, "_purge_expired_sessions") == 2
     assert count(cloned_database, "sessions") == 3

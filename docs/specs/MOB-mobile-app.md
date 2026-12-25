@@ -136,7 +136,7 @@ An accepted record is not rewritten (ADR-0005); where a new record changes part 
 - MOB-R8: Signing out clears the stored token and the cached data in every case, and deletes the session on the server when the network allows. A `401` on any request clears them too and shows the sign-in screen.
 - MOB-R9: The profile screen shows the email and the display name, lets the account change the display name and the language, and offers "Sign out" and "Sign out everywhere".
 - MOB-R10: A person can start a sign-up from the application with an email address; the link received by email opens the web page that completes it (password, terms); they then sign in on the application.
-- MOB-R11: With the bearer setting off (the default), the bearer routes answer `404`; with it on, a request carrying both a cookie and a bearer token is refused, and a token is refused on the transport it was not issued for.
+- MOB-R11: With the bearer setting off (the default), the bearer routes answer `404`; with it on, a request carrying both a cookie and a bearer token is refused, and a token is refused on the transport it was not issued for. A bearer session has its own idle and absolute lifetimes, and an email change confirmed with its token ends the account's other sessions and keeps it.
 - MOB-R12: The session token never appears in a log, a trace, a crash report, a route parameter or plain storage, on the device or on the server.
 - MOB-R13: Every visible text comes from a message; English is enabled, the French draft is complete; a plural reads correctly for 0, 1 and 2 in both.
 - MOB-R14: An application version below the minimum the API announces shows only an "update required" screen, and the API refuses its other requests with the code `app_update_required`.
@@ -355,7 +355,7 @@ Settings every backend reads (their names are written once, in `contract/setting
 | MOB-R8 | unit, e2e | The `401` path and the offline sign-out with a mocked network; Maestro: sign out |
 | MOB-R9 | unit (components), e2e | Profile form states; Maestro: change the display name |
 | MOB-R10 | e2e | Maestro: start a sign-up, find the email in Mailpit |
-| MOB-R11 | integration (security suite), conformance | `404` when off; cookie and bearer together refused; a token on the other transport refused |
+| MOB-R11 | integration (security suite), conformance | `404` when off; cookie and bearer together refused; a token on the other transport refused; each lifetime; the sessions left by an email change |
 | MOB-R12 | integration (security suite), unit | The token absent from server logs and spans; never passed to plain storage, navigation or the reporting interface |
 | MOB-R13 | unit, device | The acceptance tests of ADR-0076 that apply, under Jest and on the Android build |
 | MOB-R14 | integration, conformance, unit | The API's refusal and its exempt routes; the update screen |

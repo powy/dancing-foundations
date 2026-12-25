@@ -81,7 +81,7 @@ A session token and a single-use token (`auth_tokens`) are made the same way:
 2. Sent to the client, or put in a link, as **base64url without padding** (43 characters).
 3. Stored as the **SHA-256 of the 32 bytes** (not of the encoded text), in a `bytea` column of exactly 32 bytes (`token_hash`, `ck_<table>_hash_is_32_bytes`), unique.
 
-The token is never stored, logged or returned after the response that issues it. A session's absolute expiry is `sessions.expires_at`; its idle expiry is `last_seen_at` plus the configured delay, so it is not stored. A single-use token is consumed by one statement that sets `consumed_at` where it is null and `expires_at` is in the future; a token with `consumed_at` set, or expired, is refused.
+The token is never stored, logged or returned after the response that issues it. A session's absolute expiry is `sessions.expires_at`; its idle expiry is `last_seen_at` plus the configured delay of its `transport`, so it is not stored. A single-use token is consumed by one statement that sets `consumed_at` where it is null and `expires_at` is in the future; a token with `consumed_at` set, or expired, is refused.
 
 `auth_tokens` rows by purpose:
 
