@@ -16,7 +16,7 @@ A session ends after 30 minutes without a request, 12 hours after the sign-in, o
 Two migrations add a table for the pending sign-ins and give the application's role the rights the sign-in uses. Attempts are not limited yet and no command starts the backoffice's process, so this API is not to be opened to anyone.
 
 ## Decisions made during the work
-All are recorded in BKO-D45 of the spec.
+All are recorded in BKO-D45 of the spec, but the last, which the description of `start_sign_in` holds.
 - To confirm: the pending sign-in is a row of a sixth table, `operator_pending_sign_ins`, where ADR-0116 rule 1 lists five. The server can end it, and no reader of `operator_sessions` can take it for a session. Alternatives: a session marked incomplete, which every later route would have to refuse; an encrypted cookie with no row, which the server cannot end.
 - To confirm: the answers are `401 unauthenticated` for wrong credentials, `401 operator_session_required` without a pending sign-in or a session, and `403 incorrect_second_factor` for a wrong code, after which the right one can follow.
 - To confirm: the second step names the kind of code, `totp` or `recovery_code`. Alternative: guess it from the shape of the code.
@@ -44,4 +44,5 @@ All are recorded in BKO-D45 of the spec.
 ## Verification
 - Red tests first: 28 failed on the routes that did not exist. The arbiter asked for three changes before the code: a test that every refusal costs one password check, a test that a shortened lifetime applies, and the choices written in BKO-D45. All were made. It approved the changes to existing tests: the rights, the head revision, the purges and the audit codes.
 - Review: the behavior, quality and security reviews found nothing blocking. General review: done, findings in .agent-review/round-1/general-review.md (three P2, one P3). Of 12 findings the arbiter accepted 10, one as blocking (the NUL in the address), and rejected two of the P2: reading the clock again after the lock, against the project's rule for the clock, and applying a shorter total to open sessions, against the stored format. The 10 are corrected, one of them by documenting the behavior. A second round on the corrections found nothing, and the arbiter approved the tests they changed.
+- The project's check, run on the commit before the one that adds this line: "every job of the fast check passed; left to GitHub's CI: dependencies,services,image,image-scan,e2e (the smoke test ran)". It ran lint, types, the unit, frontend (175) and backend tests (1493), those of the authentication package (267), the schema, the base's tests on the new schema (1419), conformance (222 cases) and the end-to-end smoke test (5). The whole end-to-end suite did not run.
 - Size: about 950 lines of code added outside tests, contract and documents, and about 400 generated. It is above 400 because the password, the second factor and the session only work together: with one missing, nobody signs in.
