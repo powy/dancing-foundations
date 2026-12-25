@@ -7,7 +7,8 @@ dependency and no database:
   bearer header cannot switch the CSRF check off; and
 - a request that can change state must come from the application's own origin and carry the
   custom header (`foundation_auth.csrf`). Sign-in, sign-out and a request with a bearer token are
-  no exception.
+  no exception. A request with neither an `Origin` nor a cookie, which no page sends, needs the
+  custom header alone (ADR-0107).
 
 The decisions are the authentication package's; this module reads the request and answers.
 """
@@ -68,7 +69,8 @@ def refusal_of(
     if credentials_of(headers, cookie) == BearerAndCookie():
         return BAD_REQUEST, "a session cookie and an Authorization header"
     proof = {name: headers[name] for name in ("origin", CSRF_HEADER) if name in headers}
-    decision = check_csrf(method, proof, request_origin(scheme, headers.get("host")))
+    own_origin = request_origin(scheme, headers.get("host"))
+    decision = check_csrf(method, proof, own_origin, carries_cookie="cookie" in headers)
     return (CSRF_FAILED, decision.reason) if isinstance(decision, CsrfRefused) else None
 
 
