@@ -8,6 +8,7 @@ import copy
 import json
 import re
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,8 @@ from repo_checks.contract_comparison import (
 from repo_checks.openapi_normalization import normalized_text
 
 type Document = dict[str, Any]
+
+TODAY = date(2027, 3, 1)
 
 THEMES: Document = {"type": "string", "enum": ["light", "dark"]}
 COMMITTED: Document = {
@@ -381,16 +384,95 @@ def test_the_command_fails_with_the_problems_and_passes_without_any(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(contract_comparison, "comparison_problems", lambda *_: ["a difference"])
-    assert contract_comparison.main(["nest"]) == 1
+    assert contract_comparison.main(["nest"], TODAY) == 1
     assert "a difference" in capsys.readouterr().err
 
     monkeypatch.setattr(contract_comparison, "comparison_problems", lambda *_: [])
-    assert contract_comparison.main(["nest"]) == 0
+    assert contract_comparison.main(["nest"], TODAY) == 0
 
 
 @pytest.mark.parametrize("arguments", [[], ["nest", "rust"]])
 def test_the_command_compares_one_backend(
     arguments: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert contract_comparison.main(arguments) == 2
+    assert contract_comparison.main(arguments, TODAY) == 2
     assert "usage" in capsys.readouterr().err
+
+
+def declare_gap(root: Path, operation: str, expires: date) -> None:
+    (root / "backend-nest/conformance-gaps.toml").write_text(
+        f'[[gaps]]\noperation = "{operation}"\nreason = "Not built yet."\nexpires = {expires}\n',
+        encoding="utf-8",
+    )
+
+
+@pytest.fixture
+def nest_checkout(
+    repository_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Document]:
+    """A repository whose second backend has every operation of the contract but `items_list`."""
+    (tmp_path / "contract").mkdir()
+    (tmp_path / "backend-nest").mkdir()
+    # The client's generator and its configuration.
+    (tmp_path / "packages").symlink_to(repository_root / "packages")
+    committed = json.loads((repository_root / "contract/openapi.json").read_text(encoding="utf-8"))
+    write_document(tmp_path / "contract/openapi.json", committed)
+    generated = copy.deepcopy(committed)
+    del generated["paths"]["/api/orgs/{organization_id}/items"]["get"]
+    for only_used_there in ("ItemPage", "ItemSort"):
+        del generated["components"]["schemas"][only_used_there]
+    write_document(tmp_path / "backend-nest/openapi.generated.json", generated)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path, generated
+
+
+@pytest.mark.req("CTR-R36")
+def test_an_operation_not_built_yet_passes_only_when_it_is_declared(
+    nest_checkout: tuple[Path, Document], capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, _ = nest_checkout
+    assert contract_comparison.main(["nest"], TODAY) == 1
+    assert "items_list" in capsys.readouterr().err
+
+    declare_gap(root, "items_list", date(2027, 3, 2))
+
+    assert contract_comparison.main(["nest"], TODAY) == 0
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_gap_past_its_end_date_fails_the_comparison(
+    nest_checkout: tuple[Path, Document], capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, _ = nest_checkout
+    declare_gap(root, "items_list", TODAY)
+
+    assert contract_comparison.main(["nest"], TODAY) == 1
+    assert "expired on 2027-03-01" in capsys.readouterr().err
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_difference_beside_a_declared_gap_still_fails(
+    nest_checkout: tuple[Path, Document], capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, generated = nest_checkout
+    declare_gap(root, "items_list", date(2027, 3, 2))
+    del generated["paths"]["/api/config"]
+    write_document(root / "backend-nest/openapi.generated.json", generated)
+
+    assert contract_comparison.main(["nest"], TODAY) == 1
+    assert "config_get" in capsys.readouterr().err
+
+
+@pytest.mark.req("CTR-R36")
+def test_an_operation_being_built_is_left_out_of_both_documents(
+    nest_checkout: tuple[Path, Document],
+) -> None:
+    root, generated = nest_checkout
+    declare_gap(root, "items_list", date(2027, 3, 2))
+    generated["paths"]["/api/orgs/{organization_id}/items"]["get"] = {
+        "operationId": "items_list",
+        "responses": {"200": {"description": "Not the contract's yet"}},
+    }
+    write_document(root / "backend-nest/openapi.generated.json", generated)
+
+    assert contract_comparison.main(["nest"], TODAY) == 0
