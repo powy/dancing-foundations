@@ -3,6 +3,7 @@
 from app.platform.accounts.account_routes import router as account_router
 from app.platform.accounts.account_settings import read_settings
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
+from app.platform.accounts.bearer_sign_in_routes import router as bearer_sign_in_router
 from app.platform.accounts.data_export import (
     ARCHIVE_TYPE,
     GENERATE_DATA_EXPORT,
@@ -74,6 +75,7 @@ __all__ = [
     "WrongStatus",
     "account_may_be_exported",
     "account_router",
+    "bearer_sign_in_router",
     "block_account",
     "find_account_by_email",
     "find_account_by_id",

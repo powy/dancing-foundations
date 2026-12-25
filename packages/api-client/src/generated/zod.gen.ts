@@ -91,6 +91,27 @@ export const zActivityPage = z.object({
 });
 
 /**
+ * BearerSession
+ *
+ * The session's token, sent this once, with the account the cookie route answers.
+ */
+export const zBearerSession = z.object({
+    account_id: z.string(),
+    email: z.string(),
+    expires_at: z.iso.datetime(),
+    token: z.string()
+});
+
+/**
+ * BearerSignInRequest
+ */
+export const zBearerSignInRequest = z.object({
+    client_name: z.string().min(1).max(100).regex(/^[^\x00-\x1f\x7f]*$/),
+    email: z.string().max(320),
+    password: z.string().max(1024)
+});
+
+/**
  * EmailChangeCompleteRequest
  */
 export const zEmailChangeCompleteRequest = z.object({
@@ -901,6 +922,13 @@ export const zAuthSignInBody = zSignInRequest;
  * Successful Response
  */
 export const zAuthSignInResponse = zSignedInAccount;
+
+export const zAuthSignInBearerBody = zBearerSignInRequest;
+
+/**
+ * Successful Response
+ */
+export const zAuthSignInBearerResponse = zBearerSession;
 
 /**
  * The session is ended on the server and the cookie cleared.

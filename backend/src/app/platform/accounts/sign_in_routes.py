@@ -6,12 +6,16 @@ against a hash, the stored one or the dummy one made at start. The password is c
 units of work, with no transaction open (rule 4). `POST /api/auth/sign-out` ends the session of the
 request on the server and clears the cookie.
 
+The bearer sign-in (`bearer_sign_in_routes.py`) shares `sign_in_with_password`.
+
 Both are checked for CSRF like every request that changes state, by the guard that runs before
 routing (`core/session_guard.py`).
 """
 
 import datetime as dt
 import logging
+import uuid
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Request, Response
@@ -19,6 +23,7 @@ from fastapi.responses import JSONResponse
 from foundation_auth.emails import normalize_email
 from foundation_auth.passwords import PasswordAccepted
 from foundation_auth.rate_limit import Limited, Operation
+from foundation_auth.session_store import StartedSession
 from foundation_auth.sessions import clear_cookie_header, set_cookie_header
 from foundation_auth.sign_in import (
     LocalCredential,
@@ -77,6 +82,43 @@ class SignedInAccount(BaseModel):
 )
 async def sign_in(body: SignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
+    opening = OpenSession(
+        lifetimes=settings.session_lifetimes(), previous_token=session_token_of(request, settings)
+    )
+    signed_in = await sign_in_with_password(request, body, opening)
+    if isinstance(signed_in, Response):
+        return signed_in
+    max_age = int((signed_in.session.expires_at - signed_in.signed_in_at).total_seconds())
+    account = SignedInAccount(account_id=str(signed_in.account_id), email=signed_in.address)
+    return JSONResponse(
+        account.model_dump(),
+        headers={
+            "Set-Cookie": set_cookie_header(
+                settings.session_cookie(), signed_in.session.token.value, max_age
+            ),
+            **NO_STORE,
+        },
+    )
+
+
+@dataclass(frozen=True)
+class PasswordSignIn:
+    """A sign-in that succeeded: what each route needs to write its own answer."""
+
+    account_id: uuid.UUID
+    address: str
+    session: StartedSession
+    signed_in_at: dt.datetime
+
+
+async def sign_in_with_password(
+    request: Request, body: SignInRequest, opening: OpenSession
+) -> PasswordSignIn | Response:
+    """The steps shared by the cookie route and the bearer one (ADR-0107), or the refusal to send.
+
+    Limits, work and refusals are therefore the same for both; the routes differ by the session
+    they open and by the way they send its token.
+    """
     hashing = password_hashing_of(request)
     engine = engine_of(request)
     address = normalize_email(body.email)
@@ -111,33 +153,15 @@ async def sign_in(body: SignInRequest, request: Request) -> Response:
             await record_sign_in_failed(session, credential, occasion)
         else:
             outcome = await record_sign_in(
-                session,
-                credential,
-                verified.new_hash,
-                occasion,
-                OpenSession(
-                    lifetimes=settings.session_lifetimes(),
-                    previous_token=session_token_of(request, settings),
-                ),
+                session, credential, verified.new_hash, occasion, opening
             )
-    return answer_sign_in(outcome, address, settings, now)
-
-
-def answer_sign_in(
-    outcome: SignedIn | None, address: str | None, settings: Settings, now: dt.datetime
-) -> Response:
     if outcome is None or address is None:
         return problem(UNAUTHENTICATED, headers=NO_STORE)
-    max_age = int((outcome.started.expires_at - now).total_seconds())
-    signed_in = SignedInAccount(account_id=str(outcome.account_id), email=address)
-    return JSONResponse(
-        signed_in.model_dump(),
-        headers={
-            "Set-Cookie": set_cookie_header(
-                settings.session_cookie(), outcome.started.token.value, max_age
-            ),
-            **NO_STORE,
-        },
+    return PasswordSignIn(
+        account_id=outcome.account_id,
+        address=address,
+        session=outcome.started,
+        signed_in_at=now,
     )
 
 

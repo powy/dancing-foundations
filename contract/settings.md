@@ -40,6 +40,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_SESSION_COOKIE_SECURE` | boolean | `true` | Whether the session cookie carries `Secure`. Production starts only with `true`; a `__Host-` name needs it. |
 | `APP_SESSION_ABSOLUTE_LIFETIME_SECONDS` | integer | `7776000` | How long a session lives from its creation, 90 days; at least 1. |
 | `APP_SESSION_IDLE_LIFETIME_SECONDS` | integer | `1209600` | How long a session lives without a request, 14 days; at least 1. |
+| `APP_BEARER_SESSIONS_ENABLED` | boolean | `false` | Whether a client that is not a browser (the mobile application) can sign in and receive its session's token in the answer. Off, the bearer routes answer `404` with the code `not_found`; they stay in the API document (ADR-0107). |
 | `APP_REAUTHENTICATION_MAX_AGE_SECONDS` | integer | `600` | How recent the last sign-in or re-authentication of a session must be for a sensitive change, 10 minutes; at least 1 (ADR-0070). |
 | `APP_PUBLIC_URL` | text | `none` | The address people use, `http` or `https`, host and port only, no path: the base of the links in emails (`https://app.example.org`). Unset, no sign-up email can be made and a sign-up request is answered `503` with the code `service_unavailable`; a request to delete the account is refused the same way, and the worker needs it too, since it writes the confirmation of a deletion. |
 | `APP_APPLICATION_NAME` | text | `Application` | The name of the application in the text of the emails; 1 to 100 characters. |
