@@ -875,6 +875,8 @@ GRANT UPDATE(revoked_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(role) ON TABLE public.memberships TO app_user;
 
+GRANT UPDATE(second_factor_proved_at) ON TABLE public.operator_sessions TO app_user;
+
 GRANT UPDATE(size_bytes) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(state) ON TABLE public.files TO app_user;
