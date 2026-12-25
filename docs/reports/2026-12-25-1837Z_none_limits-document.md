@@ -44,3 +44,5 @@ Limits that look wrong or missing. Each is a proposal; nothing was changed.
 - Deliberate faults, each seen failing: the document absent, a setting's line removed, another default, another window, a constant changed or renamed in Python, one changed in the page, a new setting, a header changed, a setting's default without backticks, a decimal number.
 - Reviews: behavior, code quality and security found nothing blocking, only minor inaccuracies. The arbiter judged all the findings it was given minor, and rejected one, the life of the choice about cookies, which nobody can meet yet. The inaccuracies were corrected; what was left is under "Open points".
 - General review: done, findings in .agent-review/round-1/general-review.md
+- Size: 7 files changed, about 390 added lines with this report; no generated file.
+- Full check, on the commit before this line: `ci-check: every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)`. Backend tests: 1418 passed; frontend: 179; conformance: 215.
