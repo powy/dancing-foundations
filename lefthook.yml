@@ -40,6 +40,11 @@ pre-commit:
             glob: "*.{ts,json}"
             run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
             stage_fixed: true
+          - name: rust
+            # Only a commit that holds Rust code needs its toolchain (`mise run setup:rust`).
+            root: "backend-rust/"
+            glob: "*.rs"
+            run: mise exec -- cargo fmt --all --check
     - name: secrets
       # An inline allow comment is not an accepted exception (ADR-0092).
       run: >-
@@ -69,3 +74,10 @@ pre-push:
     - name: tsc-e2e
       root: "e2e/"
       run: pnpm run typecheck
+    - name: clippy-rust
+      # On push and not on commit: it compiles (ADR-0181).
+      root: "backend-rust/"
+      glob: "*.rs"
+      env:
+        CARGO_BUILD_WARNINGS: deny
+      run: mise exec -- cargo clippy --workspace --all-targets --locked
