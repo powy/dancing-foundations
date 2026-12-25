@@ -6,7 +6,7 @@ settings and the instant, and stores what these functions decide (ADR-0072).
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -138,11 +138,13 @@ class BearerAndCookie:
 
 
 @dataclass(frozen=True)
-class BearerNotAccepted:
-    """A bearer token alone: no route reads it yet (ADR-0107), so only the cookie is accepted."""
+class BearerSession:
+    """The request carries an `Authorization` header alone (no token when it holds none)."""
+
+    token: str | None = field(repr=False)
 
 
-Credentials = CookieSession | BearerAndCookie | BearerNotAccepted
+Credentials = CookieSession | BearerAndCookie | BearerSession
 
 
 def resolve_credentials(headers: Mapping[str, str], settings: SessionCookieSettings) -> Credentials:
@@ -151,7 +153,7 @@ def resolve_credentials(headers: Mapping[str, str], settings: SessionCookieSetti
     cookie_header = headers.get("cookie")
     if authorization is None:
         return CookieSession(cookie_token(cookie_header, settings))
-    return BearerAndCookie() if _names_cookie(cookie_header, settings) else BearerNotAccepted()
+    return BearerAndCookie() if _names_cookie(cookie_header, settings) else BearerSession(None)
 
 
 def _names_cookie(cookie_header: str | None, settings: SessionCookieSettings) -> bool:
