@@ -36,7 +36,7 @@ describe("a request with neither an Origin nor a cookie", () => {
     expect(completed.response?.status).toBe(201);
   });
 
-  it("CONF-MOBILE-013: signs in for a token, acts with it and signs out", async () => {
+  it("CONF-MOBILE-013: signs in for a token, acts with it, never without the custom header, and signs out", async () => {
     const { email, accountId } = await signUpAccount();
 
     const signedIn = await authSignInBearer({
@@ -48,6 +48,14 @@ describe("a request with neither an Origin nor a cookie", () => {
     const withToken = { ...headers, Authorization: `Bearer ${signedIn.data?.token}` };
     const created = await organizationCreate({ body: { name: "Acme" }, headers: withToken });
     expect(created.response?.status).toBe(201);
+    for (const proof of [{}, { "X-CSRF-Protection": "0" }]) {
+      const refused = await organizationCreate({
+        body: { name: "Acme" },
+        headers: { ...proof, Authorization: withToken.Authorization },
+      });
+      expect(refused.response?.status).toBe(403);
+      expect((refused.error as { code?: string } | undefined)?.code).toBe("csrf_failed");
+    }
     const signedOut = await authSignOut({ headers: withToken });
     expect(signedOut.response?.status).toBe(204);
 

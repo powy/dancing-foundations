@@ -1,4 +1,7 @@
-"""The CSRF contract of ADR-0018: Origin check and custom header on every unsafe request."""
+"""The CSRF contract of ADR-0018: the custom header on every unsafe request, and the Origin check.
+
+A request with neither an `Origin` nor a cookie needs the header alone (ADR-0107).
+"""
 
 import pytest
 from foundation_auth.csrf import (

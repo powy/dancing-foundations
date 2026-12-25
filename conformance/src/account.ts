@@ -6,7 +6,7 @@ import { applicationAddress } from "./wrapper.js";
 
 export const PHRASE = "correct-horse-battery-staple-7";
 
-/** The proof of the application's own origin that every request that changes state carries. */
+/** The proof a browser's request that changes state carries (another client's: `CONF-MOBILE-013`). */
 export function proofHeaders(): { Origin: string; "X-CSRF-Protection": string } {
   return { Origin: new URL(applicationAddress()).origin, "X-CSRF-Protection": "1" };
 }
