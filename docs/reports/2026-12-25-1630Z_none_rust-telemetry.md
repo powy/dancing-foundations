@@ -24,8 +24,12 @@ What deserves the most attention: `crates/core/src/logs.rs`, which decides what 
   A dashboard is not shared between the two. Alternative: the older names.
 - To confirm: the texts of a library's log event are never written (RUST-D66).
   The status that a collector answered is then not in the logs. Alternative: a list of the events known to hold a value.
-- To confirm: a request whose caller leaves before the answer has a span, but no measure and no access line.
+- To confirm: a request whose caller leaves before the answer has a span, but no measure and no access line (RUST-D67).
   The Python backend writes its line with the status 500. Alternative: a guard that records it, once its status is chosen.
+- To confirm: a log line is written on the thread that serves the request, as in the Python backend.
+  If what reads standard error stops reading, requests wait. Alternative: a queue and a thread that writes, which must drop lines or wait when it is full.
+- To confirm: `http-body-util`, already in the lockfile through axum, becomes a direct dependency.
+  It names the error of an answer that is too long, which must not be sent again. Alternative: let the exporter send the batch again.
 - To confirm: Renovate proposes the OpenTelemetry crates in one group.
 - Two tests that read a refusal to start and a panic as plain text now read a JSON line, with the same assertions.
 
@@ -40,7 +44,9 @@ What deserves the most attention: `crates/core/src/logs.rs`, which decides what 
 - The process ends at once on `SIGTERM`, with the spans and measures not sent yet. Sending them comes with the ordered shutdown.
 - SQLx reports a problem with the machine's certificates through the `log` crate, which nothing collects here.
 - The target of a crate's events must start with `app`, or its texts are redacted: to keep in mind for `auth` and `platform/*`.
-- `redact_field` takes more types than its one caller needs, for its tests only.
+- When the process refuses to start after the exporters exist (a port already taken) and the collector does not answer, the line that says why comes up to 5 seconds late. It belongs with the ordered shutdown.
+- In a text, the redaction of a quoted secret stops at its first space: `password="a b"` leaves `b`. The Python backend has the same pattern; no text of ours holds one today. To correct in both at once.
+- `redact_field` takes more types than its one caller needs, for its tests only, and the client of the exporters has two layers where one would do.
 
 ## How to check
 - `mise run setup:rust`, then `mise run lint:rust` and `mise run test:rust` (they need `cc`, Docker and the network).
@@ -51,9 +57,10 @@ What deserves the most attention: `crates/core/src/logs.rs`, which decides what 
 
 ## Verification
 The fast check passed; only this section was edited after it. Its last line: "ci-check: every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)". It does not run the Rust tasks.
-By hand on the final code, all passed: `mise run lint:rust`, `mise run test:rust` (117 tests) and `mise run scan:dependencies`, on a machine where a wrapper around zig stood in for `cc`.
+By hand on the final code, all passed: `mise run lint:rust`, `mise run test:rust` (118 tests) and `mise run scan:dependencies`, on a machine where a wrapper around zig stood in for `cc`.
 Red tests: 27 of 105 failed before the code existed. The arbiter asked for five changes to the tests, made as written.
 Deliberate faults: eight, each failed the test meant for it (an exporter without an endpoint, a fixed sampler, a fixed log level, a panic line without identifiers, no panic on the span, an unknown method in the name of a span, the SDK's limits of durations, no traces sent).
-Review: four reviews (correctness, design, risk, and a general one), then an arbiter: 16 findings, one blocking, the texts of SQLx in the logs. It is fixed, with 13 minor ones; ten new or changed tests failed before the corrections. Two are left, wholly or in part, under "Open points" or to confirm: the request whose caller leaves, and `redact_field`. None was rejected. The arbiter approved the changes to four tests. There was no second review of the corrections.
+Review: four reviews (correctness, design, risk, and a general one), then an arbiter: 16 findings, one blocking, the texts of SQLx in the logs. It is fixed, with 13 minor ones; ten new or changed tests failed before the corrections. Two are left, wholly or in part, under "Open points" or to confirm: the request whose caller leaves, and `redact_field`. None was rejected. The arbiter approved the changes to four tests.
+A second set of the same four reviews then read the whole branch, corrections included: 11 findings, none blocking, none rejected by the arbiter. Six are corrected: the refusal of an endpoint with a password lost the name of the variable to use, a malformed endpoint was repaired and accepted, a batch was sent again after an answer that is too long, two smaller ones in the code, and the missing RUST-D67. The three that change the behavior each had a test that failed first, approved by the arbiter. The other five are under "Open points" or to confirm. No review read these last corrections.
 General review: done, findings in .agent-review/round-1/general-review.md
 Size: about 2,400 added lines without the lockfile and this report, far above 400; about 1,300 are tests. It could have been cut in two: the JSON logs, then the traces and metrics.
