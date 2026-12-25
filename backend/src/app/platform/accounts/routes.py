@@ -29,7 +29,7 @@ from foundation_auth.password_policy import (
 )
 from foundation_auth.passwords import PasswordHashing
 from foundation_auth.rate_limit import Limited, Operation, Scope
-from foundation_auth.sessions import set_cookie_header
+from foundation_auth.sessions import COOKIE_TRANSPORT, set_cookie_header
 from foundation_auth.sign_up import (
     AddressTaken,
     LinkNotUsable,
@@ -240,7 +240,7 @@ async def complete(body: SignUpCompleteRequest, request: Request) -> Response:
                 request_id=current_request_id.get(),
             ),
             now,
-            settings.session_lifetimes(),
+            settings.session_lifetimes(COOKIE_TRANSPORT),
             on_account_created,
         )
         if not isinstance(outcome, SignUpCompleted):

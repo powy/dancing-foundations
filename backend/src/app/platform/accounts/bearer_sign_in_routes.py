@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
 from foundation_auth.session_store import BearerClient
+from foundation_auth.sessions import BEARER_TRANSPORT
 from foundation_auth.sign_in import OpenSession
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -78,7 +79,7 @@ class BearerSession(BaseModel):
 async def sign_in_bearer(body: BearerSignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
     opening = OpenSession(
-        lifetimes=settings.session_lifetimes(),
+        lifetimes=settings.session_lifetimes(BEARER_TRANSPORT),
         previous_token=None,
         bearer_client=BearerClient(name=body.client_name),
     )

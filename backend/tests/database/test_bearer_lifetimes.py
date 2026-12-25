@@ -11,7 +11,7 @@ import pytest
 from database_access import owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
-from foundation_auth.email_change import EmailChangedEmail
+from foundation_auth.email_change import EmailChangedEmail, EmailChangeEmail
 from foundation_auth.tokens import hash_token
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_bearer_sign_in import api_with, bearer_sign_in
@@ -42,7 +42,8 @@ def cookie_session(api: TestClient, address: str) -> Headers:
 
 
 def status_of(api: TestClient, session: Headers) -> int:
-    return api.get(ACCOUNT, headers=session).status_code
+    status: int = api.get(ACCOUNT, headers=session).status_code
+    return status
 
 
 def age_sessions(database: ClonedDatabase, *, last_seen: str, expires_in: str) -> None:
@@ -236,7 +237,7 @@ def test_an_email_change_that_fails_at_its_last_step_ends_no_session(
     queue = auth_emails.OutboxEmails.queue
 
     async def fail_on_the_notice(
-        port: auth_emails.OutboxEmails, session: AsyncSession, email: auth_emails.EmailChangeEmail
+        port: auth_emails.OutboxEmails, session: AsyncSession, email: EmailChangeEmail
     ) -> None:
         if isinstance(email, EmailChangedEmail):
             message = "a failure of the test"

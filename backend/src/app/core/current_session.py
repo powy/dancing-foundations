@@ -88,7 +88,11 @@ async def find_session_of(
     settings: Settings = request.app.state.settings
     token = session_token_of(request, settings)
     return await find_current_session(
-        session, token.value, now, settings.session_lifetimes(), transport=token.transport
+        session,
+        token.value,
+        now,
+        settings.session_lifetimes(token.transport),
+        transport=token.transport,
     )
 
 

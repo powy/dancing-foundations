@@ -69,7 +69,7 @@ async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Res
             session,
             token.value,
             utc_now(),
-            settings.session_lifetimes(),
+            settings.session_lifetimes(token.transport),
             transport=token.transport,
         )
     if found is None:

@@ -12,7 +12,7 @@ import uuid
 
 from fastapi import Depends, Request, Response
 from foundation_auth.oidc_sign_up import ProviderSignUpCompletion, complete_provider_sign_up
-from foundation_auth.sessions import clear_cookie_header, cookie_token
+from foundation_auth.sessions import COOKIE_TRANSPORT, clear_cookie_header, cookie_token
 from foundation_auth.sign_up import SignUpCompleted, SignUpOutcome
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -75,7 +75,7 @@ async def complete(body: ProviderSignUpCompleteRequest, request: Request) -> Res
                 request_id=current_request_id.get(),
             ),
             now,
-            settings.session_lifetimes(),
+            settings.session_lifetimes(COOKIE_TRANSPORT),
             on_account_created,
         )
         if not isinstance(outcome, SignUpCompleted):
