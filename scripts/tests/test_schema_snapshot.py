@@ -127,6 +127,24 @@ def test_the_body_of_a_function_keeps_its_own_comments() -> None:
 
 
 @pytest.mark.req("CTR-R17")
+def test_the_settings_written_before_the_first_table_are_not_part_of_the_object_above_it() -> None:
+    # `pg_dump` writes them once, after whichever object comes before its first table.
+    function = "SELECT 1 $$;\n"
+    settings = "\n\nSET default_tablespace = '';\n\nSET default_table_access_method = heap;\n"
+    dump = DUMP.replace(function, function + settings)
+    assert dump != DUMP
+
+    assert normalize(dump, frozenset()) == normalize(DUMP, frozenset())
+
+
+@pytest.mark.req("CTR-R17")
+def test_a_setting_inside_the_body_of_a_function_is_kept() -> None:
+    dump = DUMP.replace("SELECT 1 $$;", "\nSET default_tablespace = '';\nSELECT 1 $$;")
+
+    assert "SET default_tablespace = '';" in normalize(dump, frozenset())
+
+
+@pytest.mark.req("CTR-R17")
 def test_the_order_of_the_dump_does_not_change_the_snapshot() -> None:
     objects, end = DUMP.split("--\n-- PostgreSQL database dump complete")
     blocks = objects.split("--\n-- Name:")

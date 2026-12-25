@@ -37,6 +37,10 @@ DUMP_END = re.compile(r"^--\n-- PostgreSQL database dump complete\n--\n", re.MUL
 OWNER_STATEMENT = re.compile(r"^ALTER .* OWNER TO .*;\n", re.MULTILINE)
 # `pg_dump` 18 guards `psql` with a random token that changes at every run.
 RESTRICT_LINE = re.compile(r"^\\(?:un)?restrict .*\n", re.MULTILINE)
+# `pg_dump` sets these once, before its first table: they end the text of whichever object comes
+# just above, which depends on the names of a backend's private objects. Only the end is read: a
+# function's body may hold such a line.
+TRAILING_SETTINGS = re.compile(r"(?:\n+SET \w+ = .*;)+\n*\Z")
 MIGRATION_URL_VARIABLE = "APP_MIGRATION_DATABASE_URL"
 
 
@@ -119,7 +123,7 @@ def is_private(dumped: DumpedObject, excluded: frozenset[str]) -> bool:
 
 def clean_statements(statements: str) -> str:
     without_owner = OWNER_STATEMENT.sub("", RESTRICT_LINE.sub("", statements))
-    return without_owner.strip("\n")
+    return TRAILING_SETTINGS.sub("", without_owner).strip("\n")
 
 
 def normalize(dump: str, excluded: frozenset[str]) -> str:
