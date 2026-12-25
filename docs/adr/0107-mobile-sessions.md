@@ -20,7 +20,7 @@
 **Justification.** The risk ADR-0018 named is an untested issuance path. A separate route makes that path explicit, typed, switchable and testable on its own, and leaves the web's path untouched.
 
 - **Which siblings.** Sign in with a password, and the exchange that ends a provider sign-in (below). Completing a sign-up stays a web page (MOB-Q7), so it gets no sibling: a route with no client would be the untested path again.
-- **Off means `404`, not absent.** The sibling routes are always in the API's schema and answer `404` while the setting is off, as a route behind a flag does (ADR-0089), so the schema and the generated client do not depend on configuration. The setting is off by default; `.env.example` turns it on for development, the mobile end-to-end stack and the conformance stack turn it on in their own settings (`contract/conformance.env`), and a project turns it on when it ships a mobile application.
+- **Off means `404`, not absent.** The sibling routes are always in the API's schema and answer `404` while the setting is off, as a route behind a flag does (ADR-0089), so the schema and the generated client do not depend on configuration. The setting is off by default; `mise run dev` turns it on for development, the mobile end-to-end stack and the conformance stack turn it on in their own settings (`contract/conformance.env`), and a project turns it on when it ships a mobile application.
 
 ## How long a token lives
 
