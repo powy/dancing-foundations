@@ -1,13 +1,13 @@
 """The limits on an operator's attempts at a password and at a second factor (BKO-R8, BKO-D46).
 
-The two `*_quotas` functions say what an attempt counts against; `refuse_over_limit` counts it, in
-a transaction of its own that is committed before anything is checked (ADR-0085, rules 3 and 4).
+The two `*_quotas` functions say what an attempt counts against. The two `refuse_*` functions
+count it, in a transaction of its own that is committed before anything is checked (ADR-0085,
+rules 3 and 4).
 The keys are the operators' own: the public sign-in shares none.
 """
 
 import logging
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import assert_never
 
@@ -64,24 +64,47 @@ def _attempt_quota(limits: AttemptLimits, kind: str, value: str) -> Quota:
     )
 
 
-async def refuse_over_limit(
-    request: Request, quotas_of: Callable[[AttemptLimits], tuple[Quota, ...]]
-) -> Response | None:
-    """Count one attempt; the `429` of a limit, the `503` of a limiter that is down, or `None`."""
+async def refuse_password_attempt(request: Request, address: str | None) -> Response | None:
+    """Count one attempt at a password; the answer that refuses it, or `None` to go on."""
+    limits = _limits_of(request)
+    if limits is None:
+        return _unavailable()
+    client_address = None if request.client is None else request.client.host
+    return await _refuse_over_limit(request, password_quotas(limits, client_address, address))
+
+
+async def refuse_second_factor_attempt(request: Request, operator_id: uuid.UUID) -> Response | None:
+    """Count one attempt at a second factor; the answer that refuses it, or `None` to go on."""
+    limits = _limits_of(request)
+    if limits is None:
+        return _unavailable()
+    return await _refuse_over_limit(request, second_factor_quotas(limits, operator_id))
+
+
+def _limits_of(request: Request) -> AttemptLimits | None:
+    """The limits of the settings, or `None` in a production that has no secret."""
     settings: Settings = request.app.state.settings
     secret = settings.rate_limit_secret_bytes()
     if secret is None:
-        logger.error(
-            "rate limiting needs APP_RATE_LIMIT_SECRET in production: refusing operator sign-in"
-        )
-        return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
-    limits = AttemptLimits(
+        return None
+    return AttemptLimits(
         secret=secret,
         window_seconds=settings.rate_limit_operator_window_seconds,
         attempt_max=settings.rate_limit_operator_attempt_max,
         address_max=settings.rate_limit_operator_address_max,
     )
-    decision = await count_quotas(request, "operator sign-in", quotas_of(limits))
+
+
+def _unavailable() -> Response:
+    logger.error(
+        "rate limiting needs APP_RATE_LIMIT_SECRET in production: refusing operator sign-in"
+    )
+    return problem(SERVICE_UNAVAILABLE, headers=NO_STORE)
+
+
+async def _refuse_over_limit(request: Request, quotas: tuple[Quota, ...]) -> Response | None:
+    """The `429` of a limit, the `503` of a limiter that is down, or `None`."""
+    decision = await count_quotas(request, "operator sign-in", quotas)
     match decision:
         case Response():
             return decision

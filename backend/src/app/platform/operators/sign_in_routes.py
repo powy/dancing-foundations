@@ -1,8 +1,8 @@
 """How an active operator signs in and out: `/api/operator/auth` (ADR-0116, BKO-D45).
 
 `sign-in` takes the password and `sign-in/factor` the second factor, which alone opens a session.
-Each attempt is counted before it is checked (`attempts.py`).
-`session` shows it and `sign-out` ends it. A wrong password, an unknown address and an operator who
+`session` shows it and `sign-out` ends it. Each attempt is counted before it is checked
+(`attempts.py`). A wrong password, an unknown address and an operator who
 may not sign in have one answer and cost the same work. The session cookie is the only
 credential: a bearer token is never read (ADR-0114, rule 6).
 """
@@ -34,9 +34,8 @@ from app.core.problems import ProblemError, problem
 from app.core.process import password_hashing_of
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.operators.attempts import (
-    password_quotas,
-    refuse_over_limit,
-    second_factor_quotas,
+    refuse_password_attempt,
+    refuse_second_factor_attempt,
 )
 from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE, totp_key_of
 from app.platform.operators.cookies import operator_session_cookie, pending_sign_in_cookie
@@ -128,10 +127,7 @@ async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
     hashing = password_hashing_of(request)
     engine = engine_of(request)
     address = operator_address(body.email)
-    client_address = None if request.client is None else request.client.host
-    refusal = await refuse_over_limit(
-        request, lambda limits: password_quotas(limits, client_address, address)
-    )
+    refusal = await refuse_password_attempt(request, address)
     if refusal is not None:
         return refusal
 
@@ -188,9 +184,7 @@ async def prove_second_factor(body: OperatorSecondFactorRequest, request: Reques
         operator_id = await find_signing_in_operator(session, pending_token, utc_now())
     if operator_id is None:
         return problem(OPERATOR_SESSION_REQUIRED, headers=NO_STORE)
-    refusal = await refuse_over_limit(
-        request, lambda limits: second_factor_quotas(limits, operator_id)
-    )
+    refusal = await refuse_second_factor_attempt(request, operator_id)
     if refusal is not None:
         return refusal
 
