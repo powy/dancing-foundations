@@ -29,6 +29,9 @@ ALL_JOBS = frozenset(
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
+# The one document a unit test of the backend compares with the code and the settings.
+LIMITS_DOCUMENT = "docs/limits.md"
+LIMITS_DOCUMENT_JOBS = frozenset({"unit"})
 # Whatever the path: a secret can sit in any file, and a newly published advisory
 # concerns every pull request (ADR-0078).
 EVERY_CHANGE_JOBS = frozenset({"security"})
@@ -175,6 +178,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         )
     if changed_path.startswith(CONTRACT_PATHS):
         return CONTRACT_JOBS
+    if changed_path == LIMITS_DOCUMENT:
+        return LIMITS_DOCUMENT_JOBS
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that

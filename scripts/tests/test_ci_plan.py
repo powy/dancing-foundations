@@ -1,7 +1,8 @@
 """CI starts the jobs a change needs, and no other (ADR-0037).
 
 A change to documents needs the security job only: a secret can sit in any file, and a
-newly published advisory concerns every pull request (ADR-0078). A path no rule knows
+newly published advisory concerns every pull request (ADR-0078). One document that a unit test
+reads needs the unit job too. A path no rule knows
 needs every job: a new kind of file is checked by everything until a rule says which
 jobs it concerns.
 """
@@ -31,6 +32,10 @@ def test_no_changed_path_needs_no_job() -> None:
 )
 def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[str]) -> None:
     assert jobs_for_changed_paths(changed_paths) == {"security"}
+
+
+def test_a_change_to_the_document_of_the_limits_runs_the_unit_tests_that_read_it() -> None:
+    assert jobs_for_changed_paths(["docs/limits.md"]) == {"unit", "security"}
 
 
 @pytest.mark.parametrize(
