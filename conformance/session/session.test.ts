@@ -22,12 +22,15 @@ describe("CSRF and the one transport", () => {
   const unsafe = ["POST", "PUT", "PATCH", "DELETE"];
 
   for (const method of unsafe) {
-    it(`CONF-SESSION-001: ${method} with no Origin is refused, for a route that exists and for one that does not`, async () => {
+    it(`CONF-SESSION-001: ${method} with a cookie and no Origin is refused, for a route that exists and for one that does not`, async () => {
       for (const path of ["/api/config", "/api/nothing-here"]) {
-        const response = await plainFetch(path, { method, headers: { [CSRF_HEADER]: "1" } });
+        for (const cookie of [`${COOKIE}=anything`, "other=anything"]) {
+          const headers = { Cookie: cookie, [CSRF_HEADER]: "1" };
+          const response = await plainFetch(path, { method, headers });
 
-        expect(response.status).toBe(403);
-        expect(await problemCode(response)).toBe("csrf_failed");
+          expect(response.status, cookie).toBe(403);
+          expect(await problemCode(response)).toBe("csrf_failed");
+        }
       }
     });
   }
