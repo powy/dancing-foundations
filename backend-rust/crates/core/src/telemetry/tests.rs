@@ -95,7 +95,14 @@ mod rust_r25 {
             "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
             "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
         ] {
-            for value in ["hunter2", "grpc://hunter2:4317", "hunter2:4318", "http://"] {
+            for value in [
+                "hunter2",
+                "grpc://hunter2:4317",
+                "hunter2:4318",
+                "http://",
+                "https:///hunter2",
+                "http:hunter2:4318",
+            ] {
                 let settings = settings(&[(name, value)]);
                 let refusal = traces_address(&settings)
                     .and_then(|_| metrics_address(&settings))

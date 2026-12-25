@@ -1,25 +1,23 @@
 //! The HTTP client of the exporters (RUST-D62).
 
+use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
 use axum::body::{Body, to_bytes};
+use http_body_util::LengthLimitError;
 use hyper_rustls::HttpsConnectorBuilder;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::{Connect, HttpConnector};
 use hyper_util::rt::TokioExecutor;
-use opentelemetry_http::{Bytes, HttpClient, HttpError, Request, Response};
+use opentelemetry_http::{Bytes, HttpClient, HttpError, Request, Response, ResponseBodyTooLarge};
+use opentelemetry_otlp::{OTEL_EXPORTER_OTLP_TIMEOUT, OTEL_EXPORTER_OTLP_TIMEOUT_DEFAULT};
 use tokio::runtime::Handle;
 use tokio::time::timeout;
 use url::Url;
 
 use crate::failure::Failure;
-
-const COMMON_TIMEOUT: &str = "OTEL_EXPORTER_OTLP_TIMEOUT";
-
-/// OpenTelemetry's default.
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The limit of the clients of OpenTelemetry: a collector answers a few bytes.
 const LONGEST_ANSWER: usize = 4 * 1024 * 1024;
@@ -31,10 +29,10 @@ pub(super) fn request_timeout(
     signal_variable: &str,
     read: impl Fn(&str) -> Option<String>,
 ) -> Duration {
-    [signal_variable, COMMON_TIMEOUT]
+    [signal_variable, OTEL_EXPORTER_OTLP_TIMEOUT]
         .into_iter()
         .find_map(|variable| read(variable)?.parse().ok())
-        .map_or(DEFAULT_TIMEOUT, Duration::from_millis)
+        .map_or(OTEL_EXPORTER_OTLP_TIMEOUT_DEFAULT, Duration::from_millis)
 }
 
 /// The exporters run on threads of their own, outside the runtime that the client needs: each
@@ -107,10 +105,24 @@ where
         timeout(self.longest, async {
             let answer = self.client.request(request.map(Body::from)).await?;
             let (head, body) = answer.into_parts();
-            let body = to_bytes(Body::new(body), LONGEST_ANSWER).await?;
+            let body = to_bytes(Body::new(body), LONGEST_ANSWER)
+                .await
+                .map_err(unread_answer)?;
             Ok(Response::from_parts(head, body))
         })
         .await?
+    }
+}
+
+/// The one error of an answer that the SDK does not try again: the collector has the batch.
+fn unread_answer(error: axum::Error) -> HttpError {
+    if error
+        .source()
+        .is_some_and(<dyn Error>::is::<LengthLimitError>)
+    {
+        Box::new(ResponseBodyTooLarge::new())
+    } else {
+        error.into()
     }
 }
 
@@ -118,12 +130,13 @@ where
 mod tests {
     use std::time::Duration;
 
-    use opentelemetry_http::{Bytes, HttpClient, Request};
+    use axum::Router;
+    use opentelemetry_http::{Bytes, HttpClient, Request, ResponseBodyTooLarge};
     use tokio::net::TcpListener;
     use tokio::time::timeout;
     use url::Url;
 
-    use super::{ExportClient, request_timeout};
+    use super::{ExportClient, LONGEST_ANSWER, request_timeout};
 
     const TRACES: &str = "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT";
     const COMMON: &str = "OTEL_EXPORTER_OTLP_TIMEOUT";
@@ -161,5 +174,21 @@ mod tests {
         let answer = timeout(Duration::from_secs(5), client.send_bytes(request)).await;
 
         answer.unwrap().unwrap_err();
+    }
+
+    /// After any other error the SDK sends the batch again, though the collector has it already.
+    #[tokio::test]
+    async fn an_answer_that_is_too_long_is_an_error_that_is_not_tried_again() {
+        let collector = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/v1/traces", collector.local_addr().unwrap());
+        let routes = Router::new().fallback(|| async { vec![0_u8; LONGEST_ANSWER + 1] });
+        tokio::spawn(axum::serve(collector, routes).into_future());
+        let longest = Duration::from_secs(5);
+        let client = ExportClient::for_address(&Url::parse(&address).unwrap(), longest).unwrap();
+        let request = Request::post(address).body(Bytes::new()).unwrap();
+
+        let refusal = client.send_bytes(request).await.unwrap_err();
+
+        assert!(refusal.is::<ResponseBodyTooLarge>(), "{refusal:?}");
     }
 }

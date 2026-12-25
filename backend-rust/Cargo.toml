@@ -21,6 +21,8 @@ async-trait = "0.1.89"
 # Only what is used: no form, no WebSocket, no HTTP/2, which stays between the proxy and the client.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "matched-path", "tokio"] }
 clap = { version = "4.6", features = ["derive"] }
+# The error of an answer that is too long, which axum wraps.
+http-body-util = "0.1.5"
 # TLS of the exporters: rustls with `ring` and the certificates of the machine, as for the database
 # (RUST-D57, RUST-D62).
 hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }

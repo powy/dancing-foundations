@@ -326,7 +326,7 @@ mod rust_r25 {
         }
     }
 
-    /// The HTTP libraries write the address of each call, which may be a secret.
+    /// They write several events for each call.
     #[test]
     fn the_http_libraries_and_the_exporters_write_only_their_warnings() {
         let lines = lines_of(LogLevel::Debug, || {

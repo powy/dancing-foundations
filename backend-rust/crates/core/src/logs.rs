@@ -23,8 +23,8 @@ use crate::redaction::{REDACTED, redact_field, redact_text};
 use crate::request_id::current_request_id;
 use crate::settings::LogLevel;
 
-/// The libraries that write the address of each call, which may be a secret, below `WARNING`.
-const QUIET_LIBRARIES: [&str; 5] = ["h2", "hyper", "hyper_util", "opentelemetry", "rustls"];
+/// The libraries that write several events for each call, below `WARNING`: noise in our logs.
+const QUIET_LIBRARIES: [&str; 3] = ["h2", "hyper", "opentelemetry"];
 
 /// The start of the targets of our own crates. The texts of every other event are not written:
 /// a library may put anything there, as `SQLx` does with a line of the password file. Its line

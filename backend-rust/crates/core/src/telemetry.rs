@@ -8,7 +8,10 @@ use std::env;
 use opentelemetry::metrics::{Meter, MeterProvider, NoopMeterProvider};
 use opentelemetry::trace::{TraceContextExt, TracerProvider};
 use opentelemetry::{Context, KeyValue};
-use opentelemetry_otlp::{MetricExporter, SpanExporter, WithExportConfig, WithHttpConfig};
+use opentelemetry_otlp::{
+    MetricExporter, OTEL_EXPORTER_OTLP_METRICS_TIMEOUT, OTEL_EXPORTER_OTLP_TRACES_TIMEOUT,
+    SpanExporter, WithExportConfig, WithHttpConfig,
+};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
 use opentelemetry_sdk::trace::{Sampler, SdkTracerProvider};
@@ -24,7 +27,7 @@ use url::Url;
 
 use crate::failure::Failure;
 use crate::logs::{json_lines, write_to_stderr};
-use crate::settings::{TelemetrySettings, TracesSampler};
+use crate::settings::{TelemetrySettings, TracesSampler, parse_address};
 use crate::variables::InvalidVariable;
 use export_client::{ExportClient, request_timeout};
 
@@ -130,7 +133,7 @@ fn span_exporter(settings: &TelemetrySettings) -> Result<Option<SpanExporter>, F
     let Some(address) = traces_address(settings)? else {
         return Ok(None);
     };
-    let timeout = request_timeout("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", from_environment);
+    let timeout = request_timeout(OTEL_EXPORTER_OTLP_TRACES_TIMEOUT, from_environment);
     let exporter = SpanExporter::builder()
         .with_http()
         .with_http_client(ExportClient::for_address(&address, timeout)?)
@@ -146,7 +149,7 @@ fn metric_exporter(settings: &TelemetrySettings) -> Result<Option<MetricExporter
     let Some(address) = metrics_address(settings)? else {
         return Ok(None);
     };
-    let timeout = request_timeout("OTEL_EXPORTER_OTLP_METRICS_TIMEOUT", from_environment);
+    let timeout = request_timeout(OTEL_EXPORTER_OTLP_METRICS_TIMEOUT, from_environment);
     let exporter = MetricExporter::builder()
         .with_http()
         .with_http_client(ExportClient::for_address(&address, timeout)?)
@@ -206,15 +209,13 @@ fn signal_address(
 }
 
 fn http_address(variable: &str, text: &str) -> Result<Url, InvalidVariable> {
-    let address = Url::parse(text)
-        .ok()
-        .filter(|address| matches!(address.scheme(), "http" | "https"))
+    let (_, address) = parse_address(text)
         .ok_or_else(|| InvalidVariable::new(variable, "be an address in http or https"))?;
     if !address.username().is_empty() || address.password().is_some() {
-        // The client would not send them.
+        // The client would not send them. No `:` after `password`: the logs would redact the rest.
         return Err(InvalidVariable::new(
             variable,
-            "hold no user and no password: OTEL_EXPORTER_OTLP_HEADERS carries them",
+            "hold no user and no password, which OTEL_EXPORTER_OTLP_HEADERS carries",
         ));
     }
     Ok(address)

@@ -116,6 +116,14 @@ mod rust_r7 {
                 "OTEL_EXPORTER_OTLP_ENDPOINT must be an address in http or https",
             ),
             (
+                vec![
+                    ("APP_DATABASE_URL", NO_DATABASE),
+                    ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://hunter2@collector"),
+                ],
+                "OTEL_EXPORTER_OTLP_ENDPOINT must hold no user and no password, which \
+                 OTEL_EXPORTER_OTLP_HEADERS carries",
+            ),
+            (
                 vec![("APP_DATABASE_URL", NO_DATABASE), ("APP_PORT", &port)],
                 "cannot listen on APP_HOST and APP_PORT: ",
             ),
