@@ -40,4 +40,8 @@ What deserves the most attention: `settings/read.rs` against `contract/settings.
 - To verify on GitHub: the jobs `lint (rust)` and `test (rust)` run and pass.
 
 ## Verification
-The full check has not run yet.
+The fast check passed; only this section was edited after it. Its last line: "ci-check: every job of the fast check passed; left to GitHub's CI: dependencies,services,compatibility,image,image-scan,e2e (the smoke test ran)". It does not run the Rust tasks: format, Clippy, the 40 Rust tests, cargo-deny and `mise run scan:dependencies` were run by hand on the final code and passed, on a machine where a wrapper around zig stood in for `cc`.
+Red tests: 20 of 33 Rust tests and 11 Python tests failed before the code existed. The arbiter asked for six changes in two passes; they were made as written, which was its condition for approval. Five deliberate faults (swapped variables, a forgotten bound, a bound without its end, a value in a refusal, the environment ignored) each failed one test.
+Review: four reviews (correctness, design, risk, and a general one), then an arbiter: nothing blocking. Of the minor findings, those worth fixing now were fixed, the tests first where behavior changed; the main ones left are under "Open points". There was no second review of the corrections.
+General review: done, findings in .agent-review/round-1/general-review.md
+Size: about 2,430 added lines without the lockfile and this report, far above 400; nearly half are tests. It could have been cut into three changes: settings, flags, and clock with identifiers.
