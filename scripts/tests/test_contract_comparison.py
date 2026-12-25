@@ -134,20 +134,37 @@ def test_the_committed_document_written_by_another_generator_passes(
     assert compare(committed, generated) == []
 
 
+def _reorder_enumeration(document: Document) -> None:
+    item_schema(document)["properties"]["theme"]["enum"].reverse()
+
+
+def _inline_component(document: Document) -> None:
+    get_operation(document)["responses"]["200"]["content"]["application/json"]["schema"] = (
+        item_schema(document)
+    )
+
+
 @pytest.mark.req("CTR-R35")
+@pytest.mark.parametrize(
+    ("plant", "shown_line"),
+    [(_reorder_enumeration, r'"light"'), (_inline_component, r'"\$ref"')],
+)
 def test_a_difference_the_client_alone_shows_fails(
     compare: Callable[[Document, Document], list[str]],
+    plant: Callable[[Document], None],
+    shown_line: str,
 ) -> None:
-    # `oasdiff` reads an enumeration as a set; the generated types and schemas keep its order.
+    # `oasdiff` reads an enumeration as a set, and a schema written in place as the component it
+    # copies; the generated types keep the order of the first and the name of the second.
     generated = copy.deepcopy(COMMITTED)
-    item_schema(generated)["properties"]["theme"]["enum"] = ["dark", "light"]
+    plant(generated)
 
     problems = compare(COMMITTED, generated)
 
     assert any("the generated client differs: changed: types.gen.ts" in line for line in problems)
     assert not any("oasdiff" in line for line in problems)
     # The two temporary clients are gone: the message shows where the documents differ.
-    assert re.search(r'^[-+]\s*"light"', "\n".join(problems), re.MULTILINE)
+    assert re.search(rf"^[-+]\s*{shown_line}", "\n".join(problems), re.MULTILINE)
 
 
 @pytest.mark.req("CTR-R35")
@@ -173,12 +190,6 @@ def _rename_component(document: Document) -> None:
     get_operation(document)["responses"]["200"]["content"]["application/json"]["schema"] = {
         "$ref": "#/components/schemas/ItemDto"
     }
-
-
-def _inline_component(document: Document) -> None:
-    get_operation(document)["responses"]["200"]["content"]["application/json"]["schema"] = (
-        item_schema(document)
-    )
 
 
 def _change_status(document: Document) -> None:
@@ -214,7 +225,6 @@ def _add_operation(document: Document) -> None:
     [
         _rename_operation,
         _rename_component,
-        _inline_component,
         _change_status,
         _change_media_type,
         _drop_constraint,
