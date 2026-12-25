@@ -1,9 +1,11 @@
 //! Release flags: the one list of them, and how they are read (ADR-0089, RUST-R26).
 //!
-//! A flag hides unfinished work and nothing else. To add one, append a `FlagDefinition` to
-//! `FLAGS`, and mark every line that exists only for it, its definition included, with the
-//! comment `FLAG-CLEANUP(<name>): <what to remove and when>`. `repo_checks.flag_cleanup` reads
-//! this list: it refuses a flag without a comment and a comment without a flag.
+//! A flag hides unfinished work and nothing else. To add one, write a constant for it in this
+//! file (`pub const NEW_CHECKOUT: FlagDefinition = FlagDefinition { name: "new_checkout", … };`),
+//! list it in `FLAGS`, and mark every line that exists only for it, its definition included, with
+//! the comment `FLAG-CLEANUP(<name>): <what to remove and when>`. `repo_checks.flag_cleanup` reads
+//! this file: it refuses a flag without a comment, a comment without a flag, and a constant that
+//! `FLAGS` does not list.
 //!
 //! A flag is checked at the edge only: what is below receives the decision as an argument.
 
@@ -24,7 +26,7 @@ pub struct FlagDefinition {
     pub for_frontend: bool,
 }
 
-/// Append a definition here, never elsewhere.
+/// Every flag, by its constant: one that is not here is never on.
 pub const FLAGS: &[FlagDefinition] = &[];
 
 /// The flags that are on, decided once at start.
@@ -40,7 +42,7 @@ impl EnabledFlags {
 
 /// The value of a flag that no variable sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnsetFlags {
+pub(crate) enum UnsetFlags {
     TakeTheirDefault,
     /// In the test environment, so the tests run what is being built.
     AreOn,
@@ -51,7 +53,7 @@ pub enum UnsetFlags {
 /// # Errors
 ///
 /// The first `FLAG_<NAME>` of a declared flag that is not `true`, `false`, `1` or `0`.
-pub fn enabled_flags(
+pub(crate) fn enabled_flags(
     definitions: &[FlagDefinition],
     variables: &Variables,
     unset_flags: UnsetFlags,

@@ -120,6 +120,7 @@ mod rust_r5 {
                 "--exact",
                 "settings::tests::rust_r5::the_environment_of_the_process_is_read",
             ])
+            .env_clear()
             .env("APP_PORT", PORT)
             .output()
             .unwrap();
@@ -446,11 +447,18 @@ mod rust_r5 {
                 "https://app.example.org?a=b",
                 "https://app.example.org#a",
                 "https://name:word@app.example.org",
+                "https://example.org/tenant/..",
+                "https://example.org/%2e%2e",
+                "https:///example.org",
             ],
         ),
         (
             "APP_OIDC_ISSUER",
-            &["https://example.org?a=b", " https://example.org"],
+            &[
+                "https://example.org?a=b",
+                " https://example.org",
+                "https:///example.org",
+            ],
         ),
         ("APP_OIDC_CLIENT_ID", &[""]),
         ("APP_APPLICATION_NAME", &[""]),
@@ -461,6 +469,9 @@ mod rust_r5 {
                 "https://store.example.org?a=b",
                 "https://store.example.org#a",
                 "https://name:word@store.example.org",
+                "https://example.org/tenant/..",
+                "https://example.org/%2e%2e",
+                "https:///example.org",
             ],
         ),
         ("APP_STORAGE_S3_SECRET_ACCESS_KEY", &[""]),

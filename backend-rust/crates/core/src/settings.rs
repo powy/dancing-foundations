@@ -213,7 +213,7 @@ pub enum TracesSampler {
 ///
 /// The first variable that is set and invalid.
 pub fn load_settings() -> Result<Settings, InvalidVariable> {
-    // A name that is not text is none of ours, and only its value could tell more.
+    // A name that is not UTF-8 cannot be one of ours, so it is skipped.
     let environment = std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
         .collect();

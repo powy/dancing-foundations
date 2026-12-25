@@ -204,7 +204,7 @@ fn read_session(reader: &mut Reader) -> Result<SessionSettings, InvalidVariable>
             "APP_SESSION_COOKIE_NAME",
             "__Host-session",
             "be letters, digits, - and _",
-            |text| text_of_length(text, 1..=usize::MAX).filter(|text| has_only(text, "-_")),
+            |text| (!text.is_empty() && has_only(text, "-_")).then(|| text.to_owned()),
         )?,
         cookie_secure: reader.boolean("APP_SESSION_COOKIE_SECURE", "true")?,
         absolute_lifetime: reader.whole_seconds(
@@ -513,29 +513,34 @@ fn has_only(text: &str, others: &str) -> bool {
         .all(|character| character.is_ascii_alphanumeric() || others.contains(character))
 }
 
-/// An `http` or `https` address; the library alone would repair spaces and a missing `//`.
-fn parse_address(text: &str) -> Option<Url> {
-    let is_complete = text.contains("://") && !text.contains(char::is_whitespace);
-    Url::parse(text).ok().filter(|address| {
-        is_complete && matches!(address.scheme(), "http" | "https") && address.fragment().is_none()
-    })
+/// An `http` or `https` address, with what follows its `://` as it was written.
+///
+/// The library repairs what it can: it drops spaces, adds a missing `//` and reads `///` as `//`.
+/// A setting is refused instead, so the text is checked beside it.
+fn parse_address(text: &str) -> Option<(&str, Url)> {
+    let (scheme, rest) = text.split_once("://")?;
+    let is_as_written = ["http", "https"]
+        .iter()
+        .any(|known| scheme.eq_ignore_ascii_case(known))
+        && !rest.starts_with(['/', '\\'])
+        && !text.contains(|character: char| character.is_whitespace() || character.is_control());
+    let address = Url::parse(text).ok()?;
+    (is_as_written && address.fragment().is_none()).then_some((rest, address))
 }
 
 /// The address reduced to what a browser calls its origin: no final `/`, no default port.
+///
+/// The path is looked for in the text: the library reduces `/tenant/..` to no path at all.
 fn parse_origin(text: &str) -> Option<String> {
-    parse_address(text)
-        .filter(|address| {
-            address.username().is_empty()
-                && address.password().is_none()
-                && address.path() == "/"
-                && address.query().is_none()
-        })
-        .map(|address| address.origin().ascii_serialization())
+    let (rest, address) = parse_address(text)?;
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    (!authority.contains(['/', '\\', '?', '#', '@']))
+        .then(|| address.origin().ascii_serialization())
 }
 
 fn parse_issuer(text: &str) -> Option<String> {
     parse_address(text)
-        .filter(|address| address.query().is_none())
+        .filter(|(_, address)| address.query().is_none())
         .map(|_| text.to_owned())
 }
 

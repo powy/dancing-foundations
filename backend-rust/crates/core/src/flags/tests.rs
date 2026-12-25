@@ -96,20 +96,26 @@ mod rust_r26 {
         );
     }
 
+    fn is_snake_case(name: &str) -> bool {
+        name.starts_with(|first: char| first.is_ascii_lowercase())
+            && name.split('_').all(|word| {
+                !word.is_empty()
+                    && word
+                        .chars()
+                        .all(|letter| matches!(letter, 'a'..='z' | '0'..='9'))
+            })
+    }
+
     #[test]
     fn a_declared_flag_is_named_in_snake_case_and_explained() {
+        for name in ["", "Report", "two-words", "_leading", "trailing_", "a__b"] {
+            assert!(!is_snake_case(name), "{name:?}");
+        }
+        assert!(is_snake_case(UNFINISHED.name));
+
         for flag in FLAGS {
-            assert!(
-                flag.name
-                    .starts_with(|first: char| first.is_ascii_lowercase())
-                    && flag
-                        .name
-                        .chars()
-                        .all(|letter| matches!(letter, 'a'..='z' | '0'..='9' | '_')),
-                "{} is not in snake_case",
-                flag.name
-            );
-            assert!(!flag.description.is_empty() && !flag.reference.is_empty());
+            assert!(is_snake_case(flag.name), "{}", flag.name);
+            assert!(!flag.description.trim().is_empty() && !flag.reference.trim().is_empty());
         }
     }
 }
