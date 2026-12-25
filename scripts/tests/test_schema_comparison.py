@@ -66,7 +66,7 @@ STAND_IN = BackendSchema(
 
 # Runs a file of SQL as the owner role, on the database the comparison names, and writes down which.
 MIGRATION_TOOL = """#!/bin/sh
-echo "$POSTGRES_PORT $POSTGRES_DB ${url_variable}" >> {databases_file}
+echo "$POSTGRES_PORT $POSTGRES_DB ${{{url_variable}##*@}}" >> {databases_file}
 exec docker compose exec -T postgres-test psql --quiet --single-transaction \\
   --set ON_ERROR_STOP=1 --username {owner} --dbname "$POSTGRES_DB" --file - < "$1"
 """
@@ -97,7 +97,9 @@ def runnable_schema(contract_schema: str) -> str:
         matching = [text for text in remaining if re.match(kind, text, re.DOTALL)]
         ordered += matching
         remaining = [text for text in remaining if text not in matching]
-    assert all("ON SCHEMA public" in text for text in remaining), remaining
+    assert all("ON SCHEMA public" in text for text in remaining), (
+        f"add their kind to RUN_ORDER, and to undoing() if it must be dropped: {remaining}"
+    )
     return "\n\n".join(ordered) + "\n"
 
 
@@ -405,6 +407,6 @@ def test_the_migrations_never_reach_the_development_database(
     test_port = local_test_server(repository_root, os.environ).port
     runs = [line.split() for line in databases_file.read_text(encoding="utf-8").splitlines()]
     assert len(runs) == 3
-    for port, database, url in runs:
+    for port, database, address in runs:
         assert (port, database[:9]) == (test_port, "snapshot_")
-        assert url.endswith(f":{test_port}/{database}")
+        assert address == f"127.0.0.1:{test_port}/{database}"

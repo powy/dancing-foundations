@@ -50,12 +50,14 @@ class BackendSchema:
 
     The two commands run from the root of the repository, on the database that `POSTGRES_PORT`,
     `POSTGRES_DB` and `APP_MIGRATION_DATABASE_URL` name. They call the migration tool itself, never
-    a `mise` task: `mise` would set these variables again, to the development database.
+    a `mise` task: `mise` would set these variables again, to the development database. The URL has
+    the form SQLAlchemy reads (`postgresql+psycopg://`): a tool that refuses it converts it itself.
     """
 
     exclusions: Path
     # The two kinds of object an exclusion file may name (CTR-R18): these tables, and what has
-    # the job engine's word in its name.
+    # the job engine's word in its name. The PostgreSQL schema of an object is not read: an engine
+    # that keeps plain names (`job`) in a schema of its own needs qualified exclusions first.
     bookkeeping_tables: tuple[str, ...]
     job_engine_word: str
     # Apply every migration of every series; undo them all.
@@ -71,6 +73,14 @@ FASTAPI = BackendSchema(
     upgrade=(*ALEMBIC, "upgrade", "heads"),
     downgrade=(*ALEMBIC, "downgrade", "base"),
 )
+
+
+class RefusedExclusionsError(ValueError):
+    """An exclusion file that names the wrong objects, or misses some."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("\n".join(problems))
+        self.problems = tuple(problems)
 
 
 @dataclass(frozen=True)
@@ -164,7 +174,7 @@ def snapshot_from_dump(dump: str, exclusions_text: str, backend: BackendSchema) 
         for word in leaked_private_objects(snapshot, backend)
     ]
     if problems:
-        raise ValueError("\n".join(problems))
+        raise RefusedExclusionsError(problems)
     return snapshot
 
 
@@ -270,13 +280,15 @@ def throwaway_database(
         _psql(server, root, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
-def run_migrations(root: Path, command: tuple[str, ...], migrating: Mapping[str, str]) -> None:
-    """Run a backend's migration command on the database `migrating` names."""
-    _run(list(command), root, migrating)
+def run_migrations(
+    root: Path, command: tuple[str, ...], migration_environment: Mapping[str, str]
+) -> None:
+    """Run a backend's migration command on the database `migration_environment` names."""
+    _run(list(command), root, migration_environment)
 
 
-def schema_dump(root: Path, server: DatabaseServer, migrating: Mapping[str, str]) -> str:
-    """Dump the schema of the database `migrating` names, with the server's own `pg_dump`."""
+def schema_dump(root: Path, server: DatabaseServer, database: str) -> str:
+    """Dump the schema of a database of the test server, with the server's own `pg_dump`."""
     return _run(
         [
             "docker",
@@ -288,7 +300,7 @@ def schema_dump(root: Path, server: DatabaseServer, migrating: Mapping[str, str]
             "-U",
             server.superuser,
             "--schema-only",
-            migrating["POSTGRES_DB"],
+            database,
         ],  # fmt: skip
         root,
     )
@@ -303,9 +315,9 @@ def local_test_server(root: Path, environment: Mapping[str, str]) -> DatabaseSer
 def produce(root: Path, environment: Mapping[str, str]) -> str:
     """Return the snapshot the reference backend's migrations produce."""
     server = local_test_server(root, environment)
-    with throwaway_database(root, server, environment) as migrating:
-        run_migrations(root, FASTAPI.upgrade, migrating)
-        dump = schema_dump(root, server, migrating)
+    with throwaway_database(root, server, environment) as migration_environment:
+        run_migrations(root, FASTAPI.upgrade, migration_environment)
+        dump = schema_dump(root, server, migration_environment["POSTGRES_DB"])
     exclusions_text = (root / FASTAPI.exclusions).read_text(encoding="utf-8")
     return snapshot_from_dump(dump, exclusions_text, FASTAPI)
 

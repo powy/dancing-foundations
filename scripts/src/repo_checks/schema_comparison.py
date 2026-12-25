@@ -18,6 +18,7 @@ from repo_checks.schema_snapshot import (
     FASTAPI,
     SNAPSHOT,
     BackendSchema,
+    RefusedExclusionsError,
     local_test_server,
     normalize,
     parse_exclusions,
@@ -39,8 +40,8 @@ def difference_from_contract(
     """Return what makes the dump of a migrated database differ from the contract schema."""
     try:
         snapshot = snapshot_from_dump(dump, exclusions_text, backend)
-    except ValueError as refusal:
-        return [f"{backend.exclusions}: {problem}" for problem in str(refusal).splitlines()]
+    except RefusedExclusionsError as refusal:
+        return [f"in {backend.exclusions}:", *refusal.problems]
     if snapshot == contract_schema:
         return []
     return [shown_difference(str(SNAPSHOT), contract_schema, "the migrated database", snapshot)]
@@ -61,28 +62,31 @@ def comparison_problems(
     """Return why this backend's migrations do not build the contract schema; empty when they do.
 
     It stops at the first step that fails: after it, the next ones say nothing more, and may
-    not even run. A migration that fails is an error, not a difference.
+    not even run. This order also protects other databases: migrations are undone only once the
+    throwaway database is seen to hold what they built. A migration that fails is an error, not a
+    difference.
     """
     contract_schema = (root / SNAPSHOT).read_text(encoding="utf-8")
     exclusions_text = (root / backend.exclusions).read_text(encoding="utf-8")
     server = local_test_server(root, environment)
-    with throwaway_database(root, server, environment) as migrating:
-        empty_dump = schema_dump(root, server, migrating)
+    with throwaway_database(root, server, environment) as migration_environment:
+        database = migration_environment["POSTGRES_DB"]
+        empty_dump = schema_dump(root, server, database)
 
-        run_migrations(root, backend.upgrade, migrating)
-        dump = schema_dump(root, server, migrating)
+        run_migrations(root, backend.upgrade, migration_environment)
+        dump = schema_dump(root, server, database)
         problems = difference_from_contract(contract_schema, dump, exclusions_text, backend)
         if problems:
             return ["the migrations do not build the contract schema:", *problems]
 
-        run_migrations(root, backend.downgrade, migrating)
-        undone_dump = schema_dump(root, server, migrating)
+        run_migrations(root, backend.downgrade, migration_environment)
+        undone_dump = schema_dump(root, server, database)
         problems = difference_from_empty(empty_dump, undone_dump, exclusions_text)
         if problems:
             return ["the migrations undone do not give back the empty schema:", *problems]
 
-        run_migrations(root, backend.upgrade, migrating)
-        dump = schema_dump(root, server, migrating)
+        run_migrations(root, backend.upgrade, migration_environment)
+        dump = schema_dump(root, server, database)
         problems = difference_from_contract(contract_schema, dump, exclusions_text, backend)
         if problems:
             return ["the migrations applied again do not build the contract schema:", *problems]
