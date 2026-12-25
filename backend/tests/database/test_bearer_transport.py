@@ -70,6 +70,44 @@ def test_the_token_is_in_no_log_line_and_no_span(
         assert value not in recorded
 
 
+@pytest.mark.req("MOB-R12")
+@pytest.mark.req("CASE-MOBILE-002")
+def test_a_configured_header_capture_records_no_credential(
+    cloned_database: ClonedDatabase,
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    address = new_address()
+    create_account(cloned_database, address)
+    # The library's own variables: an operator can set them without a change of the code.
+    captured = "OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS"
+    monkeypatch.setenv(f"{captured}_SERVER_REQUEST", ".*")
+    monkeypatch.setenv(f"{captured}_SERVER_RESPONSE", ".*")
+    monkeypatch.setenv(f"{captured}_SANITIZE_FIELDS", "x-of-the-operator")
+
+    with api_with(cloned_database, bearer_sessions_enabled=True) as api:
+        token = bearer_sign_in(api, address).json()["token"]
+        spans.clear()
+        api.get(
+            ACCOUNT, headers={"Authorization": f"Bearer {token}", "X-Of-The-Operator": "private"}
+        )
+        api.get(ACCOUNT, headers={"Cookie": f"session={token}"})
+        signed_out = api.post("/api/auth/sign-out", headers={"Authorization": f"Bearer {token}"})
+
+    finished = [span.attributes or {} for span in spans.get_finished_spans()]
+    assert "set-cookie" in signed_out.headers
+    for header in (
+        "request.header.authorization",
+        "request.header.cookie",
+        "request.header.x_of_the_operator",
+        "response.header.set_cookie",
+    ):
+        values = [span[f"http.{header}"] for span in finished if f"http.{header}" in span]
+        assert values, header
+        assert set(values) == {("[REDACTED]",)}, header
+    assert token not in repr(finished)
+
+
 @pytest.mark.req("CASE-MOBILE-003")
 def test_several_authorization_headers_are_no_session(cloned_database: ClonedDatabase) -> None:
     address = new_address()
