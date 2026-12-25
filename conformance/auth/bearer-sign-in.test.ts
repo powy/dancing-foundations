@@ -28,7 +28,7 @@ function send(body: object): Promise<Response> {
 }
 
 describe("POST /api/auth/sign-in/bearer", () => {
-  it("CONF-AUTH-060: answers 404 while bearer sessions are off, whatever the body", async () => {
+  it("CONF-MOBILE-001: answers 404 while bearer sessions are off, whatever the body", async () => {
     const base = secondProcess();
     const bodies = [
       { email: newAddress(), password: PHRASE, client_name: CLIENT_NAME },
@@ -48,7 +48,7 @@ describe("POST /api/auth/sign-in/bearer", () => {
     }
   });
 
-  it("CONF-AUTH-061: answers the token, its expiry and the account, and sets no cookie", async () => {
+  it("CONF-MOBILE-002: answers the token, its expiry and the account, and sets no cookie", async () => {
     const account = await signUpAccount();
 
     const first = await bearerSignIn(`  ${account.email.toUpperCase()} `);
@@ -66,7 +66,7 @@ describe("POST /api/auth/sign-in/bearer", () => {
     expect(second.data?.token).not.toBe(first.data?.token);
   });
 
-  it("CONF-AUTH-061: keeps the session of a cookie the request carried", async () => {
+  it("CONF-MOBILE-002: keeps the session of a cookie the request carried", async () => {
     const account = await signUpAccount();
 
     const { response } = await bearerSignIn(account.email, PHRASE, { Cookie: account.cookie });
@@ -76,7 +76,7 @@ describe("POST /api/auth/sign-in/bearer", () => {
     expect(read.response?.status).toBe(200);
   });
 
-  it("CONF-AUTH-062: refuses an unknown address, a non-address and a wrong password alike", async () => {
+  it("CONF-MOBILE-003: refuses an unknown address, a non-address and a wrong password alike", async () => {
     const account = await signUpAccount();
     const refusals = [
       await bearerSignIn(newAddress()),
@@ -94,7 +94,7 @@ describe("POST /api/auth/sign-in/bearer", () => {
     expect(answers[0]).toMatchObject({ code: "unauthenticated" });
   });
 
-  it("CONF-AUTH-062: refuses an unknown field, such as a device identifier, and a password too long", async () => {
+  it("CONF-MOBILE-003: refuses an unknown field, such as a device identifier, and a password too long", async () => {
     const valid = { email: newAddress(), password: PHRASE, client_name: CLIENT_NAME };
 
     for (const body of [
@@ -108,7 +108,7 @@ describe("POST /api/auth/sign-in/bearer", () => {
     }
   });
 
-  it("CONF-AUTH-062: counts its attempts together with those of the cookie route", async () => {
+  it("CONF-MOBILE-003: counts its attempts together with those of the cookie route", async () => {
     const email = newAddress();
     const body = { email, password: PHRASE };
     for (let attempt = 0; attempt < PAIR_LIMIT; attempt++) {
@@ -131,7 +131,7 @@ describe("POST /api/auth/sign-in/bearer", () => {
     }
   });
 
-  it("CONF-AUTH-063: requires a client name of 1 to 100 characters with no control character", async () => {
+  it("CONF-MOBILE-004: requires a client name of 1 to 100 characters with no control character", async () => {
     const named = (clientName: string | undefined) =>
       send({ email: newAddress(), password: PHRASE, client_name: clientName });
     const controls = ["Pixel\n9", "Pixel\u00009", "Pixel\u007f9"];

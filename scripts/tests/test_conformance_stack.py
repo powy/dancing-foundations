@@ -127,7 +127,7 @@ def test_the_stack_has_a_second_process_and_a_process_for_each_issuer_of_the_pro
     # The second process: the application's image and database, on a port of its own.
     assert sites["8444"] == "api-second"
     assert environment["CONFORMANCE_SECOND_URL"] == "https://localhost:8444"
-    # The bearer routes are on for the suite and off on this process (CONF-AUTH-060).
+    # The bearer routes are on for the suite and off on this process (CONF-MOBILE-001).
     assert read_environment_file(repository_root)["APP_BEARER_SESSIONS_ENABLED"] == "true"
     assert services["api-second"]["environment"]["APP_BEARER_SESSIONS_ENABLED"] == "false"
     # One process per issuer, each given the issuer's address and its own public address.

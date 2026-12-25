@@ -38,7 +38,6 @@ BEARER_SIGN_IN = "/api/auth/sign-in/bearer"
 CLIENT_NAME = "Pixel 9, Android 16"
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 INSTANT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")
-PAIR_LIMIT = 3
 
 
 @contextmanager
@@ -50,7 +49,6 @@ def api_with(database: ClonedDatabase, *, bearer_sessions_enabled: bool) -> Iter
         argon2_time_cost=1,
         session_cookie_name="session",
         session_cookie_secure=False,
-        rate_limit_sign_in_pair_max=PAIR_LIMIT,
         bearer_sessions_enabled=bearer_sessions_enabled,
     )
     with TestClient(create_app(settings), headers=CSRF_PROOF) as client:
@@ -99,7 +97,7 @@ def test_with_the_setting_off_the_route_answers_404_and_opens_nothing(
 
 @pytest.mark.req("MOB-R11")
 @pytest.mark.req("MOB-R28")
-@pytest.mark.req("CASE-AUTH-060")
+@pytest.mark.req("CASE-MOBILE-001")
 def test_a_right_password_returns_a_token_and_stores_a_named_bearer_session(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -129,7 +127,7 @@ def test_a_right_password_returns_a_token_and_stores_a_named_bearer_session(
     ]
 
 
-@pytest.mark.req("CASE-AUTH-060")
+@pytest.mark.req("CASE-MOBILE-001")
 def test_a_cookie_session_has_no_client_name(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -141,7 +139,7 @@ def test_a_cookie_session_has_no_client_name(
     assert stored_sessions(cloned_database) == [("cookie", None)]
 
 
-@pytest.mark.req("CONF-AUTH-061")
+@pytest.mark.req("CONF-MOBILE-002")
 def test_a_bearer_sign_in_leaves_the_session_of_a_cookie_alone(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -160,7 +158,7 @@ def test_a_bearer_sign_in_leaves_the_session_of_a_cookie_alone(
     assert stored_sessions(cloned_database) == [("cookie", None), ("bearer", CLIENT_NAME)]
 
 
-@pytest.mark.req("CASE-AUTH-060")
+@pytest.mark.req("CASE-MOBILE-001")
 def test_every_refusal_is_the_cookie_routes_and_stores_no_session(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
@@ -209,7 +207,7 @@ def test_an_unknown_account_costs_the_work_of_a_known_one(
     assert checked == ["stored", "dummy", "dummy", "dummy"]
 
 
-@pytest.mark.req("CONF-AUTH-062")
+@pytest.mark.req("CONF-MOBILE-003")
 @pytest.mark.parametrize("change", [{"device_id": "an-identifier"}, {"password": "x" * 1025}])
 def test_an_unknown_field_and_a_password_too_long_are_refused_before_any_work(
     api: TestClient, cloned_database: ClonedDatabase, change: dict[str, str]
@@ -221,23 +219,6 @@ def test_an_unknown_field_and_a_password_too_long_are_refused_before_any_work(
     assert response.status_code == 422
     assert response.json()["code"] == "validation_failed"
     assert owner_query(cloned_database, "SELECT key FROM rate_limit_counters") == []
-
-
-@pytest.mark.req("CONF-AUTH-062")
-def test_the_attempts_of_the_two_routes_are_counted_together(
-    api: TestClient, cloned_database: ClonedDatabase
-) -> None:
-    address = new_address()
-    create_account(cloned_database, address)
-    for attempt in range(PAIR_LIMIT):
-        route = sign_in if attempt % 2 == 0 else bearer_sign_in
-        assert route(api, address, "a wrong one").status_code == 401
-
-    limited = [bearer_sign_in(api, address), sign_in(api, address)]
-
-    assert [response.status_code for response in limited] == [429, 429]
-    assert all(response.headers["retry-after"] for response in limited)
-    assert stored_sessions(cloned_database) == []
 
 
 @pytest.mark.req("MOB-R28")

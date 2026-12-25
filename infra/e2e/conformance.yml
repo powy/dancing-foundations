@@ -39,7 +39,7 @@ services:
     env_file:
       - ../../contract/conformance.env
 
-  # It is also the process whose bearer routes are off, as they are by default (CONF-AUTH-060).
+  # It is also the process whose bearer routes are off, as they are by default (CONF-MOBILE-001).
   api-second:
     <<: *instance
     environment:
