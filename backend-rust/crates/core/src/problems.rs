@@ -14,7 +14,7 @@ use crate::request_id::current_request_id;
 
 include!(concat!(env!("OUT_DIR"), "/problem_codes.rs"));
 
-pub const PROBLEM_MEDIA_TYPE: &str = "application/problem+json";
+const PROBLEM_MEDIA_TYPE: &str = "application/problem+json";
 
 impl Code {
     #[must_use]

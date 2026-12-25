@@ -8,7 +8,7 @@ use axum::response::Response;
 
 use crate::ids::new_id;
 
-pub const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
+const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
 
 tokio::task_local! {
     static CURRENT_REQUEST_ID: String;

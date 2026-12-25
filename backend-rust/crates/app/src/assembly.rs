@@ -27,8 +27,9 @@ pub(crate) fn routes() -> Vec<Route<AppState>> {
     health::routes()
 }
 
-/// Puts the routes behind the layers. Whatever a request is, its answer is a route's own or a
-/// problem (RUST-R15).
+/// Puts the routes behind the layers. Every request that reaches the router is answered by a route
+/// or with a problem (RUST-R15); the HTTP library refuses by itself what it cannot parse
+/// (RUST-D59).
 pub(crate) fn assemble(routes: Vec<Route<AppState>>, state: AppState) -> Router {
     routes
         .into_iter()
@@ -44,8 +45,8 @@ pub(crate) fn assemble(routes: Vec<Route<AppState>>, state: AppState) -> Router 
         .with_state(state)
 }
 
-/// A panic is a bug: the request fails and the process goes on (ADR-0179, rule 8). What it says
-/// may quote a value, so it is not written with the error.
+/// A panic is a bug: the request fails and the process goes on (ADR-0179, rule 8). `panics.rs`
+/// writes where it happened.
 fn answer_panic(_: Box<dyn Any + Send>) -> Response {
     tracing::error!("the request panicked");
     Problem::new(Code::InternalError).into_response()

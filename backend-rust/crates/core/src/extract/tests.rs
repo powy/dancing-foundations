@@ -55,6 +55,8 @@ mod rust_r15 {
     struct Options {
         limit: Option<u32>,
         color: Option<Color>,
+        ratio: Option<f64>,
+        exact: Option<bool>,
     }
 
     /// Answers what it read, so a test sees that the values arrived.
@@ -69,11 +71,13 @@ mod rust_r15 {
             .map(|part| format!("{}x{}", part.count, part.name))
             .collect();
         format!(
-            "{} {} {:?} {} {} {parts:?} {} {:?}",
+            "{} {} {:?} {} {:?} {:?} {} {parts:?} {} {:?}",
             address.id,
             address.position,
             options.limit,
             matches!(options.color, Some(Color::Red)),
+            options.ratio,
+            options.exact,
             order.title,
             matches!(order.color, Some(Color::Red)),
             order.owner,
@@ -135,7 +139,7 @@ mod rust_r15 {
             "owner": ID,
         })
         .to_string();
-        let address = format!("/orders/{ID}/7?limit=20&color=red");
+        let address = format!("/orders/{ID}/7?limit=20&color=red&ratio=0.5&exact=true");
         // A request that names no media type is read as JSON (CONF-ERR-008).
         for content_type in [
             None,
@@ -144,9 +148,21 @@ mod rust_r15 {
             Some("application/merge-patch+json"),
         ] {
             let answer = send(&address, content_type, body.clone()).await;
-            let read = format!(r#"{ID} 7 Some(20) true Chairs ["4xleg"] true Some({ID})"#);
+            let read = format!(
+                r#"{ID} 7 Some(20) true Some(0.5) Some(true) Chairs ["4xleg"] true Some({ID})"#
+            );
             assert_eq!(answer, (200, read), "{content_type:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_last_of_a_repeated_field_is_read() {
+        let body = r#"{"title": "first", "title": "last"}"#;
+
+        let (status, read) = send(&format!("/orders/{ID}/1"), None, body).await;
+
+        assert_eq!(status, 200, "{read}");
+        assert!(read.contains(" last "), "{read}");
     }
 
     #[tokio::test]
@@ -162,10 +178,12 @@ mod rust_r15 {
         ] {
             assert_eq!(body_refusal(body).await, expected, "{body}");
         }
-        let not_text = vec![b'"', 0xff, b'"'];
-        let (status, text) = send(&format!("/orders/{ID}/1"), None, not_text).await;
-        assert_eq!(status, 400);
-        assert!(text.contains(r#""code":"malformed_json""#), "{text}");
+        // Not UTF-8, alone and after a fault of shape.
+        for not_text in [&b"\"\xff\""[..], b"{\"title\": 1, \"extra\": \"\xff\"}"] {
+            let (status, text) = send(&format!("/orders/{ID}/1"), None, not_text).await;
+            assert_eq!(status, 400, "{text}");
+            assert!(text.contains(r#""code":"malformed_json""#), "{text}");
+        }
     }
 
     #[tokio::test]
@@ -173,6 +191,17 @@ mod rust_r15 {
         for (body, location, code) in [
             (r#"{"title": 71}"#, json!(["body", "title"]), "invalid_type"),
             (r#""marker-7c1f""#, json!(["body"]), "invalid_type"),
+            // The values of an object without their names.
+            (
+                r#"["marker-7c1f", [], null, null]"#,
+                json!(["body"]),
+                "invalid_type",
+            ),
+            (
+                r#"{"title": "a", "parts": [["marker-7c1f", 4]]}"#,
+                json!(["body", "parts", 0]),
+                "invalid_type",
+            ),
             ("{}", json!(["body", "title"]), "required"),
             ("", json!(["body"]), "required"),
             (
@@ -239,6 +268,16 @@ mod rust_r15 {
     }
 
     #[tokio::test]
+    async fn the_media_type_of_no_body_is_not_looked_at() {
+        let refused = refusal(&format!("/orders/{ID}/1"), Some("text/plain"), "").await;
+
+        assert_eq!(
+            refused,
+            json!([422, "validation_failed", [[["body"], "required"]]])
+        );
+    }
+
+    #[tokio::test]
     async fn a_body_over_the_limit_is_too_large() {
         let body = format!(r#"{{"title": "{}"}}"#, MARKER.repeat(BODY_LIMIT / 4));
 
@@ -281,6 +320,26 @@ mod rust_r15 {
                 "invalid_choice",
             ),
             (
+                format!("/orders/{ID}/1?limit="),
+                ["query", "limit"],
+                "invalid_type",
+            ),
+            (
+                format!("/orders/{ID}/1?ratio="),
+                ["query", "ratio"],
+                "invalid_type",
+            ),
+            (
+                format!("/orders/{ID}/1?ratio=marker-7c1f"),
+                ["query", "ratio"],
+                "invalid_type",
+            ),
+            (
+                format!("/orders/{ID}/1?exact=marker-7c1f"),
+                ["query", "exact"],
+                "invalid_type",
+            ),
+            (
                 format!("/orders/{ID}/marker-7c1f"),
                 ["path", "position"],
                 "invalid_type",
@@ -294,6 +353,67 @@ mod rust_r15 {
         ] {
             let expected = json!([422, "validation_failed", [[location, code]]]);
             assert_eq!(address_refusal(&address).await, expected, "{address}");
+        }
+    }
+
+    /// A text with a rule of its own.
+    #[derive(Deserialize)]
+    #[serde(try_from = "String")]
+    struct Short;
+
+    impl TryFrom<String> for Short {
+        type Error = String;
+
+        fn try_from(text: String) -> Result<Self, String> {
+            if text.len() < 5 { Ok(Self) } else { Err(text) }
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Shelf {
+        #[serde(rename = "color")]
+        _color: Color,
+        #[serde(rename = "label")]
+        _label: Short,
+    }
+
+    #[tokio::test]
+    async fn a_parameter_of_an_address_that_its_type_refuses_is_the_callers_fault() {
+        for (route, address, expected) in [
+            ("/{color}/{label}", "/red/abc", None),
+            (
+                "/{color}/{label}",
+                "/marker-7c1f/abc",
+                Some((
+                    422,
+                    json!([{"location": ["path"], "code": "invalid_choice", "params": {}}]),
+                )),
+            ),
+            (
+                "/{color}/{label}",
+                "/red/marker-7c1f",
+                Some((
+                    422,
+                    json!([{"location": ["path"], "code": "invalid", "params": {}}]),
+                )),
+            ),
+            // The address of the route has no `label`: a bug, not a fault of the caller.
+            ("/{color}/{other}", "/red/abc", Some((500, json!([])))),
+        ] {
+            let router = Router::new().route(route, post(async |_: ApiPath<Shelf>| "read"));
+            let request = Request::post(address).body(Body::empty()).unwrap();
+            let response = router.oneshot(request).await.unwrap();
+            let status = response.status().as_u16();
+            let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let text = String::from_utf8(body.to_vec()).unwrap();
+
+            let Some((expected_status, errors)) = expected else {
+                assert_eq!((status, text.as_str()), (200, "read"));
+                continue;
+            };
+            assert!(!text.contains(MARKER), "{text}");
+            let problem: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!((status, &problem["errors"]), (expected_status, &errors));
         }
     }
 

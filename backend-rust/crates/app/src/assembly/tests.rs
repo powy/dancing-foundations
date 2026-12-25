@@ -190,6 +190,20 @@ mod rust_r15 {
         }
     }
 
+    /// `get_only` answers for itself; a route written with Axum's own function counts on the
+    /// fallback of the router.
+    #[tokio::test]
+    async fn a_route_with_no_refusal_of_its_own_refuses_a_method_with_a_problem() {
+        let plain = vec![("/plain", axum::routing::get(fails))];
+        let request = Request::post("/plain").body(Body::from(MARKER)).unwrap();
+
+        let router = assemble(plain, state_with(NO_DATABASE));
+        let (headers, body) = problem(router, request).await;
+
+        assert_eq!(body["code"], "method_not_allowed");
+        assert_eq!(headers["allow"], "GET,HEAD");
+    }
+
     #[tokio::test]
     async fn each_route_refuses_a_query_parameter_it_does_not_know() {
         for (address, _) in routes() {

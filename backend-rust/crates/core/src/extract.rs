@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::future::ready;
 
-use axum::body::Bytes;
+use axum::body::{Bytes, HttpBody};
 use axum::extract::path::ErrorKind;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{FromRequest, FromRequestParts, Request};
@@ -17,17 +17,20 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::form_urlencoded;
 
 use crate::failure::Failure;
 use crate::problems::{Code, FieldCode, FieldError, Problem, Segment};
 use fields::declared_fields;
-use shape_faults::{code_of, field_in_error};
+use shape_faults::{code_of, field_in_error, names_no_declared_field};
+use strict_json::StrictJson;
 
 mod fields;
 mod shape_faults;
+mod strict_json;
 
 /// The JSON body of a request, or of a response.
 #[derive(Clone, Copy, Debug)]
@@ -49,7 +52,7 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for ApiJson<T> {
     type Rejection = Problem;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Problem> {
-        if names_another_media_type(request.headers()) {
+        if !request.body().is_end_stream() && names_another_media_type(request.headers()) {
             return Err(Problem::new(Code::UnsupportedMediaType));
         }
         let body = Bytes::from_request(request, state)
@@ -101,25 +104,18 @@ fn parse_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, Problem> {
         )));
     }
     // First on its own: a body that is not JSON is malformed even when a fault of shape comes
-    // before the place where it breaks.
-    serde_json::from_slice::<IgnoredAny>(body).map_err(|_| malformed_json())?;
-    let mut json = serde_json::Deserializer::from_slice(body);
-    serde_path_to_error::deserialize(&mut json).map_err(|error| {
-        if error.inner().is_data() {
-            refused(field_in_error(
-                "body",
-                error.path(),
-                &error.inner().to_string(),
-            ))
-        } else {
-            malformed_json()
-        }
+    // before the place where it breaks. The last of a repeated field is kept.
+    let json: Value = serde_json::from_slice(body).map_err(|_| {
+        let body = FieldError::new("body", Vec::new(), FieldCode::InvalidJson);
+        Problem::new(Code::MalformedJson).with_errors(vec![body])
+    })?;
+    serde_path_to_error::deserialize(StrictJson(json)).map_err(|error| {
+        refused(field_in_error(
+            "body",
+            error.path(),
+            &error.inner().to_string(),
+        ))
     })
-}
-
-fn malformed_json() -> Problem {
-    let body = FieldError::new("body", Vec::new(), FieldCode::InvalidJson);
-    Problem::new(Code::MalformedJson).with_errors(vec![body])
 }
 
 fn refused(field: FieldError) -> Problem {
@@ -189,9 +185,13 @@ fn path_problem(rejection: PathRejection) -> Problem {
         return misdeclared_route();
     };
     let (name, code) = match error.into_kind() {
-        ErrorKind::ParseErrorAtKey { key, .. } => (key, FieldCode::InvalidType),
-        ErrorKind::DeserializeError { key, message, .. } => (key, code_of(&message)),
-        ErrorKind::InvalidUtf8InPathParam { key } => (key, FieldCode::InvalidFormat),
+        ErrorKind::ParseErrorAtKey { key, .. } => (Some(key), FieldCode::InvalidType),
+        ErrorKind::DeserializeError { key, message, .. } => (Some(key), code_of(&message)),
+        ErrorKind::InvalidUtf8InPathParam { key } => (Some(key), FieldCode::InvalidFormat),
+        // An enum, or a type with a rule of its own (`try_from`): Axum does not say which.
+        ErrorKind::Message(message) if !names_no_declared_field(&message) => {
+            (None, code_of(&message))
+        }
         // Those a struct with a field for each parameter never meets.
         ErrorKind::WrongNumberOfParameters { .. }
         | ErrorKind::ParseErrorAtIndex { .. }
@@ -200,7 +200,8 @@ fn path_problem(rejection: PathRejection) -> Problem {
         | ErrorKind::Message(_)
         | _ => return misdeclared_route(),
     };
-    refused(FieldError::new("path", vec![Segment::Name(name)], code))
+    let path = name.map(Segment::Name).into_iter().collect();
+    refused(FieldError::new("path", path, code))
 }
 
 /// The struct a route reads does not match its address: a bug, whatever was sent.

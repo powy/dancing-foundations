@@ -6,12 +6,13 @@ use serde_path_to_error::{Path, Segment as SerdeSegment};
 use crate::problems::{FieldCode, FieldError, Segment};
 
 const MISSING_FIELD: &str = "missing field `";
+const UNKNOWN_FIELD: &str = "unknown field `";
 
 /// How the message of each kind of fault starts. The tests of `extract` show each one, so an
 /// update of a library that words it otherwise fails there. The rest is `invalid`.
 const CODES: &[(&str, FieldCode)] = &[
     (MISSING_FIELD, FieldCode::Required),
-    ("unknown field `", FieldCode::UnknownField),
+    (UNKNOWN_FIELD, FieldCode::UnknownField),
     ("unknown variant `", FieldCode::InvalidChoice),
     ("invalid type: ", FieldCode::InvalidType),
     // A parameter of an address is a text until it is parsed as a number or a boolean.
@@ -21,6 +22,10 @@ const CODES: &[(&str, FieldCode)] = &[
         FieldCode::InvalidType,
     ),
     ("invalid float literal", FieldCode::InvalidType),
+    (
+        "cannot parse float from empty string",
+        FieldCode::InvalidType,
+    ),
     (
         "provided string was not `true` or `false`",
         FieldCode::InvalidType,
@@ -33,6 +38,11 @@ pub(super) fn code_of(message: &str) -> FieldCode {
         .iter()
         .find(|(start, _)| message.starts_with(start))
         .map_or(FieldCode::Invalid, |(_, code)| code.clone())
+}
+
+/// Whether the names do not match, whatever the values are.
+pub(super) fn names_no_declared_field(message: &str) -> bool {
+    message.starts_with(MISSING_FIELD) || message.starts_with(UNKNOWN_FIELD)
 }
 
 /// The field a fault is about. serde places a missing one at the object that should hold it.
