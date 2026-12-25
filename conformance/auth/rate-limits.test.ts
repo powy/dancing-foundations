@@ -1,5 +1,6 @@
 import { authPasswordReset, authSignIn, authSignUp } from "@app/api-client";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { COUNTING_TIMEOUT, startInFreshWindow, WINDOW_SECONDS } from "../src/rate-windows.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // The rate limits of sign-in, sign-up and password reset (ADR-0085, C02). The stack starts the
@@ -13,13 +14,15 @@ const proof = { Origin: origin, "X-CSRF-Protection": "1" };
 const passphrase = "a long passphrase for the suite";
 const pairLimit = 3;
 const emailLimit = 3;
-const windowSeconds = 60;
 
 function newAddress(): string {
   return `person-${crypto.randomUUID()}@example.org`;
 }
 
 describe("POST /api/auth/sign-in", () => {
+  // An attempt made after the end of the window would be counted from one again.
+  beforeEach(startInFreshWindow, COUNTING_TIMEOUT);
+
   it("CONF-AUTH-013: counts failed attempts and refuses the next one with a delay", async () => {
     const email = newAddress();
 
@@ -40,7 +43,7 @@ describe("POST /api/auth/sign-in", () => {
     expect(response?.headers.get("cache-control")).toBe("no-store");
     const retryAfter = response?.headers.get("retry-after") ?? "";
     expect(retryAfter).toMatch(/^[1-9][0-9]*$/);
-    expect(Number(retryAfter)).toBeLessThanOrEqual(windowSeconds);
+    expect(Number(retryAfter)).toBeLessThanOrEqual(WINDOW_SECONDS);
     expect(response?.headers.get("set-cookie")).toBeNull();
   });
 
