@@ -2,9 +2,9 @@
 
 Rules specific to the Rust backend, an alternative to `backend/` that respects the same contract (`docs/specs/RUST-rust-backend.md`, ADR-0123, ADR-0125). The root [AGENTS.md](../AGENTS.md) comes first: its rules and the documents it points to apply here too.
 
-**What is built:** the workspace, its toolchain, its lints and its dependency rules. The `core` crate is empty, and there is no program to run yet.
+**What is built:** the workspace, its toolchain, its lints and its dependency rules, and the `core` crate's settings, release flags, clock and identifiers. There is no program to run yet.
 
-**Not built, though the records ask for it:** the rule that only adapter crates list `reqwest` (ADR-0178), with the first adapter; `missing_docs` on `auth` and `platform/*`, with the first of them; the exemption of `core` from the banned calls, with its clock and identifiers; the ticket of a `TODO` in a `.rs` file, the cache of the CI jobs and Cargo's `min-publish-age` (ADR-0181); CodeQL on Rust (question RUST-Q14 of the spec).
+**Not built, though the records ask for it:** the refusals that `contract/settings.md` keeps for production, and the fixed keys that development and tests use there; the `404` of a route whose flag is off, with the first router; the date library (question RUST-Q15 of the spec: `utc_now` returns the standard library's instant until then); the rule that only adapter crates list `reqwest` (ADR-0178), with the first adapter; `missing_docs` on `auth` and `platform/*`, with the first of them; the ticket of a `TODO` in a `.rs` file, the cache of the CI jobs and Cargo's `min-publish-age` (ADR-0181); CodeQL on Rust (question RUST-Q14 of the spec).
 
 ## Commands
 
@@ -33,6 +33,13 @@ One crate per module; its folder gives its level (ADR-0178). A crate uses only w
 | `tests` | every crate |
 
 A new crate is added to `members` in `Cargo.toml`, writes `[lints] workspace = true`, and has a correction with its license in `osv-scanner.toml`, as the others.
+
+## The `core` crate
+
+- `settings.rs`: `load_settings()` reads the environment once, at start, into the typed `Settings`; `settings_from(&variables)` does the same from a map, for a test. A setting is a field there, its reading in `settings/read.rs` (with its default, written as in `contract/settings.md`) and its row in that file; a test compares the names, the types and the defaults, and another gives each variable a value of its own. A refusal names the variable and the rule, never the value. A secret is a `SecretString`.
+- `variables.rs`: how a variable of each type of the contract is read, by our own code and not the `config` crate (RUST-D53).
+- `flags.rs`: `FLAGS`, the one list of release flags (ADR-0089), empty for now. Write each `FlagDefinition` in the list itself, its name first and as a text: `repo_checks.flag_cleanup` reads the file without compiling it. This list is apart from the reference's, and answers for the `FLAG-CLEANUP` comments of `backend-rust/`. Read a flag with `settings.flags.is_enabled(&FLAG)`, at the edge only.
+- `clock.rs` and `ids.rs`: `utc_now()`, `new_id()` (version 7) and `new_random_id()` (version 4). `crates/core/clippy.toml` replaces the workspace's file for this crate and lifts the bans on the clock, the identifiers and the environment; a ban added to the workspace's file is added there too, or `tests/lint_rules.rs` fails.
 
 ## Rules
 
