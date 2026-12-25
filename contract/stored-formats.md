@@ -45,6 +45,8 @@ The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth
 
 A new value is added by a migration that changes the check constraint (`ck_<table>_<column>_known`), with its entry here. `auth_factors.type` is not constrained: a second factor is added without a migration (ADR-0017).
 
+`sessions.client_name` is the name a bearer client gave of itself at sign-in (platform and device model, `Pixel 9, Android 16`; ADR-0107): 1 to 100 characters (code points) with no white space at its ends and no control character (U+0000 to U+001F, U+007F). The database checks the length (`ck_sessions_client_name_length`). It is text to show, never an identifier of a device, and nothing is decided from it. It is empty for a cookie session.
+
 ## Sign-in methods
 
 A row of `sign_in_methods` is identified by `(issuer, subject)`, never by an address (ADR-0070).
