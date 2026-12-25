@@ -41,7 +41,11 @@ from app.platform.operators.own_access import (
 )
 from app.platform.operators.sessions import SignedInOperator
 from app.platform.operators.sign_in import CredentialNoLongerValid, find_credential
-from app.platform.operators.sign_in_routes import Instant, require_operator_session
+from app.platform.operators.sign_in_routes import (
+    Instant,
+    operator_unit_of_work,
+    require_operator_session,
+)
 
 router = api_router()
 
@@ -145,7 +149,7 @@ async def read_sessions(
     signed_in: Annotated[SignedInOperator, Depends(require_operator_session)],
 ) -> OperatorSessionList:
     settings: Settings = request.app.state.settings
-    async with unit_of_work(engine_of(request)) as session:
+    async with operator_unit_of_work(request) as session:
         opened = await list_open_sessions(
             session, signed_in.operator_id, settings.operator_session_lifetimes(), utc_now()
         )

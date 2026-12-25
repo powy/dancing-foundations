@@ -5,8 +5,11 @@ The operators' own are tested in `test_operator_own_access.py`. What a request t
 (`CONF-OPS-016` to `CONF-OPS-018`); here, what only the database or the clock shows.
 """
 
+import asyncio
 import datetime as dt
+import uuid
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Annotated, cast
 
 import httpx
@@ -16,6 +19,7 @@ from database_access import owner_query
 from database_server import ClonedDatabase
 from fastapi import Depends
 from fastapi.testclient import TestClient
+from foundation_auth.second_factor import TotpEncryptionKey
 from foundation_auth.sessions import SessionLifetimes
 from foundation_auth.tokens import hash_token
 from sqlalchemy.engine import make_url
@@ -26,6 +30,7 @@ from test_operator_sign_in import (
     OPERATOR_ID,
     PENDING_COOKIE,
     SESSION_COOKIE,
+    SIGN_OUT,
     Enrolled,
     add_enrolled_operator,
     both_at_once,
@@ -47,6 +52,7 @@ from app.backoffice import create_backoffice_app
 from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.platform.operators.api import require_fresh_proof
+from app.platform.operators.factors import SecondFactorProof, use_second_factor
 from app.platform.operators.sessions import SignedInOperator, find_session
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
@@ -294,6 +300,52 @@ def test_a_session_that_ends_once_it_is_read_uses_no_code_up(
 
     assert refusal(post(api, STEP_UP, recovery(operator.recovery_codes[1]))) == SESSION_REQUIRED
     assert codes_left(cloned_database) == 9
+
+
+def someone_waits_for_a_lock(database: ClonedDatabase) -> bool:
+    return bool(
+        owner_query(
+            database,
+            "SELECT 1 FROM pg_locks JOIN pg_stat_activity USING (pid)"
+            " WHERE NOT granted AND datname = current_database()",
+        )
+    )
+
+
+@pytest.mark.req("CASE-OPS-014")
+def test_a_sign_out_that_waits_for_a_proof_ends_the_session(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    operator: Enrolled,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    former = sign_in(api, recovery(operator.recovery_codes[0])).cookies[SESSION_COOKIE]
+    signed_out: list[Future[httpx.Response]] = []
+
+    async def then_signed_out(
+        session: AsyncSession,
+        operator_id: uuid.UUID,
+        proof: SecondFactorProof,
+        key: TotpEncryptionKey,
+        now: dt.datetime,
+    ) -> bool:
+        # The proof holds the locks of the operator and of the session here.
+        cookie = {"Cookie": f"{SESSION_COOKIE}={former}"}
+        other_tab = TestClient(api.app, headers=CSRF_PROOF)
+        signed_out.append(thread.submit(other_tab.post, SIGN_OUT, headers=cookie))
+        async with asyncio.timeout(10):
+            while not someone_waits_for_a_lock(cloned_database):  # noqa: ASYNC110 - the other side is the database
+                await asyncio.sleep(0.02)
+        return await use_second_factor(session, operator_id, proof, key, now)
+
+    monkeypatch.setattr("app.platform.operators.fresh_proof.use_second_factor", then_signed_out)
+    with ThreadPoolExecutor(1) as thread:
+        proved = post(api, STEP_UP, totp())
+
+    assert proved.status_code == 200
+    assert signed_out[0].result().status_code == 204
+    assert sessions(cloned_database) == {}
+    assert refusal(read_session(api)) == SESSION_REQUIRED
 
 
 @pytest.mark.req("CASE-OPS-021")

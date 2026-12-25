@@ -6,6 +6,7 @@ What a request shows is checked by the conformance suite (`CONF-OPS-019` to `CON
 what only the database, the clock or two requests at once show.
 """
 
+import datetime as dt
 from collections.abc import Callable, Iterator
 from typing import cast
 
@@ -18,10 +19,12 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 from foundation_auth.passwords import PasswordCheck, PasswordHashing
 from foundation_auth.second_factor import current_totp_code, hash_recovery_code, read_totp_secret
+from foundation_auth.sessions import SessionLifetimes
 from foundation_auth.tokens import issue_token
 from pydantic import SecretStr
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_operator_enrollment import COOKIE as ENROLLMENT_COOKIE
 from test_operator_enrollment import FIXED_SECRET
 from test_operator_fresh_proof import SESSION_REQUIRED, STEP_UP_REQUIRED, age_proofs
@@ -54,7 +57,7 @@ from app.backoffice import create_backoffice_app
 from app.core.clock import utc_now
 from app.platform.operators.fresh_proof import SessionInUse
 from app.platform.operators.fresh_proof_routes import session_in_use
-from app.platform.operators.sessions import SignedInOperator
+from app.platform.operators.sessions import SignedInOperator, find_session
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -70,6 +73,8 @@ NEW_PASSPHRASE = "another passphrase for the tests"  # noqa: S105 - a made-up te
 NEW_PASSWORD = {"current_password": PASSPHRASE, "password": NEW_PASSPHRASE}
 OTHER_FACTOR_ID = "018f0000-0000-7000-8000-000000000003"
 SOMEONE_ELSE_ID = "018f0000-0000-7000-8000-000000000004"
+
+ROUTES = "app.platform.operators.fresh_proof_routes"
 
 Change = Callable[[TestClient], httpx.Response]
 
@@ -155,7 +160,10 @@ def stored(database: ClonedDatabase) -> list[list[tuple[object, ...]]]:
     return [
         owner_query(database, f"SELECT * FROM {table} ORDER BY 1")
         for table in ("operator_credentials", "operator_factors", "audit_events")
-    ] + [owner_query(database, "SELECT id FROM operator_sessions ORDER BY 1")]
+    ] + [
+        owner_query(database, f"SELECT id FROM {table} ORDER BY 1")
+        for table in ("operator_sessions", "operator_pending_sign_ins")
+    ]
 
 
 @pytest.mark.req("CASE-OPS-022")
@@ -179,7 +187,9 @@ def test_a_change_without_a_fresh_proof_is_refused_and_writes_nothing(
 
 @pytest.mark.req("CASE-OPS-022")
 @each_change
-@pytest.mark.parametrize("ended", ["suspended", "signed out", "proof too old"])
+@pytest.mark.parametrize(
+    "ended", ["suspended", "signed out", "proof too old", "proof expires", "session expires"]
+)
 def test_a_session_that_changes_once_it_is_read_changes_nothing(  # noqa: PLR0913 - four fixtures, two inputs
     api: TestClient,
     cloned_database: ClonedDatabase,
@@ -197,14 +207,18 @@ def test_a_session_that_changes_once_it_is_read_changes_nothing(  # noqa: PLR091
             suspend(cloned_database)
         elif ended == "signed out":
             owner_query(cloned_database, "DELETE FROM operator_sessions")
-        else:
+        elif ended == "proof too old":
             age_proofs(cloned_database, "6 minutes")
+        else:
+            # The time a wait for the locks took, read once they are held.
+            waited = dt.timedelta(minutes=6) if ended == "proof expires" else dt.timedelta(hours=12)
+            monkeypatch.setattr(f"{ROUTES}.utc_now", lambda: utc_now() + waited)
         return session_in_use(request, signed_in)
 
     # Called as the block that writes opens, after the dependency let the request through.
     monkeypatch.setattr("app.platform.operators.fresh_proof_routes.session_in_use", then_changed)
 
-    expected = STEP_UP_REQUIRED if ended == "proof too old" else SESSION_REQUIRED
+    expected = STEP_UP_REQUIRED if ended.startswith("proof") else SESSION_REQUIRED
     assert refusal(change(api)) == expected
     assert stored(cloned_database)[:3] == before
 
@@ -249,6 +263,39 @@ def test_the_attempts_at_the_current_password_are_the_sign_ins(
     assert refusal(post(api, PASSWORD, NEW_PASSWORD)) == (429, "too_many_requests")
     assert refusal(give_password(new_client(api))) == (429, "too_many_requests")
     assert own_events(cloned_database) == []
+
+
+@pytest.mark.req("CASE-OPS-023")
+@pytest.mark.req("BKO-R8")
+def test_an_attempt_at_the_current_password_is_counted_before_it_is_checked(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    operator: Enrolled,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sign_in(api, recovery(operator.recovery_codes[0]))
+    counted: list[int] = []
+    check = PasswordHashing.check
+
+    async def observed(self: PasswordHashing, password: str, stored_hash: str) -> PasswordCheck:
+        rows = owner_query(
+            cloned_database,
+            "SELECT count FROM rate_limit_counters WHERE key LIKE 'operator-password%'",
+        )
+        counted.extend(int(str(total)) for (total,) in rows)
+        return await check(self, password, stored_hash)
+
+    monkeypatch.setattr(PasswordHashing, "check", observed)
+    wrong = {**NEW_PASSWORD, "current_password": WRONG_PASSPHRASE}
+    # The client address and the operator's address, the sign-in counted in both.
+    post(api, PASSWORD, wrong)
+    assert counted == [2, 2]
+    for _ in range(3):
+        post(api, PASSWORD, wrong)
+    counted.clear()
+
+    assert refusal(post(api, PASSWORD, NEW_PASSWORD)) == (429, "too_many_requests")
+    assert counted == []
 
 
 @pytest.mark.req("CASE-OPS-023")
@@ -319,12 +366,28 @@ def test_an_open_enrollment_is_served_even_beside_a_session(
     )
     api.cookies.set(ENROLLMENT_COOKIE, enrollment.value)
 
-    assert "ana%40example.org" in post(api, ENROLL).json()["uri"]
+    own_factors = api.get(FACTORS).json()
+
+    shown = post(api, ENROLL).json()
+
+    assert "ana%40example.org" in shown["uri"]
     assert owner_query(
         cloned_database,
         "SELECT operator_id::text FROM operator_factors WHERE last_accepted_step IS NULL"
         " AND type = 'totp'",
     ) == [(SOMEONE_ELSE_ID,)]
+    secret = read_totp_secret(shown["secret"])
+    assert secret is not None
+    confirmed = post(api, CONFIRM, {"code": current_totp_code(secret, utc_now())})
+    assert confirmed.status_code == 200
+    assert len(confirmed.json()["recovery_codes"]) == 10
+    assert owner_query(
+        cloned_database, f"SELECT status FROM operators WHERE id = '{SOMEONE_ELSE_ID}'"
+    ) == [("active",)]
+    assert [(action, str(actor)) for action, _, actor, *_ in own_events(cloned_database)] == [
+        ("access.operator_enrolled", SOMEONE_ELSE_ID)
+    ]
+    assert api.get(FACTORS).json() == own_factors
 
 
 @pytest.mark.req("CASE-OPS-024")
@@ -432,6 +495,28 @@ def test_new_recovery_codes_replace_the_ones_left(
 
 
 @pytest.mark.req("CASE-OPS-027")
+@pytest.mark.parametrize("path", [FACTORS, SESSIONS])
+def test_a_session_ended_once_it_is_found_reads_nothing(
+    api: TestClient,
+    cloned_database: ClonedDatabase,
+    operator: Enrolled,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+) -> None:
+    async def then_ended(
+        session: AsyncSession, token: str | None, lifetimes: SessionLifetimes, now: dt.datetime
+    ) -> SignedInOperator | None:
+        found = await find_session(session, token, lifetimes, now)
+        owner_query(cloned_database, "DELETE FROM operator_sessions")
+        return found
+
+    sign_in(api, recovery(operator.recovery_codes[0]))
+    monkeypatch.setattr("app.platform.operators.sign_in_routes.find_session", then_ended)
+
+    assert refusal(cast(httpx.Response, api.get(path))) == SESSION_REQUIRED
+
+
+@pytest.mark.req("CASE-OPS-027")
 def test_the_sessions_shown_are_the_operators_open_ones(
     api: TestClient, cloned_database: ClonedDatabase, operator: Enrolled
 ) -> None:
@@ -485,6 +570,7 @@ def test_an_event_that_cannot_be_written_takes_the_change_back(
 ) -> None:
     sign_in(new_client(api), recovery(operator.recovery_codes[0]))
     sign_in(api, recovery(operator.recovery_codes[1]))
+    give_password(new_client(api))
     add_authenticator_row(cloned_database)
     before = stored(cloned_database)
     forbid_events(cloned_database)

@@ -8,6 +8,8 @@ credential: a bearer token is never read (ADR-0114, rule 6).
 """
 
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, assert_never
 
 from fastapi import Depends, Request, Response
@@ -16,6 +18,7 @@ from foundation_auth.passwords import PasswordAccepted
 from foundation_auth.sessions import clear_cookie_header, set_cookie_header
 from foundation_auth.tokens import issue_token
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import format_instant, utc_now
 from app.core.config import Settings
@@ -96,19 +99,35 @@ class OperatorSessionResponse(BaseModel):
     expires_at: Instant
 
 
-async def require_operator_session(request: Request) -> SignedInOperator:
-    """The signed-in operator of the request, or the `401` that says there is none."""
+async def _signed_in_operator(session: AsyncSession, request: Request) -> SignedInOperator:
     settings: Settings = request.app.state.settings
-    async with unit_of_work(engine_of(request)) as session:
-        signed_in = await find_session(
-            session,
-            token_in(request, operator_session_cookie(settings)),
-            settings.operator_session_lifetimes(),
-            utc_now(),
-        )
+    signed_in = await find_session(
+        session,
+        token_in(request, operator_session_cookie(settings)),
+        settings.operator_session_lifetimes(),
+        utc_now(),
+    )
     if signed_in is None:
         raise ProblemError(OPERATOR_SESSION_REQUIRED, headers=NO_STORE)
     return signed_in
+
+
+async def require_operator_session(request: Request) -> SignedInOperator:
+    """The signed-in operator of the request, or the `401` that says there is none."""
+    async with unit_of_work(engine_of(request)) as session:
+        return await _signed_in_operator(session, request)
+
+
+@asynccontextmanager
+async def operator_unit_of_work(request: Request) -> AsyncIterator[AsyncSession]:
+    """A transaction that reads for a signed-in operator: the session is asked for again in it
+    (ADR-0009). A change takes `fresh_proof_unit_of_work`, which locks."""
+
+    async def guard(session: AsyncSession) -> None:
+        await _signed_in_operator(session, request)
+
+    async with unit_of_work(engine_of(request), guard=guard) as session:
+        yield session
 
 
 @router.post(

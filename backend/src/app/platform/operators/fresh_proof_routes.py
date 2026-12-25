@@ -86,9 +86,11 @@ async def fresh_proof_unit_of_work(
 
     async def guard(session: AsyncSession) -> None:
         held = await hold_session(session, session_in_use(request, signed_in), now)
-        if isinstance(held, SessionEnded):
+        # Read once the locks are held: the wait for them has no limit of its own.
+        held_at = utc_now()
+        if isinstance(held, SessionEnded) or held.expires_at <= held_at:
             raise ProblemError(OPERATOR_SESSION_REQUIRED, headers=NO_STORE)
-        if not proof_is_fresh(held.second_factor_proved_at, now):
+        if not proof_is_fresh(held.second_factor_proved_at, held_at):
             raise ProblemError(STEP_UP_REQUIRED, headers=NO_STORE)
 
     async with unit_of_work(engine_of(request), guard=guard) as session:

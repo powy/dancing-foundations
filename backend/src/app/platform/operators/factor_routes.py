@@ -59,7 +59,11 @@ from app.platform.operators.own_access import (
     renew_recovery_codes,
 )
 from app.platform.operators.sessions import SignedInOperator
-from app.platform.operators.sign_in_routes import Instant, require_operator_session
+from app.platform.operators.sign_in_routes import (
+    Instant,
+    operator_unit_of_work,
+    require_operator_session,
+)
 
 router = api_router()
 
@@ -119,7 +123,7 @@ async def read_factors(
     response: Response,
     signed_in: Annotated[SignedInOperator, Depends(require_operator_session)],
 ) -> OperatorFactorList:
-    async with unit_of_work(engine_of(request)) as session:
+    async with operator_unit_of_work(request) as session:
         own = await list_factors(session, signed_in.operator_id)
     response.headers.update(NO_STORE)
     return OperatorFactorList(
