@@ -120,7 +120,7 @@ async def accept_invitation(
             operator_id=operator_id, password_hash=password_hash, updated_at=now
         )
     )
-    await _record(session, ACCESS_OPERATOR_INVITATION_ACCEPTED, operator_id, now)
+    await record_own_access_event(session, ACCESS_OPERATOR_INVITATION_ACCEPTED, operator_id, now)
     return InvitationAccepted()
 
 
@@ -159,7 +159,7 @@ async def confirm_authenticator(  # noqa: PLR0913 - what the last step needs, ea
         .where(Operator.id == operator.id)
         .values(status=OperatorStatus.ACTIVE, version=Operator.version + 1, updated_at=now)
     )
-    await _record(session, ACCESS_OPERATOR_ENROLLED, operator.id, now)
+    await record_own_access_event(session, ACCESS_OPERATOR_ENROLLED, operator.id, now)
     return OperatorEnrolled()
 
 
@@ -206,7 +206,7 @@ async def _enrolling_operator(
     return operator
 
 
-async def _record(
+async def record_own_access_event(
     session: AsyncSession, action: AuditAction, operator_id: uuid.UUID, now: dt.datetime
 ) -> None:
     """The operator acts on their own access: they are the actor and the target."""

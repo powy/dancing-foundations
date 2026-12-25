@@ -1,9 +1,9 @@
 """The fresh proof of an operator: `/api/operator/auth/step-up`, and the dependency that asks for it.
 
 A route that makes a sensitive change takes `require_fresh_proof` in the place of
-`require_operator_session`, and declares `STEP_UP_REQUIRED` among its answers. The page then asks
-for a code, sends it here and tries again (ADR-0116, rule 11). It then writes in a
-`fresh_proof_unit_of_work`, which asks for the session and the proof again, under a lock.
+`require_operator_session`, declares `STEP_UP_REQUIRED` among its answers and writes in a
+`fresh_proof_unit_of_work`, which asks for the session and the proof again, under a lock. The page
+that is refused asks for a code, sends it here and tries again (ADR-0116, rule 11).
 """
 
 import datetime as dt
@@ -33,9 +33,9 @@ from app.core.problem_openapi import problem_responses
 from app.core.problems import ProblemError, problem
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.operators.attempts import refuse_fresh_proof_attempt
-from app.platform.operators.auth_routes import NO_STORE, totp_key_of
+from app.platform.operators.auth_routes import NO_STORE
 from app.platform.operators.cookies import operator_session_cookie
-from app.platform.operators.factors import SecondFactorProof
+from app.platform.operators.factors import SecondFactorProof, totp_key_of
 from app.platform.operators.fresh_proof import (
     FreshProofRefused,
     SessionEnded,

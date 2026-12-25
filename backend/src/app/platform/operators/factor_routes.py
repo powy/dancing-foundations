@@ -37,7 +37,7 @@ from app.core.problem_codes import (
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.unit_of_work import engine_of, unit_of_work
-from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE, totp_key_of
+from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE
 from app.platform.operators.cookies import enrollment_cookie
 from app.platform.operators.enrollment import (
     IncorrectCode,
@@ -46,11 +46,12 @@ from app.platform.operators.enrollment import (
     confirm_authenticator,
     replace_authenticator,
 )
-from app.platform.operators.factors import store_new_authenticator
+from app.platform.operators.factors import store_new_authenticator, totp_key_of
 from app.platform.operators.fresh_proof_routes import fresh_proof_unit_of_work, require_fresh_proof
 from app.platform.operators.own_access import (
+    AuthenticatorAdded,
     AuthenticatorNotFound,
-    AuthenticatorRemovable,
+    AuthenticatorRemoved,
     LastAuthenticator,
     add_authenticator,
     list_factors,
@@ -199,7 +200,7 @@ async def confirm_totp(body: OperatorAuthenticatorConfirmRequest, request: Reque
         case NoEnrollment():
             return await _confirm_another_authenticator(request, body.code)
         case IncorrectCode():
-            return problem(INCORRECT_SECOND_FACTOR)
+            return problem(INCORRECT_SECOND_FACTOR, headers=NO_STORE)
         case _:
             assert_never(outcome)
 
@@ -209,10 +210,14 @@ async def _confirm_another_authenticator(request: Request, code: str) -> Respons
     key = totp_key_of(request.app.state.settings)
     now = utc_now()
     async with fresh_proof_unit_of_work(request, signed_in, now) as session:
-        is_added = await add_authenticator(session, signed_in.operator_id, code, key, now)
-    if not is_added:
-        return problem(INCORRECT_SECOND_FACTOR, headers=NO_STORE)
-    return Response(status_code=204, headers=NO_STORE)
+        outcome = await add_authenticator(session, signed_in.operator_id, code, key, now)
+    match outcome:
+        case AuthenticatorAdded():
+            return Response(status_code=204, headers=NO_STORE)
+        case IncorrectCode():
+            return problem(INCORRECT_SECOND_FACTOR, headers=NO_STORE)
+        case _:
+            assert_never(outcome)
 
 
 @router.delete(
@@ -242,7 +247,7 @@ async def delete_factor(
     async with fresh_proof_unit_of_work(request, signed_in, now) as session:
         removal = await remove_authenticator(session, signed_in.operator_id, factor_id, now)
     match removal:
-        case AuthenticatorRemovable():
+        case AuthenticatorRemoved():
             return Response(status_code=204, headers=NO_STORE)
         case AuthenticatorNotFound():
             return problem(NOT_FOUND, headers=NO_STORE)
@@ -258,7 +263,7 @@ async def delete_factor(
     response_model=OperatorRecoveryCodes,
     responses=problem_responses(OPERATOR_SESSION_REQUIRED, STEP_UP_REQUIRED, CSRF_FAILED),
 )
-async def generate_recovery_codes(
+async def renew_own_recovery_codes(
     request: Request, signed_in: Annotated[SignedInOperator, Depends(require_fresh_proof)]
 ) -> Response:
     recovery_codes = issue_recovery_codes()

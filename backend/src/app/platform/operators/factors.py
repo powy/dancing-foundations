@@ -23,6 +23,7 @@ from foundation_auth.second_factor import (
 from sqlalchemy import ColumnElement, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.identifiers import new_identifier
 from app.platform.operators.models import OperatorFactor, SecondFactor
 
@@ -33,6 +34,12 @@ class SecondFactorProof:
 
     second_factor: SecondFactor
     code: str = field(repr=False)
+
+
+def totp_key_of(settings: Settings) -> TotpEncryptionKey:
+    key = settings.operator_totp_key_bytes()
+    assert key is not None  # noqa: S101 - the backoffice does not start without it
+    return TotpEncryptionKey(key)
 
 
 def check_authenticator(

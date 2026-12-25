@@ -22,12 +22,8 @@ from app.platform.audit.api import (
     ACCESS_OPERATOR_PASSWORD_CHANGED,
     ACCESS_OPERATOR_RECOVERY_CODES_REPLACED,
     ACCESS_OPERATOR_SESSIONS_REVOKED,
-    AuditAction,
-    NoDetails,
-    Target,
-    operator_actor,
-    record_event,
 )
+from app.platform.operators.enrollment import IncorrectCode, record_own_access_event
 from app.platform.operators.factors import (
     confirm_new_authenticator,
     confirmed_authenticators,
@@ -41,6 +37,7 @@ from app.platform.operators.models import (
     SecondFactor,
 )
 from app.platform.operators.sessions import SignedInOperator
+from app.platform.operators.sign_in import CredentialNoLongerValid
 
 
 @dataclass(frozen=True)
@@ -49,6 +46,16 @@ class PasswordChange:
 
     verified_hash: str = field(repr=False)
     new_hash: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class PasswordChanged:
+    """The new hash is stored; this session is the only one left."""
+
+
+@dataclass(frozen=True)
+class AuthenticatorAdded:
+    """The authenticator proves the second factor from now on."""
 
 
 @dataclass(frozen=True)
@@ -84,6 +91,11 @@ class AuthenticatorRemovable:
 
 
 @dataclass(frozen=True)
+class AuthenticatorRemoved:
+    """The authenticator is deleted."""
+
+
+@dataclass(frozen=True)
 class AuthenticatorNotFound:
     """The operator has no confirmed authenticator with this identifier."""
 
@@ -109,10 +121,10 @@ def authenticator_removal(
 
 async def change_password(
     session: AsyncSession, signed_in: SignedInOperator, change: PasswordChange, now: dt.datetime
-) -> bool:
+) -> PasswordChanged | CredentialNoLongerValid:
     """Store the new hash and end every other way in opened with the old password.
 
-    `False`, and nothing written, when the password was replaced since it was checked."""
+    Nothing is written when the password was replaced since it was checked."""
     changed = await session.scalar(
         update(OperatorCredential)
         .where(
@@ -123,15 +135,17 @@ async def change_password(
         .returning(OperatorCredential.operator_id)
     )
     if changed is None:
-        return False
+        return CredentialNoLongerValid()
     await _delete_other_sessions(session, signed_in)
     await session.execute(
         delete(OperatorPendingSignIn).where(
             OperatorPendingSignIn.operator_id == signed_in.operator_id
         )
     )
-    await _record(session, ACCESS_OPERATOR_PASSWORD_CHANGED, signed_in.operator_id, now)
-    return True
+    await record_own_access_event(
+        session, ACCESS_OPERATOR_PASSWORD_CHANGED, signed_in.operator_id, now
+    )
+    return PasswordChanged()
 
 
 async def list_factors(session: AsyncSession, operator_id: uuid.UUID) -> OwnFactors:
@@ -157,26 +171,27 @@ async def add_authenticator(
     code: str,
     key: TotpEncryptionKey,
     now: dt.datetime,
-) -> bool:
-    """Confirm the authenticator the operator asked for; `False` when the code is not its own."""
+) -> AuthenticatorAdded | IncorrectCode:
+    """Confirm, with a first code, the authenticator the operator asked for."""
     if not await confirm_new_authenticator(session, operator_id, code, key, now):
-        return False
-    await _record(session, ACCESS_OPERATOR_AUTHENTICATOR_ADDED, operator_id, now)
-    return True
+        return IncorrectCode()
+    await record_own_access_event(session, ACCESS_OPERATOR_AUTHENTICATOR_ADDED, operator_id, now)
+    return AuthenticatorAdded()
 
 
 async def remove_authenticator(
     session: AsyncSession, operator_id: uuid.UUID, authenticator_id: uuid.UUID, now: dt.datetime
-) -> AuthenticatorRemoval:
+) -> AuthenticatorRemoved | AuthenticatorNotFound | LastAuthenticator:
     """Delete a confirmed authenticator, unless it is the last one."""
     confirmed = await session.scalars(
         select(OperatorFactor.id).where(*confirmed_authenticators(operator_id))
     )
     removal = authenticator_removal(authenticator_id, frozenset(confirmed))
-    if isinstance(removal, AuthenticatorRemovable):
-        await session.execute(delete(OperatorFactor).where(OperatorFactor.id == authenticator_id))
-        await _record(session, ACCESS_OPERATOR_AUTHENTICATOR_REMOVED, operator_id, now)
-    return removal
+    if not isinstance(removal, AuthenticatorRemovable):
+        return removal
+    await session.execute(delete(OperatorFactor).where(OperatorFactor.id == authenticator_id))
+    await record_own_access_event(session, ACCESS_OPERATOR_AUTHENTICATOR_REMOVED, operator_id, now)
+    return AuthenticatorRemoved()
 
 
 async def renew_recovery_codes(
@@ -184,7 +199,9 @@ async def renew_recovery_codes(
 ) -> None:
     """Store new recovery codes; the ones before stop working."""
     await replace_recovery_codes(session, operator_id, code_hashes, now)
-    await _record(session, ACCESS_OPERATOR_RECOVERY_CODES_REPLACED, operator_id, now)
+    await record_own_access_event(
+        session, ACCESS_OPERATOR_RECOVERY_CODES_REPLACED, operator_id, now
+    )
 
 
 async def list_open_sessions(
@@ -213,7 +230,9 @@ async def end_other_sessions(
 ) -> None:
     """End every session of the operator but this one."""
     await _delete_other_sessions(session, signed_in)
-    await _record(session, ACCESS_OPERATOR_SESSIONS_REVOKED, signed_in.operator_id, now)
+    await record_own_access_event(
+        session, ACCESS_OPERATOR_SESSIONS_REVOKED, signed_in.operator_id, now
+    )
 
 
 async def _delete_other_sessions(session: AsyncSession, signed_in: SignedInOperator) -> None:
@@ -223,10 +242,3 @@ async def _delete_other_sessions(session: AsyncSession, signed_in: SignedInOpera
             OperatorSession.id != signed_in.session_id,
         )
     )
-
-
-async def _record(
-    session: AsyncSession, action: AuditAction, operator_id: uuid.UUID, now: dt.datetime
-) -> None:
-    target = Target("operator", operator_id)
-    await record_event(session, action, operator_actor(operator_id), None, target, NoDetails(), now)

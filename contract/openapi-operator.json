@@ -1455,7 +1455,7 @@
             "description": "Fresh proof required, Request refused"
           }
         },
-        "summary": "Generate Recovery Codes"
+        "summary": "Renew Own Recovery Codes"
       }
     },
     "/api/operator/auth/session": {

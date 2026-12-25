@@ -5,7 +5,7 @@ Reading takes a session; a change takes a fresh proof as well.
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, assert_never
 
 from fastapi import Depends, Request, Response
 from foundation_auth.password_policy import password_faults
@@ -34,12 +34,13 @@ from app.platform.operators.fresh_proof_routes import fresh_proof_unit_of_work, 
 from app.platform.operators.models import SecondFactor
 from app.platform.operators.own_access import (
     PasswordChange,
+    PasswordChanged,
     change_password,
     end_other_sessions,
     list_open_sessions,
 )
 from app.platform.operators.sessions import SignedInOperator
-from app.platform.operators.sign_in import find_credential
+from app.platform.operators.sign_in import CredentialNoLongerValid, find_credential
 from app.platform.operators.sign_in_routes import Instant, require_operator_session
 
 router = api_router()
@@ -123,10 +124,14 @@ async def change_own_password(
 
     now = utc_now()
     async with fresh_proof_unit_of_work(request, signed_in, now) as session:
-        is_changed = await change_password(session, signed_in, change, now)
-    if not is_changed:
-        return problem(INCORRECT_PASSWORD, headers=NO_STORE)
-    return Response(status_code=204, headers=NO_STORE)
+        outcome = await change_password(session, signed_in, change, now)
+    match outcome:
+        case PasswordChanged():
+            return Response(status_code=204, headers=NO_STORE)
+        case CredentialNoLongerValid():
+            return problem(INCORRECT_PASSWORD, headers=NO_STORE)
+        case _:
+            assert_never(outcome)
 
 
 @router.get(
@@ -148,14 +153,14 @@ async def read_sessions(
     return OperatorSessionList(
         sessions=tuple(
             OperatorOpenSession(
-                id=one.id,
-                is_current=one.id == signed_in.session_id,
-                second_factor=one.second_factor,
-                created_at=format_instant(one.created_at),
-                last_seen_at=format_instant(one.last_seen_at),
-                expires_at=format_instant(one.expires_at),
+                id=own_session.id,
+                is_current=own_session.id == signed_in.session_id,
+                second_factor=own_session.second_factor,
+                created_at=format_instant(own_session.created_at),
+                last_seen_at=format_instant(own_session.last_seen_at),
+                expires_at=format_instant(own_session.expires_at),
             )
-            for one in opened
+            for own_session in opened
         )
     )
 

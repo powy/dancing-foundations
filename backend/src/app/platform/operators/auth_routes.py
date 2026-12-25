@@ -10,7 +10,6 @@ from typing import Annotated
 
 from fastapi import Request, Response
 from foundation_auth.password_policy import password_faults
-from foundation_auth.second_factor import TotpEncryptionKey
 from foundation_auth.sessions import set_cookie_header
 from foundation_auth.tokens import issue_token
 from pydantic import BaseModel, ConfigDict, Field
@@ -49,12 +48,6 @@ class OperatorInvitationAcceptRequest(BaseModel):
     # The code the inviter was shown, given to the person by another way than the email.
     enrollment_code: Annotated[str, Field(max_length=MAX_SECRET_LENGTH)]
     password: str
-
-
-def totp_key_of(settings: Settings) -> TotpEncryptionKey:
-    key = settings.operator_totp_key_bytes()
-    assert key is not None  # noqa: S101 - the backoffice does not start without it
-    return TotpEncryptionKey(key)
 
 
 @router.post(

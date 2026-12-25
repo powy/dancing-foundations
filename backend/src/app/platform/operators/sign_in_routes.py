@@ -37,9 +37,9 @@ from app.platform.operators.attempts import (
     refuse_password_attempt,
     refuse_second_factor_attempt,
 )
-from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE, totp_key_of
+from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE
 from app.platform.operators.cookies import operator_session_cookie, pending_sign_in_cookie
-from app.platform.operators.factors import SecondFactorProof
+from app.platform.operators.factors import SecondFactorProof, totp_key_of
 from app.platform.operators.invitations import operator_address
 from app.platform.operators.models import OperatorRole, SecondFactor
 from app.platform.operators.sessions import (
