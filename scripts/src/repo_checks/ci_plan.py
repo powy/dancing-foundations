@@ -149,8 +149,12 @@ SCHEMA_SNAPSHOT_PATHS = (
     "scripts/src/repo_checks/schema_snapshot.py",
     "scripts/tests/test_schema_snapshot.py",
     "scripts/src/repo_checks/schema_comparison.py",
+    "scripts/src/repo_checks/schema_tables.py",
+    "scripts/src/repo_checks/conformance_gaps.py",
     "scripts/tests/test_schema_comparison.py",
 )
+# The one document `mise run lint` reads: its parity table is generated from the gap files (CTR-R36).
+PARITY_PAGE = "docs/backends.md"
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -196,6 +200,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         )
     if changed_path.startswith(CONTRACT_PATHS):
         return CONTRACT_JOBS
+    if changed_path == PARITY_PAGE:
+        return frozenset({"lint"})
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that
