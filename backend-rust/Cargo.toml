@@ -16,9 +16,21 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0"
 app-core = { path = "crates/core" }
+# The trait of the exporters' HTTP client is written with it.
+async-trait = "0.1.89"
 # Only what is used: no form, no WebSocket, no HTTP/2, which stays between the proxy and the client.
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "matched-path", "tokio"] }
 clap = { version = "4.6", features = ["derive"] }
+# TLS of the exporters: rustls with `ring` and the certificates of the machine, as for the database
+# (RUST-D57, RUST-D62).
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
+# One set, pinned and updated together (RUST-D17): the bridge to `tracing` follows with its own number.
+opentelemetry = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
+opentelemetry-http = { version = "=0.33.1", default-features = false, features = ["hyper"] }
+opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = ["http-proto", "internal-logs", "metrics", "trace"] }
+opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
+regex = "1.13"
+rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
 secrecy = "0.10.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -31,6 +43,8 @@ tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "tim
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["catch-panic"] }
 tracing = "0.1.45"
+tracing-opentelemetry = { version = "=0.34.0", default-features = false }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry"] }
 url = "2.5"
 uuid = { version = "1.29", features = ["serde", "v4", "v7"] }
 

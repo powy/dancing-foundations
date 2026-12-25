@@ -5,20 +5,22 @@ use std::time::Duration;
 
 use app_core::problems::{Code, Problem};
 use app_core::request_id::identify_request;
+use app_core::request_trace::{RequestMetrics, record_request};
 use app_core::routing::Route;
 use axum::Router;
-use axum::middleware::from_fn;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use sqlx::PgPool;
 use tower_http::catch_panic::CatchPanicLayer;
 
 use crate::health::{self, ShutdownFlag};
 
-/// What the routes share.
+/// What the routes and the layers around them share.
 #[derive(Clone, Debug)]
 pub(crate) struct AppState {
     pub(crate) database: PgPool,
     pub(crate) readiness_timeout: Duration,
+    pub(crate) request_metrics: RequestMetrics,
     pub(crate) shutdown: ShutdownFlag,
 }
 
@@ -40,7 +42,11 @@ pub(crate) fn assemble(routes: Vec<Route<AppState>>, state: AppState) -> Router 
         // Axum adds `Allow`.
         .method_not_allowed_fallback(|| async { Problem::new(Code::MethodNotAllowed) })
         .layer(CatchPanicLayer::custom(answer_panic))
-        // The outermost layer, so that every problem finds the request's identifier.
+        .layer(from_fn_with_state(
+            state.request_metrics.clone(),
+            record_request,
+        ))
+        // The outermost layer, so that every problem, span and line finds the request's identifier.
         .layer(from_fn(identify_request))
         .with_state(state)
 }

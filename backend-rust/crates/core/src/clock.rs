@@ -1,7 +1,12 @@
 //! The one place that reads the clock (ADR-0178). Call `utc_now` at the edge (a route, a task)
 //! and pass the value down as an argument.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// The start of a duration: a clock that never goes back, and says no date.
+pub(crate) fn monotonic_now() -> Instant {
+    Instant::now()
+}
 
 /// The current instant, cut to the microsecond: `PostgreSQL` keeps no more, so a value read back
 /// from the database equals the one that was written (ADR-0172).
