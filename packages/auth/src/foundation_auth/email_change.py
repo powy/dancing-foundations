@@ -21,6 +21,8 @@ from sqlalchemy import Select, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from foundation_auth.reauthentication import CurrentSession
+from foundation_auth.session_store import end_other_sessions
 from foundation_auth.sign_up import (
     ACCOUNT_ACTOR,
     ACCOUNT_TARGET,
@@ -173,11 +175,13 @@ def _usable_link(token_hash: bytes, now: dt.datetime) -> Select[tuple[uuid.UUID,
 
 @dataclass(frozen=True)
 class EmailChangeCompletion:
-    """What a person sent to confirm: the link's token and the language of the notice."""
+    """What a person sent to confirm: the link's token and the language of the notice, with the
+    bearer session the request carried, if any (a cookie session is not given here)."""
 
     token_value: str = field(repr=False)
     language: str
     request_id: str | None
+    bearer_session: CurrentSession | None = None
 
 
 @dataclass(frozen=True)
@@ -200,8 +204,12 @@ async def complete_email_change(
 
     Every decision is taken before the first write: the token row is locked, so two completions of
     one link run one after the other and the second finds it used. The caller rolls back for any
-    outcome but `EmailChanged`. Sessions are left as they are: the change needed a recent proof of
-    identity, and the account's password did not change.
+    outcome but `EmailChanged`.
+
+    A bearer session of the account that confirms the change is kept, and every other session of
+    the account ends: its token cannot be replaced in place (ADR-0107). Without one, sessions are
+    left as they are: the change needed a recent proof of identity, and the account's password did
+    not change.
     """
     token_hash = hash_token(completion.token_value)
     if token_hash is None:
@@ -252,6 +260,9 @@ async def complete_email_change(
         if getattr(getattr(error.orig, "diag", None), "constraint_name", None) != UNIQUE_ADDRESS:
             raise
         return AddressTaken()
+    kept = completion.bearer_session
+    if kept is not None and kept.account_id == account_id:
+        await end_other_sessions(session, account_id, kept_session_id=kept.session_id)
     await _log(session, account_id, EMAIL_CHANGED, now, completion.request_id)
     await port.queue(session, EmailChangedEmail(recipient=former, language=completion.language))
     return EmailChanged(account_id=account_id)

@@ -4,7 +4,8 @@
 answers the same `202` whether or not the address can be used: the emails are the only place a
 person learns anything. `POST /api/auth/email-change/complete` consumes the link sent to the new
 address, sets it on the account, tells the former address and answers `204`. The account's address
-changes only there.
+changes only there. It needs no session, but a bearer session of the account that confirms is
+kept while the account's others end (ADR-0107).
 
 Each route reads, decides, then writes inside one unit of work (rule 4).
 """
@@ -30,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.current_session import find_bearer_session_of
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
@@ -147,6 +149,7 @@ async def complete(body: EmailChangeCompleteRequest, request: Request) -> Respon
     language = body.language or settings.enabled_locales[0]
     if language not in settings.enabled_locales:
         return refuse_fields(invalid_field("language", FIELD_INVALID_CHOICE.code))
+    bearer_session = await find_bearer_session_of(request)
     outcome: EmailChangeOutcome = LinkNotUsable()
     # One block: every write together. Only a completed change commits.
     async with unit_of_work(engine_of(request)) as session:
@@ -154,7 +157,10 @@ async def complete(body: EmailChangeCompleteRequest, request: Request) -> Respon
             session,
             OutboxEmails(_email_context(settings, settings.public_url)),
             EmailChangeCompletion(
-                token_value=body.token, language=language, request_id=current_request_id.get()
+                token_value=body.token,
+                language=language,
+                request_id=current_request_id.get(),
+                bearer_session=bearer_session,
             ),
             utc_now(),
         )

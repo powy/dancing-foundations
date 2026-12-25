@@ -96,6 +96,20 @@ async def find_session_of(
     )
 
 
+async def find_bearer_session_of(request: Request) -> CurrentSession | None:
+    """The usable bearer session of the request; `None` for a cookie session too.
+
+    It opens its own unit of work, closed before the caller's: reading a session may write its
+    `last_seen_at`, a lock the caller's block should not hold while it takes others.
+    """
+    settings: Settings = request.app.state.settings
+    token = session_token_of(request, settings)
+    if token.transport != BEARER_TRANSPORT or token.value is None:
+        return None
+    async with unit_of_work(engine_of(request)) as session:
+        return await find_session_of(request, session, utc_now())
+
+
 def no_session_headers(settings: Settings) -> dict[str, str]:
     """The headers of the `401` of a route that needs a session.
 

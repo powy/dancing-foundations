@@ -93,6 +93,17 @@ async def end_session(
     return ended
 
 
+async def end_other_sessions(
+    session: AsyncSession, account_id: uuid.UUID, *, kept_session_id: uuid.UUID
+) -> None:
+    """Delete every session of the account but one, whatever their transport."""
+    await session.execute(
+        delete(sessions).where(
+            sessions.c.account_id == account_id, sessions.c.id != kept_session_id
+        )
+    )
+
+
 async def end_all_sessions(session: AsyncSession, account_id: uuid.UUID) -> int:
     """Delete every session of the account, and no other account's; how many were deleted."""
     ended = await session.execute(
