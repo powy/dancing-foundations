@@ -81,7 +81,12 @@ from pydantic import BaseModel, ConfigDict
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import require_recent_authentication, session_token_of
+from app.core.current_session import (
+    cookie_session_token_of,
+    no_session_headers,
+    require_recent_authentication,
+    session_token_of,
+)
 from app.core.problem_codes import (
     REAUTHENTICATION_REQUIRED,
     SERVICE_UNAVAILABLE,
@@ -189,7 +194,7 @@ async def start_reauthentication(
             session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
         )
     if current is None:
-        return problem(UNAUTHENTICATED, headers=NO_STORE)
+        return problem(UNAUTHENTICATED, headers=no_session_headers(settings))
     return await _start(request, adapter, Purpose.REAUTHENTICATE, current.session_id)
 
 
@@ -388,7 +393,7 @@ async def _finish_sign_in(
             occasion=occasion,
             opening=OpenSession(
                 lifetimes=settings.session_lifetimes(),
-                previous_token=session_token_of(request, settings),
+                previous_token=cookie_session_token_of(request, settings),
             ),
         )
     match outcome:

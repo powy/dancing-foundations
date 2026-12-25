@@ -40,7 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import session_token_of
+from app.core.current_session import cookie_session_token_of, session_token_of
 from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
@@ -83,7 +83,8 @@ class SignedInAccount(BaseModel):
 async def sign_in(body: SignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
     opening = OpenSession(
-        lifetimes=settings.session_lifetimes(), previous_token=session_token_of(request, settings)
+        lifetimes=settings.session_lifetimes(),
+        previous_token=cookie_session_token_of(request, settings),
     )
     signed_in = await sign_in_with_password(request, body, opening)
     if isinstance(signed_in, Response):

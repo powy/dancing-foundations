@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import session_token_of
+from app.core.current_session import no_session_headers, session_token_of
 from app.core.problem_codes import INCORRECT_PASSWORD, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
@@ -67,7 +67,7 @@ async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Res
             session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
         )
     if found is None:
-        return problem(UNAUTHENTICATED, headers=NO_STORE)
+        return problem(UNAUTHENTICATED, headers=no_session_headers(settings))
 
     # Between the blocks: the same hashing work whatever the account has.
     hashing = password_hashing_of(request)

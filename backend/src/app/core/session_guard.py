@@ -6,7 +6,8 @@ dependency and no database:
 - a request that carries the session cookie and an `Authorization` header is refused, so a bogus
   bearer header cannot switch the CSRF check off; and
 - a request that can change state must come from the application's own origin and carry the
-  custom header (`foundation_auth.csrf`). Sign-in and sign-out are no exception.
+  custom header (`foundation_auth.csrf`). Sign-in, sign-out and a request with a bearer token are
+  no exception.
 
 The decisions are the authentication package's; this module reads the request and answers.
 """
@@ -14,7 +15,12 @@ The decisions are the authentication package's; this module reads the request an
 import logging
 
 from foundation_auth.csrf import CSRF_HEADER, CsrfRefused, check_csrf, request_origin
-from foundation_auth.sessions import BearerAndCookie, SessionCookieSettings, resolve_credentials
+from foundation_auth.sessions import (
+    BearerAndCookie,
+    Credentials,
+    SessionCookieSettings,
+    resolve_credentials,
+)
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -40,19 +46,29 @@ def is_api_path(path: str, root_path: str = "") -> bool:
     return normalized == API_PREFIX or normalized.startswith(f"{API_PREFIX}/")
 
 
+def credentials_of(headers: Headers, cookie: SessionCookieSettings) -> Credentials:
+    """The credentials of a request, a header sent several times made one.
+
+    HTTP/2 may split the cookie: its parts are joined by `; `. Several `Authorization` headers are
+    ambiguous: joined, they are no token, so none of them is chosen.
+    """
+    separators = {"cookie": "; ", "authorization": ", "}
+    joined = {
+        name: separator.join(headers.getlist(name))
+        for name, separator in separators.items()
+        if name in headers
+    }
+    return resolve_credentials(joined, cookie)
+
+
 def refusal_of(
     method: str, scheme: str, headers: Headers, cookie: SessionCookieSettings
 ) -> tuple[ProblemCode, str] | None:
     """The code and the reason (for the logs only) of a request to refuse, or `None`."""
-    lowered = {
-        name: headers[name] for name in ("authorization", "origin", CSRF_HEADER) if name in headers
-    }
-    # HTTP/2 may split the cookie in several headers: they are one, joined by `; `.
-    if "cookie" in headers:
-        lowered["cookie"] = "; ".join(headers.getlist("cookie"))
-    if resolve_credentials(lowered, cookie) == BearerAndCookie():
+    if credentials_of(headers, cookie) == BearerAndCookie():
         return BAD_REQUEST, "a session cookie and an Authorization header"
-    decision = check_csrf(method, lowered, request_origin(scheme, headers.get("host")))
+    proof = {name: headers[name] for name in ("origin", CSRF_HEADER) if name in headers}
+    decision = check_csrf(method, proof, request_origin(scheme, headers.get("host")))
     return (CSRF_FAILED, decision.reason) if isinstance(decision, CsrfRefused) else None
 
 

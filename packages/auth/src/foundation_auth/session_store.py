@@ -7,18 +7,19 @@ the hash of a token is stored; the decisions about expiry are `sessions.py`'s.
 import datetime as dt
 import uuid
 from dataclasses import dataclass
-from typing import Final
 
 from sqlalchemy import delete, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foundation_auth.activity import record_activity
-from foundation_auth.sessions import SessionLifetimes
+from foundation_auth.sessions import (
+    BEARER_TRANSPORT,
+    COOKIE_TRANSPORT,
+    SessionLifetimes,
+    SessionToken,
+)
 from foundation_auth.tables import sessions
 from foundation_auth.tokens import IssuedToken, hash_token, issue_token
-
-COOKIE_TRANSPORT: Final = "cookie"
-BEARER_TRANSPORT: Final = "bearer"
 
 
 @dataclass(frozen=True)
@@ -72,18 +73,20 @@ async def start_session(
     return StartedSession(token=token, expires_at=expires_at)
 
 
-async def end_session(session: AsyncSession, token_value: str) -> uuid.UUID | None:
+async def end_session(session: AsyncSession, token: SessionToken) -> uuid.UUID | None:
     """Delete the session a token stands for (ADR-0018: deletion at logout).
 
     Returns the account it belonged to, or `None` when no session has that token: a token that is
-    unknown, malformed or already ended is not an error, since the person's aim is reached. The
-    session is deleted whether or not it had expired.
+    unknown, malformed, already ended or sent on the other transport is not an error, since the
+    person's aim is reached. The session is deleted whether or not it had expired.
     """
-    token_hash = hash_token(token_value)
+    token_hash = hash_token(token.value)
     if token_hash is None:
         return None
     ended: uuid.UUID | None = await session.scalar(
-        delete(sessions).where(sessions.c.token_hash == token_hash).returning(sessions.c.account_id)
+        delete(sessions)
+        .where(sessions.c.token_hash == token_hash, sessions.c.transport == token.transport)
+        .returning(sessions.c.account_id)
     )
     return ended
 

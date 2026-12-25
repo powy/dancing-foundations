@@ -8,7 +8,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Final, Literal
 
 COOKIE_NAME_FORMAT: Final = re.compile(r"[A-Za-z0-9_-]+")
 
@@ -125,11 +125,29 @@ def is_recent(now: datetime, reauthenticated_at: datetime | None, max_age: timed
     return timedelta(0) <= now - reauthenticated_at < max_age
 
 
+# How a session's token travels, as `sessions.transport` stores it.
+Transport = Literal["cookie", "bearer"]
+COOKIE_TRANSPORT: Final = "cookie"
+BEARER_TRANSPORT: Final = "bearer"
+
+
+@dataclass(frozen=True)
+class SessionToken:
+    """A token as a client sent it, with the transport it came by.
+
+    The two go together to the database: a token stands for a session only on the transport the
+    session was opened for (ADR-0107).
+    """
+
+    value: str = field(repr=False)
+    transport: Transport
+
+
 @dataclass(frozen=True)
 class CookieSession:
     """The request carries a session cookie (possibly absent: no token)."""
 
-    token: str | None
+    token: str | None = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -153,7 +171,15 @@ def resolve_credentials(headers: Mapping[str, str], settings: SessionCookieSetti
     cookie_header = headers.get("cookie")
     if authorization is None:
         return CookieSession(cookie_token(cookie_header, settings))
-    return BearerAndCookie() if _names_cookie(cookie_header, settings) else BearerSession(None)
+    if _names_cookie(cookie_header, settings):
+        return BearerAndCookie()
+    return BearerSession(_bearer_token(authorization))
+
+
+def _bearer_token(authorization: str) -> str | None:
+    """The token of an `Authorization` value, `None` for another scheme or an empty token."""
+    scheme, _, token = authorization.partition(" ")
+    return token.strip() or None if scheme.lower() == "bearer" else None
 
 
 def _names_cookie(cookie_header: str | None, settings: SessionCookieSettings) -> bool:

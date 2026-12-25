@@ -37,8 +37,10 @@ from foundation_auth.rate_limit import (
 from foundation_auth.reauthentication import find_current_session
 from foundation_auth.session_store import StartedSession
 from foundation_auth.sessions import (
+    COOKIE_TRANSPORT,
     SessionCookieSettings,
     SessionLifetimes,
+    SessionToken,
     clear_cookie_header,
     cookie_token,
     set_cookie_header,
@@ -142,8 +144,9 @@ def _hashing(request: Request) -> PasswordHashing:
     return hashing
 
 
-def _token_of(request: Request) -> str | None:
-    return cookie_token(request.headers.get("cookie"), _settings(request).cookie)
+def _token_of(request: Request) -> SessionToken | None:
+    value = cookie_token(request.headers.get("cookie"), _settings(request).cookie)
+    return None if value is None else SessionToken(value, COOKIE_TRANSPORT)
 
 
 def _address(submitted: str) -> str:
