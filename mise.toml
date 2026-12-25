@@ -24,9 +24,10 @@ _.file = [{ path = ".env", redact = true }]
 # The backend the tasks act on (ADR-0123, rule 5): `fastapi`, or another one the repository holds.
 # `setup`, `migrate`, `seed`, `dev:api`, `dev:worker` and `build:image`, and so every task that
 # depends on them (`dev`, `e2e`, `conformance`…), run the task of the same name with the backend's
-# suffix, `migrate:fastapi`, with their arguments (`mise run migrate -- --sql`). A backend that is
-# not there has no such task, and mise says so. `kebabcase` drops what is not part of a name: mise
-# reads `*` in a task's name as a pattern.
+# suffix, `migrate:fastapi`. `migrate`, `seed`, `dev:api` and `dev:worker` pass on their arguments
+# (`mise run migrate -- --sql`), not mise's own options: for `--skip-deps`, call `migrate:fastapi`.
+# A backend that is not there has no such task, and mise says so. `kebabcase` drops what is not
+# part of a name: mise reads `*` in a task's name as a pattern.
 BACKEND = "{{ env.BACKEND | default(value='fastapi') | kebabcase }}"
 # What the backend reads to reach the development database, built from the same values
 # the services are created with (`.env`, else the defaults of `.env.example`). The API
@@ -279,7 +280,7 @@ run = "uv run --locked --directory backend python -m app.worker"
 # The API, the worker and the frontend together, once the services are healthy and the database
 # is migrated (the API and the worker refuse to start on a database that is behind, ADR-0080).
 # The frontend's development server forwards the API's addresses to `dev:api`. Ctrl-C stops all
-# three.
+# three; the backend's own tasks are named, so no other mise process stands between it and them.
 [tasks.dev]
 description = "Run the API, the worker and the frontend with development services"
 depends = ["migrate"]

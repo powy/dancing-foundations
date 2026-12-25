@@ -28,7 +28,7 @@ case "$FASTAPI_FAILS $*" in "yes "*"--directory backend"*) exit 1 ;; esac
 """
 FASTAPI_FOLDERS = ("backend", "packages/auth")
 # The tasks that act on the chosen backend, and the call each makes for FastAPI. `e2e`,
-# `conformance`, `fuzz:api` and `test:image` depend on `build:image`, and `dev` on the others.
+# `conformance`, `fuzz:api` and `test:image` depend on `build:image`; `dev` has a test of its own.
 FASTAPI_CALLS = {
     "setup": "uv sync --locked --directory backend",
     "migrate": "uv run --locked --directory backend alembic upgrade heads",
@@ -154,16 +154,31 @@ def test_the_fastapi_part_of_a_task_keeps_its_development_settings(
     assert f"{environment}: {call}" in checkout.read(ENVIRONMENTS_FILE)
 
 
+# `setup` and `dev` run several tasks, so every task of the other backend is declared.
+TASKS_OF_NEST = "".join(
+    f'\n[tasks."{name}:nest"]\nrun = "docker {name} of nest"\n' for name in FASTAPI_CALLS
+)
+
+
+@pytest.mark.req("CTR-R34")
+def test_dev_starts_the_servers_of_the_chosen_backend(make_checkout: MakeCheckout) -> None:
+    checkout = make_checkout(backend="nest", extra_tasks=TASKS_OF_NEST)
+
+    checkout.succeed("mise", "run", "dev")
+
+    calls = calls_of(checkout)
+    of_nest = {f"docker {task} of nest" for task in ("migrate", "dev:api", "dev:worker")}
+    assert of_nest <= set(calls), calls
+    assert "pnpm --filter frontend run dev" in calls
+    assert not calls_fastapi(checkout)
+
+
 @pytest.mark.req("CTR-R34")
 @pytest.mark.parametrize("task", FASTAPI_CALLS)
 def test_the_setting_sends_a_task_to_the_chosen_backend(
     make_checkout: MakeCheckout, task: str
 ) -> None:
-    # `setup` migrates and seeds too, so every task of the other backend is declared.
-    tasks_of_nest = "".join(
-        f'\n[tasks."{name}:nest"]\nrun = "docker {name} of nest"\n' for name in FASTAPI_CALLS
-    )
-    checkout = make_checkout(backend="nest", extra_tasks=tasks_of_nest)
+    checkout = make_checkout(backend="nest", extra_tasks=TASKS_OF_NEST)
 
     checkout.succeed("mise", "run", task)
 
@@ -250,7 +265,7 @@ def test_the_environment_file_wins_over_the_command_line(
     assert "BACKEND=fastapi" in example
 
 
-def calls_without_fastapi(checkout: TemporaryRepository, task: str) -> list[str]:
+def delete_fastapi_and_run(checkout: TemporaryRepository, task: str) -> list[str]:
     """Delete the FastAPI backend, run the task again and return the calls it then makes."""
     (checkout.folder / CALLS_FILE).unlink()
     for backend_folder in FASTAPI_FOLDERS:
@@ -270,7 +285,7 @@ def test_a_check_of_the_whole_repository_leaves_out_only_the_removed_backend(
     checkout.succeed("mise", "run", task)
     calls_with_the_backend = calls_of(checkout)
 
-    calls = calls_without_fastapi(checkout, task)
+    calls = delete_fastapi_and_run(checkout, task)
 
     for check in FASTAPI_CHECKS[task]:
         assert any(check in call for call in calls_with_the_backend), check
@@ -287,7 +302,7 @@ def test_the_dependency_scan_leaves_out_only_the_lockfiles_of_the_removed_backen
     checkout.succeed("mise", "run", "scan:dependencies")
     [scan_with_the_backend] = calls_of(checkout)
 
-    [scan] = calls_without_fastapi(checkout, "scan:dependencies")
+    [scan] = delete_fastapi_and_run(checkout, "scan:dependencies")
 
     removed = {"--lockfile=backend/uv.lock", "--lockfile=packages/auth/uv.lock"}
     assert removed <= set(scan_with_the_backend.split())
