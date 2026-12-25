@@ -65,9 +65,7 @@ describe("the session cookie", () => {
       expect.arrayContaining(["httponly", "path=/", "samesite=lax", "secure"]),
     );
     expect(attributes.some((attribute) => /^domain=/i.test(attribute))).toBe(false);
-    const maxAge = Number(
-      attributes.find((attribute) => /^max-age=\d+$/i.test(attribute))?.split("=")[1],
-    );
+    const maxAge = Number(/;\s*max-age=(\d+)(;|$)/i.exec(lines[0] ?? "")?.[1]);
     expect(maxAge).toBeGreaterThan(0);
     expect(maxAge).toBeLessThanOrEqual(COOKIE_ABSOLUTE_SECONDS);
     expect(JSON.stringify(data)).not.toContain(tokenOf(pair ?? ""));
