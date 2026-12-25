@@ -15,8 +15,5 @@ export async function startInFreshWindow(): Promise<void> {
   if (left < 15) await sleep((left + 0.5) * 1000);
 }
 
-/**
- * The timeout of a case that calls `startInFreshWindow`: the wait alone may take 15 seconds of the
- * suite's 20, so the case has the time of its requests on top of it.
- */
-export const COUNTING_TIMEOUT = 20_000 + 15_500;
+/** The timeout of a hook that calls `startInFreshWindow`, whose longest wait is 15.5 seconds. */
+export const FRESH_WINDOW_TIMEOUT_MS = 20_000;

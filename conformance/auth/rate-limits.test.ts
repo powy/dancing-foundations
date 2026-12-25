@@ -1,11 +1,15 @@
 import { authPasswordReset, authSignIn, authSignUp } from "@app/api-client";
 import { beforeEach, describe, expect, it } from "vitest";
-import { COUNTING_TIMEOUT, startInFreshWindow, WINDOW_SECONDS } from "../src/rate-windows.js";
+import {
+  FRESH_WINDOW_TIMEOUT_MS,
+  startInFreshWindow,
+  WINDOW_SECONDS,
+} from "../src/rate-windows.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // The rate limits of sign-in, sign-up and password reset (ADR-0085, C02). The stack starts the
 // backend from `contract/conformance.env`: the pair limit of a sign-in is 3 and the limit of an
-// email on sign-up and reset is 3, a window is 60 seconds at most, and the limits of the client
+// email on sign-up and reset is 3, the window of a sign-in is 60 seconds, and the limits of the client
 // address are too high for any case to meet, since every case shares one address. Each test uses
 // emails of its own, so tests do not count against one another.
 const origin = new URL(applicationAddress()).origin;
@@ -21,7 +25,7 @@ function newAddress(): string {
 
 describe("POST /api/auth/sign-in", () => {
   // An attempt made after the end of the window would be counted from one again.
-  beforeEach(startInFreshWindow, COUNTING_TIMEOUT);
+  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT_MS);
 
   it("CONF-AUTH-013: counts failed attempts and refuses the next one with a delay", async () => {
     const email = newAddress();

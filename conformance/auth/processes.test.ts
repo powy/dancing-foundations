@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { mailsTo, newAddress, waitForMail } from "../src/account.js";
 import { call, proofFor, secondProcess } from "../src/instances.js";
-import { COUNTING_TIMEOUT, startInFreshWindow } from "../src/rate-windows.js";
+import { FRESH_WINDOW_TIMEOUT_MS, startInFreshWindow } from "../src/rate-windows.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // The limits of ADR-0085 are counted in the database, so two processes share them (CTR-R28): an
@@ -29,67 +29,54 @@ function asRequestTo(base: string, path: string, email: string): Promise<Respons
 }
 
 describe("limits across two processes", () => {
-  it(
-    "CONF-AUTH-043: counts the failed sign-ins of one email made to both processes together",
-    async () => {
-      await startInFreshWindow();
-      const email = newAddress();
-      const first = applicationAddress();
-      const second = secondProcess();
+  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT_MS);
 
-      // The attempts take turns, so neither process alone ever reaches the limit.
-      for (let attempt = 0; attempt < PAIR_LIMIT; attempt++) {
-        const answer = await signInTo(attempt % 2 === 0 ? first : second, email);
-        expect(answer.status, `attempt ${attempt + 1}`).toBe(401);
-      }
+  it("CONF-AUTH-043: counts the failed sign-ins of one email made to both processes together", async () => {
+    const email = newAddress();
+    const first = applicationAddress();
+    const second = secondProcess();
 
-      for (const base of [first, second]) {
-        const refused = await signInTo(base, email);
-        expect(refused.status, base).toBe(429);
-        expect(refused.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
-        expect((await refused.json()).code).toBe("too_many_requests");
-      }
-    },
-    COUNTING_TIMEOUT,
-  );
+    // The attempts take turns, so neither process alone ever reaches the limit.
+    for (let attempt = 0; attempt < PAIR_LIMIT; attempt++) {
+      const answer = await signInTo(attempt % 2 === 0 ? first : second, email);
+      expect(answer.status, `attempt ${attempt + 1}`).toBe(401);
+    }
 
-  it(
-    "CONF-AUTH-043: leaves another email alone on both processes",
-    async () => {
-      await startInFreshWindow();
-      const used = newAddress();
-      for (let attempt = 0; attempt < PAIR_LIMIT; attempt++) {
-        await signInTo(attempt % 2 === 0 ? applicationAddress() : secondProcess(), used);
-      }
+    for (const base of [first, second]) {
+      const refused = await signInTo(base, email);
+      expect(refused.status, base).toBe(429);
+      expect(refused.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+      expect((await refused.json()).code).toBe("too_many_requests");
+    }
+  });
 
-      expect((await signInTo(secondProcess(), used)).status).toBe(429);
-      for (const base of [applicationAddress(), secondProcess()]) {
-        expect((await signInTo(base, newAddress())).status, base).toBe(401);
-      }
-    },
-    COUNTING_TIMEOUT,
-  );
+  it("CONF-AUTH-043: leaves another email alone on both processes", async () => {
+    const used = newAddress();
+    for (let attempt = 0; attempt < PAIR_LIMIT; attempt++) {
+      await signInTo(attempt % 2 === 0 ? applicationAddress() : secondProcess(), used);
+    }
 
-  it(
-    "CONF-AUTH-044: counts the sign-up requests of one email made to both processes together, answering all alike",
-    async () => {
-      await startInFreshWindow();
-      const email = newAddress();
-      const bases = [applicationAddress(), secondProcess()];
+    expect((await signInTo(secondProcess(), used)).status).toBe(429);
+    for (const base of [applicationAddress(), secondProcess()]) {
+      expect((await signInTo(base, newAddress())).status, base).toBe(401);
+    }
+  });
 
-      for (let attempt = 0; attempt < EMAIL_LIMIT + 2; attempt++) {
-        const answer = await asRequestTo(bases[attempt % 2] as string, "/api/auth/sign-up", email);
-        expect(answer.status, `attempt ${attempt + 1}`).toBe(202);
-      }
+  it("CONF-AUTH-044: counts the sign-up requests of one email made to both processes together, answering all alike", async () => {
+    const email = newAddress();
+    const bases = [applicationAddress(), secondProcess()];
 
-      // Three emails are sent, however the requests were shared out, and no fourth: the email of a
-      // request made after them is the last the worker sends, and by then a fourth would be there.
-      const last = newAddress();
-      await asRequestTo(applicationAddress(), "/api/auth/sign-up", last);
-      await waitForMail(last, 1);
-      await waitForMail(email, EMAIL_LIMIT);
-      expect(await mailsTo(email)).toHaveLength(EMAIL_LIMIT);
-    },
-    COUNTING_TIMEOUT,
-  );
+    for (let attempt = 0; attempt < EMAIL_LIMIT + 2; attempt++) {
+      const answer = await asRequestTo(bases[attempt % 2] as string, "/api/auth/sign-up", email);
+      expect(answer.status, `attempt ${attempt + 1}`).toBe(202);
+    }
+
+    // Three emails are sent, however the requests were shared out, and no fourth: the email of a
+    // request made after them is the last the worker sends, and by then a fourth would be there.
+    const last = newAddress();
+    await asRequestTo(applicationAddress(), "/api/auth/sign-up", last);
+    await waitForMail(last, 1);
+    await waitForMail(email, EMAIL_LIMIT);
+    expect(await mailsTo(email)).toHaveLength(EMAIL_LIMIT);
+  });
 });
