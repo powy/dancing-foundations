@@ -1,11 +1,15 @@
 """Which CI jobs a change needs, from the paths it touches (ADR-0037).
 
+A project may keep one backend and delete the others (ADR-0123, rule 10): the jobs that run only
+a deleted backend's code are left out of the plan.
+
 The workflow starts each job only when it is listed here, and the final check reads the
 same list to know which jobs had to run (`repo_checks.ci_verdict`).
 """
 
 import json
 import sys
+from collections.abc import Mapping, Set
 from pathlib import Path
 
 # Every job the workflow may start. The workflow's own two jobs (the one that calls this
@@ -29,6 +33,11 @@ ALL_JOBS = frozenset(
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
+# The jobs that run one backend's code and nothing else, by the backend's folder: without the
+# folder they could only fail. The other jobs check the whole repository or the chosen backend.
+JOBS_OF_ONE_BACKEND: Mapping[str, frozenset[str]] = {
+    "backend": frozenset({"database", "storage", "migrations", "compatibility"}),
+}
 # Whatever the path: a secret can sit in any file, and a newly published advisory
 # concerns every pull request (ADR-0078).
 EVERY_CHANGE_JOBS = frozenset({"security"})
@@ -152,6 +161,16 @@ def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
     return jobs
 
 
+def jobs_without_absent_backends(jobs: frozenset[str], present_folders: Set[str]) -> frozenset[str]:
+    """Return the jobs without those of the backends whose folder is not in the repository."""
+    absent_jobs = [
+        backend_jobs
+        for folder, backend_jobs in JOBS_OF_ONE_BACKEND.items()
+        if folder not in present_folders
+    ]
+    return jobs.difference(*absent_jobs)
+
+
 def _is_migration_path(changed_path: str) -> bool:
     return (
         changed_path.startswith(("backend/migrations/", AUTH_PACKAGE_FOLDER))
@@ -249,7 +268,11 @@ def main(arguments: list[str], changed_paths_text: str) -> int:
         # A pull request always changes a path: an empty list means the list was not made.
         sys.stderr.write("ci plan: no changed path was given, so no job can be planned.\n")
         return 1
-    jobs = sorted(jobs_for_changed_paths(changed_paths))
+    # The workflow runs this from the root of the checkout.
+    present_folders = {folder for folder in JOBS_OF_ONE_BACKEND if Path(folder).is_dir()}
+    jobs = sorted(
+        jobs_without_absent_backends(jobs_for_changed_paths(changed_paths), present_folders)
+    )
     with Path(arguments[0]).open("a", encoding="utf-8") as output_file:
         output_file.write(f"jobs={json.dumps(jobs)}\n")
     sys.stdout.write(
