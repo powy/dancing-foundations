@@ -9,6 +9,7 @@ No transaction is open while the mail server is called (rule 4): read, close, se
 second block to write.
 """
 
+import asyncio
 import datetime as dt
 import logging
 import uuid
@@ -96,25 +97,37 @@ async def deliver(
     now: dt.datetime,
 ) -> None:
     """Send the row `email_id` once and record the result; raise `EmailSendError` to be retried."""
-    email = await read_pending(session_factory, email_id)
-    if email is None:
-        return
+    final_status: str | None = None  # None until the mail server's answer is known
     try:
-        outcome = await create_sender().send(email)
-    except Exception:
-        # Any failure of the last attempt is final, whatever its kind (no server configured, a
-        # message that cannot be built): the row ends and its content goes with it.
-        if is_last_attempt:
-            await finish(session_factory, email_id, FAILED, now)
+        email = await read_pending(session_factory, email_id)
+        if email is None:
+            return
+        try:
+            outcome = await create_sender().send(email)
+        except Exception:
+            # Any failure of the last attempt is final, whatever its kind (no server configured, a
+            # message that cannot be built): the row ends and its content goes with it.
+            if is_last_attempt:
+                await finish(session_factory, email_id, FAILED, now)
+            raise
+        match outcome:
+            case Delivered():
+                final_status = SENT
+            case Refused():
+                logger.warning("the mail server refused email %s for good", email_id)
+                final_status = FAILED
+            case _:
+                assert_never(outcome)
+        await finish(session_factory, email_id, final_status, now)
+    except asyncio.CancelledError:
+        # Aborted (ADR-0080): the library retries an aborted job like a failed one while attempts
+        # remain (ADR-0211), so the row ends only when the server's answer is known (a retry would
+        # send the email again) or the attempt is the last. An SMTP call runs in a thread the abort
+        # does not stop: a last email can end `failed` here and still be delivered. The write is
+        # shielded from the cancellation that is under way.
+        if final_status is not None or is_last_attempt:
+            await asyncio.shield(finish(session_factory, email_id, final_status or FAILED, now))
         raise
-    match outcome:
-        case Delivered():
-            await finish(session_factory, email_id, SENT, now)
-        case Refused():
-            logger.warning("the mail server refused email %s for good", email_id)
-            await finish(session_factory, email_id, FAILED, now)
-        case _:
-            assert_never(outcome)
 
 
 async def send_outbox_email(arguments: SendEmailArguments, run: TaskRun) -> None:
@@ -133,6 +146,23 @@ async def send_outbox_email(arguments: SendEmailArguments, run: TaskRun) -> None
         await engine.dispose()
 
 
+async def give_up_email(arguments: SendEmailArguments) -> None:
+    """End the row of an email whose worker died on the last attempt; a final row stays as it is."""
+    engine = create_database_engine(load_settings())
+    try:
+        await finish(create_session_factory(engine), arguments.email_id, FAILED, utc_now())
+    finally:
+        await engine.dispose()
+
+
 register_task(
-    SEND_EMAIL, send_outbox_email, retries=RETRIES, backoff_base_seconds=BACKOFF_BASE_SECONDS
+    SEND_EMAIL,
+    send_outbox_email,
+    retries=RETRIES,
+    backoff_base_seconds=BACKOFF_BASE_SECONDS,
+    give_up=give_up_email,
+    no_retry_reason=(
+        "a failed email cannot be sent again: its content is erased when the failure is recorded; "
+        "the person asks again, or whoever invited them sends the invitation again"
+    ),
 )
