@@ -608,7 +608,9 @@ CREATE TABLE public.profiles (
     display_name text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_profiles_display_name_not_empty CHECK ((display_name <> ''::text))
+    version bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT ck_profiles_display_name_not_empty CHECK ((display_name <> ''::text)),
+    CONSTRAINT ck_profiles_version_positive CHECK ((version >= 1))
 );
 
 CREATE TABLE public.project_identity (
@@ -732,6 +734,8 @@ GRANT UPDATE(description) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(detected_type) ON TABLE public.files TO app_user;
 
+GRANT UPDATE(display_name) ON TABLE public.profiles TO app_user;
+
 GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
@@ -766,11 +770,15 @@ GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
 
+GRANT UPDATE(updated_at) ON TABLE public.profiles TO app_user;
+
 GRANT UPDATE(upload_started_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(version) ON TABLE public.profiles TO app_user;
 
 REVOKE ALL ON FUNCTION public.purge_audit_events(batch_size integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.purge_audit_events(batch_size integer) TO app_user;

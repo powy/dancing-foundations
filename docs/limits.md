@@ -82,6 +82,7 @@ An organization has one open invitation per email: inviting the same address aga
 | --- | --- | --- | --- | --- |
 | Email | Every form that takes one | 254 bytes | `MAX_ADDRESS_BYTES` in `packages/auth/src/foundation_auth/emails.py` | `422` `validation_failed` on `email`; at sign-in, `401` `unauthenticated`, as for an unknown account, up to 320 characters and `422` above |
 | Name of an organization | Organization | 100 characters | `MAX_NAME_LENGTH` in `backend/src/app/platform/organizations/routes.py` | `422` `validation_failed`; the page's field takes no more |
+| Display name | Account | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/accounts/profile_routes.py` | `422` `validation_failed` on `display_name` |
 | Title of an item | Item | 200 characters | `TITLE_MAX_LENGTH` in `backend/src/app/features/items/models.py` | `422` `validation_failed`; the page's field takes no more |
 | Description of an item, through the API | Item | 5,000 characters | `DESCRIPTION_MAX_LENGTH` in `backend/src/app/features/items/models.py` | `422` `validation_failed` |
 | Description of an item, in the page | Item | 2,000 characters | `DESCRIPTION_MAX_LENGTH` in `frontend/src/features/items/item-form.tsx` | The field takes no more |
