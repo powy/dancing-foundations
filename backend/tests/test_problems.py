@@ -340,6 +340,7 @@ def test_the_schema_of_the_application_alone_documents_its_errors_as_problems() 
         "/api/auth/email-change/complete",
         "/api/auth/sign-out-everywhere",
         "/api/account/settings",
+        "/api/account/profile",
         "/api/account",
         "/api/account/sign-in-methods",
         "/api/account/delete",

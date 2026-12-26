@@ -1150,6 +1150,35 @@ export type PreconditionRequiredProblem = {
 };
 
 /**
+ * ProfileChange
+ *
+ * A request to change the profile: only the fields it names; `null` clears one (ADR-0062).
+ *
+ * The field is nullable and has no default, so the published schema promises no value for a
+ * name that is left out: `model_fields_set` tells a name left out from a name cleared.
+ */
+export type ProfileChange = {
+    /**
+     * Display Name
+     */
+    display_name?: string | null;
+};
+
+/**
+ * ProfileResponse
+ */
+export type ProfileResponse = {
+    /**
+     * Display Name
+     */
+    display_name: string | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * ProviderSignUpCompleteRequest
  */
 export type ProviderSignUpCompleteRequest = {
@@ -1741,6 +1770,76 @@ export type AccountExportDownloadResponses = {
 };
 
 export type AccountExportDownloadResponse = AccountExportDownloadResponses[keyof AccountExportDownloadResponses];
+
+export type AccountProfileGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/profile';
+};
+
+export type AccountProfileGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+};
+
+export type AccountProfileGetError = AccountProfileGetErrors[keyof AccountProfileGetErrors];
+
+export type AccountProfileGetResponses = {
+    /**
+     * The profile and its version.
+     */
+    200: ProfileResponse;
+};
+
+export type AccountProfileGetResponse = AccountProfileGetResponses[keyof AccountProfileGetResponses];
+
+export type AccountProfileUpdateData = {
+    body: ProfileChange;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The version read with the profile; required.
+         */
+        'If-Match'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/account/profile';
+};
+
+export type AccountProfileUpdateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Precondition failed
+     */
+    412: PreconditionFailedProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Precondition required
+     */
+    428: PreconditionRequiredProblem;
+};
+
+export type AccountProfileUpdateError = AccountProfileUpdateErrors[keyof AccountProfileUpdateErrors];
+
+export type AccountProfileUpdateResponses = {
+    /**
+     * The profile after the change.
+     */
+    200: ProfileResponse;
+};
+
+export type AccountProfileUpdateResponse = AccountProfileUpdateResponses[keyof AccountProfileUpdateResponses];
 
 export type AccountSettingsGetData = {
     body?: never;

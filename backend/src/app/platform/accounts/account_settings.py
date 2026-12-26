@@ -63,7 +63,7 @@ class AccountSettings(BaseModel):
     product_emails: bool = False
 
 
-def _without_defaults(schema: dict[str, Any]) -> None:
+def without_defaults(schema: dict[str, Any]) -> None:
     """Drop the `default` Pydantic writes for an optional field: a left-out setting is unchanged."""
     for property_schema in schema.get("properties", {}).values():
         property_schema.pop("default", None)
@@ -78,7 +78,7 @@ class AccountSettingsChange(BaseModel):
     `422` comes from a validator, not from the type).
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid", json_schema_extra=_without_defaults)
+    model_config = ConfigDict(frozen=True, extra="forbid", json_schema_extra=without_defaults)
 
     theme: Theme | None = None
     language: Language | None = None

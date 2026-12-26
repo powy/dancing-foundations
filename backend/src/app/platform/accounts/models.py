@@ -48,10 +48,15 @@ class Profile(Base):
     """
 
     __tablename__ = "profiles"
-    __table_args__ = (CheckConstraint("display_name <> ''", name="display_name_not_empty"),)
+    __table_args__ = (
+        CheckConstraint("display_name <> ''", name="display_name_not_empty"),
+        CheckConstraint("version >= 1", name="version_positive"),
+    )
 
     account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
     display_name: Mapped[str | None] = mapped_column(Text)
+    # Added by every change of the profile, in the statement that checks it (ADR-0067).
+    version: Mapped[int] = mapped_column(BigInteger, server_default="1")
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
