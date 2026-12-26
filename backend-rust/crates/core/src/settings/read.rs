@@ -11,9 +11,10 @@ use url::Url;
 use super::{
     DatabaseSettings, EmailChangeLimits, EmailProvider, EmailRequestLimits, EmailSettings,
     Environment, FileStorageLocation, FileStorageSettings, InvitationLimits, LinkLifetimes,
-    LogLevel, OidcSettings, OperatorSettings, OrganizationRefusalLimits, PasswordHashSettings,
-    RateLimitSettings, ReauthenticationLimits, ResendSettings, S3BucketSettings, ServerSettings,
-    SessionSettings, Settings, SignInLimits, TelemetrySettings, TracesSampler,
+    LogLevel, OidcSettings, OperatorLimits, OperatorSettings, OrganizationRefusalLimits,
+    PasswordHashSettings, RateLimitSettings, ReauthenticationLimits, ResendSettings,
+    S3BucketSettings, ServerSettings, SessionSettings, Settings, SignInLimits, TelemetrySettings,
+    TracesSampler,
 };
 use crate::flags::{FlagDefinition, UnsetFlags, enabled_flags};
 use crate::variables::{InvalidVariable, Reader};
@@ -358,6 +359,16 @@ fn read_rate_limits(reader: &mut Reader) -> Result<RateLimitSettings, InvalidVar
             ATTEMPTS,
         )?,
         email_change: read_email_change_limits(reader)?,
+        // A deployment can only make the first two stricter (ADR-0116).
+        operator: OperatorLimits {
+            window: reader.whole_seconds(
+                "APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS",
+                "900",
+                900..=86_400,
+            )?,
+            attempt_max: reader.integer("APP_RATE_LIMIT_OPERATOR_ATTEMPT_MAX", "5", 3..=5)?,
+            address_max: reader.integer("APP_RATE_LIMIT_OPERATOR_ADDRESS_MAX", "30", 5..=10_000)?,
+        },
     })
 }
 

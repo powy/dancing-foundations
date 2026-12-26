@@ -139,6 +139,7 @@ pub struct RateLimitSettings {
     pub reauthentication: ReauthenticationLimits,
     pub reauthentication_code: ReauthenticationLimits,
     pub email_change: EmailChangeLimits,
+    pub operator: OperatorLimits,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -184,6 +185,14 @@ pub struct EmailChangeLimits {
     pub window: Duration,
     pub account_max: u32,
     pub email_max: u32,
+}
+
+/// The attempts of an operator at a password or at a second factor (ADR-0116).
+#[derive(Clone, Copy, Debug)]
+pub struct OperatorLimits {
+    pub window: Duration,
+    pub attempt_max: u32,
+    pub address_max: u32,
 }
 
 #[derive(Clone, Debug)]
