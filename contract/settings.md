@@ -65,6 +65,12 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | integer | `3600` | The fixed window of the password reset limits, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_RESET_ADDRESS_MAX` | integer | `10` | Reset requests one client address may make in a window; from 1 to 10000; at least the email limit. Over it: `429`. |
 | `APP_RATE_LIMIT_RESET_EMAIL_MAX` | integer | `3` | Reset requests for one email, from any address, in a window; from 1 to 10000. Over it: the usual `202` and no email. |
+| `APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS` | integer | `900` | The fixed window of the re-authentication limits, 15 minutes; from 1 to 86400. |
+| `APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX` | integer | `30` | Re-authentications by password one client address may attempt in a window; from 1 to 10000; at least the account limit. Over it: `429`. |
+| `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX` | integer | `5` | Re-authentications by password one account may attempt in a window, from all its sessions together, the right passwords counted too; from 3 to 10000. Over it: `429`. |
+| `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | integer | `3600` | The fixed window of the email change limits, one hour; from 1 to 86400. |
+| `APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX` | integer | `5` | Email change requests one account may make in a window, from all its sessions together; from 1 to 10000; at least the email limit. Over it: `429`. |
+| `APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX` | integer | `3` | Email change requests for one new address, from any account, in a window; from 1 to 10000; at most the account limit. Over it: the usual `202` and no email. |
 | `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` | integer | `20` | How many team organizations one account may belong to, the ones it created and the ones it joined; the personal organization does not count; from 1 to 1000. Creating one beyond it: `409` `organization_limit_reached`; accepting an invitation is not refused at it. |
 | `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | integer | `3600` | The fixed window of the invitation limit, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_INVITATION_MAX` | integer | `30` | Invitations one member may send or send again in one organization in a window; from 1 to 10000. Over it: `429`. |
@@ -83,6 +89,8 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_STORAGE_S3_REGION` | text | `us-east-1` | The region of the bucket; 1 to 64 characters. Set without the bucket, it stops the process at start. |
 | `APP_STORAGE_S3_ACCESS_KEY_ID` | text | `none` | The identifier of the access key; required with the bucket. |
 | `APP_STORAGE_S3_SECRET_ACCESS_KEY` | text | `none` | The secret of the access key; required with the bucket, not empty. Never logged. |
+| `APP_STORAGE_MAX_BYTES_PER_ORGANIZATION` | integer | `1073741824` | What the files of one organization may weigh together, in bytes; above 0. A `ready` file counts for its size and an upload in progress for the size it announced; a data export and a file being deleted do not count. An upload that would pass it is refused with `409` and the code `storage_quota_reached`, when it is announced and again when it would become `ready`. Lowering it deletes nothing. |
+| `APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION` | integer | `50` | How many uploads one organization may have announced and not finished; from 1 to 10000. Announcing one more: `409` `conflict`, until one of them finishes, is refused or is cleaned up after 24 hours. |
 | `APP_ITEM_ATTACHMENTS_MAX` | integer | `20` | How many files one item may carry; from 1 to 50, the size of a default page of the list. Attaching one more is refused with `409` and the code `attachment_limit_reached`. |
 | `APP_EXPORT_MAX_SIZE_BYTES` | integer | `1073741824` | The most the archive of an account's data export may weigh, in bytes; above 0. An export that would weigh more fails, and the person is told it could not be made. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |

@@ -166,6 +166,58 @@ describe("the attachments of an item", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("as many files as it can hold");
   });
 
+  it.each(["announce", "send", "complete"])(
+    "tells that the organization's storage is full, refused at the step: %s",
+    async (refusedStep) => {
+      const full = () => problem(409, "storage_quota_reached");
+      const filePath = `/api/orgs/${ORGANIZATION}/files/${FILE}`;
+      server.use(
+        http.get(ITEM_PATH, () => HttpResponse.json({ attachments: [], next_cursor: null })),
+        http.post(`*/api/orgs/${ORGANIZATION}/files`, () =>
+          refusedStep === "announce"
+            ? full()
+            : HttpResponse.json(
+                {
+                  file_id: FILE,
+                  // The page's own origin, as the API gives it: the bytes go through the client.
+                  upload_url: `${window.location.origin}${filePath}/content`,
+                  method: "PUT",
+                  headers: { "Content-Type": "application/octet-stream" },
+                },
+                { status: 201 },
+              ),
+        ),
+        http.put(`*${filePath}/content`, () =>
+          refusedStep === "send" ? full() : HttpResponse.json(uploadedFile),
+        ),
+        http.post(`*${filePath}/complete`, () =>
+          refusedStep === "complete" ? full() : HttpResponse.json(uploadedFile),
+        ),
+      );
+      renderSection();
+
+      await userEvent
+        .setup()
+        .upload(await screen.findByLabelText("Attach a file"), new File(["x"], "a.txt"));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("no room left for this file");
+    },
+  );
+
+  it("tells a conflict that is not the quota as a failure", async () => {
+    server.use(
+      http.get(ITEM_PATH, () => HttpResponse.json({ attachments: [], next_cursor: null })),
+      http.post(`*/api/orgs/${ORGANIZATION}/files`, () => problem(409, "conflict")),
+    );
+    renderSection();
+
+    await userEvent
+      .setup()
+      .upload(await screen.findByLabelText("Attach a file"), new File(["x"], "a.txt"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+  });
+
   it("removes an attachment and shows the list again", async () => {
     let removed = false;
     server.use(

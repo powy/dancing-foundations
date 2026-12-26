@@ -476,6 +476,8 @@ CREATE TABLE public.files (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     upload_policy text,
     upload_started_at timestamp with time zone,
+    announced_size_bytes bigint,
+    CONSTRAINT ck_files_announced_size_not_negative CHECK (((announced_size_bytes IS NULL) OR (announced_size_bytes >= 0))),
     CONSTRAINT ck_files_content_hash_sha256_hex CHECK (((content_hash IS NULL) OR (content_hash ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT ck_files_display_name_length CHECK (((char_length(display_name) >= 1) AND (char_length(display_name) <= 255))),
     CONSTRAINT ck_files_pending_has_no_content CHECK (((state <> 'pending'::text) OR ((size_bytes IS NULL) AND (detected_type IS NULL) AND (content_hash IS NULL)))),
