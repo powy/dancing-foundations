@@ -202,6 +202,11 @@ class Settings(BaseSettings):
     rate_limit_reset_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_reset_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
     rate_limit_reset_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
+    # Re-authentication checks the password of the session's account: the account is the strict
+    # limit, so a stolen session guesses no faster than one client does at sign-in.
+    rate_limit_reauthenticate_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
+    rate_limit_reauthenticate_address_max: Annotated[int, Field(ge=1, le=10000)] = 30
+    rate_limit_reauthenticate_account_max: Annotated[int, Field(ge=3, le=10000)] = 5
     # Invitations (C11): what one member may send, or send again, in one organization in a window.
     rate_limit_invitation_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
@@ -473,6 +478,12 @@ class Settings(BaseSettings):
                 name = f"APP_RATE_LIMIT_{operation.upper()}"
                 message = f"{name}_EMAIL_MAX must not exceed {name}_ADDRESS_MAX"
                 raise ValueError(message)
+        if self.rate_limit_reauthenticate_account_max > self.rate_limit_reauthenticate_address_max:
+            message = (
+                "APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX must not exceed "
+                "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX"
+            )
+            raise ValueError(message)
         return self
 
     def rate_limit_secret_bytes(self) -> bytes | None:
@@ -506,6 +517,12 @@ class Settings(BaseSettings):
                     window_seconds=self.rate_limit_reset_window_seconds,
                     address_max=self.rate_limit_reset_address_max,
                     identifier_max=self.rate_limit_reset_email_max,
+                )
+            case Operation.REAUTHENTICATE:
+                return Policy(
+                    window_seconds=self.rate_limit_reauthenticate_window_seconds,
+                    address_max=self.rate_limit_reauthenticate_address_max,
+                    identifier_max=self.rate_limit_reauthenticate_account_max,
                 )
             case unreachable:
                 assert_never(unreachable)

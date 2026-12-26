@@ -2107,6 +2107,14 @@ export type AuthReauthenticateErrors = {
      * Validation failed
      */
     422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
 };
 
 export type AuthReauthenticateError = AuthReauthenticateErrors[keyof AuthReauthenticateErrors];

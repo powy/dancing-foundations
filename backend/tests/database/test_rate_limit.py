@@ -48,8 +48,10 @@ WRONG = "a wrong one"  # a made-up test value
 SIGN_IN = "/api/auth/sign-in"
 SIGN_UP = "/api/auth/sign-up"
 RESET = "/api/auth/password-reset"
+REAUTHENTICATE = "/api/auth/reauthenticate"
 CHEAP = PasswordHashParameters(memory_kib=64, time_cost=1, parallelism=1)
-# Small limits, so a test reaches one with a few requests: the pair 3, the email 5, the address 8.
+# Small limits, so a test reaches one with a few requests: the pair 3, the email 5, the address 8
+# for a sign-in; the account 3, the address 5 for a re-authentication.
 SMALL: dict[str, object] = {
     "rate_limit_sign_in_pair_max": 3,
     "rate_limit_sign_in_email_max": 5,
@@ -58,6 +60,8 @@ SMALL: dict[str, object] = {
     "rate_limit_sign_up_address_max": 4,
     "rate_limit_reset_email_max": 2,
     "rate_limit_reset_address_max": 4,
+    "rate_limit_reauthenticate_account_max": 3,
+    "rate_limit_reauthenticate_address_max": 5,
 }
 
 
@@ -121,6 +125,25 @@ def count(database: ClonedDatabase, table: str, where: str = "true") -> int:
 def sign_in(api: TestClient, address: str, password: str = WRONG) -> httpx.Response:
     response: httpx.Response = api.post(SIGN_IN, json={"email": address, "password": password})
     return response
+
+
+def signed_in(api: TestClient, database: ClonedDatabase) -> str:
+    """Sign `api` in to a new account, and return the account's identifier."""
+    address = new_address()
+    account_id = create_account(database, address)
+    assert sign_in(api, address, PASSPHRASE).status_code == 200
+    return account_id
+
+
+def reauthenticate(api: TestClient, password: str = WRONG) -> httpx.Response:
+    response: httpx.Response = api.post(REAUTHENTICATE, json={"password": password})
+    return response
+
+
+def reauthentication_counts(database: ClonedDatabase, scope: str) -> list[int]:
+    return [
+        total for key, total in counters(database) if key.startswith(f"reauthenticate:{scope}:")
+    ]
 
 
 class HashSpy:
@@ -340,6 +363,138 @@ def test_each_operation_has_its_own_quota(api: TestClient) -> None:
     assert sign_in(api, address).status_code == 401
 
 
+@pytest.mark.req("CASE-AUTH-039")
+def test_a_reauthentication_over_the_account_limit_is_refused_hashes_nothing_and_stays_counted(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id = signed_in(api, cloned_database)
+    owner_query(
+        cloned_database,
+        "UPDATE sessions SET reauthenticated_at = now() - interval '1 hour'",
+    )
+    assert [reauthenticate(api).status_code for _ in range(3)] == [403, 403, 403]
+    spy = HashSpy(monkeypatch)
+
+    refused = [reauthenticate(api, PASSPHRASE), reauthenticate(api, PASSPHRASE)]
+
+    for answer in refused:
+        assert answer.status_code == 429
+        assert answer.json()["code"] == "too_many_requests"
+        assert answer.headers["cache-control"] == "no-store"
+        assert 1 <= int(answer.headers["retry-after"]) <= 900
+    assert spy.checks == 0
+    # The three attempts under the limit and the two refused ones, for the address and the account.
+    assert reauthentication_counts(cloned_database, "address") == [5]
+    assert reauthentication_counts(cloned_database, "identifier") == [5]
+    assert (
+        count(
+            cloned_database,
+            "sessions",
+            f"account_id = '{account_id}' AND reauthenticated_at > now() - interval '1 minute'",
+        )
+        == 0
+    )
+    assert count(cloned_database, "auth_events", "action = 'auth.reauthentication_failed'") == 3
+    assert count(cloned_database, "auth_events", "action = 'auth.reauthenticated'") == 0
+
+
+@pytest.mark.req("CASE-AUTH-039")
+def test_right_passwords_count_too_and_every_session_of_the_account_shares_the_count(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    address = new_address()
+    create_account(cloned_database, address)
+    with TestClient(api.app, headers=CSRF_PROOF) as elsewhere:
+        for client in (api, elsewhere):
+            assert sign_in(client, address, PASSPHRASE).status_code == 200
+
+        answers = [
+            reauthenticate(client, PASSPHRASE).status_code
+            for client in (api, elsewhere, api, elsewhere)
+        ]
+
+    assert answers == [204, 204, 204, 429]
+
+
+@pytest.mark.req("CASE-AUTH-039")
+def test_another_account_and_the_sign_in_are_not_affected_by_a_limited_reauthentication(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    address = new_address()
+    create_account(cloned_database, address)
+    sign_in(api, address, PASSPHRASE)
+    assert [reauthenticate(api).status_code for _ in range(4)] == [403, 403, 403, 429]
+
+    with TestClient(api.app, headers=CSRF_PROOF) as other:
+        signed_in(other, cloned_database)
+        assert reauthenticate(other, PASSPHRASE).status_code == 204
+        # The sign-in, a proof of identity too, has its own quota.
+        assert sign_in(api, address, PASSPHRASE).status_code == 200
+
+
+@pytest.mark.req("CASE-AUTH-039")
+def test_a_reauthentication_of_an_account_with_no_password_is_limited_before_the_dummy_hash(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signed_in(api, cloned_database)
+    owner_query(cloned_database, "DELETE FROM credentials")
+    assert [reauthenticate(api).status_code for _ in range(3)] == [403, 403, 403]
+    spy = HashSpy(monkeypatch)
+
+    refused = reauthenticate(api)
+
+    assert refused.status_code == 429
+    assert spy.checks == 0
+
+
+@pytest.mark.req("CASE-AUTH-039")
+def test_reauthentications_of_several_accounts_from_one_address_are_limited_together(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signed_in(api, cloned_database)
+    for _ in range(3):
+        reauthenticate(api)
+    with TestClient(api.app, headers=CSRF_PROOF) as other:
+        signed_in(other, cloned_database)
+        assert [reauthenticate(other).status_code for _ in range(2)] == [403, 403]
+        spy = HashSpy(monkeypatch)
+
+        refused = reauthenticate(other, PASSPHRASE)
+
+    assert refused.status_code == 429
+    assert spy.checks == 0
+    # Over the address limit, the account is not counted.
+    assert reauthentication_counts(cloned_database, "address") == [6]
+    assert sorted(reauthentication_counts(cloned_database, "identifier")) == [2, 3]
+
+
+@pytest.mark.req("CASE-AUTH-039")
+def test_a_reauthentication_with_no_usable_session_is_not_counted(
+    api: TestClient, cloned_database: ClonedDatabase
+) -> None:
+    answers = [reauthenticate(api).status_code for _ in range(6)]
+
+    assert answers == [401] * 6
+    assert counters(cloned_database) == []
+
+
+@pytest.mark.req("CASE-AUTH-018")
+def test_with_the_store_failing_a_reauthentication_answers_503_and_hashes_nothing(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signed_in(api, cloned_database)
+    owner_query(cloned_database, "ALTER TABLE rate_limit_counters RENAME TO rate_limit_gone")
+    spy = HashSpy(monkeypatch)
+
+    refused = reauthenticate(api, PASSPHRASE)
+
+    assert refused.status_code == 503
+    assert refused.json()["code"] == "service_unavailable"
+    assert spy.checks == 0
+    assert count(cloned_database, "auth_events", "action = 'auth.reauthenticated'") == 0
+    assert count(cloned_database, "auth_events", "action = 'auth.reauthentication_failed'") == 0
+
+
 @pytest.mark.req("CASE-AUTH-018")
 def test_with_the_store_failing_the_routes_answer_503_and_hash_nothing(
     api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
@@ -391,6 +546,8 @@ def test_in_production_without_a_secret_the_routes_answer_503(
         {"rate_limit_timeout_seconds": 0.0001},
         {"rate_limit_sign_up_email_max": 5},  # above its address limit (4)
         {"rate_limit_reset_email_max": 5},
+        {"rate_limit_reauthenticate_account_max": 6},  # above its address limit (5)
+        {"rate_limit_reauthenticate_account_max": 2},  # too strict, as the pair below
         {"rate_limit_sign_in_pair_max": 2},  # too strict: a person mistyping would be locked out
         {"rate_limit_sign_in_window_seconds": 0},
         {"rate_limit_sign_in_window_seconds": 86401},
