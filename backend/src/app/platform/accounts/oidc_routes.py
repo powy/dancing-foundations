@@ -65,6 +65,7 @@ from foundation_auth.oidc_store import (
 from foundation_auth.rate_limit import Limited, Operation
 from foundation_auth.reauthentication import CurrentSession, ReauthenticationRefused
 from foundation_auth.sessions import (
+    COOKIE_TRANSPORT,
     SessionCookieSettings,
     clear_cookie_header,
     cookie_token,
@@ -386,7 +387,7 @@ async def _finish_sign_in(
             identity=identity,
             occasion=occasion,
             opening=OpenSession(
-                lifetimes=settings.session_lifetimes(),
+                lifetimes=settings.session_lifetimes(COOKIE_TRANSPORT),
                 previous_token=cookie_session_token_of(request, settings),
             ),
         )

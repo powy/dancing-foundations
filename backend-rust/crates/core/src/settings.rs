@@ -116,6 +116,8 @@ pub struct SessionSettings {
     pub bearer_enabled: bool,
     pub absolute_lifetime: Duration,
     pub idle_lifetime: Duration,
+    pub bearer_absolute_lifetime: Duration,
+    pub bearer_idle_lifetime: Duration,
     pub reauthentication_max_age: Duration,
     /// How long the code emailed to an account with no password can be used.
     pub reauthentication_code_lifetime: Duration,

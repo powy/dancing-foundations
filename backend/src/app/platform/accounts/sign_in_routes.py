@@ -24,7 +24,7 @@ from foundation_auth.emails import normalize_email
 from foundation_auth.passwords import PasswordAccepted
 from foundation_auth.rate_limit import Limited, Operation
 from foundation_auth.session_store import StartedSession
-from foundation_auth.sessions import clear_cookie_header, set_cookie_header
+from foundation_auth.sessions import COOKIE_TRANSPORT, clear_cookie_header, set_cookie_header
 from foundation_auth.sign_in import (
     LocalCredential,
     Occasion,
@@ -83,7 +83,7 @@ class SignedInAccount(BaseModel):
 async def sign_in(body: SignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
     opening = OpenSession(
-        lifetimes=settings.session_lifetimes(),
+        lifetimes=settings.session_lifetimes(COOKIE_TRANSPORT),
         previous_token=cookie_session_token_of(request, settings),
     )
     signed_in = await sign_in_with_password(request, body, opening)

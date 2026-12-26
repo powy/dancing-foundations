@@ -235,7 +235,7 @@ RETENTION_REGISTRY: dict[str, Retention] = {
     ),
     "sessions": Delay(
         days=EXPIRED_CREDENTIAL_RETENTION_DAYS,
-        starts_at="Expiry (absolute, or idle: last use plus the idle delay) or revocation, whichever comes first",
+        starts_at="Expiry (absolute, or idle: last use plus the idle delay of its transport) or revocation, whichever comes first",
         purge_condition=(
             "The session is expired or revoked; a live session is never purged "
             "(`platform.tasks.purge_expired_sessions`)"

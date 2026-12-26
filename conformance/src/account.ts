@@ -38,6 +38,7 @@ const LINKS = {
   signUp: /https:\/\/\S+\/signup\/complete#token=([A-Za-z0-9_-]{43})/,
   providerSignUp: /https:\/\/\S+\/signup\/provider#token=([A-Za-z0-9_-]{43})/,
   passwordReset: /https:\/\/\S+\/reset-password#token=([A-Za-z0-9_-]{43})/,
+  emailChange: /https:\/\/\S+\/confirm-email#token=([A-Za-z0-9_-]{43})/,
   invitation: /https:\/\/\S+\/invite#token=([A-Za-z0-9_-]{43})/,
 };
 

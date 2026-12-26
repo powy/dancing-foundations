@@ -49,6 +49,7 @@ def api_with(database: ClonedDatabase, *, bearer_sessions_enabled: bool) -> Iter
         argon2_time_cost=1,
         session_cookie_name="session",
         session_cookie_secure=False,
+        public_url="https://app.example.org",
         bearer_sessions_enabled=bearer_sessions_enabled,
     )
     with TestClient(create_app(settings), headers=CSRF_PROOF) as client:

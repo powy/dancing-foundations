@@ -21,6 +21,9 @@ from sqlalchemy import Select, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from foundation_auth.reauthentication import find_current_session
+from foundation_auth.session_store import end_other_sessions
+from foundation_auth.sessions import BEARER_TRANSPORT, SessionLifetimes
 from foundation_auth.sign_up import (
     ACCOUNT_ACTOR,
     ACCOUNT_TARGET,
@@ -172,12 +175,22 @@ def _usable_link(token_hash: bytes, now: dt.datetime) -> Select[tuple[uuid.UUID,
 
 
 @dataclass(frozen=True)
+class ConfirmingBearer:
+    """The bearer token a confirmation was sent with, and how long such a session lives."""
+
+    token_value: str = field(repr=False)
+    lifetimes: SessionLifetimes
+
+
+@dataclass(frozen=True)
 class EmailChangeCompletion:
-    """What a person sent to confirm: the link's token and the language of the notice."""
+    """What a person sent to confirm: the link's token and the language of the notice, with the
+    bearer token of the request, if any (a cookie is not given here)."""
 
     token_value: str = field(repr=False)
     language: str
     request_id: str | None
+    bearer: ConfirmingBearer | None = None
 
 
 @dataclass(frozen=True)
@@ -200,8 +213,12 @@ async def complete_email_change(
 
     Every decision is taken before the first write: the token row is locked, so two completions of
     one link run one after the other and the second finds it used. The caller rolls back for any
-    outcome but `EmailChanged`. Sessions are left as they are: the change needed a recent proof of
-    identity, and the account's password did not change.
+    outcome but `EmailChanged`.
+
+    A usable bearer session of the account that confirms the change is kept, and every other
+    session of the account ends: its token cannot be replaced in place (ADR-0107). Without one,
+    sessions are left as they are: the change needed a recent proof of identity, and the
+    account's password did not change.
     """
     token_hash = hash_token(completion.token_value)
     if token_hash is None:
@@ -252,9 +269,25 @@ async def complete_email_change(
         if getattr(getattr(error.orig, "diag", None), "constraint_name", None) != UNIQUE_ADDRESS:
             raise
         return AddressTaken()
+    if completion.bearer is not None:
+        await _keep_only_its_session(session, account_id, completion.bearer, now)
     await _log(session, account_id, EMAIL_CHANGED, now, completion.request_id)
     await port.queue(session, EmailChangedEmail(recipient=former, language=completion.language))
     return EmailChanged(account_id=account_id)
+
+
+async def _keep_only_its_session(
+    session: AsyncSession, account_id: uuid.UUID, bearer: ConfirmingBearer, now: dt.datetime
+) -> None:
+    """End the account's sessions but the token's, when it stands for one of that account.
+
+    It runs once the address is written, so a refused change records no use of the session.
+    """
+    current = await find_current_session(
+        session, bearer.token_value, now, bearer.lifetimes, transport=BEARER_TRANSPORT
+    )
+    if current is not None and current.account_id == account_id:
+        await end_other_sessions(session, account_id, kept_session_id=current.session_id)
 
 
 async def _log(

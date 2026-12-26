@@ -1,11 +1,21 @@
-import { authSignInBearer, itemsCreate, itemsGet, organizationCreate } from "@app/api-client";
+import {
+  authEmailChange,
+  authEmailChangeComplete,
+  authSignInBearer,
+  itemsCreate,
+  itemsGet,
+  organizationCreate,
+} from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import {
   type Account,
+  newAddress,
   PHRASE,
   proofHeaders,
+  sessionCookieOf,
   signUpAccount,
   sleep,
+  tokenInMail,
   tokenOf,
 } from "../src/account.js";
 import { openApiDocument } from "../src/contract.js";
@@ -14,8 +24,11 @@ import { applicationAddress } from "../src/wrapper.js";
 
 // The bearer transport (ADR-0107): a session's token sent in the `Authorization` header, by a
 // client that is not a browser. The stack turns it on, and off on its second process, which
-// shares the database. A session of either transport lives 30 seconds (`contract/conformance.env`).
-const SESSION_IDLE_SECONDS = 30;
+// shares the database. The lifetimes are those of `contract/conformance.env`: a bearer session
+// outlives a cookie one, and using either within five minutes does not extend it.
+const COOKIE_IDLE_SECONDS = 30;
+const BEARER_IDLE_SECONDS = 45;
+const BEARER_ABSOLUTE_SECONDS = 90;
 // Well formed, so it is looked for and not found: 32 bytes of zeros.
 const UNKNOWN_TOKEN = "A".repeat(43);
 // Their `401` is not about a session: a wrong password, or an event whose signature is not the provider's.
@@ -26,14 +39,17 @@ type Headers = { [name: string]: string };
 const bearer = (token: string): Headers => ({ Authorization: `Bearer ${token}` });
 const asCookie = (token: string): Headers => ({ Cookie: `__Host-session=${token}` });
 
-async function bearerToken(account: Account): Promise<string> {
+async function bearerSignIn(account: Account): Promise<{ token: string; expires_at: string }> {
   const { data, response } = await authSignInBearer({
     body: { email: account.email, password: PHRASE, client_name: "Pixel 9, Android 16" },
     headers: proofHeaders(),
   });
   if (data === undefined) throw new Error(`the bearer sign-in answered ${response?.status}`);
-  return data.token;
+  return data;
 }
+
+const bearerToken = async (account: Account): Promise<string> =>
+  (await bearerSignIn(account)).token;
 
 const readAccount = (headers: Headers): Promise<Response> =>
   call(applicationAddress(), "/api/account", { headers });
@@ -145,7 +161,7 @@ describe("a request with a bearer token", () => {
     const expired = await bearerToken(account);
     expect((await post("/api/auth/sign-out", bearer(ended))).status).toBe(204);
     expect(await statusOf(bearer(expired))).toBe(200);
-    await sleep((SESSION_IDLE_SECONDS + 2) * 1000);
+    await sleep((BEARER_IDLE_SECONDS + 2) * 1000);
 
     const refusals: Headers[] = [
       {},
@@ -174,7 +190,7 @@ describe("a request with a bearer token", () => {
       body: { code: "unauthenticated" },
     });
     for (const answer of answers) expect(answer).toEqual(answers[0]);
-  }, 60_000);
+  }, 90_000);
 
   it("CONF-MOBILE-007: a token is refused on the transport it was not issued for, and ends nothing there", async () => {
     const account = await signUpAccount();
@@ -263,4 +279,47 @@ describe("a request with a bearer token", () => {
 
     expect(await statusOf(bearer(token))).toBe(200);
   });
+
+  it("CONF-MOBILE-011: its session has its own lifetimes, longer here than those of a cookie session", async () => {
+    const account = await signUpAccount();
+    const cookie = sessionCookieOf(await signInByCookieRoute(account, {}));
+    const before = Date.now();
+    const { token, expires_at } = await bearerSignIn(account);
+    const after = Date.now();
+
+    const lifetime = BEARER_ABSOLUTE_SECONDS * 1000;
+    expect(Date.parse(expires_at)).toBeGreaterThanOrEqual(before + lifetime - 1000);
+    expect(Date.parse(expires_at)).toBeLessThanOrEqual(after + lifetime + 1000);
+    const session = { Cookie: cookie ?? "" };
+    expect(await statusOf(session)).toBe(200);
+    await sleep((COOKIE_IDLE_SECONDS + 2) * 1000);
+
+    // The end of its own idle lifetime is seen in CONF-MOBILE-006.
+    expect(await statusOf(session)).toBe(401);
+    expect(await statusOf(bearer(token))).toBe(200);
+  }, 90_000);
+
+  it("CONF-MOBILE-012: an email change confirmed with it ends every other session and keeps its own", async () => {
+    const account = await signUpAccount();
+    const token = await bearerToken(account);
+    const address = newAddress();
+    const headers = { ...proofHeaders(), ...bearer(token) };
+
+    const asked = await authEmailChange({ body: { email: address }, headers });
+    expect(asked.response?.status).toBe(202);
+    const link = await tokenInMail(address, "emailChange");
+    // Opened once the email is there, so they have not expired: the change ends them.
+    const other = await bearerToken(account);
+    const cookie = sessionCookieOf(await signInByCookieRoute(account, {})) ?? "";
+    expect(await statusOf(bearer(other))).toBe(200);
+    expect(await statusOf({ Cookie: cookie })).toBe(200);
+    const changed = await authEmailChangeComplete({ body: { token: link }, headers });
+    expect(changed.response?.status).toBe(204);
+
+    const read = await readAccount(bearer(token));
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({ id: account.accountId, email: address });
+    expect(await statusOf(bearer(other))).toBe(401);
+    expect(await statusOf({ Cookie: cookie })).toBe(401);
+  }, 60_000);
 });

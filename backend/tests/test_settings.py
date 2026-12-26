@@ -1,12 +1,14 @@
 """The settings are typed, read from `APP_*` variables and immutable (ADR-0047)."""
 
 import base64
+import json
 from datetime import timedelta
 
 import pytest
 from foundation_auth.sessions import SessionLifetimes
 from pydantic import SecretStr, ValidationError
 
+from app import check_configuration
 from app.core.config import Environment, Settings, invalid_setting_names, load_settings
 
 # The published secret of RFC 6238's test vectors.
@@ -212,9 +214,75 @@ def test_a_host_prefixed_cookie_that_is_not_secure_is_refused_outside_production
 
 @pytest.mark.req("CASE-SESSION-002")
 def test_the_session_lifetimes_default_to_90_days_and_14_days() -> None:
-    lifetimes = Settings().session_lifetimes()
+    lifetimes = Settings().session_lifetimes("cookie")
 
     assert (lifetimes.absolute.days, lifetimes.idle.days) == (90, 14)
+
+
+@pytest.mark.req("MOB-R11")
+@pytest.mark.req("CASE-MOBILE-004")
+def test_the_bearer_lifetimes_default_to_a_year_and_90_days_and_have_their_own_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    default = Settings().session_lifetimes("bearer")
+    monkeypatch.setenv("APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS", "7200")
+    monkeypatch.setenv("APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS", "3600")
+    chosen = load_settings()
+
+    assert (default.absolute.days, default.idle.days) == (365, 90)
+    bearer = chosen.session_lifetimes("bearer")
+    assert (bearer.absolute.total_seconds(), bearer.idle.total_seconds()) == (7200, 3600)
+    cookie = chosen.session_lifetimes("cookie")
+    assert (cookie.absolute.days, cookie.idle.days) == (90, 14)
+
+
+@pytest.mark.req("MOB-R11")
+@pytest.mark.req("CASE-MOBILE-004")
+@pytest.mark.parametrize("prefix", ["session", "bearer_session"])
+@pytest.mark.parametrize("bearer_sessions_enabled", [True, False])
+def test_an_idle_lifetime_above_the_absolute_one_stops_the_start_naming_both_settings(
+    prefix: str, bearer_sessions_enabled: bool
+) -> None:
+    absolute, idle = f"{prefix}_absolute_lifetime_seconds", f"{prefix}_idle_lifetime_seconds"
+    common = {"environment": "test", "bearer_sessions_enabled": bearer_sessions_enabled}
+
+    equal = Settings.model_validate({**common, absolute: 60, idle: 60})
+    with pytest.raises(ValidationError) as refused:
+        Settings.model_validate({**common, absolute: 60, idle: 61})
+
+    assert getattr(equal, idle) == 60
+    assert f"APP_{idle.upper()}" in str(refused.value)
+    assert f"APP_{absolute.upper()}" in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("values", "named"),
+    [
+        (
+            {"APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS": "31536001"},
+            "APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS, APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS",
+        ),
+        # The message of this one also holds the pattern `APP_STORAGE_S3_*`, which is no setting.
+        ({"APP_STORAGE_S3_REGION": "eu-west-3"}, "APP_STORAGE_S3_BUCKET"),
+    ],
+)
+def test_the_configuration_check_names_the_settings_that_contradict_each_other(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    values: dict[str, str],
+    named: str,
+) -> None:
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(SystemExit) as stopped:
+        check_configuration.main(["--json"])
+
+    assert stopped.value.code == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": False,
+        "error": f"the settings are invalid: {named}",
+    }
 
 
 @pytest.mark.req("CASE-SESSION-003")

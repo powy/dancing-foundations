@@ -90,7 +90,7 @@ No account exists before its email address is verified (ADR-0070, point 4).
 - Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by password or by an emailed code; per account and per new address on an email change request (ADR-0085).
 - All tokens (session, reset, verification) are random, stored hashed, single-use where applicable, and time-limited.
 - Security-relevant events (sign-in, failed sign-in, password change, email change, session revocation) are recorded in the authentication audit log (`auth_events`, ADR-0017), without secrets.
-- Web clients use the session cookie. Mobile apps and command-line tools use the same sessions through a bearer token, off by default (`APP_BEARER_SESSIONS_ENABLED`, ADR-0107): a sign-in of its own returns the token, and every route that needs a session accepts it in the `Authorization` header.
+- Web clients use the session cookie. Mobile apps and command-line tools use the same sessions through a bearer token, off by default (`APP_BEARER_SESSIONS_ENABLED`, ADR-0107): a sign-in of its own returns the token, and every route that needs a session accepts it in the `Authorization` header. Such a session lasts one year at most and ends after 90 days without use (90 and 14 days for the cookie); an email change confirmed with its token ends the account's other sessions.
 - Every flow above is covered by the authentication package's security test suite (ADR-0046).
 - Every link sent by email (verification, password reset, email change) opens a page; only an explicit action on that page consumes the token.
 

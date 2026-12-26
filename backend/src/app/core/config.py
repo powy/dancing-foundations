@@ -22,12 +22,17 @@ from foundation_auth.passwords import (
 from foundation_auth.rate_limit import ClientOperation, EmailChangePolicy, Operation, Policy
 from foundation_auth.second_factor import TOTP_ENCRYPTION_KEY_BYTES, read_totp_secret
 from foundation_auth.sessions import (
+    BEARER_TRANSPORT,
+    COOKIE_TRANSPORT,
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
+    DEFAULT_BEARER_ABSOLUTE_LIFETIME_SECONDS,
+    DEFAULT_BEARER_IDLE_LIFETIME_SECONDS,
     DEFAULT_IDLE_LIFETIME_SECONDS,
     DEFAULT_REAUTHENTICATION_MAX_AGE_SECONDS,
     PRODUCTION_COOKIE_NAME,
     SessionCookieSettings,
     SessionLifetimes,
+    Transport,
     is_production_cookie,
 )
 from pydantic import (
@@ -50,6 +55,7 @@ from app.core.pagination import DEFAULT_PAGE_SIZE
 from app.core.webhook_signature import decode_webhook_secret
 
 MIN_RATE_LIMIT_SECRET_LENGTH = 16
+SETTING_NAME = re.compile(r"[A-Z][A-Z0-9_]*[A-Z0-9]")
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 
 
@@ -170,8 +176,8 @@ class Settings(BaseSettings):
     argon2_memory_budget_mib: PositiveInt = DEFAULT_MEMORY_BUDGET_MIB
     argon2_processes: PositiveInt = DEFAULT_PROCESSES
 
-    # The session cookie and the session's lifetimes (ADR-0018). The defaults are production's:
-    # `__Host-session`, `Secure`. Development and tests set a plain name and no `Secure`, since
+    # The session cookie and the lifetimes of a cookie session (ADR-0018). The defaults are
+    # production's: `__Host-session`, `Secure`. Development and tests set a plain name and no `Secure`, since
     # WebKit refuses a `Secure` cookie on `http://localhost`; production refuses to start with
     # anything else (`_session_cookie_is_valid`).
     session_cookie_name: str = PRODUCTION_COOKIE_NAME
@@ -182,6 +188,9 @@ class Settings(BaseSettings):
     # and send it in the `Authorization` header. Off, the bearer routes answer 404 and the tokens
     # already issued are refused (ADR-0107).
     bearer_sessions_enabled: Annotated[bool, BeforeValidator(strict_boolean)] = False
+    # A bearer session has its own lifetimes: a phone is not signed out like a browser.
+    bearer_session_absolute_lifetime_seconds: PositiveInt = DEFAULT_BEARER_ABSOLUTE_LIFETIME_SECONDS
+    bearer_session_idle_lifetime_seconds: PositiveInt = DEFAULT_BEARER_IDLE_LIFETIME_SECONDS
     # How recent a sign-in or a re-authentication must be for a sensitive change (ADR-0070).
     reauthentication_max_age_seconds: PositiveInt = DEFAULT_REAUTHENTICATION_MAX_AGE_SECONDS
 
@@ -415,11 +424,35 @@ class Settings(BaseSettings):
             name=self.session_cookie_name, secure=self.session_cookie_secure
         )
 
-    def session_lifetimes(self) -> SessionLifetimes:
-        return SessionLifetimes(
-            absolute=timedelta(seconds=self.session_absolute_lifetime_seconds),
-            idle=timedelta(seconds=self.session_idle_lifetime_seconds),
+    def session_lifetimes(self, transport: Transport) -> SessionLifetimes:
+        """How long a session of this transport lives; the caller always says which (ADR-0107)."""
+        match transport:
+            case "cookie":
+                absolute = self.session_absolute_lifetime_seconds
+                idle = self.session_idle_lifetime_seconds
+            case "bearer":
+                absolute = self.bearer_session_absolute_lifetime_seconds
+                idle = self.bearer_session_idle_lifetime_seconds
+            case _ as unreachable:
+                assert_never(unreachable)
+        return SessionLifetimes(absolute=timedelta(seconds=absolute), idle=timedelta(seconds=idle))
+
+    @model_validator(mode="after")
+    def _idle_lifetimes_fit_the_absolute_ones(self) -> Self:
+        # An idle lifetime above the absolute one never applies: a mistake, refused at start.
+        prefixes: tuple[tuple[Transport, str], ...] = (
+            (COOKIE_TRANSPORT, "APP_SESSION"),
+            (BEARER_TRANSPORT, "APP_BEARER_SESSION"),
         )
+        for transport, prefix in prefixes:
+            lifetimes = self.session_lifetimes(transport)
+            if lifetimes.idle > lifetimes.absolute:
+                message = (
+                    f"{prefix}_IDLE_LIFETIME_SECONDS must not exceed "
+                    f"{prefix}_ABSOLUTE_LIFETIME_SECONDS"
+                )
+                raise ValueError(message)
+        return self
 
     def operator_session_lifetimes(self) -> SessionLifetimes:
         return SessionLifetimes(
@@ -818,5 +851,19 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
 
 
 def invalid_setting_names(error: ValidationError) -> list[str]:
-    """The names of the settings that were refused, never their values or the error's text."""
-    return sorted({str(problem["loc"][0]) for problem in error.errors() if problem["loc"]})
+    """The names of the settings that were refused, never their values or the error's text.
+
+    Settings that contradict each other are refused together, so the error is on none of them: the
+    names are the settings its message holds.
+    """
+    known = {
+        str(field.validation_alias or f"APP_{name.upper()}")
+        for name, field in Settings.model_fields.items()
+    }
+    names: set[str] = set()
+    for problem in error.errors():
+        if problem["loc"]:
+            names.add(str(problem["loc"][0]))
+        else:
+            names |= known.intersection(SETTING_NAME.findall(problem["msg"]))
+    return sorted(names)

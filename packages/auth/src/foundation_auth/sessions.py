@@ -17,9 +17,13 @@ PRODUCTION_COOKIE_NAME: Final = "__Host-session"
 # Development and tests run over plain HTTP, where WebKit refuses a `Secure` cookie (ADR-0018).
 DEVELOPMENT_COOKIE_NAME: Final = "session"
 
-# 90 days absolute, 14 days idle (ADR-0018).
+# A cookie session: 90 days absolute, 14 days idle (ADR-0018).
 DEFAULT_ABSOLUTE_LIFETIME_SECONDS: Final = 90 * 24 * 3600
 DEFAULT_IDLE_LIFETIME_SECONDS: Final = 14 * 24 * 3600
+# A bearer session: one year absolute, 90 days idle, so a phone used once a month stays signed
+# in (ADR-0107).
+DEFAULT_BEARER_ABSOLUTE_LIFETIME_SECONDS: Final = 365 * 24 * 3600
+DEFAULT_BEARER_IDLE_LIFETIME_SECONDS: Final = 90 * 24 * 3600
 # A sensitive change needs a sign-in or a re-authentication less than 10 minutes old (ADR-0070).
 DEFAULT_REAUTHENTICATION_MAX_AGE_SECONDS: Final = 10 * 60
 # `last_seen_at` is written at most this often, so a busy session is not an update per request.
