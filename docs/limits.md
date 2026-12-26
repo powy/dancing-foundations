@@ -85,6 +85,9 @@ An organization has one open invitation per email: inviting the same address aga
 | --- | --- | --- | --- | --- |
 | Life of an operator's invitation link | Invitation | 24 hours | `OPERATOR_INVITATION_LIFETIME` in `backend/src/app/platform/operators/invitations.py` | The link is refused |
 | Time to finish enrolling, once the invitation is accepted | Operator | 30 minutes | `ENROLLMENT_LIFETIME` in `backend/src/app/platform/operators/enrollment.py` | The enrollment is refused, and starts again from the link |
+| Time to give the second factor, once the password is accepted | Sign-in of an operator | 5 minutes | `PENDING_SIGN_IN_LIFETIME` in `backend/src/app/platform/operators/sign_in.py` | `401` `unauthenticated`: the operator starts again |
+| Life of an operator's session | Session of an operator | 12 hours | `APP_OPERATOR_SESSION_ABSOLUTE_LIFETIME_SECONDS` | `401` `operator_session_required`: the operator signs in again. The setting can only shorten it |
+| Life of an operator's session without a request | Session of an operator | 30 minutes | `APP_OPERATOR_SESSION_IDLE_LIFETIME_SECONDS` | `401` `operator_session_required`: the operator signs in again. The setting can only shorten it |
 | Name of an operator of the backoffice | Operator, `operators create` | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/operators/invitations.py` | The command is refused, exit code 1 |
 
 ## Text lengths and page sizes

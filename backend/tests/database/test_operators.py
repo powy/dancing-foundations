@@ -49,9 +49,10 @@ KEY_ID = "0123456789abcdef"
 # What the application role may do with each table, as the revisions grant it (ADR-0081).
 DECLARED_RIGHTS: dict[str, set[str]] = {
     "operators": {"SELECT", "INSERT", "UPDATE"},
-    "operator_credentials": {"INSERT"},
+    "operator_credentials": {"SELECT", "INSERT", "UPDATE"},
     "operator_factors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
-    "operator_sessions": {"SELECT", "DELETE"},
+    "operator_sessions": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "operator_pending_sign_ins": {"SELECT", "INSERT", "DELETE"},
     "operator_invitations": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 }
 
@@ -115,7 +116,7 @@ def test_the_application_role_has_exactly_the_declared_rights_on_the_operator_ta
     assert found == DECLARED_RIGHTS
 
 
-def test_the_application_role_changes_only_the_columns_an_enrollment_writes(
+def test_the_application_role_changes_only_the_columns_an_enrollment_and_a_sign_in_write(
     cloned_database: ClonedDatabase,
 ) -> None:
     role = make_url(cloned_database.application_url).username
@@ -128,9 +129,14 @@ def test_the_application_role_changes_only_the_columns_an_enrollment_writes(
 
     # An operator's email and role are not among them.
     assert updatable == [
+        ("operator_credentials", "password_hash"),
+        ("operator_credentials", "updated_at"),
         ("operator_factors", "last_accepted_step"),
+        ("operator_factors", "recovery_code_hashes"),
         ("operator_invitations", "accepted_at"),
         ("operator_invitations", "token_hash"),
+        ("operator_sessions", "last_seen_at"),
+        ("operators", "last_sign_in_at"),
         ("operators", "status"),
         ("operators", "updated_at"),
         ("operators", "version"),
@@ -489,3 +495,20 @@ def test_the_session_purge_removes_the_sessions_expired_for_a_day_and_never_a_us
 
     assert purged(cloned_database, "purge_operator_sessions_in_batches") == 1
     assert count(cloned_database, "operator_sessions") == 2
+
+
+def test_the_pending_sign_in_purge_removes_those_expired_for_a_day_and_never_a_usable_one(
+    cloned_database: ClonedDatabase,
+) -> None:
+    add_operator(cloned_database)
+    for expired in ("25 hours", "23 hours", "-4 minutes"):
+        owner_query(
+            cloned_database,
+            "INSERT INTO operator_pending_sign_ins"
+            " (id, operator_id, token_hash, created_at, expires_at)"
+            f" VALUES (gen_random_uuid(), '{OPERATOR_ID}', {HASH},"
+            f" now() - interval '3 days', now() - interval '{expired}')",
+        )
+
+    assert purged(cloned_database, "purge_operator_pending_sign_ins_in_batches") == 1
+    assert count(cloned_database, "operator_pending_sign_ins") == 2
