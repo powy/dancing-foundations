@@ -23,7 +23,7 @@ function newAddress(): string {
 }
 
 describe("POST /api/auth/sign-in", () => {
-  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT);
+  beforeEach(() => startInFreshWindow(), FRESH_WINDOW_TIMEOUT);
 
   it("CONF-AUTH-013: counts failed attempts and refuses the next one with a delay", async () => {
     const email = newAddress();
@@ -105,7 +105,7 @@ describe("POST /api/auth/email-change", () => {
   const ask = (cookie: string, email: string) =>
     authEmailChange({ body: { email }, headers: withSession(cookie) });
 
-  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT);
+  beforeEach(() => startInFreshWindow(), FRESH_WINDOW_TIMEOUT);
 
   it("CONF-AUTH-052: over the limit of the new address, answers like any other and sends nothing", async () => {
     const account = await signUpAccount();

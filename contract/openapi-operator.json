@@ -444,6 +444,116 @@
         "title": "OperatorSignInRequest",
         "type": "object"
       },
+      "ServiceUnavailableProblem": {
+        "properties": {
+          "code": {
+            "const": "service_unavailable",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 503,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/service-unavailable",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "ServiceUnavailableProblem",
+        "type": "object"
+      },
+      "TooManyRequestsProblem": {
+        "properties": {
+          "code": {
+            "const": "too_many_requests",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 429,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/too-many-requests",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "TooManyRequestsProblem",
+        "type": "object"
+      },
       "UnauthenticatedProblem": {
         "properties": {
           "code": {
@@ -753,6 +863,26 @@
               }
             },
             "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
           }
         },
         "summary": "Sign In"
@@ -826,6 +956,26 @@
               }
             },
             "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
           }
         },
         "summary": "Prove Second Factor"

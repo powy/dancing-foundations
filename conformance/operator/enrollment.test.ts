@@ -9,6 +9,7 @@ import {
   type OperatorInvitation,
   post,
   refusalOf,
+  WITH_INVITATIONS,
 } from "../src/operators.js";
 import { applicationAddress } from "../src/wrapper.js";
 
@@ -19,8 +20,6 @@ const COOKIE = "__Host-operator-enrollment";
 const METHODS = ["get", "post", "put", "patch", "delete"];
 const UNKNOWN_TOKEN = "A".repeat(43);
 const UNKNOWN_CODE = "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA";
-// Each invitation starts the command line in a container, which takes seconds while the whole suite runs.
-const WITH_INVITATIONS = 90_000;
 const RECOVERY_CODE = /^([A-Z2-7]{4}-){5}[A-Z2-7]{4}$/;
 
 type Authenticator = { secret: string; uri: string };

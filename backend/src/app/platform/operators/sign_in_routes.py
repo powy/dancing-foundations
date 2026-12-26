@@ -1,7 +1,8 @@
 """How an active operator signs in and out: `/api/operator/auth` (ADR-0116, BKO-D45).
 
 `sign-in` takes the password and `sign-in/factor` the second factor, which alone opens a session.
-`session` shows it and `sign-out` ends it. A wrong password, an unknown address and an operator who
+`session` shows it and `sign-out` ends it. Each attempt is counted before it is checked
+(`attempts.py`). A wrong password, an unknown address and an operator who
 may not sign in have one answer and cost the same work. The session cookie is the only
 credential: a bearer token is never read (ADR-0114, rule 6).
 """
@@ -24,12 +25,18 @@ from app.core.problem_codes import (
     CSRF_FAILED,
     INCORRECT_SECOND_FACTOR,
     OPERATOR_SESSION_REQUIRED,
+    SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
     UNAUTHENTICATED,
 )
 from app.core.problem_openapi import problem_responses
 from app.core.problems import ProblemError, problem
 from app.core.process import password_hashing_of
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.operators.attempts import (
+    refuse_password_attempt,
+    refuse_second_factor_attempt,
+)
 from app.platform.operators.auth_routes import MAX_SECRET_LENGTH, NO_STORE, totp_key_of
 from app.platform.operators.cookies import operator_session_cookie, pending_sign_in_cookie
 from app.platform.operators.factors import SecondFactorProof
@@ -49,6 +56,7 @@ from app.platform.operators.sign_in import (
     SecondFactorAwaited,
     complete_sign_in,
     find_credential,
+    find_signing_in_operator,
     start_sign_in,
 )
 
@@ -111,7 +119,7 @@ async def require_operator_session(request: Request) -> SignedInOperator:
     # 401: one answer whether the address, the password or the operator's status is the reason.
     responses={
         204: {"description": "The password is right; the cookie carries the pending sign-in."},
-        **problem_responses(UNAUTHENTICATED),
+        **problem_responses(UNAUTHENTICATED, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE),
     },
 )
 async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
@@ -119,6 +127,10 @@ async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
     hashing = password_hashing_of(request)
     engine = engine_of(request)
     address = operator_address(body.email)
+    refusal = await refuse_password_attempt(request, address)
+    if refusal is not None:
+        return refusal
+
     credential = None
     if address is not None:
         async with unit_of_work(engine) as session:
@@ -154,18 +166,34 @@ async def sign_in(body: OperatorSignInRequest, request: Request) -> Response:
     response_model=OperatorSessionResponse,
     # 401: no sign-in awaits its second factor. 403: the code is wrong or already used, or the
     # request has no proof of its origin (`core/session_guard.py`).
-    responses=problem_responses(OPERATOR_SESSION_REQUIRED, INCORRECT_SECOND_FACTOR, CSRF_FAILED),
+    responses=problem_responses(
+        OPERATOR_SESSION_REQUIRED,
+        INCORRECT_SECOND_FACTOR,
+        CSRF_FAILED,
+        TOO_MANY_REQUESTS,
+        SERVICE_UNAVAILABLE,
+    ),
 )
 async def prove_second_factor(body: OperatorSecondFactorRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
     pending_cookie = pending_sign_in_cookie(settings)
     session_cookie = operator_session_cookie(settings)
+    engine = engine_of(request)
+    pending_token = token_in(request, pending_cookie)
+    async with unit_of_work(engine) as session:
+        operator_id = await find_signing_in_operator(session, pending_token, utc_now())
+    if operator_id is None:
+        return problem(OPERATOR_SESSION_REQUIRED, headers=NO_STORE)
+    refusal = await refuse_second_factor_attempt(request, operator_id)
+    if refusal is not None:
+        return refusal
+
     token = issue_token()
     now = utc_now()
-    async with unit_of_work(engine_of(request)) as session:
+    async with unit_of_work(engine) as session:
         outcome = await complete_sign_in(
             session,
-            token_in(request, pending_cookie),
+            pending_token,
             SecondFactorProof(body.second_factor, body.code),
             totp_key_of(settings),
             NewSession(
