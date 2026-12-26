@@ -37,6 +37,12 @@ ALTER TABLE ONLY public.credentials
 ALTER TABLE ONLY public.credentials
     ADD CONSTRAINT pk_credentials PRIMARY KEY (sign_in_method_id);
 
+ALTER TABLE ONLY public.email_deliverability
+    ADD CONSTRAINT fk_email_deliverability_account_id_accounts FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.email_deliverability
+    ADD CONSTRAINT pk_email_deliverability PRIMARY KEY (account_id);
+
 ALTER TABLE ONLY public.email_outbox
     ADD CONSTRAINT pk_email_outbox PRIMARY KEY (id);
 
@@ -171,6 +177,12 @@ ALTER TABLE ONLY public.terms_acceptances
 
 ALTER TABLE ONLY public.terms_acceptances
     ADD CONSTRAINT pk_terms_acceptances PRIMARY KEY (account_id, version);
+
+ALTER TABLE ONLY public.webhook_events
+    ADD CONSTRAINT pk_webhook_events PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.webhook_events
+    ADD CONSTRAINT uq_webhook_events_provider_delivery_id UNIQUE (provider, delivery_id);
 
 CREATE FUNCTION public.audit_events_set_recorded_at() RETURNS trigger
     LANGUAGE plpgsql
@@ -446,6 +458,14 @@ CREATE TABLE public.credentials (
     CONSTRAINT ck_credentials_hash_is_argon2id CHECK ((password_hash ~~ '$argon2id$%'::text))
 );
 
+CREATE TABLE public.email_deliverability (
+    account_id uuid NOT NULL,
+    address text NOT NULL,
+    reason text NOT NULL,
+    marked_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_email_deliverability_reason_known CHECK ((reason = ANY (ARRAY['bounced'::text, 'complained'::text, 'suppressed'::text])))
+);
+
 CREATE TABLE public.email_outbox (
     id uuid NOT NULL,
     recipient text NOT NULL,
@@ -476,6 +496,8 @@ CREATE TABLE public.files (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     upload_policy text,
     upload_started_at timestamp with time zone,
+    announced_size_bytes bigint,
+    CONSTRAINT ck_files_announced_size_not_negative CHECK (((announced_size_bytes IS NULL) OR (announced_size_bytes >= 0))),
     CONSTRAINT ck_files_content_hash_sha256_hex CHECK (((content_hash IS NULL) OR (content_hash ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT ck_files_display_name_length CHECK (((char_length(display_name) >= 1) AND (char_length(display_name) <= 255))),
     CONSTRAINT ck_files_pending_has_no_content CHECK (((state <> 'pending'::text) OR ((size_bytes IS NULL) AND (detected_type IS NULL) AND (content_hash IS NULL)))),
@@ -586,7 +608,9 @@ CREATE TABLE public.profiles (
     display_name text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_profiles_display_name_not_empty CHECK ((display_name <> ''::text))
+    version bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT ck_profiles_display_name_not_empty CHECK ((display_name <> ''::text)),
+    CONSTRAINT ck_profiles_version_positive CHECK ((version >= 1))
 );
 
 CREATE TABLE public.project_identity (
@@ -636,6 +660,16 @@ CREATE TABLE public.terms_acceptances (
     CONSTRAINT ck_terms_acceptances_version_not_empty CHECK ((version <> ''::text))
 );
 
+CREATE TABLE public.webhook_events (
+    id uuid NOT NULL,
+    provider text NOT NULL,
+    delivery_id text NOT NULL,
+    event_type text NOT NULL,
+    payload text NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    processed_at timestamp with time zone
+);
+
 CREATE TRIGGER audit_events_recorded_at BEFORE INSERT ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.audit_events_set_recorded_at();
 
 CREATE TRIGGER auth_events_recorded_at BEFORE INSERT ON public.auth_events FOR EACH ROW EXECUTE FUNCTION public.auth_events_set_recorded_at();
@@ -670,6 +704,8 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.sign_in_methods TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.terms_acceptances TO app_user;
 
+GRANT SELECT,INSERT,DELETE ON TABLE public.webhook_events TO app_user;
+
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.account_settings TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_factors TO app_user;
@@ -677,6 +713,8 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_factors TO app_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.auth_tokens TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.credentials TO app_user;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.email_deliverability TO app_user;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.oidc_exchanges TO app_user;
 
@@ -696,11 +734,15 @@ GRANT UPDATE(description) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(detected_type) ON TABLE public.files TO app_user;
 
+GRANT UPDATE(display_name) ON TABLE public.profiles TO app_user;
+
 GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(processed_at) ON TABLE public.webhook_events TO app_user;
 
 GRANT UPDATE(response_body) ON TABLE public.idempotency_keys TO app_user;
 
@@ -728,11 +770,15 @@ GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
 
+GRANT UPDATE(updated_at) ON TABLE public.profiles TO app_user;
+
 GRANT UPDATE(upload_started_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.organizations TO app_user;
+
+GRANT UPDATE(version) ON TABLE public.profiles TO app_user;
 
 REVOKE ALL ON FUNCTION public.purge_audit_events(batch_size integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.purge_audit_events(batch_size integer) TO app_user;

@@ -16,6 +16,7 @@ import { ItemDetailPage } from "./item-detail-page";
 import { ItemsListPage } from "./items-list-page";
 import { NewItemPage } from "./new-item-page";
 
+const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
 const ORGANIZATION = "0190d3a0-0000-7000-8000-0000000000aa";
 const ITEM = "0190d3a0-0000-7000-8000-0000000000bb";
 const ACCOUNT = {
@@ -23,6 +24,7 @@ const ACCOUNT = {
   email: "ada@example.com",
   email_verified: true,
   display_name: null,
+  default_organization_id: PERSONAL,
 };
 
 beforeEach(() => {

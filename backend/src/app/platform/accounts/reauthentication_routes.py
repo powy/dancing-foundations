@@ -7,6 +7,8 @@ password or an account that has none. It is the way back after `reauthentication
 account with no password uses `reauthentication_code_routes.py`, or its provider.
 
 Like sign-in, it reads, then verifies the password with no transaction open, then writes (rule 4).
+Between the read, which tells the account, and the password, the attempt is counted per client
+address and per account: over a limit it answers `429` and hashes nothing (ADR-0085).
 CSRF is checked before routing, like every request that changes state.
 """
 
@@ -15,6 +17,7 @@ from typing import Annotated
 
 from fastapi import Request, Response
 from foundation_auth.passwords import PasswordAccepted
+from foundation_auth.rate_limit import Limited, Operation
 from foundation_auth.reauthentication import (
     CurrentSession,
     SessionPassword,
@@ -29,11 +32,17 @@ from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.current_session import session_token_of
-from app.core.problem_codes import INCORRECT_PASSWORD, UNAUTHENTICATED
+from app.core.problem_codes import (
+    INCORRECT_PASSWORD,
+    SERVICE_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
+    UNAUTHENTICATED,
+)
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
+from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
 from app.platform.accounts.routes import password_hashing_of
 from app.platform.accounts.sign_in_routes import MAX_PASSWORD_LENGTH, NO_STORE
 
@@ -55,7 +64,9 @@ class ReauthenticationRequest(BaseModel):
     response_class=Response,
     responses={
         204: {"description": "The password is right: the session's proof of identity is recent."},
-        **problem_responses(UNAUTHENTICATED, INCORRECT_PASSWORD),
+        **problem_responses(
+            UNAUTHENTICATED, INCORRECT_PASSWORD, TOO_MANY_REQUESTS, SERVICE_UNAVAILABLE
+        ),
     },
 )
 async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Response:
@@ -69,17 +80,22 @@ async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Res
         )
     if found is None:
         return problem(UNAUTHENTICATED, headers=NO_STORE)
+    current: CurrentSession = found.current if isinstance(found, SessionPassword) else found
+
+    # Before any hash, in a block of its own that commits: a refused attempt is counted (ADR-0085).
+    decision = await count_attempt(request, Operation.REAUTHENTICATE, str(current.account_id))
+    if isinstance(decision, Response):
+        return decision
+    if isinstance(decision, Limited):
+        return too_many_requests(decision)
 
     # Between the blocks: the same hashing work whatever the account has.
     hashing = password_hashing_of(request)
     verified: PasswordAccepted | None = None
-    current: CurrentSession
     if isinstance(found, SessionPassword):
-        current = found.current
         check = await hashing.check(body.password, found.password_hash)
         verified = check if isinstance(check, PasswordAccepted) else None
     else:
-        current = found
         await hashing.check_unknown_account(body.password)
 
     occasion = Occasion(now=utc_now(), request_id=current_request_id.get())

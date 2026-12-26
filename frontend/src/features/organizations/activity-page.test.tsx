@@ -14,6 +14,7 @@ import { client } from "@/lib/api";
 import { server } from "../../../tests/server";
 import { ActivityPage } from "./activity-page";
 
+const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
 const ORGANIZATION = "0190d3a0-0000-7000-8000-0000000000aa";
 const ME = "0190d3a0-0000-7000-8000-000000000001";
 const OTHER = "0190d3a0-0000-7000-8000-000000000002";
@@ -52,7 +53,13 @@ function renderPage() {
   );
 }
 
-const ACCOUNT = { id: ME, email: "ada@example.com", email_verified: true, display_name: null };
+const ACCOUNT = {
+  id: ME,
+  email: "ada@example.com",
+  email_verified: true,
+  display_name: null,
+  default_organization_id: PERSONAL,
+};
 const signedIn = () => http.get("*/api/account", () => HttpResponse.json(ACCOUNT));
 
 const event = (id: string, action: string, actor: string, details: object = {}) => ({

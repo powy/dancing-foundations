@@ -16,6 +16,7 @@ import { InvitationPage } from "./invitation-page";
 import { MembersPage } from "./members-page";
 import { OrganizationSettingsPage } from "./organization-settings-page";
 
+const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
 const ORGANIZATION = "0190d3a0-0000-7000-8000-0000000000aa";
 const ADA = "0190d3a0-0000-7000-8000-000000000001";
 const BOB = "0190d3a0-0000-7000-8000-000000000002";
@@ -71,6 +72,7 @@ const signedIn = () =>
       email: "ada@example.com",
       email_verified: true,
       display_name: null,
+      default_organization_id: PERSONAL,
     }),
   );
 const signedOut = () => http.get("*/api/account", () => problem(401, { code: "unauthenticated" }));

@@ -5,6 +5,10 @@ job that sends it on the caller's session, so both commit or roll back with the 
 that asks for the email. A worker sends it after the commit; a rolled-back request sends nothing.
 Importing this module registers the sending task, so every process that imports it, the worker
 included, can run it.
+
+It also exports what the provider's delivery events do (`apply_delivery_event`, `HANDLED_DELIVERY_EVENTS`) and the
+mark of an undeliverable address they write (`undeliverable_mark`, which the profile page will
+read; `delete_marks_of_account`, which the account's deletion calls).
 """
 
 import re
@@ -18,18 +22,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
 from app.platform.email.backlog import OutboxBacklog, outbox_backlog
+from app.platform.email.deliverability import (
+    HANDLED_DELIVERY_EVENTS,
+    UndeliverableMark,
+    apply_delivery_event,
+    delete_marks_of_account,
+    undeliverable_mark,
+)
 from app.platform.email.models import QUEUED, EmailOutbox
 from app.platform.email.tasks import SEND_EMAIL, SendEmailArguments
 from app.platform.tasks.api import AlreadyQueued, Enqueued, enqueue
 
 __all__ = [
+    "HANDLED_DELIVERY_EVENTS",
     "EmailToSend",
     "Layout",
     "OutboxBacklog",
+    "UndeliverableMark",
+    "apply_delivery_event",
+    "delete_marks_of_account",
     "is_sendable_address",
     "layout_message",
     "outbox_backlog",
     "queue_email",
+    "undeliverable_mark",
 ]
 
 # One address, no space, no angle bracket, no line break: a header is never built from more.

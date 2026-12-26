@@ -15,6 +15,7 @@ import {
 import { emailLanguage } from "@/lib/i18n";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
+import { ProfileNameForm } from "./profile-name-form";
 
 // What asking for an email change came to; a refusal is a value, a failure is thrown (ADR-0091).
 type Asked = "sent" | "invalid_email" | "reauthentication_required" | "unavailable";
@@ -224,7 +225,16 @@ function ExportData() {
 
 function DeleteAccount() {
   const [password, setPassword] = useState("");
-  const deletion = useMutation({ mutationFn: askToDelete });
+  const queryClient = useQueryClient();
+  const deletion = useMutation({
+    mutationFn: askToDelete,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: (result) => {
+      if (result === "started") {
+        queryClient.clear();
+      }
+    },
+  });
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -351,7 +361,12 @@ function EmailChangeForm() {
 }
 
 function SignOutEverywhere() {
-  const out = useMutation({ mutationFn: signOutEverywhere });
+  const queryClient = useQueryClient();
+  const out = useMutation({
+    mutationFn: signOutEverywhere,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: () => queryClient.clear(),
+  });
   if (out.isSuccess) {
     return (
       <p role="status" className="mt-4">
@@ -384,6 +399,8 @@ export function ProfilePage() {
               ? m.profile_name_empty()
               : m.profile_name({ name: account.display_name })}
           </p>
+          <h2 className="mt-6 text-lg font-semibold">{m.profile_name_heading()}</h2>
+          <ProfileNameForm key={account.id} accountId={account.id} />
           <h2 className="mt-6 text-lg font-semibold">{m.profile_email_heading()}</h2>
           <EmailChangeForm />
           <h2 className="mt-6 text-lg font-semibold">{m.profile_sessions_heading()}</h2>

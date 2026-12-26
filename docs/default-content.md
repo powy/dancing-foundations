@@ -87,7 +87,7 @@ No account exists before its email address is verified (ADR-0070, point 4).
 
 **Protections common to all flows**
 
-- Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by an emailed code (ADR-0085).
+- Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by password or by an emailed code; per account and per new address on an email change request (ADR-0085).
 - All tokens (session, reset, verification) are random, stored hashed, single-use where applicable, and time-limited.
 - Security-relevant events (sign-in, failed sign-in, password change, email change, session revocation) are recorded in the authentication audit log (`auth_events`, ADR-0017), without secrets.
 - Web clients use the session cookie. Mobile apps and command-line tools will use the same sessions through a bearer token; issuing such tokens is not built in the foundation and is added by the first project that has such a client (ADR-0018).
@@ -150,7 +150,7 @@ Required as soon as personal data is collected, which an account system always d
 - Identity and contact of the data controller (and DPO if any).
 - Each purpose of processing with its legal basis (account management: contract; security logs: legitimate interest; optional newsletters: consent).
 - Data categories, recipients and processors (host ADR-0040, email provider ADR-0041, identity provider if a project plugs one in (ADR-0017)), and any transfer outside the EU with its safeguard.
-- Retention period per data category (inactive accounts deleted after 2 years and a warning, C08; security logs kept for a limited time).
+- Retention period per data category (inactive accounts deleted after 2 years and a warning, C08; security logs kept for a limited time; the raw delivery events of the email provider, which can hold an address, 30 days, ADR-0066).
 - Rights of the people concerned (access, rectification, erasure, portability, objection, restriction) and how to exercise them, plus the right to complain to the CNIL.
 
 Alongside the public policy, each project keeps an internal record of processing activities; a template is included in `docs/`.
@@ -224,7 +224,7 @@ Organizations, memberships and roles are defined in ADR-0044 and ADR-0045; how a
 4. Only a signed-in account whose email matches the invited address can accept; an account's email is always verified (C02). A forwarded or intercepted link grants nothing. An account signed in with another address is told which address the invitation is for. A person without an account signs up with that address, then accepts.
 5. An existing account is never added without accepting.
 6. Owners and admins can list, resend and revoke pending invitations. Sending is rate-limited (ADR-0085).
-7. An invitation is valid only while its sender still has the right to invite in that organization; this is checked when it is accepted (ADR-0047). A sender who is removed or demoted cannot leave a way in behind them. The cost is accepted: after an ordinary departure, the pending invitations of that person are sent again by someone else. Keeping them valid until revoked or expired was the alternative.
+7. An invitation is valid only while its sender still has the right to invite in that organization; this is checked when it is accepted (ADR-0047). A sender who is removed or demoted cannot leave a way in behind them. Nor can an account that is blocked or being deleted: the invitations it sent are revoked, none can be read or accepted while the account is not active, and unblocking brings none back. The cost is accepted: after an ordinary departure, the pending invitations of that person are sent again by someone else. Keeping them valid until revoked or expired was the alternative.
 
 *Optional per project, disabled by default:* a reusable invitation link (anyone with the link can join). It has an expiry date, can be disabled, and is capped at the member role.
 
