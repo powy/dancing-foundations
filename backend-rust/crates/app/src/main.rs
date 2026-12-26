@@ -1,8 +1,8 @@
 //! The program of the Rust backend (ADR-0171): one binary, one command per process.
 
-use std::io::Write;
 use std::process::ExitCode;
 
+use app_core::logs::{critical_line, write_to_stderr};
 use clap::Parser;
 
 use commands::{Arguments, Command, with_command_names};
@@ -23,8 +23,8 @@ async fn main() -> ExitCode {
     match ended {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            // Nowhere is left to report that standard error is closed.
-            let _ = writeln!(std::io::stderr(), "{failure}");
+            // Not an event: the process may end before its logs are started.
+            write_to_stderr(&critical_line(&failure.to_string(), None));
             ExitCode::FAILURE
         }
     }
