@@ -20,7 +20,9 @@ from foundation_auth.second_factor import (
     check_totp_code,
     decrypt_totp_secret,
     encrypt_totp_secret,
+    hash_enrollment_code,
     hash_recovery_code,
+    issue_enrollment_code,
     issue_recovery_codes,
     issue_totp_secret,
     use_recovery_code,
@@ -183,6 +185,19 @@ def test_ten_different_recovery_codes_are_issued_in_the_form_people_read() -> No
         assert re.fullmatch(r"[A-Z2-7]{4}(-[A-Z2-7]{4}){5}", code.value)
         assert hash_recovery_code(code.value) == code.code_hash
         assert code.value not in repr(code)
+
+
+@pytest.mark.req("CASE-OPS-005")
+def test_an_enrollment_code_has_the_form_and_the_hash_of_a_recovery_code() -> None:
+    codes = [issue_enrollment_code() for _ in range(20)]
+
+    assert len({code.value for code in codes}) == 20
+    for code in codes:
+        assert re.fullmatch(r"[A-Z2-7]{4}(-[A-Z2-7]{4}){5}", code.value)
+        assert hash_enrollment_code(code.value.lower()) == code.code_hash
+        assert hash_enrollment_code(code.value) == hash_recovery_code(code.value)
+        assert code.value not in repr(code)
+    assert hash_enrollment_code("not a code") is None
 
 
 @pytest.mark.req("CASE-OPS-003")

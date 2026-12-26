@@ -15,6 +15,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
@@ -40,6 +41,18 @@ def _finding(name: str, ok: bool, problem: str, *, severity: Status = "failed") 
     return Finding(name, "ok", "as expected") if ok else Finding(name, severity, problem)
 
 
+def _is_a_backoffice_address(backoffice_url: str | None, public_url: str | None) -> bool:
+    """Unset, or an https address on another host name than the public one (ADR-0114, rule 2).
+
+    The public address serves an `/invite` page too, which would receive an operator's token.
+    """
+    if backoffice_url is None:
+        return True
+    host = urlsplit(backoffice_url).hostname
+    is_public = public_url is not None and host == urlsplit(public_url).hostname
+    return backoffice_url.startswith("https://") and not is_public
+
+
 def configuration_findings(settings: Settings) -> tuple[Finding, ...]:
     """Every check of a production deployment, as plain findings; a pure function of the settings.
 
@@ -62,6 +75,12 @@ def configuration_findings(settings: Settings) -> tuple[Finding, ...]:
             "APP_PUBLIC_URL",
             public_url is not None and public_url.startswith("https://"),
             "not set, or not an https address",
+            severity=severity,
+        ),
+        _finding(
+            "APP_BACKOFFICE_URL",
+            _is_a_backoffice_address(settings.backoffice_url, public_url),
+            "not an https address, or on the public host name: the backoffice has its own",
             severity=severity,
         ),
         _finding(

@@ -19,7 +19,7 @@ import pytest
 EXECUTABLE = re.compile(
     r"^Every image exposes one executable name for its commands: \*\*`(\w+)`\*\*", re.M
 )
-ROW = re.compile(r"^\| `(\w+)` \| `([^`]+)` \|", re.M)
+ROW = re.compile(r"^\| `(\w+(?: \w+)?)` \| `([^`]+)` \|", re.M)
 
 
 @pytest.fixture
@@ -65,7 +65,7 @@ def test_the_process_commands_are_serve_and_worker_and_run_their_modules(
 
 
 @pytest.mark.req("CTR-R21")
-def test_the_required_commands_so_far_are_migrate_the_benchmark_seed_the_checks_and_the_report_and_migrate_runs(
+def test_the_required_commands_so_far_are_the_ones_listed_and_migrate_runs(
     commands_text: str,
 ) -> None:
     required = commands_in(commands_text, "Required commands")
@@ -77,6 +77,7 @@ def test_the_required_commands_so_far_are_migrate_the_benchmark_seed_the_checks_
         "storage_check",
         "check_configuration",
         "diagnostics",
+        "operators create",
     }
     assert required["migrate"] == ["-m", "alembic", "upgrade", "heads"]
     completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
@@ -98,7 +99,7 @@ def test_every_row_of_the_tables_says_what_exit_codes_it_has(commands_text: str)
         if line.startswith("| `")
     ]
 
-    assert len(rows) == 8
+    assert len(rows) == 9
     assert all("`0`" in row for row in rows)
 
 
@@ -171,6 +172,24 @@ def test_the_configuration_check_prints_the_json_shape_of_the_file_and_fails_a_b
     assert document["environment"] == "production"
     assert {"name", "status", "detail"} == set(document["checks"][0])
     assert {check["status"] for check in document["checks"]} <= {"ok", "warning", "failed"}
+
+
+@pytest.mark.req("CTR-R21")
+def test_the_creation_of_an_operator_starts_the_command_line_and_refuses_a_missing_argument(
+    commands_text: str,
+) -> None:
+    arguments = commands_in(commands_text, "Required commands")["operators create"]
+    completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
+        [sys.executable, *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+    assert completed.returncode == 2
+    assert "python -m app.operations operators create" in completed.stderr
+    assert "--email" in completed.stderr
 
 
 @pytest.mark.req("CTR-R21")

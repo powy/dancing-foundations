@@ -190,3 +190,27 @@ msgstr ""
 #. Inactivity warning, last paragraph.
 msgid "If you no longer need your account, you do not have to do anything."
 msgstr ""
+
+#. Operator invitation, subject.
+msgid "You are invited to the backoffice of %(application)s"
+msgstr ""
+
+#. Operator invitation, before the link.
+msgid "You were invited to be an operator of %(application)s. Open this link to choose your password and set up your second factor:"
+msgstr ""
+
+#. Operator invitation, second paragraph after the link.
+msgid "The page also asks for an enrollment code. The person who invited you gives it to you another way: it is never sent by email."
+msgstr ""
+
+#. Operator invitation, third paragraph after the link.
+msgid "Your access to the backoffice is recorded."
+msgstr ""
+
+#. Operator invitation, last paragraph.
+msgid "If you did not expect this invitation, ignore this email."
+msgstr ""
+
+#. Last line of the operator invitation.
+msgid "You received this email because someone invited this address to the backoffice of %(application)s."
+msgstr ""

@@ -133,6 +133,45 @@ ALTER TABLE ONLY public.oidc_exchanges
 ALTER TABLE ONLY public.oidc_exchanges
     ADD CONSTRAINT pk_oidc_exchanges PRIMARY KEY (state_hash);
 
+ALTER TABLE ONLY public.operator_credentials
+    ADD CONSTRAINT fk_operator_credentials_operator_id_operators FOREIGN KEY (operator_id) REFERENCES public.operators(id);
+
+ALTER TABLE ONLY public.operator_credentials
+    ADD CONSTRAINT pk_operator_credentials PRIMARY KEY (operator_id);
+
+ALTER TABLE ONLY public.operator_factors
+    ADD CONSTRAINT fk_operator_factors_operator_id_operators FOREIGN KEY (operator_id) REFERENCES public.operators(id);
+
+ALTER TABLE ONLY public.operator_factors
+    ADD CONSTRAINT pk_operator_factors PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.operator_invitations
+    ADD CONSTRAINT fk_operator_invitations_operator_id_operators FOREIGN KEY (operator_id) REFERENCES public.operators(id);
+
+ALTER TABLE ONLY public.operator_invitations
+    ADD CONSTRAINT pk_operator_invitations PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.operator_invitations
+    ADD CONSTRAINT uq_operator_invitations_token_hash UNIQUE (token_hash);
+
+ALTER TABLE ONLY public.operator_sessions
+    ADD CONSTRAINT fk_operator_sessions_operator_id_operators FOREIGN KEY (operator_id) REFERENCES public.operators(id);
+
+ALTER TABLE ONLY public.operator_sessions
+    ADD CONSTRAINT pk_operator_sessions PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.operator_sessions
+    ADD CONSTRAINT uq_operator_sessions_token_hash UNIQUE (token_hash);
+
+ALTER TABLE ONLY public.operators
+    ADD CONSTRAINT fk_operators_invited_by_operators FOREIGN KEY (invited_by) REFERENCES public.operators(id);
+
+ALTER TABLE ONLY public.operators
+    ADD CONSTRAINT pk_operators PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.operators
+    ADD CONSTRAINT uq_operators_email UNIQUE (email);
+
 ALTER TABLE ONLY public.organizations
     ADD CONSTRAINT fk_organizations_personal_account_id_accounts FOREIGN KEY (personal_account_id) REFERENCES public.accounts(id);
 
@@ -355,6 +394,10 @@ CREATE INDEX ix_memberships_account_id ON public.memberships USING btree (accoun
 CREATE INDEX ix_oidc_exchanges_expires_at ON public.oidc_exchanges USING btree (expires_at);
 
 CREATE INDEX ix_oidc_exchanges_session_id ON public.oidc_exchanges USING btree (session_id);
+
+CREATE INDEX ix_operator_factors_operator_id ON public.operator_factors USING btree (operator_id);
+
+CREATE INDEX ix_operator_sessions_operator_id ON public.operator_sessions USING btree (operator_id);
 
 CREATE INDEX ix_rate_limit_counters_window_end ON public.rate_limit_counters USING btree (window_end);
 
@@ -590,6 +633,77 @@ CREATE TABLE public.oidc_exchanges (
     CONSTRAINT ck_oidc_exchanges_state_hash_is_32_bytes CHECK ((octet_length(state_hash) = 32))
 );
 
+CREATE TABLE public.operator_credentials (
+    operator_id uuid NOT NULL,
+    password_hash text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_operator_credentials_hash_is_argon2id CHECK ((password_hash ~~ '$argon2id$%'::text))
+);
+
+CREATE TABLE public.operator_factors (
+    id uuid NOT NULL,
+    operator_id uuid NOT NULL,
+    type text NOT NULL,
+    encrypted_secret bytea,
+    key_id text,
+    last_accepted_step bigint,
+    recovery_code_hashes bytea[],
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_operator_factors_data_follows_type CHECK ((((type = 'totp'::text) AND (encrypted_secret IS NOT NULL) AND (key_id IS NOT NULL) AND (recovery_code_hashes IS NULL)) OR ((type = 'recovery_codes'::text) AND (encrypted_secret IS NULL) AND (key_id IS NULL) AND (last_accepted_step IS NULL) AND (recovery_code_hashes IS NOT NULL)))),
+    CONSTRAINT ck_operator_factors_encrypted_secret_is_48_bytes CHECK ((length(encrypted_secret) = 48)),
+    CONSTRAINT ck_operator_factors_key_id_is_16_hex_digits CHECK ((key_id ~ '^[0-9a-f]{16}$'::text)),
+    CONSTRAINT ck_operator_factors_ten_recovery_codes CHECK ((cardinality(recovery_code_hashes) <= 10))
+);
+
+CREATE TABLE public.operator_invitations (
+    id uuid NOT NULL,
+    operator_id uuid NOT NULL,
+    token_hash bytea NOT NULL,
+    enrollment_code_hash bytea NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    accepted_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    CONSTRAINT ck_operator_invitations_accepted_or_revoked_not_both CHECK (((accepted_at IS NULL) OR (revoked_at IS NULL))),
+    CONSTRAINT ck_operator_invitations_enrollment_code_hash_is_a_sha256 CHECK ((length(enrollment_code_hash) = 32)),
+    CONSTRAINT ck_operator_invitations_token_hash_is_a_sha256 CHECK ((length(token_hash) = 32))
+);
+
+CREATE TABLE public.operator_sessions (
+    id uuid NOT NULL,
+    operator_id uuid NOT NULL,
+    token_hash bytea NOT NULL,
+    second_factor text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    second_factor_proved_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_operator_sessions_expires_after_creation CHECK ((expires_at > created_at)),
+    CONSTRAINT ck_operator_sessions_second_factor_is_known CHECK ((second_factor = ANY (ARRAY['totp'::text, 'recovery_code'::text]))),
+    CONSTRAINT ck_operator_sessions_token_hash_is_a_sha256 CHECK ((length(token_hash) = 32))
+);
+
+CREATE TABLE public.operators (
+    id uuid NOT NULL,
+    email text NOT NULL,
+    display_name text NOT NULL,
+    role text NOT NULL,
+    status text NOT NULL,
+    language text NOT NULL,
+    invited_by uuid,
+    version bigint DEFAULT '1'::bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    suspended_at timestamp with time zone,
+    last_sign_in_at timestamp with time zone,
+    CONSTRAINT ck_operators_display_name_not_empty CHECK ((display_name <> ''::text)),
+    CONSTRAINT ck_operators_email_is_normalized CHECK (((email = lower(btrim(email))) AND (POSITION(('@'::text) IN (email)) > 1) AND (octet_length(email) <= 254))),
+    CONSTRAINT ck_operators_role_is_known CHECK ((role = ANY (ARRAY['support'::text, 'operations'::text, 'lead'::text]))),
+    CONSTRAINT ck_operators_status_is_known CHECK ((status = ANY (ARRAY['invited'::text, 'active'::text, 'suspended'::text]))),
+    CONSTRAINT ck_operators_suspended_has_its_instant CHECK (((status = 'suspended'::text) = (suspended_at IS NOT NULL))),
+    CONSTRAINT ck_operators_version_positive CHECK ((version >= 1))
+);
+
 CREATE TABLE public.organizations (
     id uuid NOT NULL,
     is_personal boolean NOT NULL,
@@ -678,11 +792,19 @@ CREATE TRIGGER files_keep_published_description BEFORE UPDATE ON public.files FO
 
 CREATE UNIQUE INDEX uq_invitations_one_open_per_address ON public.invitations USING btree (organization_id, email) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
 
+CREATE UNIQUE INDEX uq_operator_factors_one_recovery_set ON public.operator_factors USING btree (operator_id) WHERE (type = 'recovery_codes'::text);
+
+CREATE UNIQUE INDEX uq_operator_invitations_one_open_per_operator ON public.operator_invitations USING btree (operator_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
+
 GRANT SELECT ON TABLE public.project_identity TO app_user;
+
+GRANT SELECT,DELETE ON TABLE public.operator_sessions TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.audit_events TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
+
+GRANT SELECT,INSERT ON TABLE public.operators TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.files TO app_user;
 
@@ -695,6 +817,8 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.item_attachments TO app_user;
 GRANT SELECT,INSERT,DELETE ON TABLE public.items TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.operator_invitations TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.organizations TO app_user;
 

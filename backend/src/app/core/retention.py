@@ -40,6 +40,10 @@ EXPIRED_CREDENTIAL_RETENTION_DAYS = 7
 # How long an invitation that expired, was accepted or was revoked is kept (C11); its history stays
 # in the audit log.
 INVITATION_RETENTION_DAYS = 30
+# How long an operator's invitation is kept once it ended, and an operator's session once it
+# expired (ADR-0116, rule 1): a session goes with the first daily purge a day after its expiry.
+OPERATOR_INVITATION_RETENTION_DAYS = 7
+OPERATOR_SESSION_RETENTION_DAYS = 1
 # An account with no sign-in and no use for this long is warned, then deleted `INACTIVITY_WARNING_DELAY`
 # later if it still shows none (C08, ADR-0079). Two years is the CNIL's recommendation for customer
 # accounts, not a legal limit; a project that wants another delay changes it here.
@@ -280,6 +284,41 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "whatever the purge does"
         ),
         origin="ADR-0017, ADR-0079",
+    ),
+    "operators": Permanent(
+        lifecycle=(
+            "Kept while the operator has access; a suspended operator's row is kept 12 months from "
+            "`suspended_at`, since the audit log refers to it, then anonymized (nothing suspends "
+            "an operator yet: the anonymization is built with the suspension). An invited operator "
+            "who never accepts keeps the row too: nothing removes it yet (BKO-Q23)"
+        ),
+        origin="ADR-0116, ADR-0079",
+    ),
+    "operator_credentials": Permanent(
+        lifecycle="Kept while the operator has access; deleted when the access is reset",
+        origin="ADR-0116",
+    ),
+    "operator_factors": Permanent(
+        lifecycle="Kept until the operator removes the factor or the access is reset",
+        origin="ADR-0116",
+    ),
+    "operator_sessions": Delay(
+        days=OPERATOR_SESSION_RETENTION_DAYS,
+        starts_at="Absolute expiry, 12 hours at most after the sign-in",
+        purge_condition=(
+            "The session is past its absolute expiry; one that ends before is deleted at once "
+            "(`platform.tasks.purge_operator_sessions`)"
+        ),
+        origin="ADR-0116, ADR-0079",
+    ),
+    "operator_invitations": Delay(
+        days=OPERATOR_INVITATION_RETENTION_DAYS,
+        starts_at="Expiry, acceptance or revocation, whichever comes first",
+        purge_condition=(
+            "The invitation is expired, accepted or revoked; an open one that has not expired is "
+            "never purged (`platform.tasks.purge_operator_invitations`)"
+        ),
+        origin="ADR-0116, ADR-0079",
     ),
     "procrastinate_jobs": Delay(
         days=FINISHED_JOBS_RETENTION_DAYS,
