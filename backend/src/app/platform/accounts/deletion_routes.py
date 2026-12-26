@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.current_session import no_session_headers
 from app.core.form_errors import invalid_field, refuse_fields
 from app.core.identifiers import new_identifier
 from app.core.problem_codes import (
@@ -108,7 +109,7 @@ async def account_delete(
                 raise RollBack
             case DeletionNotActive():
                 # Another request blocked it first: this session was already gone.
-                refused = problem(UNAUTHENTICATED, headers=NO_STORE)
+                refused = problem(UNAUTHENTICATED, headers=no_session_headers(settings))
                 raise RollBack
             case DeletionBegun():
                 await record_event(

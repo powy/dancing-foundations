@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
 from app.core.contract_route import api_router
+from app.core.current_session import no_session_headers
 from app.core.problem_codes import UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import ProblemError
@@ -78,7 +79,7 @@ async def get_account(
         default_organization_id = await read_default_organization_id(session, current.account_id)
     # No organization: the account is being deleted, and its sessions have ended.
     if view is None or default_organization_id is None:
-        raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
+        raise ProblemError(UNAUTHENTICATED, headers=no_session_headers(request.app.state.settings))
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return AccountResponse(
         id=current.account_id,
@@ -105,7 +106,7 @@ async def list_sign_in_methods(
     async with unit_of_work(engine_of(request)) as session:
         view = await read_account_view(session, current.account_id)
     if view is None:
-        raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
+        raise ProblemError(UNAUTHENTICATED, headers=no_session_headers(request.app.state.settings))
     response.headers["Cache-Control"] = NO_STORE["Cache-Control"]
     return SignInMethodsResponse(
         methods=tuple(

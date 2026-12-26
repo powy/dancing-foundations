@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.clock import format_instant, utc_now
 from app.core.contract_route import api_router
+from app.core.current_session import no_session_headers
 from app.core.identifiers import new_identifier
 from app.core.problem_codes import (
     CONFLICT,
@@ -132,7 +133,9 @@ async def account_export_request(
     async with unit_of_work(engine_of(request)) as session:
         personal = await read_personal_organization_id(session, current.account_id)
         if personal is None:
-            raise ProblemError(UNAUTHENTICATED, headers=NO_STORE)
+            raise ProblemError(
+                UNAUTHENTICATED, headers=no_session_headers(request.app.state.settings)
+            )
         # An export being generated is never doubled: the task's queueing key says so atomically.
         queued = await enqueue(
             session,

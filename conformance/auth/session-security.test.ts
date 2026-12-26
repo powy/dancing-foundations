@@ -20,6 +20,7 @@ import {
   signInAgain,
   signUpAccount,
   tokenInMail,
+  tokenOf,
   waitForMail,
   withSession,
 } from "../src/account.js";
@@ -38,8 +39,6 @@ const SESSION_IDLE_SECONDS = 30;
 // `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX` of `conformance.env`, and the default window.
 const REAUTHENTICATIONS_PER_ACCOUNT = 3;
 const REAUTHENTICATION_WINDOW_SECONDS = 900;
-
-const tokenOf = (cookie: string): string => cookie.slice(cookie.indexOf("=") + 1);
 
 async function readAccount(cookie: string | undefined) {
   return accountGet({ headers: cookie === undefined ? {} : { Cookie: cookie } });
