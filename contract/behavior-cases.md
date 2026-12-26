@@ -379,6 +379,12 @@ The route `POST /api/webhooks/{provider}` receives a provider's events (ADR-0066
 - `CONF-HOOKS-007`: A body over 256 KiB is answered `413` with the code `payload_too_large` before its signature is checked. Source: ADR-0066 rule 3.
 - `CASE-HOOKS-008`: A permanent bounce, a complaint or a suppression marks the address of the account that uses it undeliverable, with the reason and the event's own instant; a temporary bounce and the other event types mark nothing; an older event never overwrites a newer mark of the same address; the mark counts only while the account's address is still the one it names; and the account's deletion deletes it. Source: ADR-0041, ADR-0066 rule 5. Not black-box: the mark has no route yet, so only the database shows it.
 
+## Operators
+
+- `CASE-OPS-001`: An authenticator code is accepted only when it is the six-digit code of the current 30-second step, of the one before or of the one after, and only for a step later than the last one accepted, so a code works once; a code outside that window, used, wrong or malformed gets one and the same refusal. Source: `stored-formats.md`, ADR-0116, BKO-R3. Not black-box: the instant and the last accepted step are the server's.
+- `CASE-OPS-002`: An authenticator secret is stored encrypted, with the identifier of its key beside it; it is read only with that key, for the factor it was encrypted for and unchanged, and anything else is an error, not a wrong code. Source: `stored-formats.md`, ADR-0116. Not black-box: the stored value is in the database, which the suite never reads (CTR-D15).
+- `CASE-OPS-003`: Ten recovery codes are made at once and only their hashes are stored; a code typed in lowercase, or without its hyphens, is the same code; a code is accepted once, the others staying usable; a used, unknown or malformed code gets one and the same refusal. Source: `stored-formats.md`, ADR-0116, BKO-R3. Not black-box: the stored hashes are in the database, which the suite never reads (CTR-D15).
+
 ## Values private to a backend
 
 These values exist, but their content is not part of the contract: a client never reads, builds or compares them for anything but equality, and two backends may write them differently. Only the behavior around them is contract, in the lines of the other sections.

@@ -15,6 +15,9 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Account settings | An account's preferences, such as language and time zone (ADR-0016, C04) | `account_settings` | "Preferences", "options" |
 | Re-authentication | Proof of a recent sign-in, required before a sensitive action (ADR-0070). The web code calls what a form asks for a "proof of identity" | `IdentityProof`, `useIdentityProof` (web) | "Sudo mode", "step-up" |
 | Re-authentication code | The 8 digits sent to the account email of an account with no password, typed back to re-authenticate (ADR-0070). The email calls it a "confirmation code" | `reauthentication_code` | "Token", "link": those are opened, not typed; "one-time password", "OTP" |
+| Second factor | What an operator proves besides the password at each sign-in: an authenticator code or a recovery code (ADR-0116) | `foundation_auth.second_factor` | "2FA", "MFA", "OTP" |
+| Authenticator code | The six-digit code an authenticator application shows, which changes every 30 seconds (TOTP, ADR-0116) | `check_totp_code` | "Token", "PIN" |
+| Recovery code | One of ten single-use codes, shown once, that stand in for the authenticator (ADR-0116) | `use_recovery_code` | "Backup code"; not the enrollment code of an invitation |
 
 ## Organizations
 
