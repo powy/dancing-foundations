@@ -109,13 +109,19 @@ async def account_is_being_deleted(session: AsyncSession, account_id: uuid.UUID)
 
 
 async def account_deletion_is_unfinished(session: AsyncSession, account_id: uuid.UUID) -> bool:
-    """Whether the account is blocked for its deletion and the deletion has not finished."""
+    """Whether the account is blocked for its deletion and the deletion has not finished.
+
+    The account's row stays locked until the caller's transaction ends, so what the caller then
+    writes about an unfinished deletion waits for its end, and for another caller doing the same.
+    """
     unfinished = await session.scalar(
-        select(accounts.c.id).where(
+        select(accounts.c.id)
+        .where(
             accounts.c.id == account_id,
             accounts.c.status == BEING_DELETED,
             accounts.c.deleted_at.is_(None),
         )
+        .with_for_update()
     )
     return unfinished is not None
 

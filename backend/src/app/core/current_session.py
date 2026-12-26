@@ -18,7 +18,9 @@ from foundation_auth.sessions import (
     BearerAndCookie,
     BearerCredentials,
     CookieSession,
+    SessionCookieSettings,
     Transport,
+    cookie_token,
     is_recent,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +33,12 @@ from app.core.session_guard import credentials_of
 from app.core.unit_of_work import engine_of, unit_of_work
 
 NO_STORE = {"Cache-Control": "no-store"}
+
+
+def token_in(request: Request, cookie: SessionCookieSettings) -> str | None:
+    """The token a request carries in `cookie`, with a cookie split in several headers made one."""
+    header = "; ".join(request.headers.getlist("cookie")) or None
+    return cookie_token(header, cookie)
 
 
 @dataclass(frozen=True)

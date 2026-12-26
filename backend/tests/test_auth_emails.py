@@ -3,7 +3,9 @@
 import datetime as dt
 from pathlib import Path
 
+import pytest
 from foundation_auth.password_reset import PasswordChangedEmail, PasswordResetLinkEmail
+from foundation_auth.reauthentication_code import ReauthenticationCodeEmail
 from foundation_auth.sign_up import AccountExistsEmail, SignUpLinkEmail
 
 from app.core.email_catalogs import CATALOG_DIRECTORY, load_catalog, parse_catalog
@@ -111,3 +113,20 @@ def test_the_notice_that_a_password_changed_is_translated_and_holds_no_token() -
     assert message.subject == "Votre mot de passe pour Dancing a changé"
     assert "https://app.example.org/sign-in" in message.text
     assert "token" not in message.text
+
+
+@pytest.mark.req("CASE-AUTH-053")
+def test_the_code_email_holds_its_code_in_the_text_only_and_a_link_with_no_token() -> None:
+    email = ReauthenticationCodeEmail(recipient="ada@example.org", language="en", code="00123456")
+
+    message = render(email, EmailContext("https://app.example.org", "Dancing", 600))
+
+    assert message.recipient == "ada@example.org"
+    assert message.subject == "Your confirmation code for Dancing"
+    assert "to confirm that it is you: 00123456" in message.text
+    assert "expires in 10 minutes" in message.text
+    assert "https://app.example.org/sign-in\n" in message.text
+    assert "token" not in message.text
+    # Neither the code nor the address reaches a log through the email's representation.
+    assert "00123456" not in repr(email)
+    assert "ada@example.org" not in repr(email)

@@ -41,6 +41,11 @@
       },
       "AccountResponse": {
         "properties": {
+          "default_organization_id": {
+            "format": "uuid",
+            "title": "Default Organization Id",
+            "type": "string"
+          },
           "display_name": {
             "anyOf": [
               {
@@ -70,7 +75,8 @@
           "id",
           "email",
           "email_verified",
-          "display_name"
+          "display_name",
+          "default_organization_id"
         ],
         "title": "AccountResponse",
         "type": "object"
@@ -808,6 +814,61 @@
           "request_id"
         ],
         "title": "IdempotencyKeyReusedProblem",
+        "type": "object"
+      },
+      "IncorrectCodeProblem": {
+        "properties": {
+          "code": {
+            "const": "incorrect_code",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 403,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/incorrect-code",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "IncorrectCodeProblem",
         "type": "object"
       },
       "IncorrectPasswordProblem": {
@@ -1772,6 +1833,61 @@
         "title": "OrganizationResponse",
         "type": "object"
       },
+      "PasswordRequiredProblem": {
+        "properties": {
+          "code": {
+            "const": "password_required",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 403,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/password-required",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "PasswordRequiredProblem",
+        "type": "object"
+      },
       "PasswordResetCompleteRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1998,6 +2114,53 @@
         "title": "PreconditionRequiredProblem",
         "type": "object"
       },
+      "ProfileChange": {
+        "additionalProperties": false,
+        "description": "A request to change the profile: only the fields it names; `null` clears one (ADR-0062).\n\nThe field is nullable and has no default, so the published schema promises no value for a\nname that is left out: `model_fields_set` tells a name left out from a name cleared.",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "title": "ProfileChange",
+        "type": "object"
+      },
+      "ProfileResponse": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "display_name",
+          "version"
+        ],
+        "title": "ProfileResponse",
+        "type": "object"
+      },
       "ProviderSignUpCompleteRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2058,6 +2221,41 @@
           "status"
         ],
         "title": "Readiness",
+        "type": "object"
+      },
+      "ReauthenticationCodeCompleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{8}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ReauthenticationCodeCompleteRequest",
+        "type": "object"
+      },
+      "ReauthenticationCodeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "title": "ReauthenticationCodeRequest",
         "type": "object"
       },
       "ReauthenticationRequest": {
@@ -2337,6 +2535,61 @@
           "email"
         ],
         "title": "SignedInAccount",
+        "type": "object"
+      },
+      "StorageQuotaReachedProblem": {
+        "properties": {
+          "code": {
+            "const": "storage_quota_reached",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/storage-quota-reached",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "StorageQuotaReachedProblem",
         "type": "object"
       },
       "TooManyRequestsProblem": {
@@ -2631,6 +2884,18 @@
         ],
         "title": "ValidationFailedProblem",
         "type": "object"
+      },
+      "WebhookReceipt": {
+        "description": "The answer to a delivery: it was received, whether or not it changed anything.",
+        "properties": {
+          "received": {
+            "default": true,
+            "title": "Received",
+            "type": "boolean"
+          }
+        },
+        "title": "WebhookReceipt",
+        "type": "object"
       }
     }
   },
@@ -2918,6 +3183,148 @@
         "summary": "Account Export Download"
       }
     },
+    "/api/account/profile": {
+      "get": {
+        "operationId": "account_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "The profile and its version.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The version of the profile, a quoted tag; sent back in `If-Match`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Get Profile"
+      },
+      "patch": {
+        "operationId": "account_profile_update",
+        "parameters": [
+          {
+            "description": "The version read with the profile; required.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The version read with the profile; required.",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "The profile after the change.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The version of the profile, a quoted tag; sent back in `If-Match`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionFailedProblem"
+                }
+              }
+            },
+            "description": "Precondition failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreconditionRequiredProblem"
+                }
+              }
+            },
+            "description": "Precondition required"
+          }
+        },
+        "summary": "Update Profile"
+      }
+    },
     "/api/account/settings": {
       "get": {
         "operationId": "account_settings_get",
@@ -3142,6 +3549,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
           },
           "503": {
             "content": {
@@ -3639,9 +4056,186 @@
               }
             },
             "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
           }
         },
         "summary": "Reauthenticate"
+      }
+    },
+    "/api/auth/reauthenticate/code": {
+      "post": {
+        "operationId": "auth_reauthenticate_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "A code is on its way to the account's address."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordRequiredProblem"
+                }
+              }
+            },
+            "description": "Password required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Ask For Code"
+      }
+    },
+    "/api/auth/reauthenticate/code/complete": {
+      "post": {
+        "operationId": "auth_reauthenticate_code_complete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationCodeCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The code is right: the session's proof of identity is recent."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "incorrect_code": "#/components/schemas/IncorrectCodeProblem",
+                      "password_required": "#/components/schemas/PasswordRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IncorrectCodeProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PasswordRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Auth Reauthenticate Code Complete"
+                }
+              }
+            },
+            "description": "Incorrect code, Password required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Complete"
       }
     },
     "/api/auth/sign-in": {
@@ -4718,6 +5312,31 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "storage_quota_reached": "#/components/schemas/StorageQuotaReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageQuotaReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Files Start Upload"
+                }
+              }
+            },
+            "description": "Conflict, Storage quota reached"
+          },
           "413": {
             "content": {
               "application/problem+json": {
@@ -4928,11 +5547,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "storage_quota_reached": "#/components/schemas/StorageQuotaReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageQuotaReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Files Complete Upload"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Storage quota reached"
           },
           "413": {
             "content": {
@@ -5164,11 +5798,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "storage_quota_reached": "#/components/schemas/StorageQuotaReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageQuotaReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Files Upload Content"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Storage quota reached"
           },
           "413": {
             "content": {
@@ -7185,6 +7834,85 @@
           }
         },
         "summary": "Organization Member Update"
+      }
+    },
+    "/api/webhooks/{provider}": {
+      "post": {
+        "operationId": "webhooks_receive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "title": "Provider",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookReceipt"
+                }
+              }
+            },
+            "description": "The delivery was received."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayloadTooLargeProblem"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Webhooks Receive"
       }
     },
     "/healthz": {

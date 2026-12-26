@@ -36,10 +36,11 @@ async def unit_of_work(
     `RollBack` ends the block with a rollback and no error: an outcome the caller returned on
     purpose (a refusal that must leave nothing behind), not a failure.
 
-    A `guard` runs first, in the new transaction, before the caller's work: the check a block that
-    works for an organization makes again, under a lock, so what it allowed still holds when the
-    block commits (ADR-0054). It refuses by raising, which rolls the block back and starts none of
-    the caller's work. `core` knows no organization: `platform/organizations/` builds the guard.
+    A `guard` runs first, in the new transaction, before the caller's work: the check a block makes
+    again, under a lock when it writes, so what it allowed still holds when the block commits
+    (ADR-0009). It refuses by raising, which rolls the block back and starts none of the caller's
+    work. `core` knows no rule: the module that knows it builds the guard, as
+    `platform/organizations/` does for a membership and `platform/operators/` for a session.
     """
     async with create_session_factory(engine)() as session:
         try:

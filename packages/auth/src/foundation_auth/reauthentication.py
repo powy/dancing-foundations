@@ -1,7 +1,7 @@
-"""Recent re-authentication before a sensitive change (ADR-0070, point 1), by password.
+"""Recent re-authentication before a sensitive change (ADR-0070, point 1): its proof, and the password.
 
 A session records the instant of its last proof of identity in `sessions.reauthenticated_at`: a
-sign-in sets it, and so does a correct password given again. A sensitive change is allowed only
+sign-in sets it, and so does a re-authentication. A sensitive change is allowed only
 while that instant is less than the configured age old (`sessions.is_recent`).
 
 The services receive the session of the caller's transaction and never commit (ADR-0072). Like
@@ -10,12 +10,13 @@ sign-in, re-authentication takes two units of work with the hash between them (A
 then `record_reauthentication` or `record_reauthentication_failed` writes. No password hashing
 runs here.
 
-Only the password method exists: an account with no password has no way to re-authenticate yet,
-and the provider and email-code methods of ADR-0070 are not built.
+An account with no password signs in again at its provider (`oidc_store.py`) or gives a code sent to
+its address (`reauthentication_code.py`).
 """
 
 import datetime as dt
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -119,6 +120,19 @@ class SessionPassword:
     password_hash: str = field(repr=False)
 
 
+async def find_password_hash(session: AsyncSession, account_id: uuid.UUID) -> str | None:
+    """The stored hash of the account's password, or `None` when it has no password."""
+    password_hash: str | None = await session.scalar(
+        select(credentials.c.password_hash)
+        .join(sign_in_methods, sign_in_methods.c.id == credentials.c.sign_in_method_id)
+        .where(
+            sign_in_methods.c.account_id == account_id,
+            sign_in_methods.c.issuer == LOCAL_ISSUER,
+        )
+    )
+    return password_hash
+
+
 async def find_session_with_password(
     session: AsyncSession,
     token_value: str | None,
@@ -135,14 +149,7 @@ async def find_session_with_password(
     current = await find_current_session(session, token_value, now, lifetimes, transport=transport)
     if current is None:
         return None
-    password_hash = await session.scalar(
-        select(credentials.c.password_hash)
-        .join(sign_in_methods, sign_in_methods.c.id == credentials.c.sign_in_method_id)
-        .where(
-            sign_in_methods.c.account_id == current.account_id,
-            sign_in_methods.c.issuer == LOCAL_ISSUER,
-        )
-    )
+    password_hash = await find_password_hash(session, current.account_id)
     if password_hash is None:
         return current
     return SessionPassword(current=current, password_hash=password_hash)
@@ -150,21 +157,25 @@ async def find_session_with_password(
 
 @dataclass(frozen=True)
 class Reauthenticated:
-    """The password was right: the session now records `at` as its last proof of identity."""
+    """The proof was right: the session now records `at` as its last proof of identity."""
 
     at: dt.datetime
 
 
 @dataclass(frozen=True)
 class ReauthenticationRefused:
-    """The password was wrong, or the account has none."""
+    """The proof was wrong: the password (or the account has none), or the code."""
 
 
 ReauthenticationOutcome = Reauthenticated | ReauthenticationRefused
 
 
 async def _write_event(
-    session: AsyncSession, occasion: Occasion, action: str, account_id: uuid.UUID
+    session: AsyncSession,
+    occasion: Occasion,
+    action: str,
+    account_id: uuid.UUID,
+    details: Mapping[str, str],
 ) -> None:
     await session.execute(
         insert(auth_events).values(
@@ -175,14 +186,19 @@ async def _write_event(
             action=action,
             target_type=ACCOUNT_TARGET,
             target_id=account_id,
-            details=LOCAL_METHOD_DETAILS,
+            details=details,
             request_id=occasion.request_id,
         )
     )
 
 
+# `details` names the method. Its default is what an application written before the other methods
+# existed records: the password.
 async def record_reauthentication(
-    session: AsyncSession, current: CurrentSession, occasion: Occasion
+    session: AsyncSession,
+    current: CurrentSession,
+    occasion: Occasion,
+    details: Mapping[str, str] = LOCAL_METHOD_DETAILS,
 ) -> Reauthenticated:
     """Write the proof: the session's `reauthenticated_at`, and the log line."""
     await session.execute(
@@ -190,13 +206,16 @@ async def record_reauthentication(
         .where(sessions.c.id == current.session_id)
         .values(reauthenticated_at=occasion.now)
     )
-    await _write_event(session, occasion, REAUTHENTICATED, current.account_id)
+    await _write_event(session, occasion, REAUTHENTICATED, current.account_id, details)
     return Reauthenticated(at=occasion.now)
 
 
 async def record_reauthentication_failed(
-    session: AsyncSession, current: CurrentSession, occasion: Occasion
+    session: AsyncSession,
+    current: CurrentSession,
+    occasion: Occasion,
+    details: Mapping[str, str] = LOCAL_METHOD_DETAILS,
 ) -> ReauthenticationRefused:
     """Write the log line of a refused re-authentication; the session keeps its last proof."""
-    await _write_event(session, occasion, REAUTHENTICATION_FAILED, current.account_id)
+    await _write_event(session, occasion, REAUTHENTICATION_FAILED, current.account_id, details)
     return ReauthenticationRefused()
