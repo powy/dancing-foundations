@@ -65,13 +65,20 @@ class InvalidDisplayName:
 
 
 @dataclass(frozen=True)
+class StartedInvitation:
+    """An open invitation, its email queued; `enrollment_code` is shown once and never stored."""
+
+    expires_at: dt.datetime
+    enrollment_code: str = field(repr=False)
+
+
+@dataclass(frozen=True)
 class OperatorInvited:
-    """The operator exists and is invited; `enrollment_code` is shown once and never stored."""
+    """The operator exists and is invited."""
 
     operator_id: uuid.UUID
     operation_id: uuid.UUID
-    expires_at: dt.datetime
-    enrollment_code: str = field(repr=False)
+    invitation: StartedInvitation
 
 
 @dataclass(frozen=True)
@@ -128,8 +135,33 @@ async def invite_operator(
     )
     if operator_id is None:
         return OperatorAlreadyExists()
-    token, code = issue_token(), issue_enrollment_code()
+    invitation = await start_invitation(
+        session, operator_id, operator.email, operator.language, email_context, now
+    )
     operation_id = new_identifier()
+    await record_event(
+        session,
+        OPS_OPERATOR_INVITED,
+        operator_actor(),
+        None,
+        Target("operator", operator_id),
+        operator_role_details(context, operator.role.value),
+        now,
+        operation_id,
+    )
+    return OperatorInvited(operator_id, operation_id, invitation)
+
+
+async def start_invitation(  # noqa: PLR0913 - what the invitation and its email need
+    session: AsyncSession,
+    operator_id: uuid.UUID,
+    address: str,
+    language: str,
+    email_context: OperatorInvitationEmailContext,
+    now: dt.datetime,
+) -> StartedInvitation:
+    """Write an invitation for an operator who has none open, and queue the email of its link."""
+    token, code = issue_token(), issue_enrollment_code()
     expires_at = now + OPERATOR_INVITATION_LIFETIME
     session.add(
         OperatorInvitation(
@@ -141,18 +173,6 @@ async def invite_operator(
             expires_at=expires_at,
         )
     )
-    email = OperatorInvitationEmail(
-        operator.email, operator.language, token.value, OPERATOR_INVITATION_LIFETIME
-    )
+    email = OperatorInvitationEmail(address, language, token.value, OPERATOR_INVITATION_LIFETIME)
     await queue_email(session, render_operator_invitation(email, email_context))
-    await record_event(
-        session,
-        OPS_OPERATOR_INVITED,
-        operator_actor(),
-        None,
-        Target("operator", operator_id),
-        operator_role_details(context, operator.role.value),
-        now,
-        operation_id,
-    )
-    return OperatorInvited(operator_id, operation_id, expires_at, code.value)
+    return StartedInvitation(expires_at, code.value)

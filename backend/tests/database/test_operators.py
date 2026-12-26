@@ -49,7 +49,7 @@ KEY_ID = "0123456789abcdef"
 # What the application role may do with each table, as the revisions grant it (ADR-0081).
 DECLARED_RIGHTS: dict[str, set[str]] = {
     "operators": {"SELECT", "INSERT", "UPDATE"},
-    "operator_credentials": {"SELECT", "INSERT", "UPDATE"},
+    "operator_credentials": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "operator_factors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "operator_sessions": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "operator_pending_sign_ins": {"SELECT", "INSERT", "DELETE"},

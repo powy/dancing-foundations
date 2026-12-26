@@ -193,16 +193,19 @@ async def _enrolling_operator(
     token_hash = None if enrollment_token is None else hash_token(enrollment_token)
     if token_hash is None:
         return None
+    enrolling = select(OperatorInvitation.operator_id).where(
+        OperatorInvitation.token_hash == token_hash,
+        OperatorInvitation.accepted_at > now - ENROLLMENT_LIFETIME,
+    )
     operator: Operator | None = await session.scalar(
         select(Operator)
-        .join(OperatorInvitation, OperatorInvitation.operator_id == Operator.id)
-        .where(
-            OperatorInvitation.token_hash == token_hash,
-            OperatorInvitation.accepted_at > now - ENROLLMENT_LIFETIME,
-            Operator.status == OperatorStatus.INVITED,
-        )
-        .with_for_update(of=Operator)
+        .where(Operator.id.in_(enrolling), Operator.status == OperatorStatus.INVITED)
+        .with_for_update()
     )
+    # Read again once the lock is held: a reset that held it before deleted the enrollment and left
+    # the operator `invited`, which the statement that waited cannot see (BKO-D50).
+    if operator is None or await session.scalar(enrolling) is None:
+        return None
     return operator
 
 

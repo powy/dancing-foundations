@@ -78,6 +78,7 @@ def test_the_required_commands_so_far_are_the_ones_listed_and_migrate_runs(
         "check_configuration",
         "diagnostics",
         "operators create",
+        "operators reset",
         "operators totp-code",
     }
     assert required["migrate"] == ["-m", "alembic", "upgrade", "heads"]
@@ -100,7 +101,7 @@ def test_every_row_of_the_tables_says_what_exit_codes_it_has(commands_text: str)
         if line.startswith("| `")
     ]
 
-    assert len(rows) == 10
+    assert len(rows) == 11
     assert all("`0`" in row for row in rows)
 
 
@@ -176,10 +177,11 @@ def test_the_configuration_check_prints_the_json_shape_of_the_file_and_fails_a_b
 
 
 @pytest.mark.req("CTR-R21")
-def test_the_creation_of_an_operator_starts_the_command_line_and_refuses_a_missing_argument(
-    commands_text: str,
+@pytest.mark.parametrize("command", ["operators create", "operators reset"])
+def test_a_command_on_an_operator_starts_the_command_line_and_refuses_a_missing_argument(
+    commands_text: str, command: str
 ) -> None:
-    arguments = commands_in(commands_text, "Required commands")["operators create"]
+    arguments = commands_in(commands_text, "Required commands")[command]
     completed = subprocess.run(  # noqa: S603 - this interpreter and the arguments of the file
         [sys.executable, *arguments],
         capture_output=True,
@@ -189,7 +191,7 @@ def test_the_creation_of_an_operator_starts_the_command_line_and_refuses_a_missi
     )
 
     assert completed.returncode == 2
-    assert "python -m app.operations operators create" in completed.stderr
+    assert f"python -m app.operations {command}" in completed.stderr
     assert "--email" in completed.stderr
 
 
