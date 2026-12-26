@@ -58,6 +58,7 @@ def create_backoffice_app(settings: Settings) -> FastAPI:
     application.include_router(readiness.router, include_in_schema=False)
     application.include_router(operators.auth_router)
     application.include_router(operators.sign_in_router)
+    application.include_router(operators.fresh_proof_router)
     application.add_middleware(
         SessionGuardMiddleware,
         cookies=(

@@ -30,6 +30,7 @@ LAST_USE_INTERVAL: Final = dt.timedelta(minutes=1)
 class SignedInOperator:
     """The operator of a usable session, with the role read now, and what the session is."""
 
+    session_id: uuid.UUID
     operator_id: uuid.UUID
     email: str
     display_name: str
@@ -124,6 +125,7 @@ async def end_session(session: AsyncSession, token_value: str | None) -> None:
 
 def _signed_in(operator: Operator, current: OperatorSession) -> SignedInOperator:
     return SignedInOperator(
+        session_id=current.id,
         operator_id=operator.id,
         email=operator.email,
         display_name=operator.display_name,

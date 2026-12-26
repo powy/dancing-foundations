@@ -240,6 +240,16 @@
       "title": "Service unavailable",
       "type": "/problems/service-unavailable"
     },
+    "step_up_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Fresh proof required",
+      "type": "/problems/step-up-required"
+    },
     "storage_quota_reached": {
       "params": {
         "additionalProperties": false,

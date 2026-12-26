@@ -6,6 +6,8 @@ from app.platform.operators.cookies import (
     operator_session_cookie,
     pending_sign_in_cookie,
 )
+from app.platform.operators.fresh_proof_routes import require_fresh_proof
+from app.platform.operators.fresh_proof_routes import router as fresh_proof_router
 from app.platform.operators.invitation_emails import OperatorInvitationEmailContext
 from app.platform.operators.invitations import (
     InvalidAddress,
@@ -30,10 +32,12 @@ __all__ = [
     "OperatorRole",
     "auth_router",
     "enrollment_cookie",
+    "fresh_proof_router",
     "invite_operator",
     "new_operator",
     "operator_address",
     "operator_session_cookie",
     "pending_sign_in_cookie",
+    "require_fresh_proof",
     "sign_in_router",
 ]

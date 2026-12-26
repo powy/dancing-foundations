@@ -53,7 +53,7 @@ def test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision(
     change(
         cloned_database,
         "UPDATE alembic_version SET version_num = 'from_a_later_release' "
-        "WHERE version_num = '5f2c7a9e3d10'",
+        "WHERE version_num = '7e4b9d2f6c15'",
     )
 
     with caplog.at_level(logging.WARNING, logger="app.core.startup"):
@@ -106,7 +106,7 @@ def test_another_projects_database_refuses_to_start_even_when_it_looks_ahead(
     change(
         cloned_database,
         "UPDATE alembic_version SET version_num = 'from_the_other_project' "
-        "WHERE version_num = '5f2c7a9e3d10'",
+        "WHERE version_num = '7e4b9d2f6c15'",
     )
     change(cloned_database, "UPDATE project_identity SET name = 'other-project'")
 
