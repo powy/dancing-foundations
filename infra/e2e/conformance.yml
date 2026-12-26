@@ -84,6 +84,18 @@ services:
       oidc:
         condition: service_started
 
+  # The issuer that announces a person no account knows: the cases that need an account with no
+  # password make it here.
+  api-oidc-new-person:
+    <<: *instance
+    environment:
+      <<: *provider-client
+      APP_PUBLIC_URL: https://localhost:8450
+      APP_OIDC_ISSUER: http://oidc:8080/new-person
+    depends_on:
+      oidc:
+        condition: service_started
+
   # The backoffice's process (ADR-0114): the operators' API of the same image and database, on its
   # own address, in production settings as it is deployed. The image has no command for it yet, so
   # the stack names what to serve. The suite invites its operators by running `operators create`
@@ -93,7 +105,7 @@ services:
     <<: *instance
     command: ["python", "-c", "from app.backoffice import app; from app.serve import serve; serve(app)"]
     environment:
-      APP_BACKOFFICE_URL: https://localhost:8450
+      APP_BACKOFFICE_URL: https://localhost:8451
       APP_OPERATOR_TOTP_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
   # Where an operations command runs that needs the operators' fixed authenticator secret, a
@@ -216,6 +228,8 @@ services:
         condition: service_healthy
       api-oidc-expired:
         condition: service_healthy
+      api-oidc-new-person:
+        condition: service_healthy
       api-operator:
         condition: service_healthy
 
@@ -237,9 +251,10 @@ services:
       CONFORMANCE_OIDC_WRONG_AUDIENCE_URL: https://localhost:8446
       CONFORMANCE_OIDC_WRONG_ISSUER_URL: https://localhost:8447
       CONFORMANCE_OIDC_EXPIRED_URL: https://localhost:8448
+      CONFORMANCE_OIDC_NEW_PERSON_URL: https://localhost:8450
       CONFORMANCE_OIDC_PROVIDER_URL: http://oidc:8080
       # The backoffice's process, and the service the suite runs its command in.
-      CONFORMANCE_OPERATOR_URL: https://localhost:8450
+      CONFORMANCE_OPERATOR_URL: https://localhost:8451
       # The cases that stop or start a process: the one that is stopped (it is not behind the
       # proxy), the draining delay it is given, the stack's name and the engine's socket, to find and signal it.
       CONFORMANCE_STOP_URL: http://api-stop:8000

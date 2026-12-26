@@ -1,31 +1,13 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AccountPageFrame } from "@/components/account-page-frame";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
-import { type OrganizationResponse, organizationGet, organizationUpdate } from "@/lib/api";
+import { type OrganizationResponse, organizationUpdate } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { DeleteOrganization, LeaveOrganization } from "./leave-and-delete";
-import { organizationKey } from "./organization-keys";
-
-// What reading the organization came to: not being a member is a value, a failure is thrown
-// (ADR-0091).
-type Read = { kind: "organization"; organization: OrganizationResponse } | { kind: "not_found" };
-
-async function read(organizationId: string): Promise<Read> {
-  const { data, response } = await organizationGet({ path: { organization_id: organizationId } });
-  if (data !== undefined) {
-    return { kind: "organization", organization: data };
-  }
-  if (response?.status === 404) {
-    return { kind: "not_found" };
-  }
-  throw new Error("unexpected answer");
-}
-
-const organizationOptions = (organizationId: string) =>
-  queryOptions({ queryKey: organizationKey(organizationId), queryFn: () => read(organizationId) });
+import { organizationOptions } from "./organization-query";
 
 type Renamed =
   | { kind: "renamed"; organization: OrganizationResponse }
@@ -164,6 +146,11 @@ function General({ organizationId }: { organizationId: string }) {
     <>
       <h2 className="mt-6 text-lg font-semibold">{m.organization_general_heading()}</h2>
       <p className="mt-2">{m.organization_role({ role: roleName(organization.role) })}</p>
+      <p className="mt-2">
+        <Link to="/o/$organizationId" params={{ organizationId }}>
+          {m.organization_main_link()}
+        </Link>
+      </p>
       <p className="mt-2">
         <Link to="/o/$organizationId/items" params={{ organizationId }}>
           {m.organization_items_link()}

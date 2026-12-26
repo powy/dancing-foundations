@@ -77,6 +77,8 @@ def test_the_database_job_builds_the_template_from_scratch_and_keeps_the_server_
     # step restores one: the migrated template is built by the tests themselves (ADR-0031).
     assert "mise run test" in run_lines
     assert not [name for name in uses if "cache" in name]
+    # The comparison of a backend's schema with the contract's needs the same server (ADR-0121).
+    assert "mise run test:schema-compare" in run_lines
     # Clone errors appear in the server's log, not in pytest's output, and the log is kept
     # even when the tests fail.
     (log_step,) = log_steps
@@ -184,7 +186,7 @@ def test_every_workflow_asks_for_read_access_only(repository_root: Path) -> None
     assert wider_permissions == {}
 
 
-def test_only_the_code_analysis_job_widens_its_own_permissions(repository_root: Path) -> None:
+def test_only_two_jobs_widen_their_own_permissions(repository_root: Path) -> None:
     jobs_with_permissions = [
         f"{workflow_file.name}: {job_name}"
         for workflow_file in workflow_files(repository_root)
@@ -192,8 +194,9 @@ def test_only_the_code_analysis_job_widens_its_own_permissions(repository_root: 
         if "permissions" in job
     ]
 
-    # It sends its results to GitHub; `test_codeql_workflow.py` says what it may do.
-    assert jobs_with_permissions == ["codeql.yml: analyze"]
+    # One sends its results to GitHub, the other keeps the issue of the nightly scan;
+    # `test_codeql_workflow.py` and `test_nightly_scan.py` say what each may do.
+    assert jobs_with_permissions == ["codeql.yml: analyze", "nightly-scan.yml: report"]
 
 
 def test_no_other_workflow_holds_a_job_with_the_name_of_the_required_check(

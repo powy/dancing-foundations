@@ -6,7 +6,7 @@ the invitations. The rights of the application role are in the next revision, so
 that gives the backoffice a role of its own changes that one only (ADR-0114).
 
 Revision ID: 2d7e9b4c1f60
-Revises: e1b7c3a95d28
+Revises: c7d2f5a81b46
 Create Date: 2026-12-24 19:00:00.000000
 """
 
@@ -17,7 +17,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "2d7e9b4c1f60"
-down_revision: str | Sequence[str] | None = "e1b7c3a95d28"
+down_revision: str | Sequence[str] | None = "c7d2f5a81b46"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

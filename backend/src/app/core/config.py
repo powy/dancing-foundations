@@ -19,7 +19,7 @@ from foundation_auth.passwords import (
     DEFAULT_TIME_COST,
     PasswordHashParameters,
 )
-from foundation_auth.rate_limit import Operation, Policy
+from foundation_auth.rate_limit import ClientOperation, EmailChangePolicy, Operation, Policy
 from foundation_auth.second_factor import TOTP_ENCRYPTION_KEY_BYTES, read_totp_secret
 from foundation_auth.sessions import (
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
@@ -47,6 +47,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.flags import FLAGS, resolve_enabled_flags
 from app.core.pagination import DEFAULT_PAGE_SIZE
+from app.core.webhook_signature import decode_webhook_secret
 
 MIN_RATE_LIMIT_SECRET_LENGTH = 16
 LOCALE_FORMAT = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
@@ -148,6 +149,17 @@ class Settings(BaseSettings):
     email_smtp_port: PositiveInt = 1025
     email_smtp_timeout_seconds: PositiveFloat = 10.0
     email_from_address: str = "noreply@localhost"
+    # Which adapter sends the emails (ADR-0041): `smtp` (Mailpit in development and CI, never in
+    # production) or `resend`, the production provider, which needs its key. The key is never
+    # logged. The address of the API is a setting so that a test can point it at a local fake.
+    email_provider: Literal["smtp", "resend"] = "smtp"
+    email_resend_api_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    email_resend_base_url: str = "https://api.resend.com"
+    email_resend_timeout_seconds: Annotated[float, Field(gt=0, le=60.0)] = 10.0
+    # The signing secrets of the provider's delivery events (ADR-0066), separated by commas so a
+    # secret can be rotated with both accepted for a while. Unset, the route of the provider's
+    # events answers `404`. Never logged.
+    email_resend_webhook_secrets: Annotated[SecretStr | None, Field(repr=False)] = None
 
     # Argon2id (ADR-0019): OWASP's minimum configuration until the benchmark on the target machine
     # says otherwise. The memory budget, divided by the memory of one hash and by the number of
@@ -193,6 +205,8 @@ class Settings(BaseSettings):
     reset_link_lifetime_seconds: PositiveInt = 30 * 60
     # The link of an email change, sent to the new address, is as short-lived as a reset's.
     email_change_link_lifetime_seconds: PositiveInt = 30 * 60
+    # The code emailed to re-authenticate an account with no password (ADR-0070).
+    reauthentication_code_lifetime_seconds: PositiveInt = 10 * 60
     # The link of an invitation to an organization (C11: for example 7 days). It needs `public_url`.
     invitation_lifetime_seconds: PositiveInt = 7 * 24 * 3600
     # How many team organizations one account may belong to, the ones it created and the ones it
@@ -227,6 +241,21 @@ class Settings(BaseSettings):
     rate_limit_reset_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_reset_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
     rate_limit_reset_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
+    # Re-authentication by an emailed code (ADR-0070): asking for one sends an email, so it is limited apart.
+    rate_limit_reauthentication_code_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_reauthentication_code_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
+    rate_limit_reauthentication_code_account_max: Annotated[int, Field(ge=1, le=10000)] = 5
+    # Re-authentication checks the password of the session's account, or the code emailed to it: the
+    # account is the strict limit of both together, so a stolen session guesses no faster than one
+    # client does at sign-in.
+    rate_limit_reauthenticate_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
+    rate_limit_reauthenticate_address_max: Annotated[int, Field(ge=1, le=10000)] = 30
+    rate_limit_reauthenticate_account_max: Annotated[int, Field(ge=3, le=10000)] = 5
+    # An email change request sends two emails, one to an address the account chooses: it is limited
+    # per account and per new address, whichever accounts ask for it.
+    rate_limit_email_change_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_email_change_account_max: Annotated[int, Field(ge=1, le=10000)] = 5
+    rate_limit_email_change_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
     # Invitations (C11): what one member may send, or send again, in one organization in a window.
     rate_limit_invitation_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
@@ -267,6 +296,10 @@ class Settings(BaseSettings):
     storage_s3_region: Annotated[str, Field(min_length=1, max_length=64)] = "us-east-1"
     storage_s3_access_key_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
     storage_s3_secret_access_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    # What the files of one organization may weigh together, in bytes, and how many uploads it may
+    # have open at once (ADR-0055): one gibibyte by default; a project sets its own.
+    storage_max_bytes_per_organization: PositiveInt = 1024 * 1024 * 1024
+    storage_max_pending_uploads_per_organization: Annotated[int, Field(ge=1, le=10_000)] = 50
     # How many files one item may carry (C03): the next one is refused with `attachment_limit_reached`.
     item_attachments_max: Annotated[int, Field(ge=1, le=DEFAULT_PAGE_SIZE)] = 20
     # The most an account's data export may weigh, in bytes (C08): an export over it fails with a
@@ -502,13 +535,31 @@ class Settings(BaseSettings):
                 "which must not exceed APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX"
             )
             raise ValueError(message)
-        for operation in ("sign_up", "reset"):
-            email_max = getattr(self, f"rate_limit_{operation}_email_max")
+        for operation, identifier in (
+            ("sign_up", "email"),
+            ("reset", "email"),
+            ("reauthentication_code", "account"),
+            ("reauthenticate", "account"),
+        ):
+            identifier_max = getattr(self, f"rate_limit_{operation}_{identifier}_max")
             address_max = getattr(self, f"rate_limit_{operation}_address_max")
-            if email_max > address_max:
+            if identifier_max > address_max:
                 name = f"APP_RATE_LIMIT_{operation.upper()}"
-                message = f"{name}_EMAIL_MAX must not exceed {name}_ADDRESS_MAX"
+                message = f"{name}_{identifier.upper()}_MAX must not exceed {name}_ADDRESS_MAX"
                 raise ValueError(message)
+        if self.rate_limit_reauthenticate_account_max > self.rate_limit_reauthenticate_address_max:
+            message = (
+                "APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX must not exceed "
+                "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX"
+            )
+            raise ValueError(message)
+        # The new address is the strict limit: above the account's, one account could never reach it.
+        if self.rate_limit_email_change_email_max > self.rate_limit_email_change_account_max:
+            message = (
+                "APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX must not exceed "
+                "APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX"
+            )
+            raise ValueError(message)
         return self
 
     def rate_limit_secret_bytes(self) -> bytes | None:
@@ -521,8 +572,16 @@ class Settings(BaseSettings):
         # must still agree on the keys.
         return b"development-rate-limit-secret"
 
-    def rate_limit_policy(self, operation: Operation) -> Policy:
-        """The limits of one operation, as the settings give them."""
+    def email_change_rate_limit_policy(self) -> EmailChangePolicy:
+        """The limits of the email change requests, as the settings give them."""
+        return EmailChangePolicy(
+            window_seconds=self.rate_limit_email_change_window_seconds,
+            account_max=self.rate_limit_email_change_account_max,
+            email_max=self.rate_limit_email_change_email_max,
+        )
+
+    def rate_limit_policy(self, operation: ClientOperation) -> Policy:
+        """The limits of one operation counted per client address, as the settings give them."""
         match operation:
             case Operation.SIGN_IN:
                 return Policy(
@@ -542,6 +601,18 @@ class Settings(BaseSettings):
                     window_seconds=self.rate_limit_reset_window_seconds,
                     address_max=self.rate_limit_reset_address_max,
                     identifier_max=self.rate_limit_reset_email_max,
+                )
+            case Operation.REAUTHENTICATION_CODE:
+                return Policy(
+                    window_seconds=self.rate_limit_reauthentication_code_window_seconds,
+                    address_max=self.rate_limit_reauthentication_code_address_max,
+                    identifier_max=self.rate_limit_reauthentication_code_account_max,
+                )
+            case Operation.REAUTHENTICATE:
+                return Policy(
+                    window_seconds=self.rate_limit_reauthenticate_window_seconds,
+                    address_max=self.rate_limit_reauthenticate_address_max,
+                    identifier_max=self.rate_limit_reauthenticate_account_max,
                 )
             case unreachable:
                 assert_never(unreachable)
@@ -654,6 +725,58 @@ class Settings(BaseSettings):
             message = "in production APP_OIDC_ISSUER must be an https address"
             raise ValueError(message)
         return self
+
+    @model_validator(mode="after")
+    def _resend_has_its_key_and_a_safe_address(self) -> Self:
+        # Chosen by configuration: a process that would start without the key of the provider it
+        # was told to use would only fail at the first email, in the worker, minutes later.
+        if self.email_provider != "resend":
+            return self
+        if self.email_resend_api_key is None or not self.email_resend_api_key.get_secret_value():
+            message = "APP_EMAIL_PROVIDER=resend needs APP_EMAIL_RESEND_API_KEY"
+            raise ValueError(message)
+        try:
+            parts = urlsplit(self.email_resend_base_url)
+        except ValueError:
+            parts = urlsplit("")
+        scheme = parts.scheme
+        if scheme not in {"http", "https"} or not parts.netloc:
+            message = "APP_EMAIL_RESEND_BASE_URL must be an http or https address"
+            raise ValueError(message)
+        # The key travels in every call: never in clear in production.
+        if self.environment is Environment.PRODUCTION and scheme != "https":
+            message = "in production APP_EMAIL_RESEND_BASE_URL must be an https address"
+            raise ValueError(message)
+        return self
+
+    @model_validator(mode="after")
+    def _webhook_secrets_are_in_the_providers_format(self) -> Self:
+        # A secret that cannot sign anything would make every event a `401` with no hint why.
+        try:
+            self.email_resend_webhook_secret_keys()
+        except ValueError:
+            message = (
+                "APP_EMAIL_RESEND_WEBHOOK_SECRETS must be one or more secrets of the form "
+                "whsec_<base64>, separated by commas"
+            )
+            raise ValueError(message) from None
+        return self
+
+    def email_resend_webhook_secret_keys(self) -> tuple[bytes, ...]:
+        """The keys of the signing secrets, decoded; empty when none is set.
+
+        Raises `ValueError` for a value that is not `whsec_` followed by base64, or holds none.
+        """
+        if self.email_resend_webhook_secrets is None:
+            return ()
+        values = [
+            part.strip()
+            for part in self.email_resend_webhook_secrets.get_secret_value().split(",")
+            if part.strip()
+        ]
+        if not values:
+            raise ValueError("no secret between the commas")
+        return tuple(decode_webhook_secret(value) for value in values)
 
     @model_validator(mode="after")
     def _shutdown_fits_the_grace_period(self) -> Self:

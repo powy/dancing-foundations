@@ -103,7 +103,7 @@ def configuration_findings(settings: Settings) -> tuple[Finding, ...]:
         ),
         _finding(
             "APP_EMAIL_SMTP_HOST",
-            settings.email_smtp_host is not None,
+            settings.email_provider == "resend" or settings.email_smtp_host is not None,
             "not set: no email can be sent",
             severity=severity,
         ),
