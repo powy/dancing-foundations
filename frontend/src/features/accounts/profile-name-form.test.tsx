@@ -20,7 +20,16 @@ beforeEach(() => {
     http.get("*/api/account/export", () => problem(404, "not_found")),
     // The page also asks for a proof of identity, by password here, before it deletes the account.
     http.get("*/api/account/sign-in-methods", () =>
-      HttpResponse.json({ methods: [{ kind: "password" }] }),
+      HttpResponse.json({
+        methods: [
+          {
+            id: "0190d3a0-0000-7000-8000-000000000012",
+            kind: "password",
+            issuer: null,
+            linked_at: "2026-12-01T08:00:00Z",
+          },
+        ],
+      }),
     ),
   );
 });
