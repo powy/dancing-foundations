@@ -22,6 +22,7 @@ export const zAccountDeletionRequest = z.object({
  * AccountResponse
  */
 export const zAccountResponse = z.object({
+    default_organization_id: z.uuid(),
     display_name: z.string().nullable(),
     email: z.string(),
     email_verified: z.boolean(),
@@ -345,6 +346,19 @@ export const zIdempotencyKeyReusedProblem = z.object({
 });
 
 /**
+ * IncorrectCodeProblem
+ */
+export const zIncorrectCodeProblem = z.object({
+    code: z.literal('incorrect_code'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(403),
+    title: z.string(),
+    type: z.literal('/problems/incorrect-code')
+});
+
+/**
  * IncorrectPasswordProblem
  */
 export const zIncorrectPasswordProblem = z.object({
@@ -442,6 +456,19 @@ export const zOrganizationLimitReachedProblem = z.object({
 });
 
 /**
+ * PasswordRequiredProblem
+ */
+export const zPasswordRequiredProblem = z.object({
+    code: z.literal('password_required'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(403),
+    title: z.string(),
+    type: z.literal('/problems/password-required')
+});
+
+/**
  * PasswordResetCompleteRequest
  */
 export const zPasswordResetCompleteRequest = z.object({
@@ -498,6 +525,26 @@ export const zPreconditionRequiredProblem = z.object({
 });
 
 /**
+ * ProfileChange
+ *
+ * A request to change the profile: only the fields it names; `null` clears one (ADR-0062).
+ *
+ * The field is nullable and has no default, so the published schema promises no value for a
+ * name that is left out: `model_fields_set` tells a name left out from a name cleared.
+ */
+export const zProfileChange = z.object({
+    display_name: z.string().min(1).max(100).regex(/^[^\x00]*$/).nullish()
+});
+
+/**
+ * ProfileResponse
+ */
+export const zProfileResponse = z.object({
+    display_name: z.string().nullable(),
+    version: z.int()
+});
+
+/**
  * ProviderSignUpCompleteRequest
  */
 export const zProviderSignUpCompleteRequest = z.object({
@@ -518,6 +565,20 @@ export const zPublicConfig = z.object({
  */
 export const zReadiness = z.object({
     status: z.enum(['ready', 'not_ready'])
+});
+
+/**
+ * ReauthenticationCodeCompleteRequest
+ */
+export const zReauthenticationCodeCompleteRequest = z.object({
+    code: z.string().regex(/^[0-9]{8}$/)
+});
+
+/**
+ * ReauthenticationCodeRequest
+ */
+export const zReauthenticationCodeRequest = z.object({
+    language: z.string().max(35).regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).nullish()
 });
 
 /**
@@ -745,6 +806,19 @@ export const zSignedInAccount = z.object({
 });
 
 /**
+ * StorageQuotaReachedProblem
+ */
+export const zStorageQuotaReachedProblem = z.object({
+    code: z.literal('storage_quota_reached'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/storage-quota-reached')
+});
+
+/**
  * TooManyRequestsProblem
  */
 export const zTooManyRequestsProblem = z.object({
@@ -821,6 +895,15 @@ export const zValidationFailedProblem = z.object({
 });
 
 /**
+ * WebhookReceipt
+ *
+ * The answer to a delivery: it was received, whether or not it changed anything.
+ */
+export const zWebhookReceipt = z.object({
+    received: z.boolean().optional().default(true)
+});
+
+/**
  * The account.
  */
 export const zAccountGetResponse = zAccountResponse;
@@ -841,6 +924,22 @@ export const zAccountExportRequestResponse = zExportResponse;
  * The archive, always as an attachment.
  */
 export const zAccountExportDownloadResponse = z.string();
+
+/**
+ * The profile and its version.
+ */
+export const zAccountProfileGetResponse = zProfileResponse;
+
+export const zAccountProfileUpdateBody = zProfileChange;
+
+export const zAccountProfileUpdateHeaders = z.object({
+    'If-Match': z.string().nullish()
+});
+
+/**
+ * The profile after the change.
+ */
+export const zAccountProfileUpdateResponse = zProfileResponse;
 
 /**
  * The settings and their version.
@@ -915,6 +1014,15 @@ export const zAuthReauthenticateBody = zReauthenticationRequest;
  * The password is right: the session's proof of identity is recent.
  */
 export const zAuthReauthenticateResponse = z.void();
+
+export const zAuthReauthenticateCodeBody = zReauthenticationCodeRequest;
+
+export const zAuthReauthenticateCodeCompleteBody = zReauthenticationCodeCompleteRequest;
+
+/**
+ * The code is right: the session's proof of identity is recent.
+ */
+export const zAuthReauthenticateCodeCompleteResponse = z.void();
 
 export const zAuthSignInBody = zSignInRequest;
 
@@ -1302,6 +1410,17 @@ export const zOrganizationMemberUpdatePath = z.object({
  * The member with the role it holds now.
  */
 export const zOrganizationMemberUpdateResponse = zMemberResponse;
+
+export const zWebhooksReceiveBody = z.record(z.string(), z.unknown());
+
+export const zWebhooksReceivePath = z.object({
+    provider: z.string()
+});
+
+/**
+ * The delivery was received.
+ */
+export const zWebhooksReceiveResponse = zWebhookReceipt;
 
 /**
  * Successful Response

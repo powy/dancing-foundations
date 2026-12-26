@@ -1,10 +1,10 @@
-import { accountGet, accountSignInMethodsList } from "@app/api-client";
+import { accountGet, accountSignInMethodsList, organizationGet } from "@app/api-client";
 import { describe, expect, it } from "vitest";
+import { signUpAccount, withSession } from "../src/account.js";
 import { plainFetch } from "../src/http.js";
 
-// The account and its sign-in methods (C02, ADR-0070). A session needs an account, which needs a
-// link in an email, and this stack has no mail server: what is proved here is what a client sees
-// without a session. The other side is in `CASE-AUTH-016`.
+// The account and its sign-in methods (C02, ADR-0070): what a client sees without a session, and
+// where a new account lands (ADR-0054). The rest of what a session reads is in `CASE-AUTH-016`.
 describe("GET /api/account and /api/account/sign-in-methods", () => {
   it("CONF-AUTH-012: reading the account answers 401 unauthenticated, no-store, with no session", async () => {
     const { response, error } = await accountGet();
@@ -32,5 +32,25 @@ describe("GET /api/account and /api/account/sign-in-methods", () => {
     }
 
     expect(answers).toEqual(Array(4).fill([401, "unauthenticated"]));
+  });
+
+  it("CONF-AUTH-059: a new account's default organization is its personal one, which it owns", async () => {
+    const account = await signUpAccount();
+    const headers = withSession(account.cookie);
+
+    const { response, data } = await accountGet({ headers });
+
+    expect(response?.status).toBe(200);
+    const organizationId = data?.default_organization_id ?? "";
+    const organization = await organizationGet({
+      path: { organization_id: organizationId },
+      headers,
+    });
+    expect(organization.data).toMatchObject({
+      id: organizationId,
+      is_personal: true,
+      name: null,
+      role: "owner",
+    });
   });
 });

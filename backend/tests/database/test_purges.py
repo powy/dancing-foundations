@@ -9,12 +9,13 @@ here the task's function through the application role.
 import asyncio
 
 import pytest
-from database_access import engine_for, owner_query
+from database_access import business_session, engine_for, owner_query
 from database_server import ClonedDatabase
 from test_audit_events import create_account, new_id, team_organization
 
 from app.core.database import create_session_factory
 from app.platform.tasks import purges
+from app.platform.webhooks.service import store_and_queue
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
@@ -213,6 +214,110 @@ def test_the_log_purges_remove_what_is_older_than_twelve_months_through_the_appl
     assert run_purge(cloned_database, "purge_audit_events_in_batches") == 1
     assert count(cloned_database, "auth_events") == 1
     assert count(cloned_database, "audit_events") == 1
+
+
+def add_webhook_event(
+    database: ClonedDatabase, *, received: str, processed: str | None, job: str | None = None
+) -> None:
+    """An event and, with `job`, its processing job in that status, written as the route does."""
+    delivery_id = new_id()
+
+    async def store() -> None:
+        async with business_session(database) as session:
+            await store_and_queue(
+                session,
+                provider="resend",
+                delivery_id=delivery_id,
+                event_type="email.bounced",
+                payload="{}",
+            )
+            await session.commit()
+
+    asyncio.run(store())
+    processed_at = "NULL" if processed is None else f"now() - interval '{processed}'"
+    ((event_id,),) = owner_query(
+        database,
+        f"UPDATE webhook_events SET received_at = now() - interval '{received}',"  # noqa: S608
+        f" processed_at = {processed_at} WHERE delivery_id = '{delivery_id}' RETURNING id",
+    )
+    its_job = f"args->>'event_id' = '{event_id}'"
+    if job is None:
+        owner_query(database, f"DELETE FROM procrastinate_jobs WHERE {its_job}")  # noqa: S608
+    else:
+        owner_query(
+            database,
+            f"UPDATE procrastinate_jobs SET status = '{job}' WHERE {its_job}",  # noqa: S608
+        )
+
+
+def test_the_webhook_purge_counts_from_the_reception_of_a_processed_event(
+    cloned_database: ClonedDatabase,
+) -> None:
+    add_webhook_event(cloned_database, received=OLD, processed=OLD)
+    # Processed late: the delay still starts at the reception.
+    add_webhook_event(cloned_database, received=OLD, processed="1 minute", job="succeeded")
+    add_webhook_event(cloned_database, received=RECENT, processed=RECENT)
+
+    assert run_purge(cloned_database, "purge_webhook_events_in_batches") == 2
+    assert count(cloned_database, "webhook_events") == 1
+    assert run_purge(cloned_database, "purge_webhook_events_in_batches") == 0
+
+
+@pytest.mark.parametrize("job", ["todo", "doing", "aborting"])
+def test_the_webhook_purge_never_takes_an_event_whose_job_can_still_run(
+    cloned_database: ClonedDatabase, job: str
+) -> None:
+    add_webhook_event(cloned_database, received="90 days", processed=None, job=job)
+
+    assert run_purge(cloned_database, "purge_webhook_events_in_batches") == 0
+    assert count(cloned_database, "webhook_events") == 1
+
+
+@pytest.mark.parametrize("job", ["failed", "cancelled", "aborted", None])
+def test_the_webhook_purge_takes_an_event_whose_processing_was_given_up(
+    cloned_database: ClonedDatabase, job: str | None
+) -> None:
+    add_webhook_event(cloned_database, received=OLD, processed=None, job=job)
+    add_webhook_event(cloned_database, received=RECENT, processed=None, job=job)
+    # Its own job decides, not another event's.
+    add_webhook_event(cloned_database, received="90 days", processed=None, job="todo")
+
+    assert run_purge(cloned_database, "purge_webhook_events_in_batches") == 1
+    assert count(cloned_database, "webhook_events") == 2
+    assert owner_query(
+        cloned_database,
+        "SELECT count(*) FROM webhook_events WHERE received_at < now() - interval '60 days'",
+    ) == [(1,)]
+
+
+def test_the_mark_purge_takes_only_a_mark_whose_address_the_account_no_longer_has(
+    cloned_database: ClonedDatabase,
+) -> None:
+    current, _ = create_account(cloned_database)
+    moved, _ = create_account(cloned_database)
+    for account_id in (current, moved):
+        owner_query(
+            cloned_database,
+            "INSERT INTO email_deliverability (account_id, address, reason, marked_at)"  # noqa: S608
+            f" SELECT id, email, 'bounced', now() - interval '90 days' FROM accounts"
+            f" WHERE id = '{account_id}'",
+        )
+    owner_query(
+        cloned_database,
+        f"UPDATE accounts SET email = 'x{new_id()}@example.org' WHERE id = '{moved}'",  # noqa: S608
+    )
+    # Another account has taken the former address: the mark is still not of its own account's.
+    taker, _ = create_account(cloned_database)
+    owner_query(
+        cloned_database,
+        "UPDATE accounts SET email = mark.address FROM email_deliverability AS mark"  # noqa: S608
+        f" WHERE mark.account_id = '{moved}' AND accounts.id = '{taker}'",
+    )
+
+    assert run_purge(cloned_database, "purge_stale_deliverability_marks_in_batches") == 1
+    ((kept,),) = owner_query(cloned_database, "SELECT account_id FROM email_deliverability")
+    assert str(kept) == str(current)
+    assert run_purge(cloned_database, "purge_stale_deliverability_marks_in_batches") == 0
 
 
 def test_a_purge_goes_on_batch_after_batch_until_a_batch_is_not_full(

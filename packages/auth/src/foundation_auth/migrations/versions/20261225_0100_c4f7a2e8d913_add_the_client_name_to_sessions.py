@@ -10,7 +10,7 @@ validates it (ADR-0075, one sensitive operation per revision). The table's right
 (ADR-0081).
 
 Revision ID: c4f7a2e8d913
-Revises: d7f3b0a15e29
+Revises: b8d2f64c0e17
 Create Date: 2026-12-25 01:00:00.000000
 """
 
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c4f7a2e8d913"
-down_revision: str | Sequence[str] | None = "d7f3b0a15e29"
+down_revision: str | Sequence[str] | None = "b8d2f64c0e17"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

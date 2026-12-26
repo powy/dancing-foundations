@@ -8,7 +8,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Final, Literal
 
 COOKIE_NAME_FORMAT: Final = re.compile(r"[A-Za-z0-9_-]+")
 
@@ -30,6 +30,8 @@ LAST_SEEN_INTERVAL: Final = timedelta(minutes=5)
 class SessionCookieSettings:
     name: str
     secure: bool
+    # An operator's cookie is `Strict`: no link from another site opens a backoffice page (ADR-0114).
+    same_site: Literal["Lax", "Strict"] = "Lax"
 
     def __post_init__(self) -> None:
         if not COOKIE_NAME_FORMAT.fullmatch(self.name):
@@ -46,11 +48,11 @@ def is_production_cookie(settings: SessionCookieSettings) -> bool:
 
 
 def set_cookie_header(settings: SessionCookieSettings, token: str, max_age_seconds: int) -> str:
-    """The `Set-Cookie` value that stores the session: HttpOnly, `Path=/`, no `Domain`, `Lax`."""
+    """The `Set-Cookie` value that stores the session: HttpOnly, `Path=/`, no `Domain`."""
     attributes = [f"{settings.name}={token}", f"Max-Age={max_age_seconds}", "Path=/", "HttpOnly"]
     if settings.secure:
         attributes.append("Secure")
-    attributes.append("SameSite=Lax")
+    attributes.append(f"SameSite={settings.same_site}")
     return "; ".join(attributes)
 
 
@@ -110,11 +112,16 @@ def session_state(
     now: datetime,
     expires_at: datetime,
     last_seen_at: datetime,
+    last_seen_interval: timedelta = LAST_SEEN_INTERVAL,
 ) -> SessionState:
-    """Whether a session is still valid at `now`, enforced by the server (ADR-0018)."""
+    """Whether a session is still valid at `now`, enforced by the server (ADR-0018).
+
+    `last_seen_interval` is how late `last_seen_at` may be written: an idle lifetime of minutes
+    needs less than the default.
+    """
     if now >= expires_at or now >= last_seen_at + lifetimes.idle:
         return SessionExpired()
-    return SessionActive(touch=now - last_seen_at >= LAST_SEEN_INTERVAL)
+    return SessionActive(touch=now - last_seen_at >= last_seen_interval)
 
 
 def is_recent(now: datetime, reauthenticated_at: datetime | None, max_age: timedelta) -> bool:

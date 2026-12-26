@@ -22,6 +22,8 @@ from app.platform.audit.registry import (
     Details,
     JobOperationDetails,
     OperationDetails,
+    OperatorRoleName,
+    OperatorRoleOperationDetails,
 )
 
 
@@ -37,9 +39,10 @@ def account_actor(account_id: uuid.UUID) -> Actor:
     return Actor("account", account_id)
 
 
-def operator_actor() -> Actor:
-    """An operator; who it is, as declared, is in the event's details, not in a column (ADR-0074)."""
-    return Actor("operator", None)
+def operator_actor(operator_id: uuid.UUID | None = None) -> Actor:
+    """An operator: by identifier when the backoffice knows who it is (ADR-0116). A command only
+    has what the person declared, which is in the event's details (ADR-0074)."""
+    return Actor("operator", operator_id)
 
 
 def operation_details(context: OperatorContext) -> OperationDetails:
@@ -62,6 +65,13 @@ def job_operation_details(context: OperatorContext, job_id: int, task: str) -> J
         job_id=job_id,
         task=task,
     )
+
+
+def operator_role_details(
+    context: OperatorContext, role: OperatorRoleName
+) -> OperatorRoleOperationDetails:
+    """The details of an operation that gives an operator a role: the common ones and the role."""
+    return OperatorRoleOperationDetails(**operation_details(context).model_dump(), role=role)
 
 
 @dataclass(frozen=True)

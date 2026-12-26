@@ -156,6 +156,9 @@ def test_the_client_is_generated_from_the_file_with_no_backend(
 
 @pytest.mark.req("CTR-R7")
 def test_every_committed_document_has_its_client_folder() -> None:
-    assert [client.document for client in api_client.CLIENTS] == [
+    # The operators' client arrives with its first consumer, the backoffice (BKO-S2).
+    awaiting_their_client = [Path("contract/openapi-operator.json")]
+
+    assert [client.document for client in api_client.CLIENTS] + awaiting_their_client == [
         document.path for document in contract.DOCUMENTS
     ]

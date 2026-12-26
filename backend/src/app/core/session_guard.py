@@ -12,6 +12,7 @@ The decisions are the authentication package's; this module reads the request an
 """
 
 import logging
+from collections.abc import Sequence
 
 from foundation_auth.csrf import CSRF_HEADER, CsrfRefused, check_csrf, request_origin
 from foundation_auth.sessions import BearerAndCookie, SessionCookieSettings, resolve_credentials
@@ -29,6 +30,10 @@ logger = logging.getLogger(__name__)
 # protocol tells it to, and its signature is its proof, so no session or CSRF proof is asked.
 SIGNED_STORAGE_PREFIX = "/api/storage/"
 
+# What a provider sends (ADR-0066): there is no browser and no session, and the signature of the
+# raw body is the proof, checked by the route before it reads anything.
+WEBHOOK_PREFIX = "/api/webhooks/"
+
 API_PREFIX = "/api"
 
 
@@ -41,7 +46,7 @@ def is_api_path(path: str, root_path: str = "") -> bool:
 
 
 def refusal_of(
-    method: str, scheme: str, headers: Headers, cookie: SessionCookieSettings
+    method: str, scheme: str, headers: Headers, cookies: Sequence[SessionCookieSettings]
 ) -> tuple[ProblemCode, str] | None:
     """The code and the reason (for the logs only) of a request to refuse, or `None`."""
     lowered = {
@@ -50,26 +55,27 @@ def refusal_of(
     # HTTP/2 may split the cookie in several headers: they are one, joined by `; `.
     if "cookie" in headers:
         lowered["cookie"] = "; ".join(headers.getlist("cookie"))
-    if resolve_credentials(lowered, cookie) == BearerAndCookie():
+    if any(resolve_credentials(lowered, cookie) == BearerAndCookie() for cookie in cookies):
         return BAD_REQUEST, "a session cookie and an Authorization header"
     decision = check_csrf(method, lowered, request_origin(scheme, headers.get("host")))
     return (CSRF_FAILED, decision.reason) if isinstance(decision, CsrfRefused) else None
 
 
 class SessionGuardMiddleware:
-    def __init__(self, app: ASGIApp, cookie: SessionCookieSettings) -> None:
+    def __init__(self, app: ASGIApp, cookies: Sequence[SessionCookieSettings]) -> None:
         self._app = app
-        self._cookie = cookie
+        # Every cookie of the application that is a credential: the public one has one.
+        self._cookies = tuple(cookies)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
             scope["type"] != "http"
             or not is_api_path(scope["path"], scope.get("root_path", ""))
-            or scope["path"].startswith(SIGNED_STORAGE_PREFIX)
+            or scope["path"].startswith((SIGNED_STORAGE_PREFIX, WEBHOOK_PREFIX))
         ):
             await self._app(scope, receive, send)
             return
-        refusal = refusal_of(scope["method"], scope["scheme"], Headers(scope=scope), self._cookie)
+        refusal = refusal_of(scope["method"], scope["scheme"], Headers(scope=scope), self._cookies)
         if refusal is None:
             await self._app(scope, receive, send)
             return

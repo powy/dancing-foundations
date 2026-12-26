@@ -66,6 +66,15 @@ def test_clearing_the_cookie_expires_it_with_the_same_name_and_attributes() -> N
     )
 
 
+def test_a_cookie_that_no_link_of_another_site_may_carry_is_strict_when_set_and_when_cleared() -> (
+    None
+):
+    strict = SessionCookieSettings("__Host-x", secure=True, same_site="Strict")
+
+    assert set_cookie_header(strict, "token", 600).endswith("; Secure; SameSite=Strict")
+    assert clear_cookie_header(strict).endswith("; Secure; SameSite=Strict")
+
+
 @pytest.mark.req("CASE-SESSION-003")
 def test_only_the_host_prefixed_secure_cookie_is_the_production_one() -> None:
     assert is_production_cookie(PRODUCTION)
@@ -121,6 +130,20 @@ def test_last_seen_is_due_for_an_update_after_the_interval() -> None:
     )
 
     assert state == SessionActive(touch=True)
+
+
+def test_an_application_may_ask_for_the_last_use_to_be_written_more_often() -> None:
+    def touched_after(elapsed: timedelta) -> object:
+        return session_state(
+            LIFETIMES,
+            now=START + elapsed,
+            expires_at=LIFETIMES.expires_at(START),
+            last_seen_at=START,
+            last_seen_interval=timedelta(minutes=1),
+        )
+
+    assert touched_after(timedelta(seconds=59)) == SessionActive(touch=False)
+    assert touched_after(timedelta(seconds=60)) == SessionActive(touch=True)
 
 
 @pytest.mark.req("CASE-SESSION-002")

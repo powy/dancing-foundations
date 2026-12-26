@@ -5,4 +5,4 @@
 export * from "./generated";
 export * from "./generated/@tanstack/react-query.gen";
 export { client } from "./generated/client.gen";
-export { zReadiness } from "./generated/zod.gen";
+export { zAuthReauthenticateCodeCompleteBody, zReadiness } from "./generated/zod.gen";

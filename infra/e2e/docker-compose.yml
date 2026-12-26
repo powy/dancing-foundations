@@ -80,6 +80,8 @@ services:
       APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX: "10000"
       APP_RATE_LIMIT_SIGN_UP_ADDRESS_MAX: "10000"
       APP_RATE_LIMIT_RESET_ADDRESS_MAX: "10000"
+      APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX: "10000"
+      APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX: "10000"
       # Where uploaded files are kept: a volume shared with the worker, thrown away with the
       # stack. Unset, the file routes answer 503 (the attachments' path needs them).
       APP_STORAGE_DIRECTORY: /tmp/e2e-storage

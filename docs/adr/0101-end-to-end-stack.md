@@ -31,6 +31,6 @@ ADR-0082 says the end-to-end stack runs the production image in its production s
 ## Consequences
 
 Two stacks cannot run on one machine under the same subnet: a second copy sets `E2E_PROJECT_NAME`, `E2E_SUBNET`, `E2E_DYNAMIC_RANGE` and `E2E_PROXY_ADDRESS` in its `.env`. The first run pulls two images (about 2 GB for Playwright's). Caddy's private authority is created at each start and the stack is removed after each run, so no certificate outlives a run. An advisory published against the Playwright or Caddy image does not block a pull request, since no job of a pull request scans them: they exist in the test stack only, and the merge queue is where they run.
-Until the first email, the stack has no mail catcher and no worker; each joins with the first test that needs it.
+Until the first email, the stack has no mail catcher and no worker; each joins with the first test that needs it. So does an identity provider (`infra/e2e/oidc.yml`): the mock one, with a second process of the image that signs in through it. That process alone runs as `development`, since production refuses a provider over `http`.
 
 **Depends on:** ADR-0034, ADR-0043, ADR-0082, ADR-0087, ADR-0089, ADR-0100.

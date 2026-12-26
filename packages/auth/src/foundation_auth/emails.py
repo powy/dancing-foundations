@@ -30,11 +30,16 @@ def normalize_email(submitted: str) -> str | None:
     """The stored form of `submitted`, or `None` when it is no address the format accepts.
 
     The steps are those of the stored format, in order: trim, NFC, full lowercase mapping, NFC
-    again, then the shape (exactly one `@`, something on each side, at most 254 bytes).
+    again, then the shape (exactly one `@`, something on each side, at most 254 bytes). A text that
+    UTF-8 cannot write, as a command line gives for undecodable bytes, is no address.
     """
     trimmed = submitted.strip(WHITE_SPACE)
     lowered = unicodedata.normalize("NFC", unicodedata.normalize("NFC", trimmed).lower())
     local, separator, domain = lowered.partition("@")
     if not separator or not local or not domain or "@" in domain:
         return None
-    return lowered if len(lowered.encode("utf-8")) <= MAX_ADDRESS_BYTES else None
+    try:
+        encoded = lowered.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
+    return lowered if len(encoded) <= MAX_ADDRESS_BYTES else None
