@@ -484,10 +484,63 @@ jobs:
           path: postgres-test.log
           if-no-files-found: warn
 
+  # The Rust backend (ADR-0123: `<job> (<backend>)`): its format, Clippy, and cargo-deny on its
+  # dependencies. The runner image brings the C toolchain that `setup:rust` asks for.
+  lint-rust:
+    name: lint (rust)
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'lint-rust') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install: false
+          cache: false
+
+      - name: Install the toolchain and the tools of the Rust backend
+        run: mise run setup:rust
+
+      - name: Lint the Rust backend and check its dependencies
+        run: mise run lint:rust
+
+  # The tests of the Rust backend, those of its boundaries and of its lint rules included.
+  test-rust:
+    name: test (rust)
+    needs: changes
+    if: ${{ contains(fromJSON(needs.changes.outputs.jobs), 'test-rust') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          install: false
+          cache: false
+
+      - name: Install the toolchain and the tools of the Rust backend
+        run: mise run setup:rust
+
+      - name: Run the tests of the Rust backend
+        run: mise run test:rust
+
   checks:
     name: checks
     needs:
-      [changes, lint, typecheck, unit, security, renovate, services, storage, database, migrations, compatibility, web, image, conformance, clean-start]
+      [changes, lint, typecheck, unit, security, renovate, services, storage, database, migrations, compatibility, web, image, conformance, clean-start, lint-rust, test-rust]
     # Without `always()`, GitHub skips this job when one it depends on fails or is
     # canceled, and a skipped required check counts as passed.
     if: ${{ always() }}

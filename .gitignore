@@ -28,3 +28,6 @@ backend-*/*.generated.json
 
 # The fuzzing run's JUnit report, kept by its workflow on a failure (CTR-R32)
 fuzzing-reports/
+
+# The builds of the Rust backend
+backend-rust/target/
