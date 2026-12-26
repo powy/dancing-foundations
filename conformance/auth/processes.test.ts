@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mailsTo, newAddress, waitForMail } from "../src/account.js";
 import { call, proofFor, secondProcess } from "../src/instances.js";
-import { COUNTING_TIMEOUT, startInFreshWindow } from "../src/windows.js";
+import { startInFreshWindow } from "../src/windows.js";
 import { applicationAddress } from "../src/wrapper.js";
 
 // The limits of ADR-0085 are counted in the database, so two processes share them (CTR-R28): an
@@ -27,6 +27,10 @@ function asRequestTo(base: string, path: string, email: string): Promise<Respons
     body: JSON.stringify({ email }),
   });
 }
+
+// The wait for a fresh window alone may take 15 seconds of the suite's 20: a case that waits has
+// the time of its requests on top of it.
+const COUNTING_TIMEOUT = 20_000 + 15_500;
 
 describe("limits across two processes", () => {
   it(

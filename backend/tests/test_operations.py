@@ -4,6 +4,8 @@ import asyncio
 import base64
 import datetime as dt
 import json
+import subprocess
+import sys
 import uuid
 from typing import cast
 
@@ -34,9 +36,9 @@ from app.platform.tasks.administration import (
     JobDetail,
     JobNotAllowed,
     QueueManager,
-    may_cancel,
-    may_retry,
+    cancel_refusal,
     retry_job,
+    retry_refusal,
 )
 from app.platform.tasks.status import JobStatus, JobView
 
@@ -45,15 +47,17 @@ SOMEONE = uuid.UUID("018f0000-0000-7000-8000-000000000001")
 OPERATOR_ARGUMENTS = ["--operator", "ana.martin", "--reason", "a user asked"]
 
 
-def job(status: JobStatus, *, stalled: bool = False) -> JobDetail:
+def job(
+    status: JobStatus, *, stalled: bool = False, task: str = "platform.accounts.delete_account"
+) -> JobDetail:
     return JobDetail(
         view=JobView("7", status, stalled, NOW),
-        task="platform.email.send",
+        task=task,
         queue="default",
         attempts=1,
         abort_requested=False,
         scheduled_at=NOW,
-        argument_names=("email_id",),
+        argument_names=("account_id",),
     )
 
 
@@ -272,15 +276,56 @@ def test_without_the_fixed_secret_no_code_is_printed(environment: Environment) -
 
 
 def test_a_retry_is_allowed_for_a_failed_or_stalled_job_and_a_cancel_for_a_waiting_one() -> None:
-    assert may_retry(job(JobStatus.FAILED))
-    assert may_retry(job(JobStatus.RUNNING, stalled=True))
-    assert not may_retry(job(JobStatus.RUNNING))
-    assert not may_retry(job(JobStatus.PENDING))
-    assert not may_retry(job(JobStatus.SUCCEEDED))
-    assert not may_retry(job(JobStatus.CANCELED))
-    assert may_cancel(job(JobStatus.PENDING))
-    assert not any(
-        may_cancel(job(status)) for status in JobStatus if status is not JobStatus.PENDING
+    assert retry_refusal(job(JobStatus.FAILED)) is None
+    assert retry_refusal(job(JobStatus.RUNNING, stalled=True)) is None
+    assert retry_refusal(job(JobStatus.RUNNING)) is not None
+    assert retry_refusal(job(JobStatus.PENDING)) is not None
+    assert retry_refusal(job(JobStatus.SUCCEEDED)) is not None
+    assert retry_refusal(job(JobStatus.CANCELED)) is not None
+    assert cancel_refusal(job(JobStatus.PENDING)) is None
+    assert all(
+        cancel_refusal(job(status)) for status in JobStatus if status is not JobStatus.PENDING
+    )
+
+
+FINAL_FAILURES = [
+    ("platform.email.send", "a failed email cannot be sent again"),
+    ("platform.accounts.generate_data_export", "a failed export cannot be resumed"),
+]
+
+
+@pytest.mark.parametrize(("task", "reason"), FINAL_FAILURES)
+def test_a_failed_job_whose_task_ended_its_work_is_refused_with_the_reason_of_the_task(
+    task: str, reason: str
+) -> None:
+    refusal = retry_refusal(job(JobStatus.FAILED, task=task))
+
+    assert refusal is not None
+    assert reason in refusal
+
+
+@pytest.mark.parametrize(("task", "_reason"), FINAL_FAILURES)
+def test_a_stalled_job_of_such_a_task_is_retried_since_it_has_not_failed(
+    task: str, _reason: str
+) -> None:
+    assert retry_refusal(job(JobStatus.RUNNING, stalled=True, task=task)) is None
+
+
+def tasks_known_after_importing(module: str) -> set[str]:
+    """The tasks a process of its own knows once it has imported `module`, and nothing else."""
+    program = (
+        f"import {module}\nfrom app.platform.tasks.queue import app\nprint('\\n'.join(app.tasks))"
+    )
+    finished = subprocess.run(  # noqa: S603 - this interpreter, a program written here
+        [sys.executable, "-c", program], capture_output=True, text=True, check=True
+    )
+    return set(finished.stdout.split())
+
+
+def test_the_command_line_knows_every_task_the_worker_runs() -> None:
+    """A task it does not know could not tell it that its failure is final."""
+    assert tasks_known_after_importing("app.worker") <= tasks_known_after_importing(
+        "app.operations.cli"
     )
 
 
@@ -363,6 +408,14 @@ def test_a_complete_production_configuration_has_no_failure() -> None:
     )
 
     assert not names_with("failed", settings)
+
+
+def test_a_production_configuration_that_sends_through_resend_needs_no_mail_server() -> None:
+    settings = production_settings(
+        email_provider="resend", email_resend_api_key=SecretStr("a-key-of-the-provider")
+    )
+
+    assert "APP_EMAIL_SMTP_HOST" in names_with("ok", settings)
 
 
 @pytest.mark.parametrize(

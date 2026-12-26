@@ -112,7 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     show = job_commands.add_parser("show", help="show one job: its names, never its values")
     show.add_argument("job_id", type=int)
     for name, help_text in (
-        ("retry", "run a failed or stalled job again"),
+        ("retry", "queue a failed or stalled job again; a worker runs it later"),
         ("cancel", "cancel a job that has not started"),
     ):
         action = job_commands.add_parser(name, help=help_text)
@@ -121,7 +121,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     account_group = groups.add_parser("accounts", help="find an account, block it, delete it")
     account_commands = account_group.add_subparsers(dest="command", required=True)
-    find = account_commands.add_parser("find", help="show an account, its address masked")
+    find = account_commands.add_parser(
+        "find", help="show an account, its address masked, and its sign-in methods"
+    )
     find.add_argument("--id", dest="account_id", type=uuid.UUID)
     find.add_argument("--email", dest="address")
     for name, help_text in (

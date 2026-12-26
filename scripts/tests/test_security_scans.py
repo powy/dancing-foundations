@@ -31,10 +31,13 @@ ACCEPTED_LICENSES = {
     "MPL-2.0",
     "PSF-2.0",
     "Python-2.0",
+    "Unicode-3.0",
     "Unlicense",
+    "Zlib",
 }
-# The lockfiles of the Python and JavaScript package managers, the two ecosystems in use.
+# The lockfiles of the Python, JavaScript and Rust package managers, the ecosystems in use.
 LOCKFILE_NAMES = {
+    "Cargo.lock",
     "uv.lock",
     "poetry.lock",
     "pdm.lock",
@@ -226,10 +229,13 @@ def test_the_dependency_scan_reads_every_lockfile_of_the_repository(
     lockfiles = {path for path in tracked_files if is_lockfile(path)}
     command = dependency_scan_command(tasks)
 
+    named = {word.removeprefix("--lockfile=") for word in command.split() if "--lockfile" in word}
+    # The task leaves these two out once a project has deleted the FastAPI backend (CTR-R34).
+    if not (repository_root / "backend/pyproject.toml").is_file():
+        named -= {"backend/uv.lock", "packages/auth/uv.lock"}
+
     assert lockfiles
-    assert {
-        word.removeprefix("--lockfile=") for word in command.split() if "--lockfile" in word
-    } == lockfiles
+    assert named == lockfiles
 
 
 def test_the_dependency_scan_accepts_the_decided_licenses_only(
@@ -241,6 +247,35 @@ def test_the_dependency_scan_accepts_the_decided_licenses_only(
 
     assert len(license_options) == 1
     assert set(license_options[0].removeprefix("--licenses=").split(",")) == ACCEPTED_LICENSES
+
+
+@pytest.mark.req("RUST-R30")
+def test_the_rust_dependency_check_accepts_the_same_licenses_and_holds_no_exception(
+    repository_root: Path,
+) -> None:
+    deny_file = repository_root / "backend-rust" / "deny.toml"
+    rules = tomllib.loads(deny_file.read_text(encoding="utf-8"))
+
+    assert set(rules["licenses"]["allow"]) == ACCEPTED_LICENSES
+    # An exception needs a reason and a date (ADR-0078), which `exception_dates` does not read in
+    # this file: the change that brings the first one adds that check.
+    assert not {"exceptions", "clarify"} & rules["licenses"].keys()
+    assert rules["licenses"]["include-dev"] is True
+    # Nothing is left out of the graph, and nothing optional is skipped.
+    assert rules["graph"] == {"all-features": True}
+    assert rules["bans"]["wildcards"] == "deny"
+    assert not {"skip", "skip-tree"} & rules["bans"].keys()
+    # Nothing but these two: any other key of the table widens what is accepted.
+    assert rules["sources"] == {"unknown-registry": "deny", "unknown-git": "deny"}
+
+
+@pytest.mark.req("RUST-R30")
+def test_the_rust_dependency_check_refuses_what_an_advisory_reports(repository_root: Path) -> None:
+    # Seen on the settings only: the database of the advisories comes from the network.
+    deny_file = repository_root / "backend-rust" / "deny.toml"
+    rules = tomllib.loads(deny_file.read_text(encoding="utf-8"))
+
+    assert rules["advisories"] == {"unmaintained": "all", "unsound": "all", "yanked": "deny"}
 
 
 def test_the_dependency_scan_uses_the_one_exception_file(tasks: dict[str, Any]) -> None:

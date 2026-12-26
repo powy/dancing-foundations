@@ -30,6 +30,15 @@
       ],
       "matchPackageNames": ["opentelemetry-*"],
       "groupName": "opentelemetry"
+    },
+    {
+      "description": [
+        "The Rust crates of OpenTelemetry and their bridge to tracing are one set (ADR-0181).",
+        "After the rule above, which it replaces for these crates."
+      ],
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["opentelemetry", "opentelemetry-*", "opentelemetry_*", "tracing-opentelemetry"],
+      "groupName": "opentelemetry (rust)"
     }
   ]
 }
