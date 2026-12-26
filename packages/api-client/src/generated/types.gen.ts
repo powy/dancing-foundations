@@ -200,6 +200,50 @@ export type AttachmentLimitReachedProblem = {
 };
 
 /**
+ * BearerSession
+ *
+ * The session's token, sent this once, with the account the cookie route answers.
+ */
+export type BearerSession = {
+    /**
+     * Account Id
+     */
+    account_id: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * BearerSignInRequest
+ */
+export type BearerSignInRequest = {
+    /**
+     * Client Name
+     *
+     * The platform and device model, such as `Pixel 9, Android 16`.
+     */
+    client_name: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
  * ConflictProblem
  */
 export type ConflictProblem = {
@@ -2482,6 +2526,47 @@ export type AuthSignInResponses = {
 };
 
 export type AuthSignInResponse = AuthSignInResponses[keyof AuthSignInResponses];
+
+export type AuthSignInBearerData = {
+    body: BearerSignInRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/sign-in/bearer';
+};
+
+export type AuthSignInBearerErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
+};
+
+export type AuthSignInBearerError = AuthSignInBearerErrors[keyof AuthSignInBearerErrors];
+
+export type AuthSignInBearerResponses = {
+    /**
+     * Successful Response
+     */
+    200: BearerSession;
+};
+
+export type AuthSignInBearerResponse = AuthSignInBearerResponses[keyof AuthSignInBearerResponses];
 
 export type AuthSignOutData = {
     body?: never;

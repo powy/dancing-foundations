@@ -280,7 +280,8 @@ run = 'mise run "dev:api:$BACKEND" --'
 [tasks."dev:api:fastapi"]
 description = "Run the FastAPI backend's API with reload"
 # The plain session cookie: development runs on `http://localhost`, where WebKit refuses a `Secure` one (ADR-0018).
-env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false" }
+# The bearer routes are on in development, for the mobile application (ADR-0107).
+env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false", APP_BEARER_SESSIONS_ENABLED = "true" }
 run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
 
 [tasks."dev:worker"]

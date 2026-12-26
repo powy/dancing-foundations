@@ -20,6 +20,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foundation_auth.session_store import (
+    BearerClient,
     StartedSession,
     end_all_sessions,
     end_session,
@@ -98,10 +99,12 @@ class Occasion:
 
 @dataclass(frozen=True)
 class OpenSession:
-    """How the session of a sign-in is made: its lifetimes, and the session the request carried."""
+    """How the session of a sign-in is made: its lifetimes, the session it replaces if any, and the
+    client it is issued to when it is a bearer session (`None`: a cookie session)."""
 
     lifetimes: SessionLifetimes
     previous_token: str | None
+    bearer_client: BearerClient | None = None
 
 
 async def _write_event(
@@ -135,10 +138,10 @@ async def record_sign_in(
 ) -> SignedIn:
     """Write a successful sign-in: the session, replaced hash if due, and the log line.
 
-    The session the request already carried is ended, so a token never outlives a sign-in
-    (ADR-0018: rotation at login). `new_hash` replaces the stored hash only while that one is
-    still the one that was verified, so two sign-ins at once cannot write an older hash over a
-    newer one.
+    The session of `opening.previous_token`, the one a cookie carried, is ended, so a token never
+    outlives a sign-in (ADR-0018: rotation at login). `new_hash` replaces the stored hash only
+    while that one is still the one that was verified, so two sign-ins at once cannot write an
+    older hash over a newer one.
     """
     if opening.previous_token is not None:
         await end_session(session, opening.previous_token)
@@ -152,7 +155,11 @@ async def record_sign_in(
             .values(password_hash=new_hash)
         )
     started = await start_session(
-        session, account_id=credential.account_id, now=occasion.now, lifetimes=opening.lifetimes
+        session,
+        account_id=credential.account_id,
+        now=occasion.now,
+        lifetimes=opening.lifetimes,
+        bearer_client=opening.bearer_client,
     )
     await _write_event(
         session, occasion, SIGN_IN_SUCCEEDED, credential.account_id, LOCAL_METHOD_DETAILS

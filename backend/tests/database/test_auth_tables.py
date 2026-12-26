@@ -188,6 +188,23 @@ def test_a_session_stores_a_32_byte_hash_once_and_a_known_transport(
         owner_query(cloned_database, insert.format(account, "'\\x" + "cd" * 32 + "'", "carrier"))
 
 
+@pytest.mark.req("MOB-R28")
+def test_the_client_name_of_a_session_is_empty_or_1_to_100_characters(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account = add_account(cloned_database)
+    insert = (
+        "INSERT INTO sessions (id, account_id, token_hash, transport, client_name, expires_at)"
+        " VALUES (gen_random_uuid(), '{}', decode(repeat('{}', 32), 'hex'), 'bearer', {}, now())"
+    )
+    owner_query(cloned_database, insert.format(account, "aa", "repeat('é', 100)"))
+    owner_query(cloned_database, insert.format(account, "bb", "NULL"))
+
+    for refused in ("''", "repeat('x', 101)"):
+        with pytest.raises(IntegrityError, match="ck_sessions_client_name_length"):
+            owner_query(cloned_database, insert.format(account, "cc", refused))
+
+
 def test_a_pending_sign_up_has_no_account_and_the_other_tokens_have_one(
     cloned_database: ClonedDatabase,
 ) -> None:

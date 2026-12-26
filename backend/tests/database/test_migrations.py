@@ -28,9 +28,9 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 FIRST_REVISION = "accad2b8bbbd"
 # The head: the right to delete an operator's password (ADR-0116). A test that adds a revision builds on it.
 HEAD_REVISION = "e27b5c90d3a8"
-# The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
-# log table, its other tables and the revision that starts the series.
-PACKAGE_SERIES_HEAD = "b8d2f64c0e17"
+# The head of the authentication package's series (ADR-0046): the validated check of the client
+# name of a session.
+PACKAGE_SERIES_HEAD = "a91d6b3f5c70"
 
 
 @pytest.fixture

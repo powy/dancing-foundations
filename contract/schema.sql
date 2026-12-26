@@ -774,7 +774,9 @@ CREATE TABLE public.sessions (
     reauthenticated_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     revoked_at timestamp with time zone,
+    client_name text,
     CONSTRAINT ck_sessions_aal_known CHECK ((aal = ANY (ARRAY[(1)::bigint, (2)::bigint, (3)::bigint]))),
+    CONSTRAINT ck_sessions_client_name_length CHECK (((client_name IS NULL) OR ((char_length(client_name) >= 1) AND (char_length(client_name) <= 100)))),
     CONSTRAINT ck_sessions_hash_is_32_bytes CHECK ((octet_length(token_hash) = 32)),
     CONSTRAINT ck_sessions_transport_known CHECK ((transport = ANY (ARRAY['cookie'::text, 'bearer'::text])))
 );
