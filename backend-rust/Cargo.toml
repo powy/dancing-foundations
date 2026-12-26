@@ -1,0 +1,41 @@
+# The Rust backend (docs/specs/RUST-rust-backend.md): one crate per module of the levels of
+# ADR-0178, `core`, `platform/*`, `features/*`, `workflows` and `app`, with `auth` apart.
+# `tests/boundaries.rs` refuses a crate placed elsewhere, or that depends on a level it may not.
+[workspace]
+resolver = "3"
+members = ["crates/core", "tests"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+# The pinned toolchain of `rust-toolchain.toml`; a test of `scripts/` compares the two.
+rust-version = "1.100.1"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+serde_json = "1.0"
+
+# Every crate inherits these with `[lints] workspace = true` and nothing else, which a test of
+# `scripts/` checks; `mise run lint:rust` turns every warning into an error.
+# `tests/lint_rules.rs` holds one deliberate fault per rule: a rule added here comes with its fault.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+await_holding_lock = "warn"
+dbg_macro = "warn"
+disallowed_methods = "warn"
+expect_used = "warn"
+panic = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+# A new outcome must break every `match` that does not handle it (ADR-0179, rule 3). The first is
+# for an arm that hides one outcome, the second for one that hides several.
+match_wildcard_for_single_variants = "warn"
+wildcard_enum_match_arm = "warn"
