@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { HomeLink } from "@/components/home-link";
 import { Button } from "@/components/ui/button";
 import { authSignOut } from "@/lib/api";
@@ -12,7 +12,12 @@ async function signOut(): Promise<void> {
 }
 
 export function SignOutPage() {
-  const out = useMutation({ mutationFn: signOut });
+  const queryClient = useQueryClient();
+  const out = useMutation({
+    mutationFn: signOut,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: () => queryClient.clear(),
+  });
   return (
     <main className="mx-auto max-w-md p-6">
       <h1 className="text-xl font-semibold">{m.signout_title()}</h1>

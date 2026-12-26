@@ -22,6 +22,7 @@ export const zAccountDeletionRequest = z.object({
  * AccountResponse
  */
 export const zAccountResponse = z.object({
+    default_organization_id: z.uuid(),
     display_name: z.string().nullable(),
     email: z.string(),
     email_verified: z.boolean(),
