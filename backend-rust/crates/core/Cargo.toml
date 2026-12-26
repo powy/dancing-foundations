@@ -8,5 +8,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+secrecy.workspace = true
+url.workspace = true
+uuid.workspace = true
+
 [lints]
 workspace = true

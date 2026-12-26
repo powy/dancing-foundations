@@ -272,7 +272,8 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     if changed_path.startswith("backend/"):
         return BACKEND_JOBS | STORAGE_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
     if changed_path.startswith(RUST_FOLDER):
-        # The unit tests compare its versions and its accepted licenses with the repository's.
+        # The unit tests compare its versions and its accepted licenses with the repository's, and
+        # check its release flags.
         return RUST_JOBS | {"unit"}
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
