@@ -172,6 +172,7 @@ def test_a_change_to_the_image_files_needs_the_image_job_and_the_checks(
         "pnpm-workspace.yaml",
         "packages/api-client/src/index.ts",
         "packages/api-client/package.json",
+        "packages/theme/theme.css",
         "frontend/biome.json",
         "frontend/.dependency-cruiser.cjs",
     ],
