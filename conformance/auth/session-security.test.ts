@@ -11,7 +11,7 @@ import {
   authSignUp,
   authSignUpComplete,
 } from "@app/api-client";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   newAddress,
   PHRASE,
@@ -25,6 +25,7 @@ import {
 } from "../src/account.js";
 import { openApiDocument } from "../src/contract.js";
 import { plainFetch } from "../src/http.js";
+import { FRESH_WINDOW_TIMEOUT, startInFreshWindow } from "../src/windows.js";
 
 // The part of the security suite of ADR-0046 that HTTP can see (CTR-R28), for a signed-in
 // account: the cookie, revocation, rotation, expiry, CSRF on a request that has a session, the
@@ -280,6 +281,8 @@ describe("a request that has a session", () => {
 });
 
 describe("re-authentication", () => {
+  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT);
+
   it("CONF-AUTH-025: a wrong password is refused and the right one accepted, for the session's account", async () => {
     const account = await signUpAccount();
 

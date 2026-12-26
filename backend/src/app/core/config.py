@@ -18,7 +18,7 @@ from foundation_auth.passwords import (
     DEFAULT_TIME_COST,
     PasswordHashParameters,
 )
-from foundation_auth.rate_limit import Operation, Policy
+from foundation_auth.rate_limit import ClientOperation, EmailChangePolicy, Operation, Policy
 from foundation_auth.sessions import (
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
     DEFAULT_IDLE_LIFETIME_SECONDS,
@@ -207,6 +207,11 @@ class Settings(BaseSettings):
     rate_limit_reauthenticate_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
     rate_limit_reauthenticate_address_max: Annotated[int, Field(ge=1, le=10000)] = 30
     rate_limit_reauthenticate_account_max: Annotated[int, Field(ge=3, le=10000)] = 5
+    # An email change request sends two emails, one to an address the account chooses: it is limited
+    # per account and per new address, whichever accounts ask for it.
+    rate_limit_email_change_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_email_change_account_max: Annotated[int, Field(ge=1, le=10000)] = 5
+    rate_limit_email_change_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
     # Invitations (C11): what one member may send, or send again, in one organization in a window.
     rate_limit_invitation_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
@@ -484,6 +489,13 @@ class Settings(BaseSettings):
                 "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX"
             )
             raise ValueError(message)
+        # The new address is the strict limit: above the account's, one account could never reach it.
+        if self.rate_limit_email_change_email_max > self.rate_limit_email_change_account_max:
+            message = (
+                "APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX must not exceed "
+                "APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX"
+            )
+            raise ValueError(message)
         return self
 
     def rate_limit_secret_bytes(self) -> bytes | None:
@@ -496,8 +508,16 @@ class Settings(BaseSettings):
         # must still agree on the keys.
         return b"development-rate-limit-secret"
 
-    def rate_limit_policy(self, operation: Operation) -> Policy:
-        """The limits of one operation, as the settings give them."""
+    def email_change_rate_limit_policy(self) -> EmailChangePolicy:
+        """The limits of the email change requests, as the settings give them."""
+        return EmailChangePolicy(
+            window_seconds=self.rate_limit_email_change_window_seconds,
+            account_max=self.rate_limit_email_change_account_max,
+            email_max=self.rate_limit_email_change_email_max,
+        )
+
+    def rate_limit_policy(self, operation: ClientOperation) -> Policy:
+        """The limits of one operation counted per client address, as the settings give them."""
         match operation:
             case Operation.SIGN_IN:
                 return Policy(

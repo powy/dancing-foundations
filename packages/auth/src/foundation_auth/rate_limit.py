@@ -1,4 +1,4 @@
-"""Rate limiting of sign-in, sign-up, password reset and re-authentication (ADR-0085).
+"""Rate limiting of the authentication operations (ADR-0085); `Operation` lists them.
 
 Counters live in the `rate_limit_counters` table, so every copy of the application shares them.
 The module has two halves. The decisions are pure: which keys an attempt counts against, the
@@ -20,7 +20,7 @@ import ipaddress
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -44,14 +44,31 @@ class Operation(StrEnum):
     SIGN_UP = "sign_up"
     PASSWORD_RESET = "password_reset"  # noqa: S105 - the name of an operation, not a password
     REAUTHENTICATE = "reauthenticate"
+    EMAIL_CHANGE = "email_change"
+
+
+# The operations counted per client address, with a `Policy`. An email change is counted per account
+# instead: it has an `EmailChangePolicy`.
+ClientOperation = Literal[
+    Operation.SIGN_IN, Operation.SIGN_UP, Operation.PASSWORD_RESET, Operation.REAUTHENTICATE
+]
 
 
 class Scope(StrEnum):
     """What a key stands for."""
 
+    # The client address, counted first.
     ADDRESS = "address"
+    # The account that asks, when it is counted first in place of the client address.
+    ACCOUNT = "account"
+    # The submitted email or, after the client address of a re-authentication, the account.
     IDENTIFIER = "identifier"
     PAIR = "pair"
+
+
+# The source of the attempt, counted first: over its limit no other row is written, so one source
+# makes a bounded number of rows (rule 7).
+SOURCE_SCOPES: Final = frozenset({Scope.ADDRESS, Scope.ACCOUNT})
 
 
 @dataclass(frozen=True)
@@ -66,6 +83,19 @@ class Policy:
     address_max: int
     identifier_max: int
     pair_max: int | None = None
+
+
+@dataclass(frozen=True)
+class EmailChangePolicy:
+    """The limits of the email change requests: per account, and per new address asked for.
+
+    Over `account_max` a request is refused; over `email_max` it gets the usual neutral answer and
+    nothing is sent (rule 8).
+    """
+
+    window_seconds: int
+    account_max: int
+    email_max: int
 
 
 @dataclass(frozen=True)
@@ -145,7 +175,7 @@ def fingerprint(secret: bytes, operation: Operation, scope: Scope, *values: str)
 
 
 def quotas_for(  # noqa: PLR0913 - the parts of one attempt, each needed
-    operation: Operation,
+    operation: ClientOperation,
     policy: Policy,
     secret: bytes,
     client_address: str | None,
@@ -188,6 +218,31 @@ def quotas_for(  # noqa: PLR0913 - the parts of one attempt, each needed
     return (address, *sorted(others, key=lambda quota: quota.key))
 
 
+def email_change_quotas(
+    policy: EmailChangePolicy, secret: bytes, account_id: str, new_address: str
+) -> tuple[Quota, ...]:
+    """The keys an email change request counts against: the account that asks, then the new address.
+
+    `new_address` is normalized, whether or not an account has it. Requests from several accounts
+    for one address share its count, so together they cannot fill a mailbox that is not theirs.
+    """
+    operation = Operation.EMAIL_CHANGE
+    return (
+        Quota(
+            fingerprint(secret, operation, Scope.ACCOUNT, account_id),
+            Scope.ACCOUNT,
+            policy.account_max,
+            policy.window_seconds,
+        ),
+        Quota(
+            fingerprint(secret, operation, Scope.IDENTIFIER, new_address),
+            Scope.IDENTIFIER,
+            policy.email_max,
+            policy.window_seconds,
+        ),
+    )
+
+
 def decide(quota: Quota, consumption: Consumption) -> Decision:
     """The decision for one counted attempt: the limit itself is allowed, the next one is not."""
     if consumption.count <= quota.max_attempts:
@@ -206,7 +261,8 @@ async def check_rate_limits(
     """Count one attempt against its quotas and say whether it may go on.
 
     Every attempt that reaches here is counted, those that will succeed and those that are
-    refused. Over the address limit, the other keys are not touched. A store that fails raises
+    refused. Over the limit of the source (the client address, or the account of an email change),
+    the other keys are not touched. A store that fails raises
     `RateLimiterUnavailableError`; nothing is decided from a failure.
     """
     limited: list[Limited] = []
@@ -217,7 +273,7 @@ async def check_rate_limits(
             raise RateLimiterUnavailableError from error
         decision = decide(quota, consumption)
         if isinstance(decision, Limited):
-            if quota.scope is Scope.ADDRESS:
+            if quota.scope in SOURCE_SCOPES:
                 return decision
             limited.append(decision)
     return most_restrictive(limited) if limited else Allowed()
