@@ -57,7 +57,7 @@ function Items({ organizationId }: { organizationId: string }) {
         </label>
         <select
           id="items-sort"
-          className="h-9 rounded-md border border-neutral-300 px-3"
+          className="h-9 rounded-md border border-input px-3"
           value={sort}
           onChange={(event) => setSort(SORTS.find((s) => s === event.target.value) ?? sort)}
         >

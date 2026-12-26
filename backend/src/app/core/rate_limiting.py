@@ -5,8 +5,8 @@ ends, before it answers (rule 3): a refused attempt is counted. It never holds a
 the caller works. A store that fails, or a production with no secret, refuses the attempt with
 `503` before anything is done, and the failure is logged (rule 9).
 
-The quotas are built by the caller: the authentication routes by the package's `quotas_for`, the
-invitations by `fingerprint_key` below. A key is a fingerprint, never an address or an email in
+The quotas are built by the caller: the authentication routes by the package's `quotas_for` and
+`email_change_quotas`, the invitations by `fingerprint_key` below. A key is a fingerprint, never an address or an email in
 clear (ADR-0085, rule 5).
 """
 

@@ -70,6 +70,10 @@ class File(Base):
             name="display_name_length",
         ),
         CheckConstraint("size_bytes IS NULL OR size_bytes >= 0", name="size_not_negative"),
+        CheckConstraint(
+            "announced_size_bytes IS NULL OR announced_size_bytes >= 0",
+            name="announced_size_not_negative",
+        ),
         # The hash is empty until computed: for a direct upload a task fills it in (ADR-0058).
         CheckConstraint(
             "content_hash IS NULL OR content_hash ~ '^[0-9a-f]{64}$'",
@@ -104,6 +108,9 @@ class File(Base):
     display_name: Mapped[str] = mapped_column(Text)
     # The use the upload was announced for: its limits and mode come from this server policy.
     upload_policy: Mapped[str | None] = mapped_column(Text)
+    # What the upload said it would weigh: it counts against the organization's storage quota while
+    # the file is `pending`, and nothing trusts it once the real size is known (ADR-0055).
+    announced_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     upload_started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     detected_type: Mapped[str | None] = mapped_column(Text)
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
