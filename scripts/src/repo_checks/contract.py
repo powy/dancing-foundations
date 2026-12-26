@@ -2,8 +2,7 @@
 
 `generate` writes each committed document from the FastAPI application, which is imported:
 no database and no open port. `check` fails when a committed document differs from what the
-code produces, and when the folder holds a file it should not. A second document (the operator
-API, later) is one more entry of `DOCUMENTS`.
+code produces, and when the folder holds a file it should not.
 """
 
 import subprocess
@@ -44,19 +43,13 @@ class Document:
     schema_command: tuple[str, ...]
 
 
+EXPORT_COMMAND = ("uv", "run", "--locked", "--directory", "backend", "python", "-m")
 DOCUMENTS = (
+    Document(CONTRACT_FOLDER / "openapi.json", (*EXPORT_COMMAND, "app.export_openapi")),
+    # The operators' API is another application of the same backend (ADR-0114, ADR-0120).
     Document(
-        path=CONTRACT_FOLDER / "openapi.json",
-        schema_command=(
-            "uv",
-            "run",
-            "--locked",
-            "--directory",
-            "backend",
-            "python",
-            "-m",
-            "app.export_openapi",
-        ),
+        CONTRACT_FOLDER / "openapi-operator.json",
+        (*EXPORT_COMMAND, "app.export_openapi", "operator"),
     ),
 )
 

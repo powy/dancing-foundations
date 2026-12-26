@@ -66,6 +66,15 @@ def test_clearing_the_cookie_expires_it_with_the_same_name_and_attributes() -> N
     )
 
 
+def test_a_cookie_that_no_link_of_another_site_may_carry_is_strict_when_set_and_when_cleared() -> (
+    None
+):
+    strict = SessionCookieSettings("__Host-x", secure=True, same_site="Strict")
+
+    assert set_cookie_header(strict, "token", 600).endswith("; Secure; SameSite=Strict")
+    assert clear_cookie_header(strict).endswith("; Secure; SameSite=Strict")
+
+
 @pytest.mark.req("CASE-SESSION-003")
 def test_only_the_host_prefixed_secure_cookie_is_the_production_one() -> None:
     assert is_production_cookie(PRODUCTION)

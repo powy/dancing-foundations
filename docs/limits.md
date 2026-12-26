@@ -84,6 +84,7 @@ An organization has one open invitation per email: inviting the same address aga
 | Limit | For whom | Default | Set by | When it is reached |
 | --- | --- | --- | --- | --- |
 | Life of an operator's invitation link | Invitation | 24 hours | `OPERATOR_INVITATION_LIFETIME` in `backend/src/app/platform/operators/invitations.py` | The link is refused |
+| Time to finish enrolling, once the invitation is accepted | Operator | 30 minutes | `ENROLLMENT_LIFETIME` in `backend/src/app/platform/operators/enrollment.py` | The enrollment is refused, and starts again from the link |
 | Name of an operator of the backoffice | Operator, `operators create` | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/operators/invitations.py` | The command is refused, exit code 1 |
 
 ## Text lengths and page sizes

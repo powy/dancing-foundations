@@ -156,6 +156,13 @@ OPS_OPERATOR_INVITED = _action(
     "ops.operator_invited", OperatorRoleOperationDetails, customer_visible=False
 )
 
+# What an operator does to their own access (ADR-0116): it touches no customer, so no organization
+# reads it and no reason is asked (ADR-0117). The operator is the actor and the target.
+ACCESS_OPERATOR_INVITATION_ACCEPTED = _action(
+    "access.operator_invitation_accepted", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_ENROLLED = _action("access.operator_enrolled", NoDetails, customer_visible=False)
+
 AUDIT_ACTIONS: dict[str, AuditAction] = {
     action.code: action
     for action in (
@@ -182,5 +189,7 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         OPS_JOB_RETRY_REQUESTED,
         OPS_JOB_CANCEL_REQUESTED,
         OPS_OPERATOR_INVITED,
+        ACCESS_OPERATOR_INVITATION_ACCEPTED,
+        ACCESS_OPERATOR_ENROLLED,
     )
 }

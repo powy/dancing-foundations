@@ -1,5 +1,5 @@
 // What an error response must be: CONF-ERR-001 and CONF-ERR-002, from `problem-codes.json`.
-import { type JsonObject, problemCodes } from "./contract.js";
+import { type JsonObject, openApiDocument, problemCodes } from "./contract.js";
 import { schemaProblems } from "./validation.js";
 
 export const PROBLEM_MEDIA_TYPE = "application/problem+json";
@@ -10,7 +10,10 @@ function isObject(value: unknown): value is JsonObject {
 }
 
 function paramsProblems(key: string, params: unknown, schema: JsonObject): string[] {
-  return schemaProblems(`params:${key}`, schema, params).map((problem) => `${key}: ${problem}`);
+  const { components } = openApiDocument;
+  return schemaProblems(`params:${key}`, components, schema, params).map(
+    (problem) => `${key}: ${problem}`,
+  );
 }
 
 /** The faults of an error response, empty when it is a valid problem document. */

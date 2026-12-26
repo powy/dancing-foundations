@@ -7,16 +7,16 @@
 # The stack adds `mail.yml` (Mailpit, the worker's SMTP host): a signed-in case reads the link of an
 # email, as a person does. The suite is told its address, `MAILPIT_URL`.
 #
-# The suite is given addresses only (and, for `conformance/process/`, the container engine's
-# socket). It shares the proxy's network namespace, so the application is `https://localhost`, as
+# The suite is given addresses only (and, for `conformance/process/` and `conformance/operator/`, the
+# container engine's socket). It shares the proxy's network namespace, so the application is `https://localhost`, as
 # for the end-to-end suite; the certificate comes from the proxy's private authority, which nothing
 # trusts, so the suite accepts it for its own process.
 #
-# It also starts what two families of cases need beyond the application's one process (CTR-R28):
+# It also starts what three families of cases need beyond the application's one process (CTR-R28):
 # a second process of the same image on the same database, whose rate-limit counters the first
-# shares, and the mock identity provider with one process of the image for each of its issuers
-# (a process holds one provider). Each is behind the proxy on a port of its own, and the suite is
-# told its address.
+# shares; the mock identity provider with one process of the image for each of its issuers (a
+# process holds one provider); and the backoffice's process, which alone serves the operators' API.
+# Each is behind the proxy on a port of its own, and the suite is told its address.
 x-instance: &instance
   extends:
     file: docker-compose.yml
@@ -95,6 +95,18 @@ services:
     depends_on:
       oidc:
         condition: service_started
+
+  # The backoffice's process (ADR-0114): the operators' API of the same image and database, on its
+  # own address, in production settings as it is deployed. The image has no command for it yet, so
+  # the stack names what to serve. The suite invites its operators by running `operators create`
+  # in this container, and computes the authenticator codes from the secret an enrollment shows it.
+  # The key is a well-formed value and nothing more: 32 zero bytes, for a disposable stack.
+  api-operator:
+    <<: *instance
+    command: ["python", "-c", "from app.backoffice import app; from app.serve import serve; serve(app)"]
+    environment:
+      APP_BACKOFFICE_URL: https://localhost:8451
+      APP_OPERATOR_TOTP_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
   # Where an operations command runs that needs the operators' fixed authenticator secret, a
   # value that is public here. It runs as `development`, since production refuses the secret
@@ -218,6 +230,8 @@ services:
         condition: service_healthy
       api-oidc-new-person:
         condition: service_healthy
+      api-operator:
+        condition: service_healthy
 
   conformance:
     profiles: ["suite"]
@@ -239,6 +253,8 @@ services:
       CONFORMANCE_OIDC_EXPIRED_URL: https://localhost:8448
       CONFORMANCE_OIDC_NEW_PERSON_URL: https://localhost:8450
       CONFORMANCE_OIDC_PROVIDER_URL: http://oidc:8080
+      # The backoffice's process, and the service the suite runs its command in.
+      CONFORMANCE_OPERATOR_URL: https://localhost:8451
       # The cases that stop or start a process: the one that is stopped (it is not behind the
       # proxy), the draining delay it is given, the stack's name and the engine's socket, to find and signal it.
       CONFORMANCE_STOP_URL: http://api-stop:8000

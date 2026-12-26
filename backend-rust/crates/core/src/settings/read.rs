@@ -588,6 +588,12 @@ fn read_operators(reader: &mut Reader) -> Result<OperatorSettings, InvalidVariab
             "be 20 bytes in base32, 32 uppercase characters",
             parse_totp_secret,
         )?,
+        totp_key: reader.optional(
+            "text",
+            "APP_OPERATOR_TOTP_KEY",
+            "be 32 bytes in base64",
+            |text| (base64_length(text) == Some(32)).then(|| text.into()),
+        )?,
     })
 }
 
