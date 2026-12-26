@@ -1,0 +1,26 @@
+[package]
+name = "workspace-tests"
+description = "Tests of the workspace itself: its boundaries, its lint rules and its dependency rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[test]]
+name = "boundaries"
+path = "boundaries.rs"
+
+[[test]]
+name = "lint_rules"
+path = "lint_rules.rs"
+
+[[test]]
+name = "dependency_rules"
+path = "dependency_rules.rs"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

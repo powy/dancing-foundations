@@ -1386,6 +1386,37 @@ export type SignedInAccount = {
 };
 
 /**
+ * StorageQuotaReachedProblem
+ */
+export type StorageQuotaReachedProblem = {
+    /**
+     * Code
+     */
+    code: 'storage_quota_reached';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/storage-quota-reached';
+};
+
+/**
  * TooManyRequestsProblem
  */
 export type TooManyRequestsProblem = {
@@ -1563,6 +1594,18 @@ export type ValidationFailedProblem = {
      * Type
      */
     type: '/problems/validation-failed';
+};
+
+/**
+ * WebhookReceipt
+ *
+ * The answer to a delivery: it was received, whether or not it changed anything.
+ */
+export type WebhookReceipt = {
+    /**
+     * Received
+     */
+    received?: boolean;
 };
 
 export type AccountGetData = {
@@ -1914,6 +1957,10 @@ export type AuthEmailChangeErrors = {
      */
     422: ValidationFailedProblem;
     /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
      * Service unavailable
      */
     503: ServiceUnavailableProblem;
@@ -2210,6 +2257,14 @@ export type AuthReauthenticateErrors = {
      * Validation failed
      */
     422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
 };
 
 export type AuthReauthenticateError = AuthReauthenticateErrors[keyof AuthReauthenticateErrors];
@@ -2741,6 +2796,16 @@ export type FilesStartUploadErrors = {
      */
     404: NotFoundProblem;
     /**
+     * Response 409 Files Start Upload
+     *
+     * Conflict, Storage quota reached
+     */
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
+    /**
      * Payload too large
      */
     413: PayloadTooLargeProblem;
@@ -2845,9 +2910,15 @@ export type FilesCompleteUploadErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Files Complete Upload
+     *
+     * Conflict, Storage quota reached
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
     /**
      * Payload too large
      */
@@ -2957,9 +3028,15 @@ export type FilesUploadContentErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Files Upload Content
+     *
+     * Conflict, Storage quota reached
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
     /**
      * Payload too large
      */
@@ -3959,6 +4036,50 @@ export type OrganizationMemberUpdateResponses = {
 };
 
 export type OrganizationMemberUpdateResponse = OrganizationMemberUpdateResponses[keyof OrganizationMemberUpdateResponses];
+
+export type WebhooksReceiveData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/webhooks/{provider}';
+};
+
+export type WebhooksReceiveErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Payload too large
+     */
+    413: PayloadTooLargeProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type WebhooksReceiveError = WebhooksReceiveErrors[keyof WebhooksReceiveErrors];
+
+export type WebhooksReceiveResponses = {
+    /**
+     * The delivery was received.
+     */
+    200: WebhookReceipt;
+};
+
+export type WebhooksReceiveResponse = WebhooksReceiveResponses[keyof WebhooksReceiveResponses];
 
 export type HealthLivenessData = {
     body?: never;

@@ -745,6 +745,19 @@ export const zSignedInAccount = z.object({
 });
 
 /**
+ * StorageQuotaReachedProblem
+ */
+export const zStorageQuotaReachedProblem = z.object({
+    code: z.literal('storage_quota_reached'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/storage-quota-reached')
+});
+
+/**
  * TooManyRequestsProblem
  */
 export const zTooManyRequestsProblem = z.object({
@@ -818,6 +831,15 @@ export const zValidationFailedProblem = z.object({
     status: z.literal(422),
     title: z.string(),
     type: z.literal('/problems/validation-failed')
+});
+
+/**
+ * WebhookReceipt
+ *
+ * The answer to a delivery: it was received, whether or not it changed anything.
+ */
+export const zWebhookReceipt = z.object({
+    received: z.boolean().optional().default(true)
 });
 
 /**
@@ -1311,6 +1333,17 @@ export const zOrganizationMemberUpdatePath = z.object({
  * The member with the role it holds now.
  */
 export const zOrganizationMemberUpdateResponse = zMemberResponse;
+
+export const zWebhooksReceiveBody = z.record(z.string(), z.unknown());
+
+export const zWebhooksReceivePath = z.object({
+    provider: z.string()
+});
+
+/**
+ * The delivery was received.
+ */
+export const zWebhooksReceiveResponse = zWebhookReceipt;
 
 /**
  * Successful Response
