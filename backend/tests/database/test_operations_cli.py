@@ -53,6 +53,43 @@ def create_session(database: ClonedDatabase, account_id: str) -> None:
     )
 
 
+def create_team(database: ClonedDatabase, owner_id: str) -> str:
+    organization_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO organizations (id, name, is_personal) VALUES"
+        f" ('{organization_id}', 'Team', false)",
+    )
+    owner_query(
+        database,
+        "INSERT INTO memberships (id, organization_id, account_id, role) VALUES"
+        f" ('{new_id()}', '{organization_id}', '{owner_id}', 'owner')",
+    )
+    return organization_id
+
+
+def create_invitation(
+    database: ClonedDatabase, organization_id: str, sender_id: str, closed_as: str | None = None
+) -> str:
+    """An invitation the account sent, open unless `closed_as` names the time that closed it."""
+    invitation_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO invitations (id, organization_id, email, role, token_hash, invited_by,"
+        " language, expires_at, accepted_at, revoked_at) VALUES"
+        f" ('{invitation_id}', '{organization_id}', 'guest-{invitation_id}@example.org', 'member',"
+        f" decode(md5('{new_id()}') || md5('{new_id()}'), 'hex'), '{sender_id}', 'en',"
+        f" now() + interval '7 days', {'now()' if closed_as == 'accepted_at' else 'NULL'},"
+        f" {'now()' if closed_as == 'revoked_at' else 'NULL'})",
+    )
+    return invitation_id
+
+
+def revoked_invitations(database: ClonedDatabase) -> set[str]:
+    rows = owner_query(database, "SELECT id FROM invitations WHERE revoked_at IS NOT NULL")
+    return {str(identifier) for (identifier,) in rows}
+
+
 def status_of(database: ClonedDatabase, account_id: str) -> str:
     ((status,),) = owner_query(
         database,
@@ -504,6 +541,72 @@ def test_blocking_also_deletes_the_links_asked_for_before(cloned_database: Clone
     assert owner_query(cloned_database, "SELECT 1 FROM auth_tokens") == []
 
 
+@pytest.mark.req("CASE-ORG-048")
+def test_blocking_revokes_the_open_invitations_the_account_sent_and_says_how_many(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    other_id = create_account(cloned_database)
+    create_session(cloned_database, account_id)
+    first_team = create_team(cloned_database, account_id)
+    second_team = create_team(cloned_database, account_id)
+    sent = {
+        create_invitation(cloned_database, first_team, account_id),
+        create_invitation(cloned_database, second_team, account_id),
+    }
+    create_invitation(cloned_database, first_team, account_id, "accepted_at")
+    create_invitation(cloned_database, first_team, other_id)
+    revoked_before = create_invitation(cloned_database, first_team, account_id, "revoked_at")
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    assert result.exit_code == 0
+    assert revoked_invitations(cloned_database) == {*sent, revoked_before}
+    assert result.document["invitations_revoked"] == 2
+    assert result.document["sessions_removed"] == 1
+    assert "2 invitations revoked" in result.lines[0]
+
+
+@pytest.mark.req("CASE-ORG-048")
+def test_a_preview_of_a_block_counts_the_invitations_and_revokes_none(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    create_invitation(cloned_database, create_team(cloned_database, account_id), account_id)
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=True),
+    )
+
+    assert result.exit_code == 0
+    assert result.document["invitations_revoked"] == 1
+    assert "1 invitations would be revoked" in result.lines[0]
+    assert revoked_invitations(cloned_database) == set()
+
+
+@pytest.mark.req("CASE-ORG-048")
+def test_unblocking_revokes_an_invitation_left_open_so_none_comes_back_to_life(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database, "blocked")
+    left_open = create_invitation(
+        cloned_database, create_team(cloned_database, account_id), account_id
+    )
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.unblock(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    assert result.exit_code == 0
+    assert revoked_invitations(cloned_database) == {left_open}
+    assert result.document["invitations_revoked"] == 1
+
+
 def test_a_preview_of_a_deletion_queues_no_job_and_writes_no_event(
     cloned_database: ClonedDatabase,
 ) -> None:
@@ -640,6 +743,7 @@ async def failing_record(*_arguments: object, **_keywords: object) -> None:
     raise EventNotWrittenError
 
 
+@pytest.mark.req("CASE-ORG-048")
 @pytest.mark.parametrize(
     ("command", "status_before"),
     [
@@ -657,6 +761,7 @@ def test_an_operations_event_that_cannot_be_written_rolls_the_action_back(
 ) -> None:
     account_id = create_account(cloned_database, status_before)
     create_session(cloned_database, account_id)
+    create_invitation(cloned_database, create_team(cloned_database, account_id), account_id)
     monkeypatch.setattr("app.platform.accounts.operations.record_event", failing_record)
     target = uuid.UUID(account_id)
 
@@ -672,6 +777,7 @@ def test_an_operations_event_that_cannot_be_written_rolls_the_action_back(
         run(cloned_database, call)
 
     assert status_of(cloned_database, account_id) == status_before
+    assert revoked_invitations(cloned_database) == set()
     assert len(owner_query(cloned_database, "SELECT 1 FROM sessions")) == 1
     assert owner_query(cloned_database, "SELECT 1 FROM procrastinate_jobs") == []
     assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []

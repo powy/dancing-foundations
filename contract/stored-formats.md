@@ -159,8 +159,8 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `export.requested` | A person asked for the export of their data; the organization is their personal one | `account` | none |
 | `export.completed` | The archive was stored and can be downloaded; same `operation_id` as the request | `account` | none |
 | `export.failed` | The archive was not delivered; same `operation_id` as the request, except when the new request that replaces a lost one writes it (`interrupted`), which has none | `account` | `reason`: `too_large`, `access_revoked`, `interrupted` (the task's last attempt was aborted, or it never finished and a new request replaced it) or `error` |
-| `ops.account_blocked` | An operator blocked an active account: its sessions and links were deleted; no organization; not visible to customers | `account` | the operation details |
-| `ops.account_unblocked` | An operator gave a blocked account its sign-in back | `account` | the operation details |
+| `ops.account_blocked` | An operator blocked an active account: its sessions and links were deleted and the open invitations it sent revoked; no organization; not visible to customers | `account` | the operation details |
+| `ops.account_unblocked` | An operator gave a blocked account its sign-in back; the invitations it sent that were still open were revoked | `account` | the operation details |
 | `ops.sessions_revoked` | An operator deleted every session of an account | `account` | the operation details |
 | `ops.account_deletion_started` | An operator started an account's deletion (the account is blocked, the task queued); same `operation_id` as the task's completion | `account` | the operation details |
 | `ops.job_retry_requested` | An operator asked the queue to run a failed or stalled job again; written before the engine acts | none | the operation details, `job_id` (a number), `task` |
