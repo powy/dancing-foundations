@@ -284,6 +284,7 @@ def test_an_old_proof_of_identity_is_refused_and_nothing_changes(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     account_id, address = create_account(cloned_database)
+    add_personal_organization(cloned_database, account_id)
     assert sign_in(api, address).status_code == 200
     owner_query(
         cloned_database,
@@ -305,6 +306,7 @@ def test_the_only_owner_of_a_team_with_other_members_is_refused_and_keeps_the_ac
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     account_id, address = create_account(cloned_database)
+    add_personal_organization(cloned_database, account_id)
     other_id, _ = create_account(cloned_database)
     organization_id = team_organization(
         cloned_database, [(account_id, "owner"), (other_id, "member")]

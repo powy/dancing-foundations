@@ -15,6 +15,7 @@ import { server } from "../../../tests/server";
 import { ProfilePage } from "./profile-page";
 import { SignInMethodsPage } from "./sign-in-methods-page";
 
+const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
 // What the tests type in the field of the secret.
 const PHRASE = "a long enough phrase";
 
@@ -59,6 +60,7 @@ function renderPage(path: keyof typeof PAGES) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 const ACCOUNT = {
@@ -66,6 +68,7 @@ const ACCOUNT = {
   email: "ada@example.com",
   email_verified: true,
   display_name: null,
+  default_organization_id: PERSONAL,
 };
 
 const problem = (status: number, extra: Record<string, unknown> = {}) =>
@@ -158,26 +161,36 @@ describe("the profile page", () => {
   });
 
   it("signs out everywhere", async () => {
+    let open = true;
     server.use(
-      signedIn(),
-      http.post("*/api/auth/sign-out-everywhere", () => new HttpResponse(null, { status: 204 })),
+      http.get("*/api/account", () =>
+        open ? HttpResponse.json(ACCOUNT) : problem(401, { code: "unauthenticated" }),
+      ),
+      http.post("*/api/auth/sign-out-everywhere", () => {
+        open = false;
+        return new HttpResponse(null, { status: 204 });
+      }),
     );
-    renderPage("/account/profile");
+    const queryClient = renderPage("/account/profile");
+    queryClient.setQueryData(["organization", "1"], "of the former session");
 
     await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("signed out on every device");
+    expect(queryClient.getQueryData(["organization", "1"])).toBeUndefined();
   });
 });
 
 describe("deleting the account", () => {
   const ask = async () => {
-    renderPage("/account/profile");
+    const queryClient = renderPage("/account/profile");
+    queryClient.setQueryData(["organization", "1"], "of the former session");
     await userEvent.type(
       await screen.findByLabelText("Your password, to confirm the deletion"),
       PHRASE,
     );
     await userEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    return queryClient;
   };
 
   it("asks for the password, then for the deletion, and says it started", async () => {
@@ -194,9 +207,10 @@ describe("deleting the account", () => {
       }),
     );
 
-    await ask();
+    const queryClient = await ask();
 
     expect(await screen.findByRole("status")).toHaveTextContent("being deleted");
+    expect(queryClient.getQueryData(["organization", "1"])).toBeUndefined();
     expect(calls).toEqual(["reauthenticate", "delete"]);
   });
 

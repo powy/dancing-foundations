@@ -1,5 +1,5 @@
 import { ParaglideMessage } from "@inlang/paraglide-js-react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { TextField } from "@/components/text-field";
@@ -37,7 +37,16 @@ async function change(input: { token: string; password: string }): Promise<Chang
 export function ResetPasswordPage() {
   const [token] = useState(() => tokenOfFragment(window.location.hash));
   const [password, setPassword] = useState("");
-  const submit = useMutation({ mutationFn: change });
+  const queryClient = useQueryClient();
+  const submit = useMutation({
+    mutationFn: change,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: (result) => {
+      if (result.kind === "changed") {
+        queryClient.clear();
+      }
+    },
+  });
 
   // The link stays out of the address bar and the history once read (ADR-0050).
   useEffect(() => {

@@ -26,6 +26,7 @@ import { Route as ONewRouteImport } from './routes/o/new'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
 import { Route as SignupProviderRouteImport } from './routes/signup/provider'
+import { Route as OOrganizationIdIndexRouteImport } from './routes/o/$organizationId/index'
 import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
 import { Route as OOrganizationIdItemsIndexRouteImport } from './routes/o/$organizationId/items/index'
 import { Route as OOrganizationIdItemsItemIdRouteImport } from './routes/o/$organizationId/items/$itemId'
@@ -118,6 +119,11 @@ const SignupProviderRoute = SignupProviderRouteImport.update({
   path: '/signup/provider',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OOrganizationIdIndexRoute = OOrganizationIdIndexRouteImport.update({
+  id: '/o/$organizationId/',
+  path: '/o/$organizationId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OOrganizationIdSettingsRoute = OOrganizationIdSettingsRouteImport.update({
   id: '/o/$organizationId/settings',
   path: '/o/$organizationId/settings',
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/': typeof OOrganizationIdIndexRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/signup/provider': typeof SignupProviderRoute
   '/signup': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId': typeof OOrganizationIdIndexRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
@@ -223,6 +231,7 @@ export interface FileRoutesById {
   '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/': typeof OOrganizationIdIndexRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings_/activity': typeof OOrganizationIdSettingsActivityRoute
@@ -250,6 +259,7 @@ export interface FileRouteTypes {
     | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId/'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
     | '/signup/provider'
     | '/signup'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
@@ -300,6 +311,7 @@ export interface FileRouteTypes {
     | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId/'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings_/activity'
@@ -326,6 +338,7 @@ export interface RootRouteChildren {
   SignupProviderRoute: typeof SignupProviderRoute
   SignupIndexRoute: typeof SignupIndexRoute
   OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
+  OOrganizationIdIndexRoute: typeof OOrganizationIdIndexRoute
   OOrganizationIdItemsItemIdRoute: typeof OOrganizationIdItemsItemIdRoute
   OOrganizationIdItemsNewRoute: typeof OOrganizationIdItemsNewRoute
   OOrganizationIdSettingsActivityRoute: typeof OOrganizationIdSettingsActivityRoute
@@ -454,6 +467,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupProviderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/o/$organizationId/': {
+      id: '/o/$organizationId/'
+      path: '/o/$organizationId'
+      fullPath: '/o/$organizationId/'
+      preLoaderRoute: typeof OOrganizationIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/o/$organizationId/settings': {
       id: '/o/$organizationId/settings'
       path: '/o/$organizationId/settings'
@@ -518,6 +538,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupProviderRoute: SignupProviderRoute,
   SignupIndexRoute: SignupIndexRoute,
   OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
+  OOrganizationIdIndexRoute: OOrganizationIdIndexRoute,
   OOrganizationIdItemsItemIdRoute: OOrganizationIdItemsItemIdRoute,
   OOrganizationIdItemsNewRoute: OOrganizationIdItemsNewRoute,
   OOrganizationIdSettingsActivityRoute: OOrganizationIdSettingsActivityRoute,

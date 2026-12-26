@@ -59,6 +59,7 @@ function renderPage(path: keyof typeof PAGES) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 const problem = (status: number, extra: Record<string, unknown> = {}) =>
@@ -105,13 +106,15 @@ describe("the completion page", () => {
         return HttpResponse.json({ account_id: "1", email: "ada@example.com" }, { status: 201 });
       }),
     );
-    renderPage("/signup/complete");
+    const queryClient = renderPage("/signup/complete");
+    queryClient.setQueryData(["organization", "1"], "of the former session");
 
     await userEvent.type(await screen.findByLabelText("Password"), PHRASE);
     await userEvent.click(screen.getByLabelText("I accept the terms of use"));
     await userEvent.click(screen.getByRole("button", { name: "Create my account" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("signed in as ada@example.com");
+    expect(queryClient.getQueryData(["organization", "1"])).toBeUndefined();
     expect(bodies).toEqual([{ token: "abc123", password: PHRASE, terms_version: "1" }]);
     expect(window.location.hash).toBe("");
   });
@@ -177,13 +180,15 @@ describe("the page of a person who comes through a provider", () => {
         return HttpResponse.json({ account_id: "1", email: "ada@example.com" }, { status: 201 });
       }),
     );
-    renderPage("/signup/provider");
+    const queryClient = renderPage("/signup/provider");
+    queryClient.setQueryData(["organization", "1"], "of the former session");
 
     expect(screen.queryByLabelText("Password")).toBeNull();
     await userEvent.click(await screen.findByLabelText("I accept the terms of use"));
     await userEvent.click(screen.getByRole("button", { name: "Create my account" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("signed in as ada@example.com");
+    expect(queryClient.getQueryData(["organization", "1"])).toBeUndefined();
     expect(bodies).toEqual([{ token: "abc123", terms_version: "1" }]);
     expect(window.location.hash).toBe("");
   });
@@ -213,14 +218,17 @@ describe("the sign-in page", () => {
         HttpResponse.json({ account_id: "1", email: "ada@example.com" }),
       ),
     );
-    renderPage("/sign-in");
+    const queryClient = renderPage("/sign-in");
+    queryClient.setQueryData(["account"], "of the former session");
 
     await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
     await userEvent.type(screen.getByLabelText("Password"), PHRASE);
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("signed in as ada@example.com");
+    expect(queryClient.getQueryData(["account"])).toBeUndefined();
     expect(screen.getByRole("link", { name: "sign out" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "home page" })).toHaveAttribute("href", "/");
   });
 
   it("says an email is on its way after the return from a provider, and never why a return failed", async () => {
@@ -256,11 +264,13 @@ describe("the sign-in page", () => {
 describe("the sign-out page", () => {
   it("signs out", async () => {
     server.use(http.post("*/api/auth/sign-out", () => new HttpResponse(null, { status: 204 })));
-    renderPage("/sign-out");
+    const queryClient = renderPage("/sign-out");
+    queryClient.setQueryData(["organization", "1"], "of the former session");
 
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("You are signed out.");
+    expect(queryClient.getQueryData(["organization", "1"])).toBeUndefined();
   });
 });
 
@@ -309,12 +319,14 @@ describe("the reset page", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderPage("/reset-password");
+    const queryClient = renderPage("/reset-password");
+    queryClient.setQueryData(["organization", "1"], "of the former session");
 
     await userEvent.type(await screen.findByLabelText("New password"), PHRASE);
     await userEvent.click(screen.getByRole("button", { name: "Change my password" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Your password is changed");
+    expect(queryClient.getQueryData(["organization", "1"])).toBeUndefined();
     expect(bodies).toEqual([{ token: "abc123", password: PHRASE, language: "en" }]);
     expect(window.location.hash).toBe("");
   });

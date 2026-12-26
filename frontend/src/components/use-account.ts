@@ -21,3 +21,9 @@ const accountOptions = queryOptions({ queryKey: ["account"], queryFn: readAccoun
 export function useAccount() {
   return useQuery(accountOptions);
 }
+
+// For a page that acts on who is signed in: always asked again, since a sign-in or a sign-out may
+// have happened since the cache was filled. `isFetchedAfterMount` tells when the answer is there.
+export function useFreshAccount() {
+  return useQuery({ ...accountOptions, refetchOnMount: "always" });
+}

@@ -224,7 +224,16 @@ function ExportData() {
 
 function DeleteAccount() {
   const [password, setPassword] = useState("");
-  const deletion = useMutation({ mutationFn: askToDelete });
+  const queryClient = useQueryClient();
+  const deletion = useMutation({
+    mutationFn: askToDelete,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: (result) => {
+      if (result === "started") {
+        queryClient.clear();
+      }
+    },
+  });
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -351,7 +360,12 @@ function EmailChangeForm() {
 }
 
 function SignOutEverywhere() {
-  const out = useMutation({ mutationFn: signOutEverywhere });
+  const queryClient = useQueryClient();
+  const out = useMutation({
+    mutationFn: signOutEverywhere,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: () => queryClient.clear(),
+  });
   if (out.isSuccess) {
     return (
       <p role="status" className="mt-4">
