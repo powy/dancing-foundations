@@ -7,6 +7,7 @@ with tasks is added here, so both know it.
 
 from app.platform.email import api as email_api  # noqa: F401 - registers the email sending task
 from app.platform.files import api as files_api  # noqa: F401 - registers the file consistency tasks
+from app.platform.webhooks import api as webhooks_api  # noqa: F401 - registers the event processing task
 from app.workflows import (  # noqa: F401 - register the tasks of the workflows
     account_deletion,
     data_export,

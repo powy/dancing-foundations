@@ -132,7 +132,8 @@ Calls the application makes to third-party services (ADR-0065), and calls third-
 | ID | Decision | Choice | Why | Status |
 | --- | --- | --- | --- | --- |
 | [ADR-0065](0065-calling-external-services.md) | Calling external services | One adapter and shared client per service; explicit timeouts; bounded retries with stamina; concurrency limit; errors translated | Third-party services are eventually slow or down; one adapter with timeouts and bounded retries keeps failures contained and testable. | Accepted |
-| [ADR-0066](0066-receiving-webhooks.md) | Receiving webhooks | Signature checked on the raw body; event stored and task enqueued, 200 at once; deduplicated; order not trusted; the provider's signature scheme; shipped with the email provider's delivery events as first use | A webhook is untrusted input that may arrive twice or out of order; verify, store, then process in a task. | Accepted |
+| [ADR-0066](0066-receiving-webhooks.md) | Receiving webhooks | Signature checked on the raw body; event stored and task enqueued, 200 at once; deduplicated; order not trusted; the provider's signature scheme (written with the standard library, ADR-0217); shipped with the email provider's delivery events as first use | A webhook is untrusted input that may arrive twice or out of order; verify, store, then process in a task. | Accepted |
+| [ADR-0217](0217-webhook-signature-with-the-standard-library.md) | The Standard Webhooks signature is checked with the standard library | A pure module of `core/`, held by the published vector; the Svix library, preferred by ADR-0066 rule 2, would be a new runtime dependency | The scheme is a few lines of HMAC, one check serves every provider that follows it, and the clock and the keys stay arguments. | Proposed |
 
 ## Operations
 
