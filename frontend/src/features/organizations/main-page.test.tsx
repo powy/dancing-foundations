@@ -109,7 +109,7 @@ describe("the main page of an organization", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
   });
 
-  it("opens and closes the account menu, with the profile and the sign-out", async () => {
+  it("opens and closes the account menu, with the profile, the settings and the sign-out", async () => {
     server.use(signedIn(), readsPersonal());
     renderMainPage(PERSONAL);
 
@@ -122,6 +122,10 @@ describe("the main page of an organization", () => {
     expect(screen.getByRole("link", { name: "Your profile" })).toHaveAttribute(
       "href",
       "/account/profile",
+    );
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/account/settings",
     );
     expect(screen.getByRole("link", { name: "Sign out" })).toHaveAttribute("href", "/sign-out");
 

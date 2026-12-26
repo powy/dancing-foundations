@@ -39,6 +39,9 @@ export function AccountMenu() {
           <Link to="/account/profile">{m.profile_title()}</Link>
         </li>
         <li>
+          <Link to="/account/settings">{m.settings_title()}</Link>
+        </li>
+        <li>
           <Link to="/sign-out">{m.signout_title()}</Link>
         </li>
       </ul>
