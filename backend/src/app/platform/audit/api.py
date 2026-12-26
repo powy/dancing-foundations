@@ -1,6 +1,6 @@
 """What the rest of the application uses of the audit log (ADR-0003)."""
 
-from app.platform.audit.reading import StoredEvent, list_visible_events
+from app.platform.audit.reading import StoredEvent, list_visible_events, operation_has_event
 from app.platform.audit.registry import (
     ACCESS_OPERATOR_AUTHENTICATOR_ADDED,
     ACCESS_OPERATOR_AUTHENTICATOR_REMOVED,
@@ -110,6 +110,7 @@ __all__ = [
     "job_operation_details",
     "list_visible_events",
     "operation_details",
+    "operation_has_event",
     "operator_actor",
     "operator_role_details",
     "record_event",

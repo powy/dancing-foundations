@@ -70,6 +70,16 @@
       "title": "Idempotency key reused",
       "type": "/problems/idempotency-key-reused"
     },
+    "incorrect_code": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Incorrect code",
+      "type": "/problems/incorrect-code"
+    },
     "incorrect_password": {
       "params": {
         "additionalProperties": false,
@@ -170,6 +180,16 @@
       "title": "Organization limit reached",
       "type": "/problems/organization-limit-reached"
     },
+    "password_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Password required",
+      "type": "/problems/password-required"
+    },
     "payload_too_large": {
       "params": {
         "additionalProperties": false,
@@ -229,6 +249,16 @@
       "status": 403,
       "title": "Fresh proof required",
       "type": "/problems/step-up-required"
+    },
+    "storage_quota_reached": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 409,
+      "title": "Storage quota reached",
+      "type": "/problems/storage-quota-reached"
     },
     "too_many_requests": {
       "params": {

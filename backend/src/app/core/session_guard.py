@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 # protocol tells it to, and its signature is its proof, so no session or CSRF proof is asked.
 SIGNED_STORAGE_PREFIX = "/api/storage/"
 
+# What a provider sends (ADR-0066): there is no browser and no session, and the signature of the
+# raw body is the proof, checked by the route before it reads anything.
+WEBHOOK_PREFIX = "/api/webhooks/"
+
 API_PREFIX = "/api"
 
 
@@ -67,7 +71,7 @@ class SessionGuardMiddleware:
         if (
             scope["type"] != "http"
             or not is_api_path(scope["path"], scope.get("root_path", ""))
-            or scope["path"].startswith(SIGNED_STORAGE_PREFIX)
+            or scope["path"].startswith((SIGNED_STORAGE_PREFIX, WEBHOOK_PREFIX))
         ):
             await self._app(scope, receive, send)
             return

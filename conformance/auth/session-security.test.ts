@@ -11,7 +11,7 @@ import {
   authSignUp,
   authSignUpComplete,
 } from "@app/api-client";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   newAddress,
   PHRASE,
@@ -25,6 +25,7 @@ import {
 } from "../src/account.js";
 import { openApiDocument } from "../src/contract.js";
 import { plainFetch } from "../src/http.js";
+import { FRESH_WINDOW_TIMEOUT, startInFreshWindow } from "../src/windows.js";
 
 // The part of the security suite of ADR-0046 that HTTP can see (CTR-R28), for a signed-in
 // account: the cookie, revocation, rotation, expiry, CSRF on a request that has a session, the
@@ -34,6 +35,9 @@ import { plainFetch } from "../src/http.js";
 // `contract/conformance.env`: a session lives 30 seconds from its last use, which with the update interval of
 // `CASE-SESSION-002` is 30 seconds from its creation, and 60 in all.
 const SESSION_IDLE_SECONDS = 30;
+// `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX` of `conformance.env`, and the default window.
+const REAUTHENTICATIONS_PER_ACCOUNT = 3;
+const REAUTHENTICATION_WINDOW_SECONDS = 900;
 
 const tokenOf = (cookie: string): string => cookie.slice(cookie.indexOf("=") + 1);
 
@@ -197,11 +201,14 @@ describe("revocation and rotation", () => {
 });
 
 describe("a request that has a session", () => {
-  const unsafe = Object.entries(openApiDocument.paths).flatMap(([path, methods]) =>
-    Object.keys(methods)
-      .filter((method) => !["get", "head", "options"].includes(method))
-      .map((method) => ({ path, method: method.toUpperCase() })),
-  );
+  const unsafe = Object.entries(openApiDocument.paths)
+    .flatMap(([path, methods]) =>
+      Object.keys(methods)
+        .filter((method) => !["get", "head", "options"].includes(method))
+        .map((method) => ({ path, method: method.toUpperCase() })),
+    )
+    // A provider's events carry their signature in place of the proof of origin (CONF-HOOKS-002).
+    .filter(({ path }) => !path.startsWith("/api/webhooks/"));
 
   it("CONF-AUTH-022: every route that changes state refuses a session without the proof of origin", async () => {
     const account = await signUpAccount();
@@ -277,6 +284,8 @@ describe("a request that has a session", () => {
 });
 
 describe("re-authentication", () => {
+  beforeEach(() => startInFreshWindow(), FRESH_WINDOW_TIMEOUT);
+
   it("CONF-AUTH-025: a wrong password is refused and the right one accepted, for the session's account", async () => {
     const account = await signUpAccount();
 
@@ -293,6 +302,30 @@ describe("re-authentication", () => {
     expect((wrong.error as unknown as { code: string }).code).toBe("incorrect_password");
     expect(right.response?.status).toBe(204);
     expect(right.response?.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("CONF-AUTH-050: over the limit of the account, even the right password is refused with a delay", async () => {
+    const account = await signUpAccount();
+    const other = await signUpAccount();
+    const again = await signInAgain(account);
+    const attempt = (cookie: string, password: string) =>
+      authReauthenticate({ body: { password }, headers: withSession(cookie) });
+
+    for (let number = 1; number <= REAUTHENTICATIONS_PER_ACCOUNT; number++) {
+      const wrong = await attempt(account.cookie, `${PHRASE}-wrong`);
+      expect(wrong.response?.status, `attempt ${number}`).toBe(403);
+      expect((wrong.error as unknown as { code: string }).code).toBe("incorrect_password");
+    }
+    const refused = await attempt(again.cookie ?? "", account.password);
+
+    expect(refused.response?.status).toBe(429);
+    expect((refused.error as unknown as { code: string }).code).toBe("too_many_requests");
+    expect(refused.response?.headers.get("cache-control")).toBe("no-store");
+    const retryAfter = refused.response?.headers.get("retry-after") ?? "";
+    expect(retryAfter).toMatch(/^[1-9][0-9]*$/);
+    expect(Number(retryAfter)).toBeLessThanOrEqual(REAUTHENTICATION_WINDOW_SECONDS);
+    expect((await readAccount(account.cookie)).response?.status).toBe(200);
+    expect((await attempt(other.cookie, other.password)).response?.status).toBe(204);
   });
 });
 

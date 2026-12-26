@@ -23,6 +23,7 @@ from app.platform.files.deletion import (
     DeleteOrganizationObjectsArguments,
 )
 from app.platform.files.models import ATTACHMENT, DELETING, PENDING, READY, File, storage_key_of
+from app.platform.files.quota import StorageUse
 from app.platform.tasks.api import enqueue
 
 
@@ -40,6 +41,7 @@ async def create_pending(  # noqa: PLR0913 - the parts of one file, each needed
     account_id: uuid.UUID | None,
     display_name: str,
     upload_policy: str | None = None,
+    announced_size_bytes: int | None = None,
 ) -> File:
     """Insert a `pending` row with the key the server makes; the content comes next, outside the transaction.
 
@@ -55,11 +57,39 @@ async def create_pending(  # noqa: PLR0913 - the parts of one file, each needed
         storage_key=storage_key_of(file_id, organization_id, account_id),
         display_name=display_name,
         upload_policy=upload_policy,
+        announced_size_bytes=announced_size_bytes,
         state=PENDING,
     )
     session.add(stored)
     await session.flush()
     return stored
+
+
+async def read_storage_use(
+    session: AsyncSession, *, organization_id: uuid.UUID, except_file_id: uuid.UUID | None = None
+) -> StorageUse:
+    """What the organization's files use, one file left out when it is the one being decided on.
+
+    A `pending` file counts for the size it announced. A data export does not count (it belongs to
+    an account and expires), nor does a file marked `deleting`, which is on its way out (ADR-0055).
+    Exact only under the organization's lock (`lock_organization_for_count`).
+    """
+    row = (
+        await session.execute(
+            select(
+                func.coalesce(
+                    func.sum(func.coalesce(File.size_bytes, File.announced_size_bytes, 0)), 0
+                ).label("used_bytes"),
+                func.count().filter(File.state == PENDING).label("pending_uploads"),
+            ).where(
+                File.organization_id == organization_id,
+                File.purpose == ATTACHMENT,
+                File.state.in_((PENDING, READY)),
+                File.id.is_distinct_from(except_file_id),
+            )
+        )
+    ).one()
+    return StorageUse(used_bytes=int(row.used_bytes), pending_uploads=row.pending_uploads)
 
 
 async def claim_upload(

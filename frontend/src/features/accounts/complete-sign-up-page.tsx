@@ -1,5 +1,5 @@
 import { ParaglideMessage } from "@inlang/paraglide-js-react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { HomeLink } from "@/components/home-link";
@@ -65,7 +65,16 @@ export function CompleteSignUpPage() {
   const [token] = useState(() => tokenOfFragment(window.location.hash));
   const [password, setPassword] = useState("");
   const [accepted, setAccepted] = useState(false);
-  const submit = useMutation({ mutationFn: complete });
+  const queryClient = useQueryClient();
+  const submit = useMutation({
+    mutationFn: complete,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: (result) => {
+      if (result.kind === "created") {
+        queryClient.clear();
+      }
+    },
+  });
 
   // The link stays out of the address bar and the history once read.
   useEffect(() => {

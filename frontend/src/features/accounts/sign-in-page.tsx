@@ -1,7 +1,8 @@
 import { ParaglideMessage } from "@inlang/paraglide-js-react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { HomeLink } from "@/components/home-link";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { authSignIn } from "@/lib/api";
@@ -31,7 +32,16 @@ function returnOfProvider(search: string): { oidc: boolean; error: boolean } {
 export function SignInPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const attempt = useMutation({ mutationFn: signIn });
+  const queryClient = useQueryClient();
+  const attempt = useMutation({
+    mutationFn: signIn,
+    // Nothing read for another session stays in the cache (ADR-0024).
+    onSuccess: (result) => {
+      if (result.kind === "signed_in") {
+        queryClient.clear();
+      }
+    },
+  });
   const [returned] = useState(() => returnOfProvider(window.location.search));
 
   function submit(event: FormEvent) {
@@ -54,13 +64,16 @@ export function SignInPage() {
         </p>
       )}
       {result?.kind === "signed_in" ? (
-        <p role="status" className="mt-4">
-          <ParaglideMessage
-            message={m.signin_done}
-            inputs={{ email: result.email }}
-            markup={{ link: ({ children }) => <Link to="/sign-out">{children}</Link> }}
-          />
-        </p>
+        <>
+          <p role="status" className="mt-4">
+            <ParaglideMessage
+              message={m.signin_done}
+              inputs={{ email: result.email }}
+              markup={{ link: ({ children }) => <Link to="/sign-out">{children}</Link> }}
+            />
+          </p>
+          <HomeLink />
+        </>
       ) : (
         <form onSubmit={submit} noValidate>
           <TextField
