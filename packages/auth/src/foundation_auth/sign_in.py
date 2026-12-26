@@ -26,7 +26,7 @@ from foundation_auth.session_store import (
     end_session,
     start_session,
 )
-from foundation_auth.sessions import SessionLifetimes
+from foundation_auth.sessions import COOKIE_TRANSPORT, SessionLifetimes, Transport
 from foundation_auth.sign_up import ACCOUNT_ACTOR, ACCOUNT_TARGET, ACTIVE, LOCAL_ISSUER
 from foundation_auth.tables import accounts, auth_events, credentials, sign_in_methods
 from foundation_auth.tokens import hash_token
@@ -99,8 +99,8 @@ class Occasion:
 
 @dataclass(frozen=True)
 class OpenSession:
-    """How the session of a sign-in is made: its lifetimes, the session it replaces if any, and the
-    client it is issued to when it is a bearer session (`None`: a cookie session)."""
+    """How the session of a sign-in is made: its lifetimes, the cookie session it replaces if any,
+    and the client it is issued to when it is a bearer session (`None`: a cookie session)."""
 
     lifetimes: SessionLifetimes
     previous_token: str | None
@@ -187,6 +187,8 @@ async def sign_out(
     session: AsyncSession,
     token_value: str | None,
     occasion: Occasion,
+    *,
+    transport: Transport = COOKIE_TRANSPORT,
 ) -> bool:
     """End the session of a request on the server; whether one was ended.
 
@@ -195,7 +197,7 @@ async def sign_out(
     """
     if token_value is None or hash_token(token_value) is None:
         return False
-    account_id = await end_session(session, token_value)
+    account_id = await end_session(session, token_value, transport=transport)
     if account_id is None:
         return False
     await _write_event(session, occasion, SIGN_OUT, account_id, {})

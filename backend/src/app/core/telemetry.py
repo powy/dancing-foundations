@@ -33,6 +33,10 @@ from opentelemetry.sdk.trace.sampling import (
     TraceIdRatioBased,
 )
 from opentelemetry.trace import Span, Status
+from opentelemetry.util.http import (
+    OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SANITIZE_FIELDS,
+    get_custom_headers,
+)
 from opentelemetry.util.types import AttributeValue
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.types import Scope
@@ -57,6 +61,10 @@ SCRUBBED_SERVER_ATTRIBUTES = (
     "user_agent.original",
     "http.user_agent",
 )
+
+# The headers that hold a session's token (ADR-0050, ADR-0107), as the library reads them: patterns
+# searched in a header's name, so `cookie` is `Set-Cookie` too.
+CREDENTIAL_HEADERS = ("authorization", "cookie")
 
 
 @dataclass(frozen=True)
@@ -198,9 +206,18 @@ def scrub_server_span(span: Span, scope: Scope) -> None:
 
 
 def instrument_application(application: FastAPI) -> None:
-    """Mark the application for tracing; spans go to whatever provider the process installs."""
+    """Mark the application for tracing; spans go to whatever provider the process installs.
+
+    The library records headers only when its own variables ask for it; the credentials are
+    redacted even then. The operator's list of headers to redact is added to: the argument
+    replaces the variable.
+    """
+    operators_fields = get_custom_headers(OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SANITIZE_FIELDS)
     FastAPIInstrumentor.instrument_app(
-        application, server_request_hook=scrub_server_span, exclude_spans=["send", "receive"]
+        application,
+        server_request_hook=scrub_server_span,
+        exclude_spans=["send", "receive"],
+        http_capture_headers_sanitize_fields=[*CREDENTIAL_HEADERS, *operators_fields],
     )
 
 

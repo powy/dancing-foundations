@@ -40,7 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import session_token_of
+from app.core.current_session import cookie_session_token_of, presented_token_of
 from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
@@ -83,7 +83,8 @@ class SignedInAccount(BaseModel):
 async def sign_in(body: SignInRequest, request: Request) -> Response:
     settings: Settings = request.app.state.settings
     opening = OpenSession(
-        lifetimes=settings.session_lifetimes(), previous_token=session_token_of(request, settings)
+        lifetimes=settings.session_lifetimes(),
+        previous_token=cookie_session_token_of(request, settings),
     )
     signed_in = await sign_in_with_password(request, body, opening)
     if isinstance(signed_in, Response):
@@ -174,9 +175,11 @@ async def sign_in_with_password(
 )
 async def sign_out_route(request: Request) -> Response:
     settings: Settings = request.app.state.settings
-    token = session_token_of(request, settings)
+    # Whatever the setting: a session signed out must not come back if bearer sessions do.
+    token = presented_token_of(request, settings)
+    occasion = Occasion(utc_now(), current_request_id.get())
     async with unit_of_work(engine_of(request)) as session:
-        await sign_out(session, token, Occasion(utc_now(), current_request_id.get()))
+        await sign_out(session, token.value, occasion, transport=token.transport)
     return Response(
         status_code=204,
         headers={"Set-Cookie": clear_cookie_header(settings.session_cookie()), **NO_STORE},

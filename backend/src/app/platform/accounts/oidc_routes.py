@@ -63,11 +63,7 @@ from foundation_auth.oidc_store import (
     record_oidc_sign_in,
 )
 from foundation_auth.rate_limit import Limited, Operation
-from foundation_auth.reauthentication import (
-    CurrentSession,
-    ReauthenticationRefused,
-    find_current_session,
-)
+from foundation_auth.reauthentication import CurrentSession, ReauthenticationRefused
 from foundation_auth.sessions import (
     SessionCookieSettings,
     clear_cookie_header,
@@ -81,7 +77,12 @@ from pydantic import BaseModel, ConfigDict
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import require_recent_authentication, session_token_of
+from app.core.current_session import (
+    cookie_session_token_of,
+    find_session_of,
+    no_session_headers,
+    require_recent_authentication,
+)
 from app.core.problem_codes import (
     REAUTHENTICATION_REQUIRED,
     SERVICE_UNAVAILABLE,
@@ -185,11 +186,9 @@ async def start_reauthentication(
     if isinstance(decision, Limited):
         return too_many_requests(decision)
     async with unit_of_work(engine_of(request)) as session:
-        current = await find_current_session(
-            session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
-        )
+        current = await find_session_of(request, session, utc_now())
     if current is None:
-        return problem(UNAUTHENTICATED, headers=NO_STORE)
+        return problem(UNAUTHENTICATED, headers=no_session_headers(settings))
     return await _start(request, adapter, Purpose.REAUTHENTICATE, current.session_id)
 
 
@@ -388,7 +387,7 @@ async def _finish_sign_in(
             occasion=occasion,
             opening=OpenSession(
                 lifetimes=settings.session_lifetimes(),
-                previous_token=session_token_of(request, settings),
+                previous_token=cookie_session_token_of(request, settings),
             ),
         )
     match outcome:
@@ -420,12 +419,7 @@ async def _finish_reauthentication(
     async with unit_of_work(engine_of(request)) as session:
         # The return must come back in the session it started from: otherwise someone holding a
         # session could have its owner sign in again for them (ADR-0070, point 1).
-        current = await find_current_session(
-            session,
-            session_token_of(request, settings),
-            occasion.now,
-            settings.session_lifetimes(),
-        )
+        current = await find_session_of(request, session, occasion.now)
         if current is None or current.session_id != exchange.session_id:
             await record_oidc_refused(session, Purpose.REAUTHENTICATE, occasion)
             return _redirect(settings, SIGN_IN_PAGE)
@@ -497,12 +491,7 @@ async def _finish_link(
         return _redirect(settings, LINK_REFUSED_PAGE)
     async with unit_of_work(engine_of(request)) as session:
         # As for a re-authentication: the return must come back in the session it started from.
-        current = await find_current_session(
-            session,
-            session_token_of(request, settings),
-            occasion.now,
-            settings.session_lifetimes(),
-        )
+        current = await find_session_of(request, session, occasion.now)
         if current is None or current.session_id != exchange.session_id:
             await record_oidc_refused(session, Purpose.LINK, occasion)
             return _redirect(settings, SIGN_IN_PAGE)

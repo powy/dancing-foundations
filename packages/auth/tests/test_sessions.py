@@ -8,7 +8,7 @@ from foundation_auth.sessions import (
     LAST_SEEN_INTERVAL,
     PRODUCTION_COOKIE_NAME,
     BearerAndCookie,
-    BearerNotAccepted,
+    BearerCredentials,
     CookieSession,
     SessionActive,
     SessionCookieSettings,
@@ -207,7 +207,28 @@ def test_a_cookie_with_a_bearer_header_is_refused_whatever_the_cookie_holds(cook
 
 
 @pytest.mark.req("CASE-SESSION-005")
-def test_another_cookie_with_a_bearer_header_is_a_bearer_request_that_is_not_accepted_yet() -> None:
-    headers = {"cookie": "theme=dark", "authorization": "Bearer abc"}
+@pytest.mark.parametrize("authorization", ["Bearer abc", "bearer abc", "BEARER  abc "])
+def test_a_bearer_header_without_the_session_cookie_is_the_bearer_transport(
+    authorization: str,
+) -> None:
+    headers = {"cookie": "theme=dark", "authorization": authorization}
 
-    assert resolve_credentials(headers, PRODUCTION) == BearerNotAccepted()
+    assert resolve_credentials(headers, PRODUCTION) == BearerCredentials("abc")
+
+
+@pytest.mark.req("CASE-SESSION-005")
+@pytest.mark.parametrize(
+    "authorization", ["", "Bearer", "Bearer ", "Basic abc", "abc", "Bearerabc"]
+)
+def test_an_authorization_header_with_no_bearer_token_holds_none(authorization: str) -> None:
+    credentials = resolve_credentials({"authorization": authorization}, PRODUCTION)
+
+    assert credentials == BearerCredentials(None)
+
+
+@pytest.mark.req("CASE-SESSION-005")
+def test_the_token_of_a_request_is_not_in_the_text_of_its_credentials() -> None:
+    by_cookie = resolve_credentials({"cookie": "__Host-session=secret-value"}, PRODUCTION)
+    by_header = resolve_credentials({"authorization": "Bearer secret-value"}, PRODUCTION)
+
+    assert "secret-value" not in repr(by_cookie) + repr(by_header)
