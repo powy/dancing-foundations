@@ -3,7 +3,7 @@
 // an authenticator application. The process is a production one, which refuses the fixed secret of
 // the tests: the codes come from the secret an enrollment shows, computed here.
 import { createHmac } from "node:crypto";
-import { newAddress, PHRASE, tokenInMail } from "./account.js";
+import { mailCount, newAddress, PHRASE, tokenInMail, waitForMail } from "./account.js";
 import { containerOf, outputOf } from "./containers.js";
 import { call, operatorProcess, proofFor } from "./instances.js";
 
@@ -15,14 +15,38 @@ export type OperatorInvitation = { email: string; token: string; enrollmentCode:
 /** Invite an operator, and read the two secrets where each one goes: the command's answer and the email. */
 export async function inviteOperator(): Promise<OperatorInvitation> {
   const email = newAddress();
-  const options = { "--email": email, "--name": "Lea", "--role": "lead", "--operator": "suite" };
-  const printed = await outputOf(await containerOf("api-operator"), [
-    ...["python", "-m", "app.operations", "--json", "operators", "create"],
-    ...Object.entries(options).flat(),
-    ...["--reason", "a conformance case", "--yes"],
-  ]);
-  const { enrollment_code: enrollmentCode } = JSON.parse(printed) as { enrollment_code: string };
+  const enrollmentCode = await enrollmentCodeFrom(
+    "create",
+    email,
+    "--name",
+    "Lea",
+    "--role",
+    "lead",
+  );
   return { email, token: await tokenInMail(email, "invitation"), enrollmentCode };
+}
+
+/** Reset an operator's access, and read the two secrets of the new invitation. */
+export async function resetAccess(email: string): Promise<OperatorInvitation> {
+  const received = await mailCount(email);
+  const enrollmentCode = await enrollmentCodeFrom("reset", email);
+  await waitForMail(email, received + 1);
+  // The catcher answers the latest email first.
+  return { email, token: await tokenInMail(email, "invitation"), enrollmentCode };
+}
+
+/** Run a command that starts an invitation, and read the code it prints. */
+async function enrollmentCodeFrom(
+  command: "create" | "reset",
+  email: string,
+  ...options: string[]
+): Promise<string> {
+  const printed = await outputOf(await containerOf("api-operator"), [
+    ...["python", "-m", "app.operations", "--json", "operators", command, "--email", email],
+    ...options,
+    ...["--operator", "suite", "--reason", "a conformance case", "--yes"],
+  ]);
+  return (JSON.parse(printed) as { enrollment_code: string }).enrollment_code;
 }
 
 /** A request to the operators' API that changes state, with a cookie when there is one. */
@@ -91,8 +115,15 @@ export type EnrolledOperator = { email: string; secret: string; recoveryCodes: s
 
 /** An active operator, whose password is `PHRASE`: invited, then enrolled as a person does. */
 export async function enrollOperator(): Promise<EnrolledOperator> {
-  const { email, token, enrollmentCode } = await inviteOperator();
-  const invitation = { token, enrollment_code: enrollmentCode, password: PHRASE };
+  return acceptAndEnroll(await inviteOperator());
+}
+
+/** Accept an invitation with a password, and enroll an authenticator. */
+export async function acceptAndEnroll(
+  { email, token, enrollmentCode }: OperatorInvitation,
+  password = PHRASE,
+): Promise<EnrolledOperator> {
+  const invitation = { token, enrollment_code: enrollmentCode, password };
   const accepted = await post("invitations/accept", invitation);
   const cookie = cookieSetBy(accepted, "__Host-operator-enrollment");
   const shown = await post("factors/totp", undefined, cookie);

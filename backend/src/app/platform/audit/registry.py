@@ -161,6 +161,9 @@ OPS_JOB_CANCEL_REQUESTED = _action(
 OPS_OPERATOR_INVITED = _action(
     "ops.operator_invited", OperatorRoleOperationDetails, customer_visible=False
 )
+OPS_OPERATOR_ACCESS_RESET = _action(
+    "ops.operator_access_reset", OperationDetails, customer_visible=False
+)
 
 # What an operator does to their own access (ADR-0116): it touches no customer, so no organization
 # reads it and no reason is asked (ADR-0117). The operator is the actor and the target.
@@ -213,6 +216,7 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         OPS_JOB_RETRY_REQUESTED,
         OPS_JOB_CANCEL_REQUESTED,
         OPS_OPERATOR_INVITED,
+        OPS_OPERATOR_ACCESS_RESET,
         ACCESS_OPERATOR_INVITATION_ACCEPTED,
         ACCESS_OPERATOR_ENROLLED,
         ACCESS_OPERATOR_SIGNED_IN,
