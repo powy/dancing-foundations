@@ -1,8 +1,8 @@
 """The email transport: how one message leaves the process (ADR-0020, ADR-0041).
 
 `EmailSender` is the one way the application hands an email to a mail server. `SmtpEmailSender`
-speaks SMTP, which is what Mailpit receives in development and CI; the production provider's
-adapter (ADR-0041) implements the same interface when it is written. Nothing here knows the
+speaks SMTP, which is what Mailpit receives in development and CI; `core/email_resend/` is the
+production provider's adapter (ADR-0041), chosen by `APP_EMAIL_PROVIDER`. Nothing here knows the
 database: the outbox that makes sending reliable is `platform/email`.
 
 A message that the server refuses for good is an outcome the caller handles (`Refused`); a
@@ -55,7 +55,7 @@ class EmailSendError(Exception):
 
 
 class EmailNotConfiguredError(EmailSendError):
-    """No mail server is configured (`APP_EMAIL_SMTP_HOST`)."""
+    """No sender is configured: no SMTP host (`APP_EMAIL_SMTP_HOST`), or no Resend key."""
 
 
 class EmailSender(Protocol):
@@ -128,11 +128,28 @@ def _is_permanent(code: int) -> bool:
 
 
 def create_email_sender(settings: Settings) -> EmailSender:
-    """Return the sender the settings describe; raise `EmailNotConfiguredError` without a host."""
+    """Return the sender the settings describe.
+
+    `APP_EMAIL_PROVIDER` chooses the adapter: Resend (its key is checked when the settings load), or
+    SMTP, which raises `EmailNotConfiguredError` without a host and in production.
+    """
+    if settings.email_provider == "resend":
+        # Imported here: the adapter needs this module's types.
+        from app.core.email_resend.adapter import ResendEmailSender  # noqa: PLC0415
+
+        key = settings.email_resend_api_key
+        if key is None:
+            raise EmailNotConfiguredError("APP_EMAIL_RESEND_API_KEY is not set")
+        return ResendEmailSender(
+            api_key=key.get_secret_value(),
+            base_url=settings.email_resend_base_url,
+            from_address=settings.email_from_address,
+            timeout_seconds=settings.email_resend_timeout_seconds,
+        )
     if settings.email_smtp_host is None:
         raise EmailNotConfiguredError("APP_EMAIL_SMTP_HOST is not set")
     if settings.environment is Environment.PRODUCTION:
-        # Plain SMTP would send token links in clear text: production waits for the provider's adapter.
+        # Plain SMTP would send token links in clear text: production uses the provider's adapter.
         raise EmailNotConfiguredError("plain SMTP is not used in production")
     return SmtpEmailSender(
         host=settings.email_smtp_host,
