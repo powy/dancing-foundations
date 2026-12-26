@@ -17,6 +17,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
 import { Route as AccountProfileRouteImport } from './routes/account/profile'
+import { Route as AccountSettingsRouteImport } from './routes/account/settings'
 import { Route as AccountSignInMethodsRouteImport } from './routes/account/sign-in-methods'
 import { Route as LegalCookiesRouteImport } from './routes/legal/cookies'
 import { Route as LegalNoticeRouteImport } from './routes/legal/notice'
@@ -72,6 +73,11 @@ const SignOutRoute = SignOutRouteImport.update({
 const AccountProfileRoute = AccountProfileRouteImport.update({
   id: '/account/profile',
   path: '/account/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountSettingsRoute = AccountSettingsRouteImport.update({
+  id: '/account/settings',
+  path: '/account/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountSignInMethodsRoute = AccountSignInMethodsRouteImport.update({
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
+  '/account/settings': typeof AccountSettingsRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/legal/cookies': typeof LegalCookiesRoute
   '/legal/notice': typeof LegalNoticeRoute
@@ -194,6 +201,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
+  '/account/settings': typeof AccountSettingsRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/legal/cookies': typeof LegalCookiesRoute
   '/legal/notice': typeof LegalNoticeRoute
@@ -221,6 +229,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
+  '/account/settings': typeof AccountSettingsRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/legal/cookies': typeof LegalCookiesRoute
   '/legal/notice': typeof LegalNoticeRoute
@@ -249,6 +258,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
+    | '/account/settings'
     | '/account/sign-in-methods'
     | '/legal/cookies'
     | '/legal/notice'
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
+    | '/account/settings'
     | '/account/sign-in-methods'
     | '/legal/cookies'
     | '/legal/notice'
@@ -301,6 +312,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
+    | '/account/settings'
     | '/account/sign-in-methods'
     | '/legal/cookies'
     | '/legal/notice'
@@ -328,6 +340,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignOutRoute: typeof SignOutRoute
   AccountProfileRoute: typeof AccountProfileRoute
+  AccountSettingsRoute: typeof AccountSettingsRoute
   AccountSignInMethodsRoute: typeof AccountSignInMethodsRoute
   LegalCookiesRoute: typeof LegalCookiesRoute
   LegalNoticeRoute: typeof LegalNoticeRoute
@@ -402,6 +415,13 @@ declare module '@tanstack/react-router' {
       path: '/account/profile'
       fullPath: '/account/profile'
       preLoaderRoute: typeof AccountProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account/settings': {
+      id: '/account/settings'
+      path: '/account/settings'
+      fullPath: '/account/settings'
+      preLoaderRoute: typeof AccountSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account/sign-in-methods': {
@@ -528,6 +548,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignOutRoute: SignOutRoute,
   AccountProfileRoute: AccountProfileRoute,
+  AccountSettingsRoute: AccountSettingsRoute,
   AccountSignInMethodsRoute: AccountSignInMethodsRoute,
   LegalCookiesRoute: LegalCookiesRoute,
   LegalNoticeRoute: LegalNoticeRoute,
