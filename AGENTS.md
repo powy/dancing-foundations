@@ -39,6 +39,7 @@ All commands go through `mise` (ADR-0035). Never call tools with versions other 
 | `mise run test:consumer` | Build the authentication package, install it alone beside the minimal consumer application of `packages/auth/consumer-test/` and run its scenarios on a database of the test server (ADR-0073) |
 | `mise run test:services` | Check the Compose services and the database roles against real services, in their own throwaway copy (needs Docker) |
 | `mise run e2e` | End-to-end tests |
+| `mise run screenshots` | Take the README's pictures (`docs/screenshots/`) again with `e2e/screenshots/`, on the end-to-end stack (needs Docker; never beside `e2e` or `conformance`). Run it after a change to a page they show, and commit the pictures that changed |
 | `mise run conformance` | The conformance suite against the production image on the end-to-end stack (needs Docker); `IMAGE` names the backend's image (CTR-R25), and `BACKEND` the backend whose declared gaps are skipped (CTR-R36): the two must match |
 | `mise run fuzz:api` | Fuzz `contract/openapi.json` with Schemathesis against the production image on the conformance stack: no `5xx`, every response valid for the document (needs Docker and the network). Non-blocking: the `fuzzing` workflow runs it nightly and on changes to `contract/`, never as a required check (ADR-0124, CTR-R32) |
 | `mise run lint` / `mise run typecheck` | Linters / type checks, as CI runs them |

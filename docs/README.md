@@ -15,5 +15,6 @@ One line per document. How to work in the repository (commands, structure, rules
 | [limits.md](limits.md) | Every limit a person, a client or an operator can meet: its default, what sets it, and what happens when it is reached |
 | [implementation-checklist.md](implementation-checklist.md) | Points that are decided and easy to get wrong in code; read the part that matches the work in hand |
 | [reports/](reports/README.md) | Optional pull-request reports, and their template |
+| [screenshots/](screenshots) | The pictures of the README, written by `mise run screenshots`, never by hand |
 | [specs/](specs/_template.md) | Optional feature specs, and their template |
 | [starting-a-project.md](starting-a-project.md) | The steps to start a new project from this foundation; deleted in that project, with this line |

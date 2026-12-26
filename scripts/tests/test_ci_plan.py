@@ -1,9 +1,9 @@
 """CI starts the jobs a change needs, and no other (ADR-0037).
 
 A change to documents needs the security job only: a secret can sit in any file, and a
-newly published advisory concerns every pull request (ADR-0078). The documents that unit
-tests read need the unit job too. A path no rule knows needs every job: a new kind of file is
-checked by everything until a rule says which jobs it concerns.
+newly published advisory concerns every pull request (ADR-0078). The README, its pictures and
+the other documents that unit tests read need the unit job too. A path no rule knows needs
+every job: a new kind of file is checked by everything until a rule says which jobs it concerns.
 """
 
 import json
@@ -28,7 +28,7 @@ def test_no_changed_path_needs_no_job() -> None:
     "changed_paths",
     [
         pytest.param(["docs/adr/0037-ci-execution-platform.md"], id="a decision record"),
-        pytest.param(["README.md", "AGENTS.md", "CONTRIBUTING.md"], id="root documents"),
+        pytest.param(["AGENTS.md", "CONTRIBUTING.md"], id="root documents"),
         pytest.param(["LICENSE"], id="the license"),
         pytest.param(["docs/reports/_report-template.md"], id="a report"),
         pytest.param([".github/pull_request_template.md"], id="the pull request template"),
@@ -60,6 +60,13 @@ def test_a_change_to_the_reader_of_the_gap_files_runs_every_check_that_uses_it()
 def test_a_change_to_the_generated_parity_table_needs_its_freshness_check() -> None:
     # `lint` compares the page with the gap files; the other documents have no such check.
     assert jobs_for_changed_paths(["docs/backends.md"]) == {"lint", "security"}
+
+
+@pytest.mark.parametrize("changed_path", ["README.md", "docs/screenshots/items.png"])
+def test_a_change_to_the_readme_or_its_pictures_also_needs_the_unit_tests(
+    changed_path: str,
+) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {"unit", "security"}
 
 
 @pytest.mark.parametrize(
