@@ -22,7 +22,7 @@ The rule, whatever the tool: only named maintainers act on production; what runs
 
 ## Exit codes and output
 
-Every command of `python -m app.operations` has the same exit codes: `0` when it did what was asked, or showed what it would do (`--dry-run`); `1` when it refused or could not (an unknown target, a state that forbids it, no confirmation, no database); `2` on a wrong argument. `--json`, placed before the area (`python -m app.operations --json jobs list`), prints one object with `"ok"`, and on a refusal `"error"`, instead of lines for a person. Instants are RFC 3339 UTC with six fractional digits. An address is masked (`a***@example.org`) and secrets are never printed, with one exception: `operators create` prints the enrollment code of the invitation, once.
+Every command of `python -m app.operations` has the same exit codes: `0` when it did what was asked, or showed what it would do (`--dry-run`); `1` when it refused or could not (an unknown target, a state that forbids it, no confirmation, no database); `2` on a wrong argument. `--json`, placed before the area (`python -m app.operations --json jobs list`), prints one object with `"ok"`, and on a refusal `"error"`, instead of lines for a person. Instants are RFC 3339 UTC with six fractional digits. An address is masked (`a***@example.org`) and secrets are never printed, with one exception: `operators create` prints the enrollment code of the invitation, once. (`operators totp-code` prints the code of a secret that is published, and never in production.)
 
 ## The catalog
 
@@ -43,6 +43,7 @@ Every command of `python -m app.operations` has the same exit codes: `0` when it
 | Accounts | `accounts start-deletion ID [--language L]` | Does what the account's own request does (C08): blocks the account, queues the task that completes the deletion |
 | Organizations | `organizations members ID` | Members and owners with their roles and statuses, owners first: useful when nobody can reach an organization any more |
 | Operators | `operators create --email ADDRESS --name NAME --role ROLE [--language L]` | Invites an operator of the backoffice, the first one included, with the role `support`, `operations` or `lead`: sends the link by email, prints the enrollment code once |
+| Operators | `operators totp-code` | Development and tests only: the current code of the fixed authenticator secret. Production has none and refuses the setting |
 
 The commands that change something (`jobs retry`, `jobs cancel`, the four account actions after `find` and `operators create`) take the options of the previous section. The first three rows of the table run as modules of their own (`python -m app.…`); the others are `python -m app.operations <area> <command>`.
 
@@ -72,6 +73,13 @@ An operator of the backoffice is an identity of its own, tied to no account (ADR
 The enrollment code is on the standard output, which the host may keep with the run: who can read that record can read the code, which is useless without the link. The plan, on the standard error, holds neither the code nor the whole address.
 
 An address that is already an operator's is refused and nothing is written, whatever the operator's status. The command needs `APP_BACKOFFICE_URL`, the base of the link.
+
+`operators totp-code` prints the code an authenticator application would show for `APP_OPERATOR_FIXED_TOTP_SECRET`, so that a test or a developer needs no phone. Production refuses to start with that secret. No operator can enroll yet, so the code opens nothing. Give the secret to the one command, never in `.env`, which the migration reads too, as production:
+
+```
+APP_ENVIRONMENT=development APP_OPERATOR_FIXED_TOTP_SECRET=TESTTESTTESTTESTTESTTESTTESTTEST \
+  mise exec -- uv run --directory backend python -m app.operations operators totp-code
+```
 
 ## What to run when
 
