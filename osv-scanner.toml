@@ -28,6 +28,24 @@ license.override = ["MIT"]
 reason = "This repository's own package in backend/, never published: it carries the repository's license (ADR-0039)."
 
 [[PackageOverrides]]
+name = "app"
+ecosystem = "crates.io"
+license.override = ["MIT"]
+reason = "This repository's own crate in backend-rust/, never published: it carries the repository's license (ADR-0039)."
+
+[[PackageOverrides]]
+name = "app-core"
+ecosystem = "crates.io"
+license.override = ["MIT"]
+reason = "This repository's own crate in backend-rust/, never published: it carries the repository's license (ADR-0039)."
+
+[[PackageOverrides]]
+name = "workspace-tests"
+ecosystem = "crates.io"
+license.override = ["MIT"]
+reason = "This repository's own crate in backend-rust/, never published: it carries the repository's license (ADR-0039)."
+
+[[PackageOverrides]]
 name = "colorama"
 ecosystem = "PyPI"
 license.override = ["BSD-3-Clause"]

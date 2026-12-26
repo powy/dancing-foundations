@@ -8,7 +8,9 @@ name: CodeQL
 # a merge while an alert is open or the results are missing. So no path filter here: a
 # pull request without results would stay blocked.
 #
-# A new language is added to the matrix; `test_codeql_workflow.py` lists them.
+# A new language is added to the matrix; `test_codeql_workflow.py` lists them. Rust is left out: its
+# analysis compiles and runs the build scripts of the code and of its dependencies, which this job,
+# the one that may write, must not do (ADR-0095; question RUST-Q14 of the Rust spec).
 
 on:
   pull_request:
@@ -28,8 +30,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The one job of the repository that may write: it sends its results. In exchange it
-  # runs no command and no code of the repository, only the two actions below.
+  # One of the two jobs of the repository that may write (the other is the report of
+  # `nightly-scan.yml`): it sends its results. In exchange it runs no command and no code of
+  # the repository, only the two actions below.
   analyze:
     name: analyze (${{ matrix.language }})
     runs-on: ubuntu-24.04
