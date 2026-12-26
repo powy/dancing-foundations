@@ -1,4 +1,11 @@
-import { getLocale, overwriteGetLocale } from "@/lib/paraglide/runtime";
+import {
+  baseLocale,
+  extractLocaleFromNavigator,
+  getLocale,
+  isLocale,
+  overwriteGetLocale,
+  setLocale,
+} from "@/lib/paraglide/runtime";
 
 const LOCALE_COOKIE = "PARAGLIDE_LOCALE";
 const PSEUDO_LOCALE = "en-XA";
@@ -18,4 +25,14 @@ export function startLanguage(): void {
 export function emailLanguage(): string | undefined {
   const language = getLocale();
   return language === PSEUDO_LOCALE ? undefined : language;
+}
+
+// Shows the interface in the language an account saved, or, for `null`, in the browser's language
+// when the application has it, else in English (C04). The page reloads when the language changes
+// (ADR-0076), so save what it holds before calling this.
+export function showLanguage(saved: string | null): void {
+  const language = saved ?? extractLocaleFromNavigator() ?? baseLocale;
+  if (isLocale(language)) {
+    void setLocale(language);
+  }
 }

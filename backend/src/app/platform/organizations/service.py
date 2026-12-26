@@ -334,6 +334,21 @@ async def lock_role_for_write(session: AsyncSession, context: OrganizationContex
     return await lock_role(session, context)
 
 
+async def lock_organization_for_count(session: AsyncSession, organization_id: uuid.UUID) -> None:
+    """Serialize the writes that count what the organization already has before they add to it.
+
+    Taken before `lock_role_for_write`, in the order of ADR-0069. The lock is `FOR NO KEY UPDATE`:
+    two such writes run one after the other, the second counting what the first wrote, while the
+    organization's other writers, which hold it `FOR KEY SHARE`, do not wait. Nothing happens for
+    an organization that is gone: `lock_role_for_write` then finds none.
+    """
+    await session.scalar(
+        select(Organization.id)
+        .where(Organization.id == organization_id)
+        .with_for_update(key_share=True)
+    )
+
+
 @dataclass(frozen=True)
 class OrganizationDeleted:
     """The organization, its memberships and its invitations are gone."""
