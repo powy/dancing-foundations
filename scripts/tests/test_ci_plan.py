@@ -44,6 +44,24 @@ def test_a_change_to_a_document_that_unit_tests_read_runs_them(changed_path: str
     assert jobs_for_changed_paths([changed_path]) == {"unit", "security"}
 
 
+@pytest.mark.req("CTR-R36")
+def test_a_change_to_the_reader_of_the_gap_files_runs_every_check_that_uses_it() -> None:
+    assert jobs_for_changed_paths(["scripts/src/repo_checks/conformance_gaps.py"]) == {
+        "lint",
+        "typecheck",
+        "unit",
+        "database",
+        "conformance",
+        "security",
+    }
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_change_to_the_generated_parity_table_needs_its_freshness_check() -> None:
+    # `lint` compares the page with the gap files; the other documents have no such check.
+    assert jobs_for_changed_paths(["docs/backends.md"]) == {"lint", "security"}
+
+
 @pytest.mark.parametrize(
     "changed_path",
     [
@@ -133,6 +151,7 @@ def test_a_change_to_the_schema_snapshot_also_needs_the_database_job(changed_pat
     [
         "scripts/src/repo_checks/schema_snapshot.py",
         "scripts/src/repo_checks/schema_comparison.py",
+        "scripts/src/repo_checks/schema_tables.py",
         "scripts/tests/test_schema_comparison.py",
     ],
 )

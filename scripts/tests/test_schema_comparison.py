@@ -10,6 +10,7 @@ import os
 import re
 import tomllib
 from collections.abc import Callable, Mapping
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,8 @@ from repo_checks.schema_snapshot import (
 )
 
 type MakeStandIn = Callable[..., BackendSchema]
+
+TODAY = date(2027, 3, 1)
 
 CONTRACT_SCHEMA = "CREATE TABLE public.items (\n    id uuid NOT NULL\n);\n"
 DUMP = """\
@@ -107,8 +110,8 @@ def undoing(schema: str) -> str:
     tables = re.findall(r"^CREATE TABLE (\S+)", schema, re.MULTILINE)
     functions = re.findall(r"^CREATE FUNCTION ([^(\s]+)", schema, re.MULTILINE)
     return (
-        f"DROP TABLE {', '.join(tables)}, public.standin_queue_jobs;\n"
-        f"DROP FUNCTION {', '.join(functions)};\n"
+        f"DROP TABLE IF EXISTS {', '.join(tables)}, public.standin_queue_jobs;\n"
+        f"DROP FUNCTION IF EXISTS {', '.join(functions)};\n"
     )
 
 
@@ -217,21 +220,23 @@ def test_the_command_fails_with_the_problems_of_the_backend_named_and_passes_wit
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     environment = {"POSTGRES_TEST_PORT": "5433"}
-    compared: list[tuple[BackendSchema, Mapping[str, str]]] = []
+    compared: list[tuple[BackendSchema, Mapping[str, str], frozenset[str]]] = []
     found = ["a difference"]
 
-    def record(_root: Path, backend: BackendSchema, given: Mapping[str, str]) -> list[str]:
-        compared.append((backend, given))
+    def record(
+        _root: Path, backend: BackendSchema, given: Mapping[str, str], tables: frozenset[str]
+    ) -> list[str]:
+        compared.append((backend, given, tables))
         return found
 
     monkeypatch.setattr(schema_comparison, "BACKENDS", {"fastapi": FASTAPI, "standin": STAND_IN})
     monkeypatch.setattr(schema_comparison, "comparison_problems", record)
 
-    assert schema_comparison.main(["standin"], environment) == 1
+    assert schema_comparison.main(["standin"], environment, TODAY) == 1
     assert "a difference" in capsys.readouterr().err
     found.clear()
-    assert schema_comparison.main(["standin"], environment) == 0
-    assert compared == [(STAND_IN, environment)] * 2
+    assert schema_comparison.main(["standin"], environment, TODAY) == 0
+    assert compared == [(STAND_IN, environment, frozenset())] * 2
 
 
 @pytest.mark.req("CTR-R35")
@@ -239,7 +244,7 @@ def test_the_command_fails_with_the_problems_of_the_backend_named_and_passes_wit
 def test_the_command_compares_one_backend_it_knows(
     arguments: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert schema_comparison.main(arguments, {}) == 2
+    assert schema_comparison.main(arguments, {}, TODAY) == 2
     assert "fastapi" in capsys.readouterr().err
 
 
@@ -253,7 +258,70 @@ def test_the_tasks_start_the_test_server_first(repository_root: Path) -> None:
     assert "pytest -m schema_comparison" in tasks["test:schema-compare"]["run"]
 
 
+@pytest.mark.req("CTR-R36")
+def test_a_table_not_built_yet_passes_only_when_it_is_declared() -> None:
+    contract_schema = CONTRACT_SCHEMA + "\nCREATE TABLE public.notes (\n    id uuid NOT NULL\n);\n"
+
+    def problems_leaving_out(contract: str, *tables: str) -> list[str]:
+        return difference_from_contract(
+            contract, DUMP, "standin_migrations\n", STAND_IN, frozenset(tables)
+        )
+
+    assert problems_leaving_out(contract_schema) != []
+    assert problems_leaving_out(contract_schema, "notes") == []
+    # Another difference still fails, and a table being built is left out of both schemas.
+    other_difference = contract_schema.replace("items (\n    id uuid", "items (\n    id text")
+    assert "+    id uuid NOT NULL" in problems_leaving_out(other_difference, "notes")[0]
+    assert problems_leaving_out(other_difference, "notes", "items") == []
+
+
+@pytest.mark.req("CTR-R36")
+def test_the_command_reads_the_tables_of_the_gap_file_and_refuses_an_expired_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    left_out: list[frozenset[str]] = []
+
+    def record(*arguments: object) -> list[str]:
+        tables = arguments[-1]
+        assert isinstance(tables, frozenset)
+        left_out.append(tables)
+        return []
+
+    monkeypatch.setattr(schema_comparison, "BACKENDS", {"standin": STAND_IN})
+    monkeypatch.setattr(schema_comparison, "comparison_problems", record)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "backend-standin").mkdir()
+    (tmp_path / "backend-standin/conformance-gaps.toml").write_text(
+        '[[gaps]]\ntable = "items"\nreason = "Not built yet."\nexpires = 2027-03-02\n',
+        encoding="utf-8",
+    )
+
+    assert schema_comparison.main(["standin"], {}, TODAY) == 0
+    assert left_out == [frozenset({"items"})]
+    assert schema_comparison.main(["standin"], {}, date(2027, 3, 2)) == 1
+    assert "expired on 2027-03-02" in capsys.readouterr().err
+    assert len(left_out) == 1
+
+
 # --- on the test server
+
+
+@pytest.mark.schema_comparison
+@pytest.mark.req("CTR-R36")
+def test_migrations_without_a_declared_table_pass_up_down_and_up_again(
+    repository_root: Path, make_stand_in: MakeStandIn
+) -> None:
+    # Another table refers to `files`, and a trigger of `files` has a function of its own.
+    stand_in = make_stand_in(
+        change=adding(
+            "DROP TABLE public.files CASCADE;\n"
+            "DROP FUNCTION public.files_keep_published_description();\n"
+        )
+    )
+
+    assert comparison_problems(repository_root, stand_in, os.environ, frozenset({"files"})) == []
+    undeclared = "\n".join(comparison_problems(repository_root, stand_in, os.environ))
+    assert "-CREATE FUNCTION public.files_keep_published_description" in undeclared
 
 
 @pytest.mark.schema_comparison

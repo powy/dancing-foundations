@@ -152,8 +152,13 @@ SCHEMA_SNAPSHOT_PATHS = (
     "scripts/src/repo_checks/schema_snapshot.py",
     "scripts/tests/test_schema_snapshot.py",
     "scripts/src/repo_checks/schema_comparison.py",
+    "scripts/src/repo_checks/schema_tables.py",
     "scripts/tests/test_schema_comparison.py",
 )
+# The reader of the gap files: the schema comparison and the conformance run both use it (CTR-R36).
+GAPS_READER = "scripts/src/repo_checks/conformance_gaps.py"
+# The one document `mise run lint` reads: its parity table is generated from the gap files (CTR-R36).
+PARITY_PAGE = "docs/backends.md"
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -201,6 +206,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         return CONTRACT_JOBS
     if changed_path in TESTED_DOCUMENTS:
         return TESTED_DOCUMENT_JOBS
+    if changed_path == PARITY_PAGE:
+        return frozenset({"lint"})
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that
@@ -255,6 +262,8 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
         return BACKEND_JOBS | STORAGE_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
+    if changed_path == GAPS_READER:
+        return BACKEND_JOBS | CONFORMANCE_JOBS
     if changed_path in CONFORMANCE_DRIVER_FILES:
         return CHECKS_JOBS | CONFORMANCE_JOBS
     if changed_path in CLEAN_START_FILES:
