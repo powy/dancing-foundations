@@ -575,7 +575,7 @@ fn has_only(text: &str, others: &str) -> bool {
 ///
 /// The library repairs what it can: it drops spaces, adds a missing `//` and reads `///` as `//`.
 /// A setting is refused instead, so the text is checked beside it.
-fn parse_address(text: &str) -> Option<(&str, Url)> {
+pub(crate) fn parse_address(text: &str) -> Option<(&str, Url)> {
     let (scheme, rest) = text.split_once("://")?;
     let is_as_written = ["http", "https"]
         .iter()

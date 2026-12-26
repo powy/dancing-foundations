@@ -1,7 +1,15 @@
 //! The one place that reads the clock (ADR-0178). Call `utc_now` at the edge (a route, a task)
 //! and pass the value down as an argument.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use tracing_subscriber::fmt::format::Writer;
+use tracing_subscriber::fmt::time::FormatTime;
+
+/// The start of a duration: a clock that never goes back, and says no date.
+pub(crate) fn monotonic_now() -> Instant {
+    Instant::now()
+}
 
 /// The current instant, cut to the microsecond: `PostgreSQL` keeps no more, so a value read back
 /// from the database equals the one that was written (ADR-0172).
@@ -14,6 +22,15 @@ pub fn utc_now() -> SystemTime {
         Ok(elapsed) => now - Duration::from_nanos((elapsed.subsec_nanos() % 1_000).into()),
         Err(_before_1970) => now,
     }
+}
+
+/// The current instant in RFC 3339, in UTC, with six fractional digits (ADR-0063): the start of a
+/// log line. RUST-Q15: it is written by the logs' library until the date library is chosen.
+pub(crate) fn utc_now_text() -> String {
+    let mut text = String::new();
+    // Writing to a text does not fail.
+    let _ = tracing_subscriber::fmt::time::SystemTime.format_time(&mut Writer::new(&mut text));
+    text
 }
 
 #[cfg(test)]
