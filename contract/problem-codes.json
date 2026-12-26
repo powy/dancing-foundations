@@ -190,6 +190,16 @@
       "title": "Service unavailable",
       "type": "/problems/service-unavailable"
     },
+    "storage_quota_reached": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 409,
+      "title": "Storage quota reached",
+      "type": "/problems/storage-quota-reached"
+    },
     "too_many_requests": {
       "params": {
         "additionalProperties": false,
