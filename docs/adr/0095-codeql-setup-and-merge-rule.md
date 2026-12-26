@@ -26,7 +26,7 @@ Three facts of this repository weigh on the choice:
 
 - It runs on every pull request with no path filter, on each push to `main`, and once a week. The run on `main` is the base a pull request's alerts are compared to; the weekly run renews it when a run on `main` failed or was lost. The queries change only with the action's version, which a pull request updates.
 - Languages: `actions`, `javascript-typescript` and `python`, read without being built. Each language joins with the first folder of its code: JavaScript and TypeScript came with the frontend.
-- Its job is the one job that widens its permissions: `security-events: write`, to send its results. In exchange it runs no command and no code of the repository: only the checkout and the two parts of CodeQL's action. A test holds both.
+- Its job widens its permissions, as only the report of the nightly scan also does (ADR-0078): `security-events: write`, to send its results. In exchange it runs no command and no code of the repository: only the checkout and the two parts of CodeQL's action. A test holds both.
 
 **A third ruleset blocks the merge** (`.github/rulesets/main-code-scanning.json`): GitHub's code scanning rule for the tool CodeQL, at any severity, with nobody exempt.
 

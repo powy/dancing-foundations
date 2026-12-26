@@ -34,6 +34,12 @@ pre-commit:
             glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc}"
             run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
             stage_fixed: true
+          - name: theme
+            # The same for the theme package.
+            root: "packages/theme/"
+            glob: "*.{json,css}"
+            run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
+            stage_fixed: true
           - name: e2e
             # The same for the end-to-end suite, which has its own configuration (ADR-0101).
             root: "e2e/"
