@@ -1,5 +1,6 @@
 # One way to do each common thing (ADR-0178): what the lints of `Cargo.toml` refuse by name.
-# `allow-invalid`: the crate is not a dependency yet; the ban applies from the day it is one.
+# `crates/core` has its own file in place of this one: it holds the helpers these reasons name.
+# `allow-invalid`: most crates do not depend on that library; the ban applies to those that do.
 # Clippy takes for a test what is under `#[cfg(test)]`, helpers included: the files of `tests/` say it.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
