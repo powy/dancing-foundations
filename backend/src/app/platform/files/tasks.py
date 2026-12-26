@@ -47,6 +47,8 @@ DELETE_CRON = "*/5 * * * *"
 RECONCILE_CRON = "27 4 * * *"
 # Hourly, off the hour: an export is refused at its expiry anyway, so the space is the only hurry.
 EXPIRE_EXPORTS_CRON = "17 * * * *"
+# Retried for about 13 minutes, as the email task: a storage that is away comes back.
+OBJECT_REMOVAL_RETRIES = 4
 
 
 class TickArguments(BaseModel):
@@ -147,11 +149,18 @@ async def delete_account_objects(arguments: DeleteAccountObjectsArguments, _: Ta
     logger.info("removed %d objects of a deleted account", removed)
 
 
-# Retried for about 13 minutes, as the email task: a storage that is away comes back.
 register_task(
-    DELETE_ORGANIZATION_OBJECTS, delete_organization_objects, retries=4, backoff_base_seconds=5
+    DELETE_ORGANIZATION_OBJECTS,
+    delete_organization_objects,
+    retries=OBJECT_REMOVAL_RETRIES,
+    backoff_base_seconds=5,
 )
-register_task(DELETE_ACCOUNT_OBJECTS, delete_account_objects, retries=4, backoff_base_seconds=5)
+register_task(
+    DELETE_ACCOUNT_OBJECTS,
+    delete_account_objects,
+    retries=OBJECT_REMOVAL_RETRIES,
+    backoff_base_seconds=5,
+)
 register_task(
     TaskDefinition(name=CLEANUP_STALE_UPLOADS, arguments=TickArguments),
     cleanup,
