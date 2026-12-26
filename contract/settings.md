@@ -31,6 +31,11 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_EMAIL_SMTP_PORT` | integer | `1025` | The mail server's port; at least 1. |
 | `APP_EMAIL_SMTP_TIMEOUT_SECONDS` | number | `10.0` | The timeout of a call to the mail server; above 0. |
 | `APP_EMAIL_FROM_ADDRESS` | text | `noreply@localhost` | The sender address of every email. |
+| `APP_EMAIL_PROVIDER` | enum | `smtp` | The adapter that sends the emails: `smtp` (the mail server above, a capture server for development and CI, refused in production) or `resend` (the production provider's HTTP API). `resend` without `APP_EMAIL_RESEND_API_KEY` stops the process at start. |
+| `APP_EMAIL_RESEND_API_KEY` | text | `none` | The provider's API key; needed when `APP_EMAIL_PROVIDER` is `resend`, ignored otherwise. Never logged or copied to an error. |
+| `APP_EMAIL_RESEND_BASE_URL` | text | `https://api.resend.com` | The address of the provider's API, `http` or `https`; in production `https`. A test points it at a local fake. |
+| `APP_EMAIL_RESEND_WEBHOOK_SECRETS` | text | `none` | The signing secrets of the provider's delivery events, each `whsec_` followed by base64, separated by commas so a secret can be rotated with both accepted. Unset, `POST /api/webhooks/resend` answers `404`; a value of another shape stops the process at start. Never logged or copied to an error. |
+| `APP_EMAIL_RESEND_TIMEOUT_SECONDS` | number | `10.0` | The timeout of one call to the provider; above 0, at most 60. One send, with its retries, is abandoned after three times this. |
 | `APP_ARGON2_MEMORY_KIB` | integer | `19456` | The memory of one Argon2id password hash, in KiB; at least 8 times `APP_ARGON2_PARALLELISM`. A hash already stored keeps the parameters it was made with and is replaced at the next sign-in. |
 | `APP_ARGON2_TIME_COST` | integer | `2` | The iterations of one Argon2id password hash; at least 1. |
 | `APP_ARGON2_PARALLELISM` | integer | `1` | The lanes of one Argon2id password hash; at least 1. |
@@ -48,6 +53,7 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_SIGN_UP_LINK_LIFETIME_SECONDS` | integer | `86400` | How long the link of a sign-up email can be used, 24 hours; at least 1. |
 | `APP_RESET_LINK_LIFETIME_SECONDS` | integer | `1800` | How long the link of a password reset email can be used, 30 minutes; at least 1. A reset request needs `APP_PUBLIC_URL` too. |
 | `APP_EMAIL_CHANGE_LINK_LIFETIME_SECONDS` | integer | `1800` | How long the link of an email change, sent to the new address, can be used, 30 minutes; at least 1. A change request needs `APP_PUBLIC_URL` too. |
+| `APP_REAUTHENTICATION_CODE_LIFETIME_SECONDS` | integer | `600` | How long the code emailed to re-authenticate an account with no password can be used, 10 minutes; at least 1 (ADR-0070). Asking for a code needs `APP_PUBLIC_URL` too. |
 | `APP_INVITATION_LIFETIME_SECONDS` | integer | `604800` | How long the link of an invitation to an organization can be used, 7 days; at least 1. Inviting needs `APP_PUBLIC_URL` too. |
 | `APP_PASSWORD_MINIMUM_LENGTH` | integer | `12` | The fewest characters of a new password; from 8 to 128. A project with higher stakes sets 15 (C02). |
 | `APP_TERMS_VERSION` | text | `1` | The version of the terms of use a person accepts at sign-up: letters, digits, `.`, `_` and `-`, 1 to 64 characters (C09). |
@@ -63,6 +69,15 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | integer | `3600` | The fixed window of the password reset limits, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_RESET_ADDRESS_MAX` | integer | `10` | Reset requests one client address may make in a window; from 1 to 10000; at least the email limit. Over it: `429`. |
 | `APP_RATE_LIMIT_RESET_EMAIL_MAX` | integer | `3` | Reset requests for one email, from any address, in a window; from 1 to 10000. Over it: the usual `202` and no email. |
+| `APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS` | integer | `3600` | The fixed window of the limits on asking for a re-authentication code, one hour; from 1 to 86400. |
+| `APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX` | integer | `10` | Codes one client address may ask for in a window; from 1 to 10000; at least the account limit. Over it: `429`. |
+| `APP_RATE_LIMIT_REAUTHENTICATION_CODE_ACCOUNT_MAX` | integer | `5` | Codes one account may ask for in a window, from all its sessions together; from 1 to 10000. Over it: `429` and no email. |
+| `APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS` | integer | `900` | The fixed window of the re-authentication limits, 15 minutes; from 1 to 86400. |
+| `APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX` | integer | `30` | Re-authentications, by password or by emailed code, one client address may attempt in a window; from 1 to 10000; at least the account limit. Over it: `429`. |
+| `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX` | integer | `5` | Re-authentications, by password or by emailed code, one account may attempt in a window, from all its sessions together, the right ones counted too; from 3 to 10000. Over it: `429`. |
+| `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | integer | `3600` | The fixed window of the email change limits, one hour; from 1 to 86400. |
+| `APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX` | integer | `5` | Email change requests one account may make in a window, from all its sessions together; from 1 to 10000; at least the email limit. Over it: `429`. |
+| `APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX` | integer | `3` | Email change requests for one new address, from any account, in a window; from 1 to 10000; at most the account limit. Over it: the usual `202` and no email. |
 | `APP_MAX_ORGANIZATIONS_PER_ACCOUNT` | integer | `20` | How many team organizations one account may belong to, the ones it created and the ones it joined; the personal organization does not count; from 1 to 1000. Creating one beyond it: `409` `organization_limit_reached`; accepting an invitation is not refused at it. |
 | `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | integer | `3600` | The fixed window of the invitation limit, one hour; from 1 to 86400. |
 | `APP_RATE_LIMIT_INVITATION_MAX` | integer | `30` | Invitations one member may send or send again in one organization in a window; from 1 to 10000. Over it: `429`. |
@@ -81,6 +96,8 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_STORAGE_S3_REGION` | text | `us-east-1` | The region of the bucket; 1 to 64 characters. Set without the bucket, it stops the process at start. |
 | `APP_STORAGE_S3_ACCESS_KEY_ID` | text | `none` | The identifier of the access key; required with the bucket. |
 | `APP_STORAGE_S3_SECRET_ACCESS_KEY` | text | `none` | The secret of the access key; required with the bucket, not empty. Never logged. |
+| `APP_STORAGE_MAX_BYTES_PER_ORGANIZATION` | integer | `1073741824` | What the files of one organization may weigh together, in bytes; above 0. A `ready` file counts for its size and an upload in progress for the size it announced; a data export and a file being deleted do not count. An upload that would pass it is refused with `409` and the code `storage_quota_reached`, when it is announced and again when it would become `ready`. Lowering it deletes nothing. |
+| `APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION` | integer | `50` | How many uploads one organization may have announced and not finished; from 1 to 10000. Announcing one more: `409` `conflict`, until one of them finishes, is refused or is cleaned up after 24 hours. |
 | `APP_ITEM_ATTACHMENTS_MAX` | integer | `20` | How many files one item may carry; from 1 to 50, the size of a default page of the list. Attaching one more is refused with `409` and the code `attachment_limit_reached`. |
 | `APP_EXPORT_MAX_SIZE_BYTES` | integer | `1073741824` | The most the archive of an account's data export may weigh, in bytes; above 0. An export that would weigh more fails, and the person is told it could not be made. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |

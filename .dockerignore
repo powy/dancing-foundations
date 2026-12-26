@@ -19,6 +19,8 @@
 !packages/api-client/tsconfig.json
 !packages/api-client/openapi-ts.config.ts
 !packages/api-client/src/**
+!packages/theme/package.json
+!packages/theme/theme.css
 !frontend/package.json
 !frontend/index.html
 !frontend/tsconfig.json

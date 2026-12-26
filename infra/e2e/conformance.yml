@@ -84,6 +84,18 @@ services:
       oidc:
         condition: service_started
 
+  # The issuer that announces a person no account knows: the cases that need an account with no
+  # password make it here.
+  api-oidc-new-person:
+    <<: *instance
+    environment:
+      <<: *provider-client
+      APP_PUBLIC_URL: https://localhost:8450
+      APP_OIDC_ISSUER: http://oidc:8080/new-person
+    depends_on:
+      oidc:
+        condition: service_started
+
   # Where an operations command runs that needs the operators' fixed authenticator secret, a
   # value that is public here. It runs as `development`, since production refuses the secret
   # (CASE-OPS-006, BKO-D43). In a profile: `docker compose run operations <command>` starts it.
@@ -204,6 +216,8 @@ services:
         condition: service_healthy
       api-oidc-expired:
         condition: service_healthy
+      api-oidc-new-person:
+        condition: service_healthy
 
   conformance:
     profiles: ["suite"]
@@ -223,6 +237,7 @@ services:
       CONFORMANCE_OIDC_WRONG_AUDIENCE_URL: https://localhost:8446
       CONFORMANCE_OIDC_WRONG_ISSUER_URL: https://localhost:8447
       CONFORMANCE_OIDC_EXPIRED_URL: https://localhost:8448
+      CONFORMANCE_OIDC_NEW_PERSON_URL: https://localhost:8450
       CONFORMANCE_OIDC_PROVIDER_URL: http://oidc:8080
       # The cases that stop or start a process: the one that is stopped (it is not behind the
       # proxy), the draining delay it is given, the stack's name and the engine's socket, to find and signal it.

@@ -17,6 +17,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignOutRouteImport } from './routes/sign-out'
 import { Route as AccountProfileRouteImport } from './routes/account/profile'
+import { Route as AccountSettingsRouteImport } from './routes/account/settings'
 import { Route as AccountSignInMethodsRouteImport } from './routes/account/sign-in-methods'
 import { Route as LegalCookiesRouteImport } from './routes/legal/cookies'
 import { Route as LegalNoticeRouteImport } from './routes/legal/notice'
@@ -26,6 +27,7 @@ import { Route as ONewRouteImport } from './routes/o/new'
 import { Route as SignupIndexRouteImport } from './routes/signup/index'
 import { Route as SignupCompleteRouteImport } from './routes/signup/complete'
 import { Route as SignupProviderRouteImport } from './routes/signup/provider'
+import { Route as OOrganizationIdIndexRouteImport } from './routes/o/$organizationId/index'
 import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
 import { Route as OOrganizationIdItemsIndexRouteImport } from './routes/o/$organizationId/items/index'
 import { Route as OOrganizationIdItemsItemIdRouteImport } from './routes/o/$organizationId/items/$itemId'
@@ -73,6 +75,11 @@ const AccountProfileRoute = AccountProfileRouteImport.update({
   path: '/account/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountSettingsRoute = AccountSettingsRouteImport.update({
+  id: '/account/settings',
+  path: '/account/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountSignInMethodsRoute = AccountSignInMethodsRouteImport.update({
   id: '/account/sign-in-methods',
   path: '/account/sign-in-methods',
@@ -116,6 +123,11 @@ const SignupCompleteRoute = SignupCompleteRouteImport.update({
 const SignupProviderRoute = SignupProviderRouteImport.update({
   id: '/signup/provider',
   path: '/signup/provider',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OOrganizationIdIndexRoute = OOrganizationIdIndexRouteImport.update({
+  id: '/o/$organizationId/',
+  path: '/o/$organizationId/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OOrganizationIdSettingsRoute = OOrganizationIdSettingsRouteImport.update({
@@ -162,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
+  '/account/settings': typeof AccountSettingsRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/legal/cookies': typeof LegalCookiesRoute
   '/legal/notice': typeof LegalNoticeRoute
@@ -172,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/': typeof OOrganizationIdIndexRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
@@ -187,6 +201,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
+  '/account/settings': typeof AccountSettingsRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/legal/cookies': typeof LegalCookiesRoute
   '/legal/notice': typeof LegalNoticeRoute
@@ -197,6 +212,7 @@ export interface FileRoutesByTo {
   '/signup/provider': typeof SignupProviderRoute
   '/signup': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId': typeof OOrganizationIdIndexRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings/activity': typeof OOrganizationIdSettingsActivityRoute
@@ -213,6 +229,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-out': typeof SignOutRoute
   '/account/profile': typeof AccountProfileRoute
+  '/account/settings': typeof AccountSettingsRoute
   '/account/sign-in-methods': typeof AccountSignInMethodsRoute
   '/legal/cookies': typeof LegalCookiesRoute
   '/legal/notice': typeof LegalNoticeRoute
@@ -223,6 +240,7 @@ export interface FileRoutesById {
   '/signup/provider': typeof SignupProviderRoute
   '/signup/': typeof SignupIndexRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/': typeof OOrganizationIdIndexRoute
   '/o/$organizationId/items/$itemId': typeof OOrganizationIdItemsItemIdRoute
   '/o/$organizationId/items/new': typeof OOrganizationIdItemsNewRoute
   '/o/$organizationId/settings_/activity': typeof OOrganizationIdSettingsActivityRoute
@@ -240,6 +258,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
+    | '/account/settings'
     | '/account/sign-in-methods'
     | '/legal/cookies'
     | '/legal/notice'
@@ -250,6 +269,7 @@ export interface FileRouteTypes {
     | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId/'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
@@ -265,6 +285,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
+    | '/account/settings'
     | '/account/sign-in-methods'
     | '/legal/cookies'
     | '/legal/notice'
@@ -275,6 +296,7 @@ export interface FileRouteTypes {
     | '/signup/provider'
     | '/signup'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings/activity'
@@ -290,6 +312,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-out'
     | '/account/profile'
+    | '/account/settings'
     | '/account/sign-in-methods'
     | '/legal/cookies'
     | '/legal/notice'
@@ -300,6 +323,7 @@ export interface FileRouteTypes {
     | '/signup/provider'
     | '/signup/'
     | '/o/$organizationId/settings'
+    | '/o/$organizationId/'
     | '/o/$organizationId/items/$itemId'
     | '/o/$organizationId/items/new'
     | '/o/$organizationId/settings_/activity'
@@ -316,6 +340,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignOutRoute: typeof SignOutRoute
   AccountProfileRoute: typeof AccountProfileRoute
+  AccountSettingsRoute: typeof AccountSettingsRoute
   AccountSignInMethodsRoute: typeof AccountSignInMethodsRoute
   LegalCookiesRoute: typeof LegalCookiesRoute
   LegalNoticeRoute: typeof LegalNoticeRoute
@@ -326,6 +351,7 @@ export interface RootRouteChildren {
   SignupProviderRoute: typeof SignupProviderRoute
   SignupIndexRoute: typeof SignupIndexRoute
   OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
+  OOrganizationIdIndexRoute: typeof OOrganizationIdIndexRoute
   OOrganizationIdItemsItemIdRoute: typeof OOrganizationIdItemsItemIdRoute
   OOrganizationIdItemsNewRoute: typeof OOrganizationIdItemsNewRoute
   OOrganizationIdSettingsActivityRoute: typeof OOrganizationIdSettingsActivityRoute
@@ -391,6 +417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account/settings': {
+      id: '/account/settings'
+      path: '/account/settings'
+      fullPath: '/account/settings'
+      preLoaderRoute: typeof AccountSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/account/sign-in-methods': {
       id: '/account/sign-in-methods'
       path: '/account/sign-in-methods'
@@ -454,6 +487,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupProviderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/o/$organizationId/': {
+      id: '/o/$organizationId/'
+      path: '/o/$organizationId'
+      fullPath: '/o/$organizationId/'
+      preLoaderRoute: typeof OOrganizationIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/o/$organizationId/settings': {
       id: '/o/$organizationId/settings'
       path: '/o/$organizationId/settings'
@@ -508,6 +548,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignOutRoute: SignOutRoute,
   AccountProfileRoute: AccountProfileRoute,
+  AccountSettingsRoute: AccountSettingsRoute,
   AccountSignInMethodsRoute: AccountSignInMethodsRoute,
   LegalCookiesRoute: LegalCookiesRoute,
   LegalNoticeRoute: LegalNoticeRoute,
@@ -518,6 +559,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupProviderRoute: SignupProviderRoute,
   SignupIndexRoute: SignupIndexRoute,
   OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
+  OOrganizationIdIndexRoute: OOrganizationIdIndexRoute,
   OOrganizationIdItemsItemIdRoute: OOrganizationIdItemsItemIdRoute,
   OOrganizationIdItemsNewRoute: OOrganizationIdItemsNewRoute,
   OOrganizationIdSettingsActivityRoute: OOrganizationIdSettingsActivityRoute,

@@ -9,11 +9,13 @@ settings from `contract/conformance.env`, and runs the suite in a container on i
 import base64
 import hmac
 import json
+import os
 import re
 import subprocess
 import time
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,8 @@ import pytest
 import yaml
 from test_end_to_end_stack import COMPOSE_FILE, MAIL_FILE, Stack
 from workflows import read_workflow
+
+from repo_checks.conformance_gaps import RefusedGapsError, declared_gaps, skipping_pattern
 
 OVERRIDE_FILE = "infra/e2e/conformance.yml"
 ENVIRONMENT_FILE = "contract/conformance.env"
@@ -58,6 +62,18 @@ class ConformanceStack(Stack):
         """Make the three databases a start is refused on, and the processes started on them."""
         self.compose("run", "--rm", "prepare-refusals", capture=False)
         self.compose("create", *REFUSED_PROCESSES, CONTROL_PROCESS, capture=False)
+
+
+def cases_left_out(root: Path, environment: Mapping[str, str], today: date) -> frozenset[str]:
+    """The cases the backend under test declares as gaps; an expired one is refused (CTR-R36)."""
+    return declared_gaps(root, environment.get("BACKEND", "fastapi"), today).cases
+
+
+def suite_command(cases: frozenset[str]) -> list[str]:
+    """What `docker compose run` is given: nothing, so the stack's own command, or the filter."""
+    if not cases:
+        return []
+    return ["node_modules/.bin/vitest", "run", "--testNamePattern", skipping_pattern(cases)]
 
 
 @pytest.fixture
@@ -143,7 +159,7 @@ def test_the_stack_has_a_second_process_and_a_process_for_each_issuer_of_the_pro
     assert environment["CONFORMANCE_SECOND_URL"] == "https://localhost:8444"
     # One process per issuer, each given the issuer's address and its own public address.
     providers = {name: service for name, service in services.items() if name.startswith("api-oidc")}
-    assert len(providers) == 4
+    assert len(providers) == 5
     for name, service in providers.items():
         port = next(port for port, host in sites.items() if host == name)
         assert service["environment"]["APP_PUBLIC_URL"] == f"https://localhost:{port}"
@@ -284,6 +300,44 @@ def test_the_conformance_job_runs_the_task_and_is_planned_with_the_contract(
     assert "conformance" in workflow["jobs"]["checks"]["needs"]
 
 
+@pytest.mark.req("CTR-R36")
+def test_the_suite_is_run_whole_unless_the_backend_declares_cases() -> None:
+    assert suite_command(frozenset()) == []
+    assert suite_command(frozenset({"CONF-ITEMS-001"})) == [
+        "node_modules/.bin/vitest",
+        "run",
+        "--testNamePattern",
+        skipping_pattern(frozenset({"CONF-ITEMS-001"})),
+    ]
+
+
+@pytest.mark.req("CTR-R36")
+def test_the_command_of_a_backend_with_gaps_is_the_command_of_the_stack(
+    override: dict[str, Any],
+) -> None:
+    # `docker compose run` replaces the whole command: only the filter may be added to it.
+    command = override["services"]["conformance"]["command"]
+
+    assert suite_command(frozenset({"CONF-ITEMS-001"}))[: len(command)] == command
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_gap_past_its_end_date_stops_the_run_before_the_stack_starts(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "backend-nest").mkdir()
+    (tmp_path / "backend-nest/conformance-gaps.toml").write_text(
+        '[[gaps]]\ncase = "CONF-ITEMS-001"\nreason = "Not built yet."\nexpires = 2027-03-02\n',
+        encoding="utf-8",
+    )
+    nest = {"BACKEND": "nest"}
+
+    assert cases_left_out(tmp_path, nest, date(2027, 3, 1)) == {"CONF-ITEMS-001"}
+    assert cases_left_out(tmp_path, {}, date(2027, 3, 2)) == frozenset()
+    with pytest.raises(RefusedGapsError, match="expired on 2027-03-02"):
+        cases_left_out(tmp_path, nest, date(2027, 3, 2))
+
+
 # --- The real stack ------------------------------------------------------------------
 
 
@@ -308,7 +362,14 @@ def test_a_wrong_image_parameter_fails_clearly_before_any_case_runs(
 
 
 @pytest.fixture(scope="module")
-def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[ConformanceStack]:
+def declared_cases(repository_root: Path) -> frozenset[str]:
+    return cases_left_out(repository_root, os.environ, datetime.now(UTC).date())
+
+
+@pytest.fixture(scope="module")
+def stack(
+    repository_root: Path, request: pytest.FixtureRequest, declared_cases: frozenset[str]
+) -> Iterator[ConformanceStack]:
     running = ConformanceStack(repository_root)
     running.compose("down", "--volumes", "--remove-orphans", check=False)
     try:
@@ -323,9 +384,13 @@ def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[Con
 
 @pytest.mark.req("CTR-R25")
 @pytest.mark.conformance
-def test_the_suite_passes_against_the_production_image(stack: ConformanceStack) -> None:
+def test_the_suite_passes_against_the_production_image(
+    stack: ConformanceStack, declared_cases: frozenset[str]
+) -> None:
     # The output is Vitest's own, live: its report is what a failure is read from.
-    result = stack.compose("run", "--rm", "conformance", capture=False, check=False)
+    result = stack.compose(
+        "run", "--rm", "conformance", *suite_command(declared_cases), capture=False, check=False
+    )
 
     assert result.returncode == 0
 

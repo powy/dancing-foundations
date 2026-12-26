@@ -34,12 +34,24 @@ pre-commit:
             glob: "*.{js,cjs,mjs,ts,tsx,json,jsonc}"
             run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
             stage_fixed: true
+          - name: theme
+            # The same for the theme package.
+            root: "packages/theme/"
+            glob: "*.{json,css}"
+            run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
+            stage_fixed: true
           - name: e2e
             # The same for the end-to-end suite, which has its own configuration (ADR-0101).
             root: "e2e/"
             glob: "*.{ts,json}"
             run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched -- {staged_files}
             stage_fixed: true
+          - name: rust
+            # Checks and does not fix (ADR-0181). Only a commit that holds Rust code needs the
+            # toolchain (`mise run setup:rust`). rustfmt also reads the modules a staged file declares.
+            root: "backend-rust/"
+            glob: "*.rs"
+            run: mise exec -- rustfmt --check --edition 2024 -- {staged_files}
     - name: secrets
       # An inline allow comment is not an accepted exception (ADR-0092).
       run: >-
@@ -69,3 +81,10 @@ pre-push:
     - name: tsc-e2e
       root: "e2e/"
       run: pnpm run typecheck
+    - name: clippy-rust
+      # On push and not on commit: it compiles (ADR-0181).
+      root: "backend-rust/"
+      glob: "*.{rs,toml,lock}"
+      env:
+        CARGO_BUILD_WARNINGS: deny
+      run: mise exec -- cargo clippy --workspace --all-targets --all-features --locked

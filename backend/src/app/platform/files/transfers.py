@@ -5,13 +5,15 @@ between them, never inside one (ADR-0009). A permission is asked again in each u
 with the role read afresh (ADR-0045, ADR-0047). A refusal the caller handles on purpose is a
 returned outcome, a failure of storage or of the database is raised (ADR-0091).
 
-- `start_upload`: checks the announced size and type against the use's policy, writes the
-  `pending` row with the policy's name, and says where to send the bytes.
+- `start_upload`: checks the announced size and type against the use's policy and the size against
+  what the organization may still store (ADR-0055), writes the `pending` row with the policy's
+  name, and says where to send the bytes.
 - `receive_content`, API mode: streams the body to the file's final key, cut as soon as it is
   too long or of a type the policy does not allow, and publishes the row in the same request.
 - `complete_upload`: the third step, always allowed. Harmless for a file that is already
   `ready`; in direct mode it copies the staging object to the final key, which no signed URL ever
   pointed to, checks that copy, and only then publishes the row.
+- Publishing, in both modes, checks the real size against the organization's quota again.
 - `open_download`: the permission is checked, then the object is read with no transaction open.
 """
 
@@ -28,6 +30,13 @@ from app.core.unit_of_work import unit_of_work
 from app.platform.files.content_type import HEAD_SIZE, detect_type
 from app.platform.files.models import ATTACHMENT, PENDING, READY, File
 from app.platform.files.policies import UploadPolicy
+from app.platform.files.quota import (
+    StorageLimits,
+    StorageQuotaReached,
+    TooManyPendingUploads,
+    refusal_of_new_upload,
+    refusal_of_publication,
+)
 from app.platform.files.service import (
     FileNotInState,
     abandon_upload,
@@ -36,6 +45,7 @@ from app.platform.files.service import (
     mark_ready,
     read_file,
     read_latest_account_file,
+    read_storage_use,
 )
 from app.platform.files.upload_stream import (
     TOO_LARGE,
@@ -48,6 +58,7 @@ from app.platform.organizations.api import (
     OrganizationContext,
     can,
     find_organization_context,
+    lock_organization_for_count,
     lock_role_for_write,
 )
 
@@ -168,9 +179,19 @@ async def start_upload(  # noqa: PLR0913 - what one request needs, each part giv
     display_name: str,
     announced_size: int,
     announced_type: str,
+    limits: StorageLimits,
     now: dt.datetime,
     base_path: str,
-) -> UploadInstructions | NotFound | Forbidden | UnknownPolicy | TooLarge | TypeNotAllowed:
+) -> (
+    UploadInstructions
+    | NotFound
+    | Forbidden
+    | UnknownPolicy
+    | TooLarge
+    | TypeNotAllowed
+    | StorageQuotaReached
+    | TooManyPendingUploads
+):
     """Step 1: every check that needs no byte, then the `pending` row and the address."""
     policy = policies.get(policy_name)
     if policy is None:
@@ -181,9 +202,14 @@ async def start_upload(  # noqa: PLR0913 - what one request needs, each part giv
         return TypeNotAllowed()
     file_id = uuid.uuid7()
     async with unit_of_work(engine) as session:
+        await lock_organization_for_count(session, context.organization_id)
         refusal = await _refused(session, context, Action.FILE_UPLOAD, write=True)
         if refusal is not None:
             return refusal
+        use = await read_storage_use(session, organization_id=context.organization_id)
+        over_limit = refusal_of_new_upload(use, limits, announced_size)
+        if over_limit is not None:
+            return over_limit
         stored = await create_pending(
             session,
             file_id=file_id,
@@ -192,6 +218,7 @@ async def start_upload(  # noqa: PLR0913 - what one request needs, each part giv
             account_id=None,
             display_name=display_name,
             upload_policy=policy_name,
+            announced_size_bytes=announced_size,
         )
         storage_key = stored.storage_key
     if policy.transfer == "api":
@@ -215,8 +242,11 @@ async def receive_content(  # noqa: PLR0913 - what one request needs, each part 
     *,
     file_id: uuid.UUID,
     chunks: AsyncIterator[bytes],
+    limits: StorageLimits,
     now: dt.datetime,
-) -> FileView | NotFound | Forbidden | UploadClosed | TooLarge | TypeNotAllowed:
+) -> (
+    FileView | NotFound | Forbidden | UploadClosed | TooLarge | TypeNotAllowed | StorageQuotaReached
+):
     """API mode, step 2: the body streams to the final key and the row becomes `ready`."""
     async with unit_of_work(engine) as session:
         refusal = await _refused(session, context, Action.FILE_UPLOAD, write=True)
@@ -248,9 +278,10 @@ async def receive_content(  # noqa: PLR0913 - what one request needs, each part 
         size_bytes=written.size_bytes,
         detected_type=observation.detected_type,
         content_hash=written.content_hash,
+        limits=limits,
         now=now,
     )
-    return await _discard_if_closed(storage, published, [storage_key])
+    return await _discard_unpublished(storage, published, storage_key)
 
 
 async def complete_upload(  # noqa: PLR0913 - what one request needs, each part given
@@ -260,8 +291,18 @@ async def complete_upload(  # noqa: PLR0913 - what one request needs, each part 
     policies: Mapping[str, UploadPolicy],
     *,
     file_id: uuid.UUID,
+    limits: StorageLimits,
     now: dt.datetime,
-) -> FileView | NotFound | Forbidden | UploadClosed | NotReceived | TooLarge | TypeNotAllowed:
+) -> (
+    FileView
+    | NotFound
+    | Forbidden
+    | UploadClosed
+    | NotReceived
+    | TooLarge
+    | TypeNotAllowed
+    | StorageQuotaReached
+):
     """Step 3: say the upload is complete; in direct mode, check and publish what was uploaded."""
     async with unit_of_work(engine) as session:
         refusal = await _refused(session, context, Action.FILE_UPLOAD, write=False)
@@ -279,7 +320,7 @@ async def complete_upload(  # noqa: PLR0913 - what one request needs, each part 
         final_key = stored.storage_key
         staging_key = staging_key_of(stored.upload_policy, final_key)
     return await _complete_direct(
-        engine, storage, context, policy, file_id, staging_key, final_key, now
+        engine, storage, context, policy, file_id, staging_key, final_key, limits, now
     )
 
 
@@ -291,8 +332,18 @@ async def _complete_direct(  # noqa: PLR0913 - the parts of one completion
     file_id: uuid.UUID,
     staging_key: str,
     final_key: str,
+    limits: StorageLimits,
     now: dt.datetime,
-) -> FileView | NotFound | Forbidden | UploadClosed | NotReceived | TooLarge | TypeNotAllowed:
+) -> (
+    FileView
+    | NotFound
+    | Forbidden
+    | UploadClosed
+    | NotReceived
+    | TooLarge
+    | TypeNotAllowed
+    | StorageQuotaReached
+):
     try:
         staged = await storage.stat(staging_key)
     except FileNotFoundInStorage:
@@ -330,24 +381,26 @@ async def _complete_direct(  # noqa: PLR0913 - the parts of one completion
         size_bytes=copied.size_bytes,
         detected_type=detected,
         content_hash=None,
+        limits=limits,
         now=now,
     )
-    return await _discard_if_closed(storage, published, [final_key])
+    return await _discard_unpublished(storage, published, final_key)
 
 
-async def _discard_if_closed[Outcome](
-    storage: FileStorage, outcome: Outcome, keys: list[str]
+async def _discard_unpublished[Outcome](
+    storage: FileStorage, outcome: Outcome, key: str
 ) -> Outcome:
-    """When the row could not be published, remove what this request wrote.
+    """When the row could not be published, remove the object this request wrote.
 
-    The only way `_publish` answers `UploadClosed` for a file this request claimed is that the
-    cleanup of stale uploads (or an abandon) moved the row to `deleting` first: the cleanup won
-    the race, and its task may already have run, so nobody else will remove these objects.
+    - `StorageQuotaReached`: `_publish` has marked the row `deleting`; the deletion task would
+      remove the object too, later.
+    - `UploadClosed`, for a file this request claimed: the cleanup of stale uploads (or an abandon)
+      marked the row first, and its task may already have run, so nobody else will.
+
     Deleting an absent object is not an error.
     """
-    if isinstance(outcome, UploadClosed):
-        for key in keys:
-            await storage.delete(key)
+    if isinstance(outcome, StorageQuotaReached | UploadClosed):
+        await storage.delete(key)
     return outcome
 
 
@@ -363,12 +416,25 @@ async def _publish(  # noqa: PLR0913 - what storage reports of the object, each 
     size_bytes: int,
     detected_type: str,
     content_hash: str | None,
+    limits: StorageLimits,
     now: dt.datetime,
-) -> FileView | NotFound | Forbidden | UploadClosed:
+) -> FileView | NotFound | Forbidden | UploadClosed | StorageQuotaReached:
+    """`pending` to `ready`, if the real size still fits: the announced one is never trusted."""
     async with unit_of_work(engine) as session:
+        await lock_organization_for_count(session, context.organization_id)
         refusal = await _refused(session, context, Action.FILE_UPLOAD, write=True)
         if refusal is not None:
             return refusal
+        use_by_others = await read_storage_use(
+            session, organization_id=context.organization_id, except_file_id=file_id
+        )
+        over_quota = refusal_of_publication(use_by_others, limits, size_bytes)
+        if over_quota is not None:
+            # In this transaction, so the next upload to count no longer finds this one.
+            await abandon_upload(
+                session, file_id=file_id, organization_id=context.organization_id, now=now
+            )
+            return over_quota
         moved = await mark_ready(
             session,
             file_id=file_id,
