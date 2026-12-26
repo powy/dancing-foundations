@@ -5,12 +5,13 @@ the typed model of its arguments, which carry identifiers only (ADR-0052); `enqu
 caller's session, so a job cannot be written outside the business transaction.
 """
 
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tasks import (
@@ -25,12 +26,12 @@ from app.platform.tasks.administration import (
     QueueFigures,
     QueueManager,
     cancel_job,
+    cancel_refusal,
     find_job,
     list_jobs,
-    may_cancel,
-    may_retry,
     queue_figures,
     retry_job,
+    retry_refusal,
 )
 from app.platform.tasks.queue import insert_job, open_job_manager, register_handler, run_worker
 from app.platform.tasks.status import JobStatus, JobView, job_status, job_view
@@ -49,19 +50,21 @@ __all__ = [
     "TaskDefinition",
     "TaskRun",
     "cancel_job",
+    "cancel_refusal",
     "enqueue",
     "find_job",
     "job_status",
     "job_view",
     "list_jobs",
-    "may_cancel",
-    "may_retry",
     "open_job_manager",
     "queue_figures",
     "retry_job",
+    "retry_refusal",
     "register_task",
     "run_worker",
 ]
+
+logger = logging.getLogger(__name__)
 
 # A task's name is its identity in the queue: lower-case words joined by dots or underscores.
 TASK_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
@@ -138,13 +141,15 @@ class TaskRun:
     is_last_attempt: bool
 
 
-def register_task[Arguments: BaseModel](
+def register_task[Arguments: BaseModel](  # noqa: PLR0913 - the task's own declaration
     task: TaskDefinition[Arguments],
     handler: Callable[[Arguments, TaskRun], Awaitable[None]],
     *,
     retries: int = 0,
     backoff_base_seconds: int = 2,
     periodic_cron: str | None = None,
+    give_up: Callable[[Arguments], Awaitable[None]] | None = None,
+    no_retry_reason: str | None = None,
 ) -> None:
     """Make the worker run `handler` for the jobs of `task`; an exception retries the job.
 
@@ -153,10 +158,29 @@ def register_task[Arguments: BaseModel](
     job is retried up to `retries` times, waiting `backoff_base_seconds ** n` seconds before
     retry n. With `periodic_cron` the worker runs it on that schedule: its arguments model then
     has the one field `timestamp: int`, the tick's time. Call it at import, once per task: the worker knows the tasks its imports register.
+
+    `give_up` ends what a job leaves behind (a row waiting for it, an event to write) when its
+    worker died on the last attempt, so the handler could not do it. It must be idempotent: the
+    handler may have done it just before the worker died, and a call that raises is made again.
+
+    `no_retry_reason` is for a task whose failure is final: its last attempt ended the work, so a
+    failed job run again would succeed and do nothing. An operator who asks to retry one is
+    refused with this sentence, which says what to do instead (ADR-0219). Without it, a failed job
+    can be retried.
     """
 
     async def run(raw: dict[str, Any], attempt: int, is_last_attempt: bool) -> None:  # noqa: FBT001
         await handler(task.arguments.model_validate(raw), TaskRun(attempt, is_last_attempt))
+
+    async def give_up_raw(raw: dict[str, Any]) -> None:
+        assert give_up is not None  # noqa: S101 - only registered below when there is one
+        try:
+            arguments = task.arguments.model_validate(raw)
+        except ValidationError:
+            # No later call could read them either: the job ends with nothing more done.
+            logger.error("a job of %s is given up with arguments it cannot read", task.name)  # noqa: TRY400
+            return
+        await give_up(arguments)
 
     register_handler(
         task.name,
@@ -164,4 +188,6 @@ def register_task[Arguments: BaseModel](
         retries=retries,
         backoff_base_seconds=backoff_base_seconds,
         periodic_cron=periodic_cron,
+        give_up=None if give_up is None else give_up_raw,
+        no_retry_reason=no_retry_reason,
     )
