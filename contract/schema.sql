@@ -789,8 +789,6 @@ GRANT SELECT,INSERT ON TABLE public.audit_events TO app_user;
 
 GRANT SELECT,INSERT ON TABLE public.auth_events TO app_user;
 
-GRANT SELECT,INSERT ON TABLE public.operator_credentials TO app_user;
-
 GRANT SELECT,INSERT ON TABLE public.operators TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.files TO app_user;
@@ -804,6 +802,8 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.item_attachments TO app_user;
 GRANT SELECT,INSERT,DELETE ON TABLE public.items TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.operator_credentials TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.operator_factors TO app_user;
 

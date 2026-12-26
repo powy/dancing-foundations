@@ -65,6 +65,18 @@ async def create(  # noqa: PLR0913 - the command's own inputs
             assert_never(unreachable)
 
 
+async def reset(
+    engine: AsyncEngine,
+    settings: Settings,
+    context: OperatorContext,
+    *,
+    address: str,
+    dry_run: bool,
+) -> CommandResult:
+    """End every way in an operator has, queue the email with a new link and show the new code."""
+    return refused("not built")
+
+
 def totp_code(settings: Settings, now: dt.datetime) -> CommandResult:
     """The current code of the fixed authenticator secret, which production never has (ADR-0116)."""
     secret = settings.operator_fixed_totp_secret_bytes()
