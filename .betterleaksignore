@@ -63,4 +63,4 @@ adb61f05196d1d139f8b6f237841d1f0ed848217:backend/tests/test_webhook_signature.py
 # expires 2027-03-31: published test vector of the webhook signature (ADR-0066), not a secret
 backend/tests/test_webhook_signature.py:generic-api-key:214
 # expires 2027-03-31: made-up signing secret of the conformance suite's provider events (ADR-0066), not a secret
-contract/conformance.env:generic-api-key:61
+contract/conformance.env:generic-api-key:63

@@ -164,6 +164,24 @@ def test_the_lifetimes_of_an_operators_session_can_only_be_shortened() -> None:
             assert invalid_setting_names(error.value) == [name]
 
 
+@pytest.mark.req("BKO-R8")
+def test_the_limits_of_an_operators_attempts_can_only_be_made_stricter() -> None:
+    settings = Settings()
+    assert settings.rate_limit_operator_window_seconds == 900
+    assert settings.rate_limit_operator_attempt_max == 5
+    for name, refused in (
+        ("rate_limit_operator_window_seconds", 899),
+        ("rate_limit_operator_attempt_max", 6),
+        # A lower one would refuse an operator who mistypes twice.
+        ("rate_limit_operator_attempt_max", 2),
+        # The client address stays the looser limit.
+        ("rate_limit_operator_address_max", 4),
+    ):
+        with pytest.raises(ValidationError) as error:
+            Settings.model_validate({name: refused})
+        assert invalid_setting_names(error.value) == [name]
+
+
 @pytest.mark.req("CASE-SESSION-003")
 def test_production_starts_only_with_the_host_prefixed_secure_cookie() -> None:
     assert Settings(environment=Environment.PRODUCTION).session_cookie().name == "__Host-session"

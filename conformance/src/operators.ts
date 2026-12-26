@@ -39,6 +39,20 @@ export async function post(path: string, body?: unknown, cookie?: string): Promi
   });
 }
 
+export const PENDING = "__Host-operator-sign-in";
+export const SESSION = "__Host-operator-session";
+// Each invitation starts the command line in a container, which takes seconds while the whole suite runs.
+export const WITH_INVITATIONS = 90_000;
+
+export const givePassword = (email: string, password = PHRASE): Promise<Response> =>
+  post("sign-in", { email, password });
+
+export const giveCode = (cookie: string | undefined, second_factor: string, code: string) =>
+  post("sign-in/factor", { second_factor, code }, cookie);
+
+export const readSession = (headers: { [name: string]: string } = {}): Promise<Response> =>
+  call(operatorProcess(), "/api/operator/auth/session", { headers });
+
 /** The `name=value` pair of a cookie an answer sets, or an error that says what came instead. */
 export function cookieSetBy(response: Response, name: string): string {
   const pair = response.headers

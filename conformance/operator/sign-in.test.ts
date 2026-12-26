@@ -6,27 +6,20 @@ import {
   cookieSetBy,
   type EnrolledOperator,
   enrollOperator,
+  giveCode,
+  givePassword,
   inviteOperator,
+  PENDING,
   post,
+  readSession,
   refusalOf,
+  SESSION,
+  WITH_INVITATIONS,
 } from "../src/operators.js";
 import { applicationAddress } from "../src/wrapper.js";
 
-const PENDING = "__Host-operator-sign-in";
-const SESSION = "__Host-operator-session";
 const UNKNOWN_TOKEN = "A".repeat(43);
-// Each invitation starts the command line in a container, which takes seconds while the whole suite runs.
-const WITH_INVITATIONS = 90_000;
 const SESSION_REQUIRED = { status: 401, body: { code: "operator_session_required" } };
-
-const givePassword = (email: string, password = PHRASE): Promise<Response> =>
-  post("sign-in", { email, password });
-
-const giveCode = (cookie: string | undefined, second_factor: string, code: string) =>
-  post("sign-in/factor", { second_factor, code }, cookie);
-
-const readSession = (headers: { [name: string]: string } = {}): Promise<Response> =>
-  call(operatorProcess(), "/api/operator/auth/session", { headers });
 
 /** The attributes of a cookie an answer sets, but its lifetime. */
 function attributesOf(response: Response, name: string): string[] {
@@ -38,9 +31,12 @@ function attributesOf(response: Response, name: string): string[] {
 const STRICT = ["HttpOnly", "Path=/", "SameSite=Strict", "Secure"];
 
 describe("the sign-in of an operator", () => {
-  // One operator for every case: an enrollment takes seconds. A case that signs in uses a recovery
-  // code of its own, since an authenticator code works once.
+  // An enrollment takes seconds, so the cases share two operators: one for the refusals and one for
+  // the rest, since five passwords or five codes are all an operator may try in a window
+  // (CONF-OPS-013). A case that signs in uses a recovery code of its own, since an authenticator
+  // code works once.
   let operator: EnrolledOperator;
+  let refused: EnrolledOperator;
   let unusedCodes: string[];
 
   const recoveryCode = (): string => {
@@ -59,7 +55,7 @@ describe("the sign-in of an operator", () => {
   }
 
   beforeAll(async () => {
-    operator = await enrollOperator();
+    [operator, refused] = await Promise.all([enrollOperator(), enrollOperator()]);
     unusedCodes = [...operator.recoveryCodes];
   }, WITH_INVITATIONS);
 
@@ -120,8 +116,8 @@ describe("the sign-in of an operator", () => {
 
       const refusals = [];
       for (const [email, password] of [
-        [operator.email, "another-long-passphrase-8"],
-        [operator.email, ""],
+        [refused.email, "another-long-passphrase-8"],
+        [refused.email, ""],
         [newAddress(), PHRASE],
         ["not an address", PHRASE],
         ["le\u0000a@example.org", PHRASE],
@@ -142,31 +138,30 @@ describe("the sign-in of an operator", () => {
   );
 
   it("CONF-OPS-008: accepts a recovery code once, and lets a wrong code be corrected", async () => {
-    const pending = await openPending();
-    const code = recoveryCode();
+    const pending = cookieSetBy(await givePassword(refused.email), PENDING);
+    const [code = ""] = refused.recoveryCodes;
     const incorrect = { status: 403, cookies: [], body: { code: "incorrect_second_factor" } };
 
     for (const [factor, wrong] of [
-      ["recovery_code", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"],
       ["recovery_code", ""],
-      ["totp", ""],
       // A code of the other kind is a wrong one.
       ["totp", code],
-      ["recovery_code", authenticatorCode(operator.secret, 1)],
+      ["recovery_code", authenticatorCode(refused.secret, 1)],
     ] as const) {
       expect(await refusalOf(await giveCode(pending, factor, wrong))).toMatchObject(incorrect);
     }
     const right = await giveCode(pending, "recovery_code", code.toLowerCase().replaceAll("-", ""));
     expect(right.status).toBe(200);
 
-    const again = await giveCode(await openPending(), "recovery_code", code);
+    const next = cookieSetBy(await givePassword(refused.email), PENDING);
+    const again = await giveCode(next, "recovery_code", code);
     expect(await refusalOf(again)).toMatchObject(incorrect);
   });
 
   it("CONF-OPS-009: refuses the second factor without a pending sign-in", async () => {
     for (const cookie of [undefined, `${PENDING}=${UNKNOWN_TOKEN}`, `${PENDING}=x`]) {
-      const refused = await giveCode(cookie, "recovery_code", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA");
-      expect(await refusalOf(refused)).toMatchObject({ ...SESSION_REQUIRED, cookies: [] });
+      const answer = await giveCode(cookie, "recovery_code", "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA");
+      expect(await refusalOf(answer)).toMatchObject({ ...SESSION_REQUIRED, cookies: [] });
     }
   });
 
@@ -188,8 +183,8 @@ describe("the sign-in of an operator", () => {
     expect(await refusalOf(both)).toMatchObject({ status: 400, body: { code: "bad_request" } });
 
     for (const Cookie of [session, `__Host-session=${token}`]) {
-      const refused = await call(applicationAddress(), "/api/account", { headers: { Cookie } });
-      expect(await refusalOf(refused)).toMatchObject({
+      const answer = await call(applicationAddress(), "/api/account", { headers: { Cookie } });
+      expect(await refusalOf(answer)).toMatchObject({
         status: 401,
         body: { code: "unauthenticated" },
       });
@@ -217,11 +212,11 @@ describe("the sign-in of an operator", () => {
     const base = operatorProcess();
     for (const path of ["sign-in", "sign-in/factor", "sign-out"]) {
       const { "X-CSRF-Protection": _, ...origin } = proofFor(base);
-      const refused = await call(base, `/api/operator/auth/${path}`, {
+      const answer = await call(base, `/api/operator/auth/${path}`, {
         method: "POST",
         headers: origin,
       });
-      expect(await refusalOf(refused), path).toMatchObject({
+      expect(await refusalOf(answer), path).toMatchObject({
         status: 403,
         body: { code: "csrf_failed" },
       });
