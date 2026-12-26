@@ -18,6 +18,9 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Second factor | What an operator proves besides the password at each sign-in: an authenticator code or a recovery code (ADR-0116) | `foundation_auth.second_factor` | "2FA", "MFA", "OTP" |
 | Authenticator code | The six-digit code an authenticator application shows, which changes every 30 seconds (TOTP, ADR-0116) | `check_totp_code` | "Token", "PIN" |
 | Recovery code | One of ten single-use codes, shown once, that stand in for the authenticator (ADR-0116) | `use_recovery_code` | "Backup code"; not the enrollment code of an invitation |
+| Operator invitation | A pending enrollment of an operator: the emailed link and the enrollment code are both needed to accept it (ADR-0116) | `OperatorInvitation`, `operator_invitations` | An invitation to an organization |
+| Enrollment code | The single-use code shown once to who invites an operator, and given to the person by another way than the email of the link (ADR-0116) | `issue_enrollment_code` | "Invitation code", "activation code"; not a recovery code |
+| Operator role | What an operator may do: `support`, `operations` or `lead` (ADR-0117) | `OperatorRole` | Role: a member's level in an organization |
 
 ## Organizations
 
@@ -52,5 +55,5 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Undeliverable mark | The record that the email provider could not deliver to an account's address, and why; it counts only while the account has that address (ADR-0041) | `EmailDeliverability`, `email_deliverability`, `undeliverable_mark` | "Blocked address", "blacklist" |
 | Audit event | A record of a sensitive action, with a declared action code (ADR-0077) | `audit_events` | "Log", "activity" (Activity is the page that shows them) |
 | Actor | Who performed an action: an account, an operator or the system (ADR-0074, ADR-0077) | `actor_type`, `actor_id` | "User" |
-| Operator | A person running operations commands, with an explicit operator context (ADR-0074) | operator context | "Admin": admin is an organization role |
+| Operator | A person who runs the product: with an operator identity of the backoffice (ADR-0116), or running operations commands with an explicit operator context (ADR-0074) | `Operator`, `operators`; operator context | "Admin": admin is an organization role. Never an account |
 | Feature flag | A release flag hiding unfinished work (ADR-0089) | flag list in `core/` | Operational switches and experiments, which this foundation does not define |

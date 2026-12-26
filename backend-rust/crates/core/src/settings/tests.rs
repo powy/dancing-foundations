@@ -136,6 +136,7 @@ mod rust_r5 {
         ("APP_APPLICATION_NAME", "Example"),
         ("APP_PUBLIC_URL", "https://app.example.org"),
         ("ENABLED_LOCALES", "fr-CA, en"),
+        ("APP_BACKOFFICE_URL", "https://admin.example.org"),
         ("APP_DATABASE_URL", "secret-1"),
         ("APP_MIGRATION_DATABASE_URL", "secret-2"),
         ("APP_DATABASE_APPLICATION_ROLE", "role"),
@@ -471,6 +472,16 @@ mod rust_r5 {
         assert!(!format!("{secrets:?}").contains("whsec_"), "{secrets:?}");
     }
 
+    #[test]
+    fn each_setting_of_the_operators_reaches_its_own() {
+        let operators = settings(EVERY_VARIABLE).operators;
+
+        assert_eq!(
+            operators.backoffice_url.as_deref(),
+            Some("https://admin.example.org")
+        );
+    }
+
     /// Values each variable refuses alone, beside those the bounds of its type give.
     const REFUSED: &[(&str, &[&str])] = &[
         ("APP_ENVIRONMENT", &["staging", "Production", ""]),
@@ -522,6 +533,10 @@ mod rust_r5 {
         ("OTEL_TRACES_SAMPLER", &["sometimes"]),
         ("OTEL_TRACES_SAMPLER_ARG", &["1.1", "-0.1", "NaN"]),
         ("APP_HOST", &[""]),
+        (
+            "APP_BACKOFFICE_URL",
+            &["", "admin.example.org", "https://admin.example.org/path"],
+        ),
         ("APP_TERMS_VERSION", &["", "2 beta"]),
         ("APP_RATE_LIMIT_SECRET", &["fifteen-letters"]),
         ("APP_STORAGE_SIGNING_SECRET", &["fifteen-letters"]),
@@ -738,6 +753,10 @@ mod rust_r5 {
             ("APP_EMAIL_RESEND_WEBHOOK_SECRETS", "hide-me"),
             ("APP_STORAGE_S3_ENDPOINT", "hide-me"),
             ("APP_PUBLIC_URL", "https://name:hide-me@app.example.org"),
+            (
+                "APP_BACKOFFICE_URL",
+                "https://name:hide-me@admin.example.org",
+            ),
             ("APP_SESSION_COOKIE_NAME", "hide;me"),
             ("APP_TERMS_VERSION", "hide me"),
         ];

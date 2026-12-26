@@ -39,6 +39,22 @@ def test_argon2_memory_below_eight_kib_per_lane_stops_the_start_naming_the_setti
         Settings(argon2_memory_kib=8, argon2_parallelism=2)
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "admin.example.org",
+        "ftp://admin.example.org",
+        "https://admin.example.org/path",
+        "https://admin.example.org:abc",
+    ],
+)
+def test_a_backoffice_address_that_is_no_origin_stops_the_start_naming_the_setting(
+    address: str,
+) -> None:
+    with pytest.raises(ValueError, match="APP_BACKOFFICE_URL"):
+        Settings(environment=Environment.TEST, backoffice_url=address)
+
+
 @pytest.mark.req("CASE-SESSION-003")
 def test_production_starts_only_with_the_host_prefixed_secure_cookie() -> None:
     assert Settings(environment=Environment.PRODUCTION).session_cookie().name == "__Host-session"

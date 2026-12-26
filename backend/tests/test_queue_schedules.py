@@ -46,6 +46,8 @@ PURGE_TASKS = (
     purges.PURGE_AUDIT_EVENTS,
     purges.PURGE_WEBHOOK_EVENTS,
     purges.PURGE_STALE_DELIVERABILITY_MARKS,
+    purges.PURGE_OPERATOR_SESSIONS,
+    purges.PURGE_OPERATOR_INVITATIONS,
 )
 # The task that purges each table the registry declares with a delay (ADR-0079, point 3).
 PURGE_OF_TABLE = {
@@ -60,6 +62,8 @@ PURGE_OF_TABLE = {
     "auth_events": purges.PURGE_AUTH_EVENTS,
     "audit_events": purges.PURGE_AUDIT_EVENTS,
     "webhook_events": purges.PURGE_WEBHOOK_EVENTS,
+    "operator_sessions": purges.PURGE_OPERATOR_SESSIONS,
+    "operator_invitations": purges.PURGE_OPERATOR_INVITATIONS,
 }
 
 

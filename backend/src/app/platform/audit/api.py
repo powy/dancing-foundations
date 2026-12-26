@@ -21,6 +21,7 @@ from app.platform.audit.registry import (
     OPS_ACCOUNT_UNBLOCKED,
     OPS_JOB_CANCEL_REQUESTED,
     OPS_JOB_RETRY_REQUESTED,
+    OPS_OPERATOR_INVITED,
     OPS_SESSIONS_REVOKED,
     ORGANIZATION_CREATED,
     ORGANIZATION_DELETED,
@@ -32,6 +33,8 @@ from app.platform.audit.registry import (
     JobOperationDetails,
     NoDetails,
     OperationDetails,
+    OperatorRoleName,
+    OperatorRoleOperationDetails,
     RoleChangeDetails,
     RoleDetails,
 )
@@ -42,6 +45,7 @@ from app.platform.audit.service import (
     job_operation_details,
     operation_details,
     operator_actor,
+    operator_role_details,
     record_event,
 )
 
@@ -65,6 +69,7 @@ __all__ = [
     "OPS_ACCOUNT_UNBLOCKED",
     "OPS_JOB_CANCEL_REQUESTED",
     "OPS_JOB_RETRY_REQUESTED",
+    "OPS_OPERATOR_INVITED",
     "OPS_SESSIONS_REVOKED",
     "ORGANIZATION_CREATED",
     "ORGANIZATION_DELETED",
@@ -77,6 +82,8 @@ __all__ = [
     "ExportFailureDetails",
     "NoDetails",
     "OperationDetails",
+    "OperatorRoleName",
+    "OperatorRoleOperationDetails",
     "RoleChangeDetails",
     "RoleDetails",
     "StoredEvent",
@@ -87,5 +94,6 @@ __all__ = [
     "operation_details",
     "operation_has_event",
     "operator_actor",
+    "operator_role_details",
     "record_event",
 ]

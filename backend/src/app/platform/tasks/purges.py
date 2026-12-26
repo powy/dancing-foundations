@@ -26,6 +26,8 @@ from app.core.retention import (
     EMAIL_OUTBOX_RETENTION_DAYS,
     EXPIRED_CREDENTIAL_RETENTION_DAYS,
     INVITATION_RETENTION_DAYS,
+    OPERATOR_INVITATION_RETENTION_DAYS,
+    OPERATOR_SESSION_RETENTION_DAYS,
     WEBHOOK_EVENT_RETENTION_DAYS,
 )
 from app.platform.tasks.operations import MAX_PURGE_BATCHES, PURGE_BATCH_SIZE
@@ -41,6 +43,8 @@ PURGE_AUTH_EVENTS = "platform.tasks.purge_auth_events"
 PURGE_AUDIT_EVENTS = "platform.tasks.purge_audit_events"
 PURGE_WEBHOOK_EVENTS = "platform.tasks.purge_webhook_events"
 PURGE_STALE_DELIVERABILITY_MARKS = "platform.tasks.purge_stale_deliverability_marks"
+PURGE_OPERATOR_SESSIONS = "platform.tasks.purge_operator_sessions"
+PURGE_OPERATOR_INVITATIONS = "platform.tasks.purge_operator_invitations"
 
 # Daily, at quiet hours, a few minutes apart and off the hour so projects do not all start at once.
 PURGE_EMAIL_OUTBOX_CRON = "7 2 * * *"
@@ -51,6 +55,8 @@ PURGE_AUTH_EVENTS_CRON = "47 2 * * *"
 PURGE_AUDIT_EVENTS_CRON = "57 2 * * *"
 PURGE_WEBHOOK_EVENTS_CRON = "7 3 * * *"
 PURGE_STALE_DELIVERABILITY_MARKS_CRON = "27 3 * * *"
+PURGE_OPERATOR_SESSIONS_CRON = "7 4 * * *"
+PURGE_OPERATOR_INVITATIONS_CRON = "17 4 * * *"
 
 # Through a database function: the application role cannot delete from the outbox, and the function
 # deletes only the rows sent or failed (a queued email still has to leave), ADR-0081.
@@ -113,6 +119,21 @@ STALE_MARKS_DOOMED = text(
     " AND mark.account_id IN (SELECT stale.account_id FROM email_deliverability AS stale"
     " JOIN accounts AS owner ON owner.id = stale.account_id"
     " WHERE owner.email IS DISTINCT FROM stale.address LIMIT :size)"
+)
+
+OPERATOR_SESSIONS_DOOMED = text(
+    "DELETE FROM operator_sessions WHERE id IN ("
+    "SELECT id FROM operator_sessions"
+    " WHERE expires_at < clock_timestamp() - make_interval(days => :days)"
+    " ORDER BY expires_at LIMIT :size)"
+)
+
+# As for an organization's invitation; no row is locked first, which would need the right to update.
+OPERATOR_INVITATIONS_DOOMED = text(
+    "DELETE FROM operator_invitations WHERE id IN ("  # noqa: S608 - a constant expression, no input
+    f"SELECT id FROM operator_invitations WHERE {INVITATION_END}"
+    " < clock_timestamp() - make_interval(days => :days)"
+    f" ORDER BY {INVITATION_END} LIMIT :size)"
 )
 
 PURGE_AUTH_EVENTS_CALL = text("SELECT purge_auth_events(:size)")
@@ -221,6 +242,24 @@ async def purge_stale_deliverability_marks_in_batches(
     return await purge_in_batches(session_factory, STALE_MARKS_DOOMED)
 
 
+async def purge_operator_sessions_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = OPERATOR_SESSION_RETENTION_DAYS,
+) -> int:
+    """Remove the operators' sessions expired more than `days` ago; one that ends is deleted then."""
+    return await purge_in_batches(session_factory, OPERATOR_SESSIONS_DOOMED, {"days": days})
+
+
+async def purge_operator_invitations_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = OPERATOR_INVITATION_RETENTION_DAYS,
+) -> int:
+    """Remove the operators' invitations expired, accepted or revoked more than `days` ago."""
+    return await purge_in_batches(session_factory, OPERATOR_INVITATIONS_DOOMED, {"days": days})
+
+
 def register_purge(
     name: str,
     cron: str,
@@ -282,4 +321,16 @@ register_purge(
     PURGE_STALE_DELIVERABILITY_MARKS_CRON,
     purge_stale_deliverability_marks_in_batches,
     "undeliverable marks of former addresses",
+)
+register_purge(
+    PURGE_OPERATOR_SESSIONS,
+    PURGE_OPERATOR_SESSIONS_CRON,
+    purge_operator_sessions_in_batches,
+    "operator sessions",
+)
+register_purge(
+    PURGE_OPERATOR_INVITATIONS,
+    PURGE_OPERATOR_INVITATIONS_CRON,
+    purge_operator_invitations_in_batches,
+    "operator invitations",
 )
