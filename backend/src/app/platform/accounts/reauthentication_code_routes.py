@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.form_errors import invalid_field, refuse_fields
 from app.core.problem_codes import (
     FIELD_INVALID_CHOICE,
     INCORRECT_CODE,
@@ -54,7 +55,7 @@ from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
 from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
 from app.platform.accounts.recent_authentication import NO_STORE, require_session
-from app.platform.accounts.routes import LANGUAGE_FORMAT, invalid_field, refuse_fields
+from app.platform.accounts.routes import LANGUAGE_FORMAT
 
 logger = logging.getLogger(__name__)
 
