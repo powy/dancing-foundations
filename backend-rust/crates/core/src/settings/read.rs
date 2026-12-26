@@ -9,10 +9,11 @@ use secrecy::SecretString;
 use url::Url;
 
 use super::{
-    DatabaseSettings, EmailRequestLimits, EmailSettings, Environment, FileStorageLocation,
-    FileStorageSettings, InvitationLimits, LinkLifetimes, LogLevel, OidcSettings,
-    OrganizationRefusalLimits, PasswordHashSettings, RateLimitSettings, S3BucketSettings,
-    ServerSettings, SessionSettings, Settings, SignInLimits, TelemetrySettings, TracesSampler,
+    DatabaseSettings, EmailChangeLimits, EmailProvider, EmailRequestLimits, EmailSettings,
+    Environment, FileStorageLocation, FileStorageSettings, InvitationLimits, LinkLifetimes,
+    LogLevel, OidcSettings, OperatorSettings, OrganizationRefusalLimits, PasswordHashSettings,
+    RateLimitSettings, ReauthenticationLimits, ResendSettings, S3BucketSettings, ServerSettings,
+    SessionSettings, Settings, SignInLimits, TelemetrySettings, TracesSampler,
 };
 use crate::flags::{FlagDefinition, UnsetFlags, enabled_flags};
 use crate::variables::{InvalidVariable, Reader};
@@ -20,12 +21,15 @@ use crate::variables::{InvalidVariable, Reader};
 const AT_LEAST_ONE: RangeInclusive<u32> = 1..=u32::MAX;
 const WINDOW_SECONDS: RangeInclusive<u32> = 1..=86_400;
 const ATTEMPTS: RangeInclusive<u32> = 1..=10_000;
+/// PostgreSQL and JSON readers hold a size in a signed number.
+const SIZE_BYTES: RangeInclusive<u64> = 1..=i64::MAX.unsigned_abs();
 const PORTS: RangeInclusive<u16> = 1..=u16::MAX;
 const ABOVE_ZERO: (Bound<f64>, Bound<f64>) = (Excluded(0.0), Unbounded);
 const ABOVE_ZERO_REQUIREMENT: &str = "be a number of seconds above 0";
 const KEY_MINIMUM_LENGTH: usize = 16;
 const ORIGIN_REQUIREMENT: &str =
     "be an http or https address with no credentials, path, query or fragment";
+const ADDRESS_REQUIREMENT: &str = "be an http or https address with no query or fragment";
 
 pub(super) fn read_settings(
     reader: &mut Reader,
@@ -81,17 +85,17 @@ pub(super) fn read_settings(
         rate_limits: read_rate_limits(reader)?,
         oidc,
         file_storage: read_file_storage(reader)?,
+        operators: read_operators(reader)?,
         max_organizations_per_account: reader.integer(
             "APP_MAX_ORGANIZATIONS_PER_ACCOUNT",
             "20",
             1..=1000,
         )?,
         item_attachments_max: reader.integer("APP_ITEM_ATTACHMENTS_MAX", "20", 1..=50)?,
-        // PostgreSQL and JSON readers hold a size in a signed number.
         export_max_size_bytes: reader.integer(
             "APP_EXPORT_MAX_SIZE_BYTES",
             "1073741824",
-            1..=i64::MAX.unsigned_abs(),
+            SIZE_BYTES,
         )?,
         telemetry: read_telemetry(reader)?,
     })
@@ -177,7 +181,52 @@ fn read_email(reader: &mut Reader) -> Result<EmailSettings, InvalidVariable> {
             ABOVE_ZERO_REQUIREMENT,
         )?,
         from_address: reader.text("APP_EMAIL_FROM_ADDRESS", "noreply@localhost")?,
+        provider: read_email_provider(reader)?,
+        resend_webhook_secrets: reader
+            .optional(
+                "text",
+                "APP_EMAIL_RESEND_WEBHOOK_SECRETS",
+                "be one or more secrets of the form whsec_<base64>, separated by commas",
+                parse_webhook_secrets,
+            )?
+            .unwrap_or_default(),
     })
+}
+
+/// The provider's variables are read, and refused, even when the mail server sends the emails.
+fn read_email_provider(reader: &mut Reader) -> Result<EmailProvider, InvalidVariable> {
+    let is_resend = reader.choice(
+        "APP_EMAIL_PROVIDER",
+        "smtp",
+        &[("smtp", false), ("resend", true)],
+    )?;
+    let api_key: Option<SecretString> = reader.optional_text("text", "APP_EMAIL_RESEND_API_KEY")?;
+    let base_url = reader.parsed(
+        "text",
+        "APP_EMAIL_RESEND_BASE_URL",
+        "https://api.resend.com",
+        ADDRESS_REQUIREMENT,
+        parse_address_as_written,
+    )?;
+    let timeout = reader.seconds(
+        "APP_EMAIL_RESEND_TIMEOUT_SECONDS",
+        "10.0",
+        (Excluded(0.0), Included(60.0)),
+        "be a number of seconds above 0, at most 60",
+    )?;
+    if !is_resend {
+        return Ok(EmailProvider::Smtp);
+    }
+    Ok(EmailProvider::Resend(ResendSettings {
+        api_key: api_key.ok_or_else(|| {
+            InvalidVariable::new(
+                "APP_EMAIL_RESEND_API_KEY",
+                "be set when APP_EMAIL_PROVIDER is resend",
+            )
+        })?,
+        base_url,
+        timeout,
+    }))
 }
 
 fn read_password_hash(reader: &mut Reader) -> Result<PasswordHashSettings, InvalidVariable> {
@@ -219,6 +268,11 @@ fn read_session(reader: &mut Reader) -> Result<SessionSettings, InvalidVariable>
         )?,
         reauthentication_max_age: reader.whole_seconds(
             "APP_REAUTHENTICATION_MAX_AGE_SECONDS",
+            "600",
+            AT_LEAST_ONE,
+        )?,
+        reauthentication_code_lifetime: reader.whole_seconds(
+            "APP_REAUTHENTICATION_CODE_LIFETIME_SECONDS",
             "600",
             AT_LEAST_ONE,
         )?,
@@ -286,6 +340,24 @@ fn read_rate_limits(reader: &mut Reader) -> Result<RateLimitSettings, InvalidVar
             )?,
             max: reader.integer("APP_RATE_LIMIT_ORGANIZATION_REFUSAL_MAX", "30", ATTEMPTS)?,
         },
+        reauthentication: read_reauthentication_limits(
+            reader,
+            ("APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS", "900"),
+            ("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "30"),
+            ("APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX", "5"),
+            3..=10_000,
+        )?,
+        reauthentication_code: read_reauthentication_limits(
+            reader,
+            (
+                "APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS",
+                "3600",
+            ),
+            ("APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX", "10"),
+            ("APP_RATE_LIMIT_REAUTHENTICATION_CODE_ACCOUNT_MAX", "5"),
+            ATTEMPTS,
+        )?,
+        email_change: read_email_change_limits(reader)?,
     })
 }
 
@@ -334,6 +406,47 @@ fn read_email_request_limits(
     Ok(limits)
 }
 
+/// Each variable comes with its default.
+fn read_reauthentication_limits(
+    reader: &mut Reader,
+    (window, default_window): (&'static str, &'static str),
+    (address_max, default_address_max): (&'static str, &'static str),
+    (account_max, default_account_max): (&'static str, &'static str),
+    account_attempts: RangeInclusive<u32>,
+) -> Result<ReauthenticationLimits, InvalidVariable> {
+    let limits = ReauthenticationLimits {
+        window: reader.whole_seconds(window, default_window, WINDOW_SECONDS)?,
+        address_max: reader.integer(address_max, default_address_max, ATTEMPTS)?,
+        account_max: reader.integer(account_max, default_account_max, account_attempts)?,
+    };
+    if limits.address_max < limits.account_max {
+        return Err(InvalidVariable::new(
+            address_max,
+            format!("be at least {account_max}"),
+        ));
+    }
+    Ok(limits)
+}
+
+fn read_email_change_limits(reader: &mut Reader) -> Result<EmailChangeLimits, InvalidVariable> {
+    let limits = EmailChangeLimits {
+        window: reader.whole_seconds(
+            "APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS",
+            "3600",
+            WINDOW_SECONDS,
+        )?,
+        account_max: reader.integer("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "5", ATTEMPTS)?,
+        email_max: reader.integer("APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX", "3", ATTEMPTS)?,
+    };
+    if limits.account_max < limits.email_max {
+        return Err(InvalidVariable::new(
+            "APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX",
+            "be at least APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX",
+        ));
+    }
+    Ok(limits)
+}
+
 /// All of the provider's variables or none of them: half of them is a typing error, which would
 /// otherwise show as a sign-in that is missing with no word of why (ADR-0017).
 fn read_oidc(
@@ -343,8 +456,8 @@ fn read_oidc(
     let issuer = reader.optional(
         "text",
         "APP_OIDC_ISSUER",
-        "be an http or https address with no query or fragment",
-        parse_issuer,
+        ADDRESS_REQUIREMENT,
+        parse_address_as_written,
     )?;
     let client_id = reader.optional(
         "text",
@@ -398,6 +511,16 @@ fn read_file_storage(reader: &mut Reader) -> Result<FileStorageSettings, Invalid
     Ok(FileStorageSettings {
         location,
         signing_secret,
+        max_bytes_per_organization: reader.integer(
+            "APP_STORAGE_MAX_BYTES_PER_ORGANIZATION",
+            "1073741824",
+            SIZE_BYTES,
+        )?,
+        max_pending_uploads_per_organization: reader.integer(
+            "APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION",
+            "50",
+            1..=10_000,
+        )?,
     })
 }
 
@@ -449,6 +572,40 @@ fn read_s3_bucket(reader: &mut Reader) -> Result<Option<S3BucketSettings>, Inval
         secret_access_key: secret_access_key
             .ok_or_else(|| missing("APP_STORAGE_S3_SECRET_ACCESS_KEY"))?,
     }))
+}
+
+fn read_operators(reader: &mut Reader) -> Result<OperatorSettings, InvalidVariable> {
+    Ok(OperatorSettings {
+        backoffice_url: reader.optional(
+            "text",
+            "APP_BACKOFFICE_URL",
+            ORIGIN_REQUIREMENT,
+            parse_origin,
+        )?,
+        fixed_totp_secret: reader.optional(
+            "text",
+            "APP_OPERATOR_FIXED_TOTP_SECRET",
+            "be 20 bytes in base32, 32 uppercase characters",
+            parse_totp_secret,
+        )?,
+        totp_key: reader.optional(
+            "text",
+            "APP_OPERATOR_TOTP_KEY",
+            "be 32 bytes in base64",
+            |text| (base64_length(text) == Some(32)).then(|| text.into()),
+        )?,
+        // A deployment can only shorten them (ADR-0116).
+        session_idle_lifetime: reader.whole_seconds(
+            "APP_OPERATOR_SESSION_IDLE_LIFETIME_SECONDS",
+            "1800",
+            300..=1800,
+        )?,
+        session_absolute_lifetime: reader.whole_seconds(
+            "APP_OPERATOR_SESSION_ABSOLUTE_LIFETIME_SECONDS",
+            "43200",
+            300..=43_200,
+        )?,
+    })
 }
 
 fn read_telemetry(reader: &mut Reader) -> Result<TelemetrySettings, InvalidVariable> {
@@ -513,6 +670,37 @@ fn has_only(text: &str, others: &str) -> bool {
         .all(|character| character.is_ascii_alphanumeric() || others.contains(character))
 }
 
+/// 20 bytes in base32: 32 characters, with no padding.
+fn parse_totp_secret(text: &str) -> Option<SecretString> {
+    let is_base32 = |digit: u8| matches!(digit, b'A'..=b'Z' | b'2'..=b'7');
+    (text.len() == 32 && text.bytes().all(is_base32)).then(|| text.into())
+}
+
+/// How many bytes a text of standard base64 holds, or none when it is not base64.
+fn base64_length(text: &str) -> Option<usize> {
+    let digits = text.trim_end_matches('=');
+    let padding = text.len() - digits.len();
+    (text.len().is_multiple_of(4) && padding <= 2 && has_only(digits, "+/"))
+        .then(|| text.len() / 4 * 3 - padding)
+}
+
+/// A piece with nothing in it, as after a final comma, is skipped.
+fn parse_webhook_secrets(text: &str) -> Option<Vec<SecretString>> {
+    let secrets: Vec<_> = text
+        .split(',')
+        .map(str::trim)
+        .filter(|secret| !secret.is_empty())
+        .collect();
+    let is_secret = |secret: &&str| {
+        secret
+            .strip_prefix("whsec_")
+            .and_then(base64_length)
+            .is_some_and(|bytes| bytes > 0)
+    };
+    (!secrets.is_empty() && secrets.iter().all(is_secret))
+        .then(|| secrets.into_iter().map(SecretString::from).collect())
+}
+
 /// An `http` or `https` address, with what follows its `://` as it was written.
 ///
 /// The library repairs what it can: it drops spaces, adds a missing `//` and reads `///` as `//`.
@@ -538,7 +726,7 @@ fn parse_origin(text: &str) -> Option<String> {
         .then(|| address.origin().ascii_serialization())
 }
 
-fn parse_issuer(text: &str) -> Option<String> {
+fn parse_address_as_written(text: &str) -> Option<String> {
     parse_address(text)
         .filter(|(_, address)| address.query().is_none())
         .map(|_| text.to_owned())
