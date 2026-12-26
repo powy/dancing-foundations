@@ -85,6 +85,7 @@ An organization has one open invitation per email: inviting the same address aga
 | --- | --- | --- | --- | --- |
 | Email | Every form that takes one | 254 bytes | `MAX_ADDRESS_BYTES` in `packages/auth/src/foundation_auth/emails.py` | `422` `validation_failed` on `email`; at sign-in, `401` `unauthenticated`, as for an unknown account, up to 320 characters and `422` above |
 | Name of an organization | Organization | 100 characters | `MAX_NAME_LENGTH` in `backend/src/app/platform/organizations/routes.py` | `422` `validation_failed`; the page's field takes no more |
+| Display name | Account | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/accounts/profile_routes.py` | `422` `validation_failed` on `display_name` |
 | Title of an item | Item | 200 characters | `TITLE_MAX_LENGTH` in `backend/src/app/features/items/models.py` | `422` `validation_failed`; the page's field takes no more |
 | Description of an item, through the API | Item | 5,000 characters | `DESCRIPTION_MAX_LENGTH` in `backend/src/app/features/items/models.py` | `422` `validation_failed` |
 | Description of an item, in the page | Item | 2,000 characters | `DESCRIPTION_MAX_LENGTH` in `frontend/src/features/items/item-form.tsx` | The field takes no more |
@@ -108,6 +109,7 @@ The name of an operator (`--operator`) has at most 64 characters; a longer one i
 | Time before an unfinished export can be asked again | Account, one export at a time | 1 hour | `STALE_EXPORT` in `backend/src/app/platform/accounts/export_routes.py` | Before it, `409` `conflict`; after it, the unfinished export is given up and a new one starts, unless its job still waits for a worker |
 | Time a repeated creation is recognized | Account, by `Idempotency-Key` | 24 hours | `IDEMPOTENCY_WINDOW` in `backend/src/app/core/retention.py` | No error: the key counts as new, and the request creates again |
 | Retries of an email | Email | 4 retries | `RETRIES` in `backend/src/app/platform/email/tasks.py` | The email fails for good, and its content is erased when the failure is recorded ([operations.md](operations.md)); the person asks again, when the email answers a request |
+| Size of an event a provider sends | Provider, `/api/webhooks/` | 262,144 bytes | `MAX_BODY_BYTES` in `backend/src/app/platform/webhooks/routes.py` | `413` `payload_too_large`, before its signature is checked |
 | Retries of a data export | Account | 4 retries | `RETRIES` in `backend/src/app/workflows/data_export.py` | The export is given up; the person asks for a new one |
 | Retries of an account deletion | Account | 6 retries | `RETRIES` in `backend/src/app/workflows/account_deletion.py` | The job fails and `account.deletion_failed` is recorded; the account stays blocked, and an hourly task queues the deletion again |
 | Retries of the removal of the files of a deleted organization or account | Job | 4 retries | `OBJECT_REMOVAL_RETRIES` in `backend/src/app/platform/files/tasks.py` | The job fails and the objects stay in storage until an operator runs `jobs retry` |
