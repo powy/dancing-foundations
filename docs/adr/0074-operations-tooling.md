@@ -54,7 +54,7 @@ That the protected branch accepts only reviewed changes is a rule of the reposit
 
 | Command | Guarantee |
 | --- | --- |
-| Retry a job | Allowed only from failed or canceled states; the task's lock (ADR-0052) prevents concurrent execution; effects already produced are handled by the task's idempotency. A provider remembers an idempotency key for a limited time (ADR-0053): for a task with an external effect, the command states before retrying that a retry after that time may produce the effect twice, such as a second email |
+| Retry a job | Allowed only from the failed state (a task whose failure is final refuses it: ADR-0219). A canceled job cannot be retried, the engine does not allow it: the task is queued again from its cause. The task's lock (ADR-0052) prevents concurrent execution; effects already produced are handled by the task's idempotency. A provider remembers an idempotency key for a limited time (ADR-0053): for a task with an external effect, the command states before retrying that a retry after that time may produce the effect twice, such as a second email |
 | Retry a "stuck" job | Only after checking no live worker still runs it (stalled-job detection), so a slow job is not run twice |
 | Replay a webhook | Reprocesses the stored event, keeping its identity and duplicate protections (ADR-0066) |
 | Cancel a job | Distinguishes preventing a start from requesting a running job to stop; no implicit rollback |

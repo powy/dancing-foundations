@@ -6,6 +6,8 @@ hold what the validator cannot know, the choices of this project.
 
 import json
 import re
+import tomllib
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -125,6 +127,22 @@ def test_the_opentelemetry_packages_move_together(
 
     assert len(groups) == 1
     assert groups[0]["matchPackageNames"] == ["opentelemetry-*"]
+
+
+def test_the_opentelemetry_crates_move_together(
+    renovate_configuration: dict[str, Any], repository_root: Path
+) -> None:
+    # ADR-0181: one version of the SDK goes with one version of its bridge to `tracing`.
+    # Renovate applies the last rule that matches, so this one is after the Python one.
+    rule = renovate_configuration["packageRules"][-1]
+    manifest = tomllib.loads((repository_root / "backend-rust" / "Cargo.toml").read_text())
+    crates = [name for name in manifest["workspace"]["dependencies"] if "opentelemetry" in name]
+
+    assert rule["groupName"] == "opentelemetry (rust)"
+    assert rule["matchManagers"] == ["cargo"]
+    assert len(crates) >= 5
+    for crate in crates:
+        assert any(fnmatchcase(crate, pattern) for pattern in rule["matchPackageNames"]), crate
 
 
 def test_a_change_to_the_configuration_is_validated() -> None:

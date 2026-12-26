@@ -1,0 +1,29 @@
+[package]
+name = "app"
+description = "The program: one binary, with one command per process (ADR-0171)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+app-core.workspace = true
+axum.workspace = true
+clap.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+opentelemetry.workspace = true
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+serde_json.workspace = true
+tower.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

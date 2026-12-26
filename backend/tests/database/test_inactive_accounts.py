@@ -15,6 +15,7 @@ from database_access import engine_for, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
 from test_account_deletion import (
+    add_personal_organization,
     count,
     create_account,
     scalar,
@@ -226,6 +227,7 @@ def test_the_use_of_a_session_records_the_activity_at_most_once_a_day(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     account_id, address = create_account(cloned_database)
+    add_personal_organization(cloned_database, account_id)
     assert sign_in(api, address).status_code == 200  # noqa: PLR2004
     stamp = f"SELECT last_active_at FROM accounts WHERE id = '{account_id}'"  # noqa: S608
     first = scalar(cloned_database, stamp)
