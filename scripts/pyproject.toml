@@ -32,11 +32,12 @@ testpaths = ["tests"]
 # Tests marked `e2e` start the end-to-end stack: `mise run e2e` selects them.
 # Tests marked `conformance` start the same stack for the conformance suite: `mise run conformance`.
 # Tests marked `fuzzing` run Schemathesis on that stack: `mise run fuzz:api`.
+# Tests marked `schema_comparison` migrate databases of the test server: `mise run test:schema-compare`.
 addopts = [
   "--strict-markers",
   "--strict-config",
   "-m",
-  "not services and not image and not e2e and not conformance and not fuzzing",
+  "not services and not image and not e2e and not conformance and not fuzzing and not schema_comparison",
 ]
 markers = [
   "services: starts the local services with Docker Compose",
@@ -45,5 +46,6 @@ markers = [
   "e2e: starts the end-to-end stack with Docker Compose and runs Playwright's container on it (mise run e2e)",
   "conformance: starts the end-to-end stack with Docker Compose and runs the conformance suite on it (mise run conformance)",
   "fuzzing: starts the conformance stack and runs Schemathesis on it, non-blocking (mise run fuzz:api)",
+  "schema_comparison: migrates throwaway databases of the test server (mise run test:schema-compare)",
 ]
 xfail_strict = true

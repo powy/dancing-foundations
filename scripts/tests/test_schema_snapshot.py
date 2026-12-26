@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from repo_checks.schema_snapshot import (
-    EXCLUSIONS,
+    FASTAPI,
     SNAPSHOT,
     exclusion_problems,
     leaked_private_objects,
@@ -127,6 +127,24 @@ def test_the_body_of_a_function_keeps_its_own_comments() -> None:
 
 
 @pytest.mark.req("CTR-R17")
+def test_the_settings_written_before_the_first_table_are_not_part_of_the_object_above_it() -> None:
+    # `pg_dump` writes them once, after whichever object comes before its first table.
+    function = "SELECT 1 $$;\n"
+    settings = "\n\nSET default_tablespace = '';\n\nSET default_table_access_method = heap;\n"
+    dump = DUMP.replace(function, function + settings)
+    assert dump != DUMP
+
+    assert normalize(dump, frozenset()) == normalize(DUMP, frozenset())
+
+
+@pytest.mark.req("CTR-R17")
+def test_a_setting_inside_the_body_of_a_function_is_kept() -> None:
+    dump = DUMP.replace("SELECT 1 $$;", "\nSET default_tablespace = '';\nSELECT 1 $$;")
+
+    assert "SET default_tablespace = '';" in normalize(dump, frozenset())
+
+
+@pytest.mark.req("CTR-R17")
 def test_the_order_of_the_dump_does_not_change_the_snapshot() -> None:
     objects, end = DUMP.split("--\n-- PostgreSQL database dump complete")
     blocks = objects.split("--\n-- Name:")
@@ -140,13 +158,13 @@ def test_the_order_of_the_dump_does_not_change_the_snapshot() -> None:
 def test_a_snapshot_is_made_from_a_dump_and_its_exclusion_file() -> None:
     names = "# a comment\n\nprocrastinate_fetch_job_v2\nprocrastinate_jobs\n"
 
-    assert snapshot_from_dump(DUMP, names) == normalize(DUMP, EXCLUDED)
+    assert snapshot_from_dump(DUMP, names, FASTAPI) == normalize(DUMP, EXCLUDED)
 
 
 @pytest.mark.req("CTR-R18")
 def test_an_object_of_the_job_engine_left_out_of_the_file_is_reported() -> None:
     with pytest.raises(ValueError, match="still holds objects of 'procrastinate'"):
-        snapshot_from_dump(DUMP, "procrastinate_jobs\n")
+        snapshot_from_dump(DUMP, "procrastinate_jobs\n", FASTAPI)
 
 
 @pytest.mark.req("CTR-R18")
@@ -155,35 +173,39 @@ def test_an_entry_that_names_no_object_is_reported() -> None:
 
     assert unused_exclusions(DUMP, frozenset(parse_exclusions(names))) == ["procrastinate_gone"]
     with pytest.raises(ValueError, match="procrastinate_gone: names no object"):
-        snapshot_from_dump(DUMP, names)
+        snapshot_from_dump(DUMP, names, FASTAPI)
 
 
 @pytest.mark.req("CTR-R18")
 def test_a_snapshot_with_no_private_object_leaks_nothing() -> None:
-    assert leaked_private_objects("CREATE TABLE public.items ();") == []
-    assert leaked_private_objects("CREATE TABLE public.alembic_version ();") == ["alembic_version"]
+    assert leaked_private_objects("CREATE TABLE public.items ();", FASTAPI) == []
+    assert leaked_private_objects("CREATE TABLE public.alembic_version ();", FASTAPI) == [
+        "alembic_version"
+    ]
 
 
 @pytest.mark.req("CTR-R18")
 def test_the_exclusion_file_names_the_bookkeeping_and_the_job_engine_only() -> None:
     names = ("alembic_version", "idx_procrastinate_jobs_x", "procrastinate_jobs")
 
-    assert exclusion_problems(names) == []
-    assert exclusion_problems(("items",)) == [
-        "items: neither Alembic's bookkeeping table nor an object of Procrastinate"
+    assert exclusion_problems(names, FASTAPI) == []
+    assert exclusion_problems(("items",), FASTAPI) == [
+        "items: neither a bookkeeping table of the migrations nor an object of the job engine"
     ]
-    assert exclusion_problems(("procrastinate_a", "email_outbox")) == [
-        "email_outbox: neither Alembic's bookkeeping table nor an object of Procrastinate",
+    assert exclusion_problems(("procrastinate_a", "email_outbox"), FASTAPI) == [
+        "email_outbox: neither a bookkeeping table of the migrations nor an object of the job engine",
         "the names are not sorted",
     ]
-    assert exclusion_problems(("procrastinate_a", "procrastinate_a")) == ["a name is listed twice"]
+    assert exclusion_problems(("procrastinate_a", "procrastinate_a"), FASTAPI) == [
+        "a name is listed twice"
+    ]
 
 
 @pytest.mark.req("CTR-R18")
 def test_the_committed_exclusion_file_names_nothing_else() -> None:
-    text = (REPOSITORY / EXCLUSIONS).read_text(encoding="utf-8")
+    text = (REPOSITORY / FASTAPI.exclusions).read_text(encoding="utf-8")
 
-    assert exclusion_problems(parse_exclusions(text)) == []
+    assert exclusion_problems(parse_exclusions(text), FASTAPI) == []
     assert "alembic_version" in parse_exclusions(text)
 
 
@@ -191,7 +213,7 @@ def test_the_committed_exclusion_file_names_nothing_else() -> None:
 def test_the_committed_snapshot_holds_no_private_object_and_no_comment() -> None:
     snapshot = (REPOSITORY / SNAPSHOT).read_text(encoding="utf-8")
 
-    assert leaked_private_objects(snapshot) == []
+    assert leaked_private_objects(snapshot, FASTAPI) == []
     assert "OWNER TO" not in snapshot
     assert not any(line.startswith("-- Name:") for line in snapshot.splitlines())
     assert snapshot.endswith("\n")
