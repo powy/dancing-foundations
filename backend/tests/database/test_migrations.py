@@ -26,8 +26,8 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-# The head: the version of the profiles (ADR-0067). A test that adds a revision builds on it.
-HEAD_REVISION = "c7d2f5a81b46"
+# The head: the rights on the operator tables (ADR-0116). A test that adds a revision builds on it.
+HEAD_REVISION = "8a3c6f1e5b29"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
 PACKAGE_SERIES_HEAD = "b8d2f64c0e17"

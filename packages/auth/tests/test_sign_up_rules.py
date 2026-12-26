@@ -38,7 +38,17 @@ def test_an_address_is_stored_in_its_normalized_form(submitted: str, stored: str
 @pytest.mark.req("CASE-AUTH-003")
 @pytest.mark.parametrize(
     "submitted",
-    ["ada@@example.org", "@example.org", "ada@", "ada.example.org", "", "   ", "a@b@c.org"],
+    [
+        "ada@@example.org",
+        "@example.org",
+        "ada@",
+        "ada.example.org",
+        "",
+        "   ",
+        "a@b@c.org",
+        # What a command line gives for bytes that are not UTF-8.
+        "ad\udce9@example.org",
+    ],
 )
 def test_what_is_not_an_address_is_refused(submitted: str) -> None:
     assert normalize_email(submitted) is None

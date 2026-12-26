@@ -7,7 +7,7 @@ from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal, Self, assert_never
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from foundation_auth.password_policy import DEFAULT_MINIMUM_LENGTH
 from foundation_auth.passwords import (
@@ -62,6 +62,14 @@ def strict_boolean(value: object) -> object:
         message = "must be true, false, 1 or 0"
         raise ValueError(message)
     return value
+
+
+def _has_a_valid_port(parts: SplitResult) -> bool:
+    """Whether the address has no port or a real one: `urlsplit` checks it only when it is read."""
+    try:
+        return parts.port is None or parts.port > 0
+    except ValueError:
+        return False
 
 
 class Environment(StrEnum):
@@ -174,6 +182,9 @@ class Settings(BaseSettings):
     # Sign-up (C02, C09). The address people use, with no path: the base of the links in emails,
     # which no request can supply. Unset, no sign-up email can be made and sign-up answers 503.
     public_url: str | None = None
+    # The backoffice's address, never the public one (ADR-0114): the base of the link an invited
+    # operator receives. Unset, no operator can be invited.
+    backoffice_url: str | None = None
     application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
     # The link of a password reset is short-lived (C02: for example 30 minutes).
@@ -581,20 +592,22 @@ class Settings(BaseSettings):
             case unreachable:
                 assert_never(unreachable)
 
-    @field_validator("public_url", mode="after")
+    @field_validator("public_url", "backoffice_url", mode="after")
     @classmethod
-    def _public_url_is_an_origin(cls, value: str | None) -> str | None:
+    def _address_is_an_origin(cls, value: str | None, info: ValidationInfo) -> str | None:
         if value is None:
             return None
         parts = urlsplit(value)
         is_origin = (
             parts.scheme in {"http", "https"}
-            and parts.netloc
+            and parts.hostname
+            and _has_a_valid_port(parts)
             and not parts.path.strip("/")
             and not (parts.query or parts.fragment or parts.username or parts.password)
         )
         if not is_origin:
-            message = "APP_PUBLIC_URL must be an http or https address with no path"
+            name = f"APP_{str(info.field_name).upper()}"
+            message = f"{name} must be an http or https address with no path"
             raise ValueError(message)
         return f"{parts.scheme}://{parts.netloc}"
 
