@@ -157,7 +157,7 @@ async def _act_on_job(  # noqa: PLR0913 - what one retry or one cancel needs, sa
         if current is None:
             return refused("the job was removed")
         outcome = await act(manager, current)
-    return _outcome(outcome, job, verb, operation_id, warning)
+    return _outcome(outcome, job, operation_id, warning)
 
 
 async def retry(
@@ -205,26 +205,30 @@ async def cancel(
 def _outcome(
     outcome: JobRetried | JobCanceled | JobNotAllowed,
     job: JobDetail,
-    verb: str,
     operation_id: uuid.UUID,
     warning: str | None,
 ) -> CommandResult:
     match outcome:
-        case JobRetried() | JobCanceled():
-            document: dict[str, object] = {
-                "ok": True,
-                "job_id": job.view.id,
-                "operation_id": operation_id,
-                "result": f"{verb} done",
-            }
-            lines: tuple[str, ...] = (
-                f"{verb} of job {job.view.id} done (operation {operation_id})",
+        case JobRetried():
+            # The engine only put the job back in the queue: a worker runs it later.
+            result = "queued again"
+            line = (
+                f"job {job.view.id} queued again, not done yet: `jobs show {job.view.id}` says "
+                f"how it ends (operation {operation_id})"
             )
-            if warning is not None:
-                document["warning"] = warning
-                lines = (*lines, warning)
-            return CommandResult(DONE_EXIT_CODE, document, lines)
+        case JobCanceled():
+            result = "cancel done"
+            line = f"cancel of job {job.view.id} done (operation {operation_id})"
         case JobNotAllowed(reason=reason):
             return refused(f"the engine did not change job {job.view.id}: {reason}")
         case unreachable:
             assert_never(unreachable)
+    document: dict[str, object] = {
+        "ok": True,
+        "job_id": job.view.id,
+        "operation_id": operation_id,
+        "result": result,
+    }
+    if warning is None:
+        return CommandResult(DONE_EXIT_CODE, document, (line,))
+    return CommandResult(DONE_EXIT_CODE, {**document, "warning": warning}, (line, warning))

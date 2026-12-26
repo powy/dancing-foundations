@@ -14,6 +14,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, assert_never
 
+from foundation_auth.account_view import SignInMethodView, read_account_view
 from foundation_auth.emails import normalize_email
 from foundation_auth.session_store import end_all_sessions
 from foundation_auth.sign_up import ACTIVE
@@ -47,13 +48,18 @@ BLOCKED = "blocked"
 
 @dataclass(frozen=True)
 class AccountSummary:
-    """An account as an operator sees it: the address is masked, never copied whole."""
+    """An account as an operator sees it: the address is masked, never copied whole.
+
+    `sign_in_methods` are those that can be used, as the account's own page lists them: a
+    provider by its issuer, never by the subject (ADR-0070).
+    """
 
     id: uuid.UUID
     status: str
     masked_email: str
     created_at: dt.datetime
     deleted_at: dt.datetime | None
+    sign_in_methods: tuple[SignInMethodView, ...]
 
 
 @dataclass(frozen=True)
@@ -96,19 +102,25 @@ Outcome = Done | NoSuchAccount | WrongStatus
 DeletionOutcome = Done | NoSuchAccount | WrongStatus | OwnsTeamOrganizations | NoPublicUrl
 
 
-def _summary(row: Row[Any]) -> AccountSummary:
+async def _read_summary(session: AsyncSession, row: Row[Any] | None) -> AccountSummary | None:
+    if row is None:
+        return None
+    view = await read_account_view(session, row.id)
+    if view is None:
+        return None
     return AccountSummary(
         id=row.id,
         status=row.status,
         masked_email=mask_email(row.email),
         created_at=row.created_at,
         deleted_at=row.deleted_at,
+        sign_in_methods=view.methods,
     )
 
 
 async def find_account_by_id(session: AsyncSession, account_id: uuid.UUID) -> AccountSummary | None:
     row = (await session.execute(select(accounts).where(accounts.c.id == account_id))).first()
-    return None if row is None else _summary(row)
+    return await _read_summary(session, row)
 
 
 async def find_account_by_email(session: AsyncSession, address: str) -> AccountSummary | None:
@@ -117,7 +129,7 @@ async def find_account_by_email(session: AsyncSession, address: str) -> AccountS
     if normalized is None:
         return None
     row = (await session.execute(select(accounts).where(accounts.c.email == normalized))).first()
-    return None if row is None else _summary(row)
+    return await _read_summary(session, row)
 
 
 async def _record(  # noqa: PLR0913 - one event: the action, who, whom, when and the link
