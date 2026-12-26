@@ -19,6 +19,7 @@ from app.platform.operators.api import (
     OperatorInvitationEmailContext,
     OperatorInvited,
     OperatorRole,
+    StartedInvitation,
     invite_operator,
     new_operator,
 )
@@ -89,7 +90,7 @@ def _describe(
                 {"ok": True, "dry_run": True, "role": operator.role.value},
                 (f"would invite {who}",),
             )
-        case OperatorInvited():
+        case OperatorInvited(invitation=invitation):
             return CommandResult(
                 DONE_EXIT_CODE,
                 {
@@ -98,15 +99,18 @@ def _describe(
                     "operator_id": outcome.operator_id,
                     "operation_id": outcome.operation_id,
                     "role": operator.role.value,
-                    "expires_at": outcome.expires_at,
-                    "enrollment_code": outcome.enrollment_code,
+                    "expires_at": invitation.expires_at,
+                    "enrollment_code": invitation.enrollment_code,
                 },
-                (
-                    f"invited {who}: operator {outcome.operator_id}",
-                    f"enrollment code: {outcome.enrollment_code}",
-                    "it is shown only now: give it to the person yourself, never by email",
-                    f"the invitation expires at {instant_text(outcome.expires_at)}",
-                ),
+                (f"invited {who}: operator {outcome.operator_id}", *_invitation_lines(invitation)),
             )
         case unreachable:
             assert_never(unreachable)
+
+
+def _invitation_lines(invitation: StartedInvitation) -> tuple[str, ...]:
+    return (
+        f"enrollment code: {invitation.enrollment_code}",
+        "it is shown only now: give it to the person yourself, never by email",
+        f"the invitation expires at {instant_text(invitation.expires_at)}",
+    )
