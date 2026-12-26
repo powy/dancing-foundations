@@ -85,6 +85,8 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_STORAGE_S3_REGION` | text | `us-east-1` | The region of the bucket; 1 to 64 characters. Set without the bucket, it stops the process at start. |
 | `APP_STORAGE_S3_ACCESS_KEY_ID` | text | `none` | The identifier of the access key; required with the bucket. |
 | `APP_STORAGE_S3_SECRET_ACCESS_KEY` | text | `none` | The secret of the access key; required with the bucket, not empty. Never logged. |
+| `APP_STORAGE_MAX_BYTES_PER_ORGANIZATION` | integer | `1073741824` | What the files of one organization may weigh together, in bytes; above 0. A `ready` file counts for its size and an upload in progress for the size it announced; a data export and a file being deleted do not count. An upload that would pass it is refused with `409` and the code `storage_quota_reached`, when it is announced and again when it would become `ready`. Lowering it deletes nothing. |
+| `APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION` | integer | `50` | How many uploads one organization may have announced and not finished; from 1 to 10000. Announcing one more: `409` `conflict`, until one of them finishes, is refused or is cleaned up after 24 hours. |
 | `APP_ITEM_ATTACHMENTS_MAX` | integer | `20` | How many files one item may carry; from 1 to 50, the size of a default page of the list. Attaching one more is refused with `409` and the code `attachment_limit_reached`. |
 | `APP_EXPORT_MAX_SIZE_BYTES` | integer | `1073741824` | The most the archive of an account's data export may weigh, in bytes; above 0. An export that would weigh more fails, and the person is told it could not be made. |
 | `APP_LOG_LEVEL` | enum | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. |
