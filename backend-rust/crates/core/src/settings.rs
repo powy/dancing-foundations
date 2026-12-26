@@ -225,6 +225,8 @@ pub struct S3BucketSettings {
 pub struct OperatorSettings {
     /// The origin of the backoffice, never the public one. None: no operator can be invited.
     pub backoffice_url: Option<String>,
+    /// The authenticator secret everyone knows, in base32: for development and tests only.
+    pub fixed_totp_secret: Option<SecretString>,
 }
 
 #[derive(Clone, Debug)]
