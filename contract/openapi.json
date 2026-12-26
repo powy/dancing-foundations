@@ -41,6 +41,11 @@
       },
       "AccountResponse": {
         "properties": {
+          "default_organization_id": {
+            "format": "uuid",
+            "title": "Default Organization Id",
+            "type": "string"
+          },
           "display_name": {
             "anyOf": [
               {
@@ -70,7 +75,8 @@
           "id",
           "email",
           "email_verified",
-          "display_name"
+          "display_name",
+          "default_organization_id"
         ],
         "title": "AccountResponse",
         "type": "object"

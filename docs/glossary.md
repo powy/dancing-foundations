@@ -21,6 +21,7 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 |---|---|---|---|
 | Organization | The unit that owns business data; every query is scoped by it (ADR-0044) | `Organization`, `organizations`, `organization_id`, `OrganizationContext` | Don't use "tenant", "workspace", "team", "company". Short forms only where decided: `/api/orgs/…`, `/o/{organization_id}` (ADR-0054), storage keys `org/…` (ADR-0055) |
 | Personal organization | The organization every account receives at sign-up; never shared, never left (C11) | `is_personal` | "Personal space", "home" |
+| Default organization | Where an account lands: the last organization it used, or its personal one otherwise; a navigation hint, never a right (ADR-0054) | `default_organization_id` | The personal organization, which it can be |
 | Team organization | Any organization that is not personal | none (`is_personal` false) | "Team" on its own |
 | Member | An account belonging to an organization | via `Membership` | "User" |
 | Membership | The link between an account and an organization, carrying one role (ADR-0044) | `Membership`, `memberships` | "Seat" |

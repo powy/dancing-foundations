@@ -34,6 +34,10 @@ export type AccountDeletionRequest = {
  */
 export type AccountResponse = {
     /**
+     * Default Organization Id
+     */
+    default_organization_id: string;
+    /**
      * Display Name
      */
     display_name: string | null;
