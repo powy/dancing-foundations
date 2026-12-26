@@ -6,14 +6,18 @@ it. `coverage` adds the test reports (JUnit XML, one or more): each `CASE-` of t
 passing test that carries its identifier, and no test may carry a `CASE-` the list does not have.
 A backend writes the identifier of a test in the report's `req` property (the FastAPI backend's
 conftest does it for `@pytest.mark.req`); the check does not depend on the backend's language,
-only on its report, so it serves the other backends later.
+only on its report, so it serves the other backends too: `--backend <name>` accepts the cases that
+backend declares in its gap file, until their end date (CTR-R36).
 """
 
 import re
 import sys
 import xml.etree.ElementTree as ET  # noqa: S405 - the reports are the repository's own test output
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
+
+from repo_checks.conformance_gaps import RefusedGapsError, declared_gaps
 
 CASES_FILE = Path("contract/behavior-cases.md")
 # The closed list of ADR-0124 rule 5: adding an area is a change to that record and to this line.
@@ -115,10 +119,13 @@ def passing_case_tests(report: str) -> tuple[set[str], set[str]]:
     return passing, carried
 
 
-def problems_in_coverage(text: str, reports: list[tuple[str, str]]) -> list[str]:
+def problems_in_coverage(
+    text: str, reports: list[tuple[str, str]], declared_cases: frozenset[str] = frozenset()
+) -> list[str]:
     """Each `CASE-` of the list without a passing test, and each test case not in the list.
 
     `reports` pairs a report's name with its text; a case is covered when any report has it.
+    A case the backend declares as a gap needs no test.
     """
     listed = case_identifiers(text)
     passing: set[str] = set()
@@ -128,7 +135,8 @@ def problems_in_coverage(text: str, reports: list[tuple[str, str]]) -> list[str]
         passing |= passed
         carried |= seen
     problems = [
-        f"{CASES_FILE}: {identifier} has no passing test" for identifier in sorted(listed - passing)
+        f"{CASES_FILE}: {identifier} has no passing test"
+        for identifier in sorted(listed - passing - declared_cases)
     ]
     problems += [
         f"a test carries {identifier}, which {CASES_FILE} does not list"
@@ -145,29 +153,50 @@ def check(root: Path) -> list[str]:
     return problems_in_list(path.read_text(encoding="utf-8"))
 
 
-def check_coverage(root: Path, report_paths: list[Path]) -> list[str]:
+def check_coverage(
+    root: Path, report_paths: list[Path], declared_cases: frozenset[str] = frozenset()
+) -> list[str]:
     """The faults of the list, and of its coverage by the reports at `report_paths`."""
     problems = check(root)
     if problems:
         return problems
     reports = [(str(path), path.read_text(encoding="utf-8")) for path in report_paths]
-    return problems_in_coverage((root / CASES_FILE).read_text(encoding="utf-8"), reports)
+    text = (root / CASES_FILE).read_text(encoding="utf-8")
+    return problems_in_coverage(text, reports, declared_cases)
 
 
-def main(arguments: list[str]) -> int:
-    if arguments == ["check"]:
-        problems = check(Path.cwd())
-    elif len(arguments) >= 2 and arguments[0] == "coverage":  # noqa: PLR2004
-        problems = check_coverage(Path.cwd(), [Path(argument) for argument in arguments[1:]])
-    else:
-        sys.stderr.write(
-            "usage: python -m repo_checks.behavior_cases check | coverage <junit.xml>...\n"
-        )
-        return 2
+def check_coverage_of_backend(
+    root: Path, backend: str, report_paths: list[Path], today: date
+) -> list[str]:
+    """The faults of the list and of its coverage, less the cases this backend declares as gaps."""
+    try:
+        gaps = declared_gaps(root, backend, today)
+    except RefusedGapsError as refusal:
+        return list(refusal.problems)
+    return check_coverage(root, report_paths, gaps.cases)
+
+
+def main(arguments: list[str], today: date) -> int:
+    root = Path.cwd()
+    match arguments:
+        case ["check"]:
+            problems = check(root)
+        case ["coverage", "--backend", backend, report, *others]:
+            reports = [Path(report), *map(Path, others)]
+            problems = check_coverage_of_backend(root, backend, reports, today)
+        case ["coverage", report, *others] if report != "--backend":
+            problems = check_coverage(root, [Path(report), *map(Path, others)])
+        case _:
+            sys.stderr.write(
+                "usage: python -m repo_checks.behavior_cases check"
+                " | coverage [--backend <name>] <junit.xml>...\n"
+            )
+            return 2
     for problem in problems:
         sys.stderr.write(f"{problem}\n")
     return 1 if problems else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # The one read of the clock: a gap holds until its end date.
+    sys.exit(main(sys.argv[1:], datetime.now(UTC).date()))  # noqa: TID251

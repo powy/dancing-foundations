@@ -1,5 +1,6 @@
 """The list of behavior cases and the check that each `CASE-` has a passing test (CTR-R11, CTR-R13)."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -151,6 +152,41 @@ def test_the_command_reads_the_report_files(tmp_path: Path) -> None:
 
     assert check_coverage(tmp_path, [missing]) != []
     assert check_coverage(tmp_path, [proven]) == []
+
+
+@pytest.mark.req("CTR-R36")
+def test_a_case_a_backend_declares_as_a_gap_needs_no_passing_test() -> None:
+    planted = report(("test_other", "CTR-R1", ""))
+    longer_list = GOOD_LIST + GOOD_LIST.replace("001", "002")
+
+    problems = problems_in_coverage(
+        longer_list, [("report.xml", planted)], frozenset({"CASE-JOBS-001"})
+    )
+
+    assert problems == ["contract/behavior-cases.md: CASE-JOBS-002 has no passing test"]
+
+
+@pytest.mark.req("CTR-R36")
+def test_the_coverage_of_a_backend_reads_its_gap_file_until_the_end_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for folder in ("contract", "backend-nest"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "contract/behavior-cases.md").write_text(GOOD_LIST, encoding="utf-8")
+    (tmp_path / "report.xml").write_text(report(("t", "CTR-R1", "")), encoding="utf-8")
+    (tmp_path / "backend-nest/conformance-gaps.toml").write_text(
+        '[[gaps]]\ncase = "CASE-JOBS-001"\nreason = "Not built yet."\nexpires = 2027-03-02\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    of_nest = ["coverage", "--backend", "nest", "report.xml"]
+
+    assert behavior_cases.main(of_nest, date(2027, 3, 1)) == 0
+    assert behavior_cases.main(["coverage", "report.xml"], date(2027, 3, 1)) == 1
+    capsys.readouterr()
+    assert behavior_cases.main(of_nest, date(2027, 3, 2)) == 1
+    assert "expired on 2027-03-02" in capsys.readouterr().err
+    assert behavior_cases.main(["coverage", "--backend", "nest"], date(2027, 3, 1)) == 2
 
 
 def test_the_areas_are_the_list_of_the_record() -> None:

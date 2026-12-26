@@ -6,6 +6,7 @@ One line per document. How to work in the repository (commands, structure, rules
 | --- | --- |
 | [adr/](adr/README.md) | Architecture Decision Records: every technology and architecture choice, one file per decision, with an index by topic |
 | [architecture.md](architecture.md) | The levels of the code, who may use what, and the tools that check it |
+| [backends.md](backends.md) | What each backend does not do yet compared with the reference, how to declare it, and what may differ for good; its table is generated |
 | [connection-budget.md](connection-budget.md) | How many database connections each process holds, the formula for the whole deployment, and the separate migration step |
 | [conventions.md](conventions.md) | Coding conventions; read before writing code |
 | [default-content.md](default-content.md) | What the project ships by default: pages, flows, example code, legal pages |
