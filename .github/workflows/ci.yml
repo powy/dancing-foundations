@@ -8,7 +8,8 @@ name: CI
 # To add a job: add it to `ALL_JOBS` and to a path rule (or to `EVERY_CHANGE_JOBS`, when
 # every change needs it) in `scripts/src/repo_checks/ci_plan.py`, give it the same `needs` and `if` as the jobs
 # below, and add it to the `needs` of `checks`. Forgetting `ALL_JOBS`, the `needs` or the
-# `if` fails the tests of `scripts/`.
+# `if` fails the tests of `scripts/`. A job that runs only one backend's code also goes in
+# `JOBS_OF_ONE_BACKEND` there, so a project that deletes that backend no longer plans it.
 # A new folder with its own checks gets a path rule naming its jobs; until then, a change
 # to it starts every job.
 

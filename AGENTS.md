@@ -18,6 +18,8 @@ Instructions for coding agents and humans working in this repository. This file 
 
 All commands go through `mise` (ADR-0035). Never call tools with versions other than the pinned ones. The git hooks are the one exception: they call the pinned tools directly on the staged files (`uv run`, `pnpm`, `mise exec` for Betterleaks), since a hook must stay within seconds (ADR-0036).
 
+**One backend at a time** (ADR-0123). `BACKEND` in `.env` (`fastapi` by default, the only one built) names the backend that `setup`, `migrate`, `seed`, `dev:api`, `dev:worker` and `build:image` act on, and with them the tasks that call them (`dev`, `e2e`, `conformance`, `fuzz:api`). Each runs the task with the backend's suffix, such as `migrate:fastapi`; another backend adds its own, such as `migrate:nest`. `lint`, `typecheck` and `test:unit` check the whole repository, and leave FastAPI's part, their `:fastapi` task, out when that backend is deleted. Any other task without a suffix that runs backend code (`test`, `db:revision`, `generate:contract`…) is FastAPI's.
+
 **Windows: WSL 2 only.** The project does not run on native Windows: psycopg's async mode fails there at the first query, the containers run in WSL 2 anyway, and CI tests Linux only. On Windows, work in a clone inside a WSL 2 distribution (not under `C:\`) and run every command there; `mise run setup` refuses to start otherwise (ADR-0088).
 
 | Command | Does |
