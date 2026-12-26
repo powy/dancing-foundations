@@ -1,5 +1,12 @@
 """What the rest of the application uses of the operators (ADR-0003, ADR-0116)."""
 
+from app.platform.operators.access_reset import (
+    OperatorAccessReset,
+    OperatorIsSuspended,
+    OperatorNotFound,
+    find_operator_id,
+    reset_operator_access,
+)
 from app.platform.operators.auth_routes import router as auth_router
 from app.platform.operators.cookies import (
     enrollment_cookie,
@@ -16,6 +23,7 @@ from app.platform.operators.invitations import (
     NewOperator,
     OperatorAlreadyExists,
     OperatorInvited,
+    StartedInvitation,
     invite_operator,
     new_operator,
     operator_address,
@@ -28,13 +36,18 @@ __all__ = [
     "InvalidAddress",
     "InvalidDisplayName",
     "NewOperator",
+    "OperatorAccessReset",
     "OperatorAlreadyExists",
     "OperatorInvitationEmailContext",
     "OperatorInvited",
+    "OperatorIsSuspended",
+    "OperatorNotFound",
     "OperatorRole",
+    "StartedInvitation",
     "auth_router",
     "enrollment_cookie",
     "factor_router",
+    "find_operator_id",
     "fresh_proof_router",
     "invite_operator",
     "new_operator",
@@ -43,5 +56,6 @@ __all__ = [
     "own_access_router",
     "pending_sign_in_cookie",
     "require_fresh_proof",
+    "reset_operator_access",
     "sign_in_router",
 ]

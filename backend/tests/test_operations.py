@@ -96,6 +96,7 @@ def test_every_operations_action_is_hidden_from_customers_and_takes_the_operatio
         "ops.job_retry_requested",
         "ops.job_cancel_requested",
         "ops.operator_invited",
+        "ops.operator_access_reset",
     }
     assert all(not action.customer_visible for action in operations.values())
     assert all(issubclass(action.details, OperationDetails) for action in operations.values())
@@ -218,6 +219,32 @@ def test_a_new_operator_needs_an_address_a_name_a_known_role_an_operator_and_a_r
 ) -> None:
     with pytest.raises(SystemExit) as stopped:
         parse("operators", "create", *arguments)
+
+    assert stopped.value.code == 2
+
+
+def test_the_plan_of_a_reset_shows_a_masked_address() -> None:
+    plan = plan_text(
+        parse("operators", "reset", "--email", "lea@example.org", *OPERATOR_ARGUMENTS),
+        Settings(environment=Environment.PRODUCTION),
+    )
+
+    assert plan.splitlines() == [
+        "environment: production",
+        "action: operators reset",
+        "target: l***@example.org",
+        "reason: a user asked",
+    ]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [OPERATOR_ARGUMENTS, ["--email", "lea@example.org"]],
+    ids=["no address", "no operator or reason"],
+)
+def test_a_reset_needs_an_address_an_operator_and_a_reason(arguments: list[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        parse("operators", "reset", *arguments)
 
     assert stopped.value.code == 2
 
