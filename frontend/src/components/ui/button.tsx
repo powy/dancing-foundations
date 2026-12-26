@@ -9,8 +9,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-neutral-900 text-white hover:bg-neutral-800",
-        outline: "border border-neutral-300 bg-white hover:bg-neutral-100",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        outline: "border border-input bg-background hover:bg-accent",
       },
       size: {
         default: "h-9 px-4 py-2",

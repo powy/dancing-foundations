@@ -334,6 +334,7 @@ def test_the_application_role_writes_only_the_columns_of_a_move(
                     "size_bytes",
                     "content_hash",
                     "upload_policy",
+                    "announced_size_bytes",
                     "upload_started_at",
                     "state",
                     "created_at",

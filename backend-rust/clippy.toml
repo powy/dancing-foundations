@@ -1,0 +1,27 @@
+# One way to do each common thing (ADR-0178): what the lints of `Cargo.toml` refuse by name.
+# `crates/core` has its own file in place of this one: it holds the helpers these reasons name.
+# `allow-invalid`: most crates do not depend on that library; the ban applies to those that do.
+# Clippy takes for a test what is under `#[cfg(test)]`, helpers included: the files of `tests/` say it.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+  { path = "std::env::var", reason = "configuration comes from the typed settings object" },
+  { path = "std::env::var_os", reason = "configuration comes from the typed settings object" },
+  { path = "std::env::vars", reason = "configuration comes from the typed settings object" },
+  { path = "std::env::vars_os", reason = "configuration comes from the typed settings object" },
+  { path = "std::time::SystemTime::now", reason = "read the clock once, at the edge, with the helper of the core crate" },
+  { path = "std::time::Instant::now", reason = "read the clock once, at the edge, with the helper of the core crate" },
+  { path = "chrono::Utc::now", reason = "read the clock once, at the edge, with the helper of the core crate", allow-invalid = true },
+  { path = "chrono::Local::now", reason = "read the clock once, at the edge, with the helper of the core crate", allow-invalid = true },
+  { path = "uuid::Uuid::new_v4", reason = "identifiers come from the helpers of the core crate", allow-invalid = true },
+  { path = "uuid::Uuid::now_v7", reason = "identifiers come from the helpers of the core crate", allow-invalid = true },
+  { path = "std::thread::sleep", reason = "it blocks a thread of the async runtime: use tokio::time::sleep or spawn_blocking" },
+]
+
+# The extractors of a route are those of `app_core::extract` (ADR-0179). Axum's for JSON, a query or
+# a form are not compiled at all: `Cargo.toml` leaves their features out.
+disallowed-types = [
+  { path = "axum::extract::Path", reason = "its refusals are not problems: use ApiPath", allow-invalid = true },
+]
