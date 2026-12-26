@@ -45,6 +45,9 @@ from app.platform.accounts.operations import (
 )
 from app.platform.accounts.profile_routes import router as profile_router
 from app.platform.accounts.profiles import create_profile
+from app.platform.accounts.reauthentication_code_routes import (
+    router as reauthentication_code_router,
+)
 from app.platform.accounts.reauthentication_routes import router as reauthentication_router
 from app.platform.accounts.recent_authentication import (
     require_recent_authentication,
@@ -95,6 +98,7 @@ __all__ = [
     "export_router",
     "oidc_router",
     "oidc_sign_up_router",
+    "reauthentication_code_router",
     "reauthentication_router",
     "require_recent_authentication",
     "require_session",

@@ -173,6 +173,8 @@ def test_the_frontend_is_not_in_the_api_schema(served: TestClient) -> None:
         "/api/auth/password-reset",
         "/api/auth/password-reset/complete",
         "/api/auth/reauthenticate",
+        "/api/auth/reauthenticate/code",
+        "/api/auth/reauthenticate/code/complete",
         "/api/auth/email-change",
         "/api/auth/email-change/complete",
         "/api/auth/sign-out-everywhere",

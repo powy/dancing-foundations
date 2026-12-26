@@ -5,7 +5,8 @@ of the account: ADR-0070) declares `dependencies=[Depends(require_recent_authent
 takes its result as an argument when it needs the account. It answers `401` with the code
 `unauthenticated` when the request has no usable session and `403` with the code
 `reauthentication_required` when the session's last proof of identity is older than
-`APP_REAUTHENTICATION_MAX_AGE_SECONDS`. The page then asks for the password and retries.
+`APP_REAUTHENTICATION_MAX_AGE_SECONDS`. The page then asks for the password (or
+the account's other proof) and retries.
 
 The dependency lives in `core/current_session.py`, so the organizations' sensitive routes use it
 without importing the accounts (ADR-0003); this module exports it for the accounts' routes.

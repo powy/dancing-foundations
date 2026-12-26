@@ -39,6 +39,7 @@ CSRF_FAILED = ProblemCode("csrf_failed", 403, "Request refused")
 FORBIDDEN = ProblemCode("forbidden", 403, "Forbidden")
 IDEMPOTENCY_KEY_IN_PROGRESS = ProblemCode("idempotency_key_in_progress", 409, "Request in progress")
 IDEMPOTENCY_KEY_REUSED = ProblemCode("idempotency_key_reused", 422, "Idempotency key reused")
+INCORRECT_CODE = ProblemCode("incorrect_code", 403, "Incorrect code")
 INCORRECT_PASSWORD = ProblemCode("incorrect_password", 403, "Incorrect password")
 INTERNAL_ERROR = ProblemCode("internal_error", 500, "Internal error")
 INVALID_LINK = ProblemCode("invalid_link", 400, "Invalid link")
@@ -50,6 +51,7 @@ ORGANIZATION_LIMIT_REACHED = ProblemCode(
     409,
     "Organization limit reached",
 )
+PASSWORD_REQUIRED = ProblemCode("password_required", 403, "Password required")
 PAYLOAD_TOO_LARGE = ProblemCode("payload_too_large", 413, "Payload too large")
 PRECONDITION_FAILED = ProblemCode("precondition_failed", 412, "Precondition failed")
 PRECONDITION_REQUIRED = ProblemCode("precondition_required", 428, "Precondition required")
@@ -69,6 +71,7 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     FORBIDDEN,
     IDEMPOTENCY_KEY_IN_PROGRESS,
     IDEMPOTENCY_KEY_REUSED,
+    INCORRECT_CODE,
     INCORRECT_PASSWORD,
     INTERNAL_ERROR,
     INVALID_LINK,
@@ -76,6 +79,7 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     METHOD_NOT_ALLOWED,
     NOT_FOUND,
     ORGANIZATION_LIMIT_REACHED,
+    PASSWORD_REQUIRED,
     PAYLOAD_TOO_LARGE,
     PRECONDITION_FAILED,
     PRECONDITION_REQUIRED,
