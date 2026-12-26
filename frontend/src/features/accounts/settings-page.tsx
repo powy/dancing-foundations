@@ -104,7 +104,7 @@ function SelectField({
       </label>
       <select
         id={id}
-        className="h-9 rounded-md border border-neutral-300 px-3"
+        className="h-9 rounded-md border border-input px-3"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
