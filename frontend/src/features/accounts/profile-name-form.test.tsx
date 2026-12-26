@@ -26,7 +26,6 @@ beforeEach(() => {
             id: "0190d3a0-0000-7000-8000-000000000012",
             kind: "password",
             issuer: null,
-            linked_at: "2026-12-01T08:00:00Z",
           },
         ],
       }),
