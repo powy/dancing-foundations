@@ -41,6 +41,7 @@ pub struct Settings {
     /// None: no sign-in through a provider.
     pub oidc: Option<OidcSettings>,
     pub file_storage: FileStorageSettings,
+    pub operators: OperatorSettings,
     pub max_organizations_per_account: u32,
     pub item_attachments_max: u32,
     pub export_max_size_bytes: u64,
@@ -77,6 +78,24 @@ pub struct EmailSettings {
     pub smtp_port: u16,
     pub smtp_timeout: Duration,
     pub from_address: String,
+    pub provider: EmailProvider,
+    /// Each `whsec_` and base64, any of them accepted; none: no delivery event is received.
+    pub resend_webhook_secrets: Vec<SecretString>,
+}
+
+/// What sends the emails.
+#[derive(Clone, Debug)]
+pub enum EmailProvider {
+    /// The mail server of the settings above.
+    Smtp,
+    Resend(ResendSettings),
+}
+
+#[derive(Clone, Debug)]
+pub struct ResendSettings {
+    pub api_key: SecretString,
+    pub base_url: String,
+    pub timeout: Duration,
 }
 
 /// The cost of one Argon2id hash, and the memory that hashes made at once share.
@@ -96,6 +115,8 @@ pub struct SessionSettings {
     pub absolute_lifetime: Duration,
     pub idle_lifetime: Duration,
     pub reauthentication_max_age: Duration,
+    /// How long the code emailed to an account with no password can be used.
+    pub reauthentication_code_lifetime: Duration,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -115,6 +136,9 @@ pub struct RateLimitSettings {
     pub password_reset: EmailRequestLimits,
     pub invitation: InvitationLimits,
     pub organization_refusal: OrganizationRefusalLimits,
+    pub reauthentication: ReauthenticationLimits,
+    pub reauthentication_code: ReauthenticationLimits,
+    pub email_change: EmailChangeLimits,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -146,6 +170,22 @@ pub struct OrganizationRefusalLimits {
     pub max: u32,
 }
 
+/// The limits of a re-authentication, and those of asking for its code.
+#[derive(Clone, Copy, Debug)]
+pub struct ReauthenticationLimits {
+    pub window: Duration,
+    pub address_max: u32,
+    pub account_max: u32,
+}
+
+/// The new address is the strict limit: above the account's, one account could never reach it.
+#[derive(Clone, Copy, Debug)]
+pub struct EmailChangeLimits {
+    pub window: Duration,
+    pub account_max: u32,
+    pub email_max: u32,
+}
+
 #[derive(Clone, Debug)]
 pub struct OidcSettings {
     /// As written: a provider's tokens repeat it to the character.
@@ -160,6 +200,8 @@ pub struct FileStorageSettings {
     /// None: the file routes are unavailable.
     pub location: Option<FileStorageLocation>,
     pub signing_secret: Option<SecretString>,
+    pub max_bytes_per_organization: u64,
+    pub max_pending_uploads_per_organization: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -176,6 +218,15 @@ pub struct S3BucketSettings {
     pub region: String,
     pub access_key_id: String,
     pub secret_access_key: SecretString,
+}
+
+/// The people who run the application from the backoffice.
+#[derive(Clone, Debug)]
+pub struct OperatorSettings {
+    /// The origin of the backoffice, never the public one. None: no operator can be invited.
+    pub backoffice_url: Option<String>,
+    /// The authenticator secret everyone knows, in base32: for development and tests only.
+    pub fixed_totp_secret: Option<SecretString>,
 }
 
 #[derive(Clone, Debug)]
