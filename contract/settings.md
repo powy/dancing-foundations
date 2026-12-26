@@ -31,6 +31,10 @@ Types: `text`; `integer` (a whole number, bounds in the meaning); `number` (a de
 | `APP_EMAIL_SMTP_PORT` | integer | `1025` | The mail server's port; at least 1. |
 | `APP_EMAIL_SMTP_TIMEOUT_SECONDS` | number | `10.0` | The timeout of a call to the mail server; above 0. |
 | `APP_EMAIL_FROM_ADDRESS` | text | `noreply@localhost` | The sender address of every email. |
+| `APP_EMAIL_PROVIDER` | enum | `smtp` | The adapter that sends the emails: `smtp` (the mail server above, a capture server for development and CI, refused in production) or `resend` (the production provider's HTTP API). `resend` without `APP_EMAIL_RESEND_API_KEY` stops the process at start. |
+| `APP_EMAIL_RESEND_API_KEY` | text | `none` | The provider's API key; needed when `APP_EMAIL_PROVIDER` is `resend`, ignored otherwise. Never logged or copied to an error. |
+| `APP_EMAIL_RESEND_BASE_URL` | text | `https://api.resend.com` | The address of the provider's API, `http` or `https`; in production `https`. A test points it at a local fake. |
+| `APP_EMAIL_RESEND_TIMEOUT_SECONDS` | number | `10.0` | The timeout of one call to the provider; above 0, at most 60. One send, with its retries, is abandoned after three times this. |
 | `APP_ARGON2_MEMORY_KIB` | integer | `19456` | The memory of one Argon2id password hash, in KiB; at least 8 times `APP_ARGON2_PARALLELISM`. A hash already stored keeps the parameters it was made with and is replaced at the next sign-in. |
 | `APP_ARGON2_TIME_COST` | integer | `2` | The iterations of one Argon2id password hash; at least 1. |
 | `APP_ARGON2_PARALLELISM` | integer | `1` | The lanes of one Argon2id password hash; at least 1. |
