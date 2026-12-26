@@ -34,6 +34,10 @@ Every schema in `components` has an explicit contract name (`ItemResponse`). A n
 
 Change the FastAPI code, then run `mise run generate:contract` and `mise run generate:client`, and commit both results with the change.
 
+## Comparing another backend's document
+
+Another backend generates its own document, `backend-<name>/openapi.generated.json`, never committed. `mise run contract-compare -- <name>` brings it and `openapi.json` to one form, then requires an identical generated client and no `oasdiff` difference. The accepted differences are what `scripts/src/repo_checks/openapi_normalization.py` removes or rewrites: the spelling of a nullable field, the order of keys, of `required` fields and of `parameters`, free text (`title`, `summary`, `description`, examples) and extensions other than `x-operator-*`. Anything else fails, the order of an enumeration and the names of the components included.
+
 ## Problem codes
 
 `problem-codes.json` is the closed list of the codes an API answer can carry. `codes` holds the codes of a problem: for each, its `status`, its problem `type` (`/problems/` and the code with dashes), its English `title` and the JSON Schema of its `params`. `field_codes` holds the codes of one field in error (`errors[].code`), each with the schema of its `params`; they are defined by the constraint (`string_too_long`), never by a validation library's error type. A `params` schema is an object that allows no other property, whose properties are all required integers or numbers (no submitted value can travel in a parameter), with a `title` that names its model when it has any. The FastAPI backend's constants are generated from the file: change it, then run `mise run generate:problem-codes`; `mise run lint` fails when the two differ. Adding a code to the file is a change of the public API.

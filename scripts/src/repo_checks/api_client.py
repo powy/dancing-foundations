@@ -55,8 +55,9 @@ def differences(committed: Path, fresh: Path) -> list[str]:
 
 
 def generate(root: Path, document: Path, output: Path) -> None:
-    """Write the client for the committed document `document` into the folder `output`.
+    """Write the client for an API document into the folder `output`.
 
+    `document` is relative to `root`, or absolute.
     The input is the file: no backend is imported or started (ADR-0120, rule 2).
     """
     subprocess.run(  # noqa: S603
