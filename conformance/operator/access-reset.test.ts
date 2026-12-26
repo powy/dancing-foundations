@@ -16,6 +16,12 @@ import {
 import { startInFreshWindow } from "../src/windows.js";
 
 const WINDOW_SECONDS = 900;
+const NEW_PHRASE = "another-long-passphrase-9";
+
+const expectSessionEnded = (refusal: unknown): void =>
+  expect(refusal).toMatchObject({ status: 401, body: { code: "operator_session_required" } });
+const expectWrongPassword = (refusal: unknown): void =>
+  expect(refusal).toMatchObject({ status: 401, cookies: [], body: { code: "unauthenticated" } });
 
 describe("the reset of an operator's access", () => {
   it(
@@ -28,20 +34,15 @@ describe("the reset of an operator's access", () => {
 
       const invitation = await resetAccess(before.email);
 
-      expect(await refusalOf(await readSession({ Cookie: session }))).toMatchObject({
-        status: 401,
-        body: { code: "operator_session_required" },
-      });
-      expect(await refusalOf(await givePassword(before.email))).toMatchObject({
-        status: 401,
-        cookies: [],
-        body: { code: "unauthenticated" },
-      });
+      expectSessionEnded(await refusalOf(await readSession({ Cookie: session })));
+      expectWrongPassword(await refusalOf(await givePassword(before.email)));
 
-      const after = await acceptAndEnroll(invitation);
+      const after = await acceptAndEnroll(invitation, NEW_PHRASE);
 
-      // The same password again: what is refused now is the factors from before.
-      const pending = cookieSetBy(await givePassword(after.email), PENDING);
+      // Active again: what is refused now is refused for itself, not for the operator's status.
+      expectSessionEnded(await refusalOf(await readSession({ Cookie: session })));
+      expectWrongPassword(await refusalOf(await givePassword(before.email)));
+      const pending = cookieSetBy(await givePassword(after.email, NEW_PHRASE), PENDING);
       for (const [kind, code] of [
         ["totp", authenticatorCode(before.secret, 1)],
         ["recovery_code", unused],

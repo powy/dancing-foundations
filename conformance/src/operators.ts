@@ -118,13 +118,12 @@ export async function enrollOperator(): Promise<EnrolledOperator> {
   return acceptAndEnroll(await inviteOperator());
 }
 
-/** Accept an invitation with the password `PHRASE`, and enroll an authenticator. */
-export async function acceptAndEnroll({
-  email,
-  token,
-  enrollmentCode,
-}: OperatorInvitation): Promise<EnrolledOperator> {
-  const invitation = { token, enrollment_code: enrollmentCode, password: PHRASE };
+/** Accept an invitation with a password, and enroll an authenticator. */
+export async function acceptAndEnroll(
+  { email, token, enrollmentCode }: OperatorInvitation,
+  password = PHRASE,
+): Promise<EnrolledOperator> {
+  const invitation = { token, enrollment_code: enrollmentCode, password };
   const accepted = await post("invitations/accept", invitation);
   const cookie = cookieSetBy(accepted, "__Host-operator-enrollment");
   const shown = await post("factors/totp", undefined, cookie);
