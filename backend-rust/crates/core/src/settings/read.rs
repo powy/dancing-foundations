@@ -11,9 +11,9 @@ use url::Url;
 use super::{
     DatabaseSettings, EmailChangeLimits, EmailProvider, EmailRequestLimits, EmailSettings,
     Environment, FileStorageLocation, FileStorageSettings, InvitationLimits, LinkLifetimes,
-    LogLevel, OidcSettings, OrganizationRefusalLimits, PasswordHashSettings, RateLimitSettings,
-    ReauthenticationLimits, ResendSettings, S3BucketSettings, ServerSettings, SessionSettings,
-    Settings, SignInLimits, TelemetrySettings, TracesSampler,
+    LogLevel, OidcSettings, OperatorSettings, OrganizationRefusalLimits, PasswordHashSettings,
+    RateLimitSettings, ReauthenticationLimits, ResendSettings, S3BucketSettings, ServerSettings,
+    SessionSettings, Settings, SignInLimits, TelemetrySettings, TracesSampler,
 };
 use crate::flags::{FlagDefinition, UnsetFlags, enabled_flags};
 use crate::variables::{InvalidVariable, Reader};
@@ -85,6 +85,7 @@ pub(super) fn read_settings(
         rate_limits: read_rate_limits(reader)?,
         oidc,
         file_storage: read_file_storage(reader)?,
+        operators: read_operators(reader)?,
         max_organizations_per_account: reader.integer(
             "APP_MAX_ORGANIZATIONS_PER_ACCOUNT",
             "20",
@@ -571,6 +572,17 @@ fn read_s3_bucket(reader: &mut Reader) -> Result<Option<S3BucketSettings>, Inval
         secret_access_key: secret_access_key
             .ok_or_else(|| missing("APP_STORAGE_S3_SECRET_ACCESS_KEY"))?,
     }))
+}
+
+fn read_operators(reader: &mut Reader) -> Result<OperatorSettings, InvalidVariable> {
+    Ok(OperatorSettings {
+        backoffice_url: reader.optional(
+            "text",
+            "APP_BACKOFFICE_URL",
+            ORIGIN_REQUIREMENT,
+            parse_origin,
+        )?,
+    })
 }
 
 fn read_telemetry(reader: &mut Reader) -> Result<TelemetrySettings, InvalidVariable> {

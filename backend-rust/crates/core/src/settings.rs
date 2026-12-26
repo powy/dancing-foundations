@@ -41,6 +41,7 @@ pub struct Settings {
     /// None: no sign-in through a provider.
     pub oidc: Option<OidcSettings>,
     pub file_storage: FileStorageSettings,
+    pub operators: OperatorSettings,
     pub max_organizations_per_account: u32,
     pub item_attachments_max: u32,
     pub export_max_size_bytes: u64,
@@ -217,6 +218,13 @@ pub struct S3BucketSettings {
     pub region: String,
     pub access_key_id: String,
     pub secret_access_key: SecretString,
+}
+
+/// The people who run the application from the backoffice.
+#[derive(Clone, Debug)]
+pub struct OperatorSettings {
+    /// The origin of the backoffice, never the public one. None: no operator can be invited.
+    pub backoffice_url: Option<String>,
 }
 
 #[derive(Clone, Debug)]
