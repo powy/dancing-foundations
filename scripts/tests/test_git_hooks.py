@@ -29,6 +29,7 @@ CONFIGURATION_FILES = [
     "frontend/package.json",
     "packages/api-client/package.json",
     "packages/api-client/tsconfig.json",
+    "packages/theme/package.json",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",

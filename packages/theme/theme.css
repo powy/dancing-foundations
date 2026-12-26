@@ -1,0 +1,18 @@
+/*
+ * The theme every application shares: each token is declared here, once, and a component names the
+ * token, never a color of the palette (ADR-0104, ADR-0106). An application imports this file after
+ * `tailwindcss`, whose palette the values come from. Spacing, radius and fonts are Tailwind's own
+ * scales until one of them needs another value. Only the light colors exist.
+ */
+@theme {
+  /* What a page, and what sits on it, is painted with. */
+  --color-background: var(--color-white);
+  /* The main action: its surface, the same under the pointer, and the text on it. */
+  --color-primary: var(--color-neutral-900);
+  --color-primary-hover: var(--color-neutral-800);
+  --color-primary-foreground: var(--color-white);
+  /* The surface of a secondary action under the pointer. */
+  --color-accent: var(--color-neutral-100);
+  /* The border of a form field and of an outlined button. */
+  --color-input: var(--color-neutral-300);
+}
