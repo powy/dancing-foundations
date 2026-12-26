@@ -69,7 +69,7 @@ def test_a_session_keeps_its_objects_loaded_after_a_commit() -> None:
 def test_the_migration_task_applies_every_series(repository_root: Path) -> None:
     tasks = tomllib.loads((repository_root / "mise.toml").read_text(encoding="utf-8"))["tasks"]
 
-    assert tasks["migrate"]["run"].endswith("alembic upgrade heads")
+    assert tasks["migrate:fastapi"]["run"].endswith("alembic upgrade heads")
 
 
 @pytest.mark.parametrize(

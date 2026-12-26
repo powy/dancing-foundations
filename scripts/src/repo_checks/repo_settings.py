@@ -7,7 +7,8 @@ them from their machine with the `gh` command, never in CI.
 
 The decisions are pure functions: the settings found on GitHub (`RepositoryState`) and the
 files (`Ruleset`) give the calls to make (`plan`) or the differences (`differences`). Reading
-GitHub and sending the calls are the edge, at the end of the module.
+GitHub and sending the calls are the edge, at the end of the module; `nightly_scan` uses the same
+`pages` and `send` in CI, with its job's own token, and never `configure` or `check`.
 """
 
 import json
@@ -288,7 +289,8 @@ def load_rulesets(root: Path) -> list[Ruleset]:
     ]
 
 
-# Edge: `gh`, GitHub's command line client, signed in by an administrator. Reading never
+# Edge: `gh`, GitHub's command line client, signed in by an administrator (by the job's
+# token for `nightly_scan`). Reading never
 # changes anything; the calls of a plan are the only writes.
 
 Gh = Callable[[Sequence[str], JsonObject | None], Any]

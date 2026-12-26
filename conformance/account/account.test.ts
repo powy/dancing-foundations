@@ -34,7 +34,7 @@ describe("GET /api/account and /api/account/sign-in-methods", () => {
     expect(answers).toEqual(Array(4).fill([401, "unauthenticated"]));
   });
 
-  it("CONF-AUTH-050: a new account's default organization is its personal one, which it owns", async () => {
+  it("CONF-AUTH-059: a new account's default organization is its personal one, which it owns", async () => {
     const account = await signUpAccount();
     const headers = withSession(account.cookie);
 

@@ -1,0 +1,16 @@
+# Clippy reads this file in place of the workspace's `clippy.toml`, for this crate only (ADR-0178):
+# `core` holds the helpers that read the environment and the clock and that make identifiers, so it
+# may call what no other crate may. `tests/lint_rules.rs` keeps the rest equal to the workspace's.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+  { path = "std::thread::sleep", reason = "it blocks a thread of the async runtime: use tokio::time::sleep or spawn_blocking" },
+]
+
+# The extractors of a route are those of `app_core::extract` (ADR-0179). Axum's for JSON, a query or
+# a form are not compiled at all: `Cargo.toml` leaves their features out.
+disallowed-types = [
+  { path = "axum::extract::Path", reason = "its refusals are not problems: use ApiPath", allow-invalid = true },
+]

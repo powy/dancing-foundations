@@ -16,6 +16,7 @@ import pytest
 from csrf_proof import CSRF_PROOF
 from database_access import business_session, owner_query
 from database_server import ClonedDatabase
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
 from pydantic import SecretStr
@@ -42,9 +43,8 @@ def storage_folder(tmp_path: Path) -> Path:
     return tmp_path / "storage"
 
 
-@pytest.fixture
-def api(cloned_database: ClonedDatabase, storage_folder: Path) -> Iterator[TestClient]:
-    settings = Settings(
+def settings_for(cloned_database: ClonedDatabase, storage_folder: Path) -> Settings:
+    return Settings(
         environment=Environment.TEST,
         database_url=SecretStr(cloned_database.application_url),
         argon2_memory_kib=64,
@@ -54,6 +54,9 @@ def api(cloned_database: ClonedDatabase, storage_folder: Path) -> Iterator[TestC
         public_url="https://app.example.org",
         storage_directory=storage_folder,
     )
+
+
+def application_with(settings: Settings) -> FastAPI:
     application = create_app(settings)
     application.state.upload_policies = {
         **UPLOAD_POLICIES,
@@ -61,6 +64,12 @@ def api(cloned_database: ClonedDatabase, storage_folder: Path) -> Iterator[TestC
         "direct": DIRECT,
         "small_direct": SMALL_DIRECT,
     }
+    return application
+
+
+@pytest.fixture
+def api(cloned_database: ClonedDatabase, storage_folder: Path) -> Iterator[TestClient]:
+    application = application_with(settings_for(cloned_database, storage_folder))
     with TestClient(application, headers=CSRF_PROOF) as client:
         yield client
 

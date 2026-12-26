@@ -1,4 +1,11 @@
-import { filesCompleteUpload, filesGet, filesStartUpload } from "@app/api-client";
+import {
+  filesCompleteUpload,
+  filesGet,
+  filesStartUpload,
+  itemsAttachFile,
+  itemsCreate,
+  itemsDeleteAttachment,
+} from "@app/api-client";
 import { describe, expect, it } from "vitest";
 import { createdBy } from "../organizations/support.js";
 import { proofHeaders, signUpAccount, withSession } from "../src/account.js";
@@ -8,6 +15,9 @@ import { plainFetch } from "../src/http.js";
 // requests and the cases that need the storage itself are `CASE-FILES-001` to `CASE-FILES-007`.
 const nobody = "00000000-0000-4000-8000-000000000000";
 const MEBIBYTE = 1024 * 1024;
+// The limits of `contract/conformance.env`.
+const QUOTA = MEBIBYTE;
+const PENDING_UPLOADS_MAX = 3;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 function png(size: number): Uint8Array<ArrayBuffer> {
@@ -50,6 +60,23 @@ function download(cookie: string, organizationId: string, fileId: string) {
   return plainFetch(`/api/orgs/${organizationId}/files/${fileId}/content`, {
     headers: withSession(cookie),
   });
+}
+
+/** Deletes a ready file the one way a client can: attached to an item, then detached from it. */
+async function attachAndDetach(cookie: string, organizationId: string, fileId: string) {
+  const headers = withSession(cookie);
+  const item = await itemsCreate({
+    path: { organization_id: organizationId },
+    body: { title: "Chair" },
+    headers,
+  });
+  const path = { organization_id: organizationId, item_id: item.data?.id ?? "" };
+  const attached = await itemsAttachFile({ path, body: { file_id: fileId }, headers });
+  const detached = await itemsDeleteAttachment({
+    path: { ...path, attachment_id: attached.data?.id ?? "" },
+    headers,
+  });
+  expect(detached.response?.status).toBe(204);
 }
 
 describe("the upload of a file", () => {
@@ -195,5 +222,59 @@ describe("the upload of a file", () => {
       expect(response.status).toBe(404);
       expect((await response.json()).code).toBe("not_found");
     }
+  });
+
+  it("CONF-FILES-014: refuses a file over the organization's quota, when announced and when its bytes are in, and gives room back", async () => {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const { started: kept } = await uploaded(owner.cookie, organization.id, png(QUOTA - 1000));
+    const open = await announce(owner.cookie, organization.id, 400);
+
+    // The open upload counts for the 400 bytes it announced: 600 are left.
+    const refused = await announce(owner.cookie, organization.id, 601);
+    const small = await announce(owner.cookie, organization.id, 10);
+    const sent = await send(owner.cookie, small.data?.upload_url ?? "", png(601));
+
+    expect(open.response?.status).toBe(201);
+    expect(refused.response?.status).toBe(409);
+    expect(refused.error).toMatchObject({ code: "storage_quota_reached" });
+    expect(sent.status).toBe(409);
+    expect((await sent.json()).code).toBe("storage_quota_reached");
+    const described = await filesGet({
+      path: { organization_id: organization.id, file_id: small.data?.file_id ?? "" },
+      headers: withSession(owner.cookie),
+    });
+    expect(described.response?.status).toBe(404);
+
+    // The refused file takes no room: the 600 bytes left are filled exactly.
+    const filling = await uploaded(owner.cookie, organization.id, png(600));
+    expect(filling.sent.status).toBe(200);
+    const full = await announce(owner.cookie, organization.id, 1);
+    expect(full.error).toMatchObject({ code: "storage_quota_reached" });
+
+    await attachAndDetach(owner.cookie, organization.id, kept.file_id);
+    const afterDeletion = await announce(owner.cookie, organization.id, QUOTA - 1000);
+    expect(afterDeletion.response?.status).toBe(201);
+  });
+
+  it("CONF-FILES-015: refuses one more open upload than an organization may have, until one finishes", async () => {
+    const owner = await signUpAccount();
+    const organization = await createdBy(owner.cookie, "Acme");
+    const elsewhere = await createdBy(owner.cookie, "Other");
+    const first = await announce(owner.cookie, organization.id, 64);
+    for (let opened = 1; opened < PENDING_UPLOADS_MAX; opened += 1) {
+      expect((await announce(owner.cookie, organization.id, 64)).response?.status).toBe(201);
+    }
+
+    const refused = await announce(owner.cookie, organization.id, 64);
+    const other = await announce(owner.cookie, elsewhere.id, 64);
+    const finished = await send(owner.cookie, first.data?.upload_url ?? "", png(64));
+    const next = await announce(owner.cookie, organization.id, 64);
+
+    expect(refused.response?.status).toBe(409);
+    expect(refused.error).toMatchObject({ code: "conflict" });
+    expect(other.response?.status).toBe(201);
+    expect(finished.status).toBe(200);
+    expect(next.response?.status).toBe(201);
   });
 });
