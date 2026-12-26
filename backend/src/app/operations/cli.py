@@ -17,15 +17,17 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.core.clock import utc_now
 from app.core.config import Settings, invalid_setting_names, load_settings
 from app.core.database import DatabaseNotConfiguredError, create_database_engine
 from app.core.logs import configure_logging
 from app.core.operator import (
     InvalidOperatorContextError,
     OperatorContext,
+    mask_email,
     operator_context,
 )
-from app.operations import accounts, files, jobs, organizations
+from app.operations import accounts, files, jobs, operators, organizations
 from app.operations.jobs import RETRY_WARNING
 from app.operations.result import (
     REFUSED_EXIT_CODE,
@@ -33,6 +35,7 @@ from app.operations.result import (
     refused,
     render,
 )
+from app.platform.operators.api import OperatorRole, operator_address
 
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 500
@@ -47,6 +50,8 @@ CHANGING_COMMANDS = frozenset(
         ("accounts", "unblock"),
         ("accounts", "revoke-sessions"),
         ("accounts", "start-deletion"),
+        ("operators", "create"),
+        ("operators", "reset"),
     }
 )
 
@@ -107,7 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     show = job_commands.add_parser("show", help="show one job: its names, never its values")
     show.add_argument("job_id", type=int)
     for name, help_text in (
-        ("retry", "run a failed or stalled job again"),
+        ("retry", "queue a failed or stalled job again; a worker runs it later"),
         ("cancel", "cancel a job that has not started"),
     ):
         action = job_commands.add_parser(name, help=help_text)
@@ -116,7 +121,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     account_group = groups.add_parser("accounts", help="find an account, block it, delete it")
     account_commands = account_group.add_subparsers(dest="command", required=True)
-    find = account_commands.add_parser("find", help="show an account, its address masked")
+    find = account_commands.add_parser(
+        "find", help="show an account, its address masked, and its sign-in methods"
+    )
     find.add_argument("--id", dest="account_id", type=uuid.UUID)
     find.add_argument("--email", dest="address")
     for name, help_text in (
@@ -141,6 +148,25 @@ def build_parser() -> argparse.ArgumentParser:
     file_group = groups.add_parser("files", help="the stored files")
     file_commands = file_group.add_subparsers(dest="command", required=True)
     file_commands.add_parser("reconcile", help="count the orphan objects; deletes nothing")
+
+    operator_group = groups.add_parser("operators", help="the people who run the backoffice")
+    operator_commands = operator_group.add_subparsers(dest="command", required=True)
+    create = operator_commands.add_parser(
+        "create", help="invite an operator: emails the link, shows the enrollment code once"
+    )
+    create.add_argument("--email", dest="address", required=True)
+    create.add_argument("--name", dest="display_name", required=True, help="the name shown")
+    create.add_argument("--role", required=True, choices=[role.value for role in OperatorRole])
+    create.add_argument("--language", help="the language of the emails; the first enabled")
+    _add_write_options(create)
+    reset = operator_commands.add_parser(
+        "reset", help="end everything an operator signs in with, and invite them again"
+    )
+    reset.add_argument("--email", dest="address", required=True)
+    _add_write_options(reset)
+    operator_commands.add_parser(
+        "totp-code", help="development and tests: the current code of the fixed secret"
+    )
     return parser
 
 
@@ -150,14 +176,21 @@ def invocation_of(arguments: argparse.Namespace) -> Invocation:
 
 def plan_text(invocation: Invocation, settings: Settings) -> str:
     """The environment and the target, shown before a change (ADR-0074, point 5)."""
-    target = next(
-        (
-            str(value)
-            for name in ("account_id", "job_id")
-            if (value := getattr(invocation.arguments, name, None)) is not None
-        ),
-        "-",
-    )
+    if invocation.group == "operators":
+        # An operator is named by address, and a host keeps this text: the address is masked, and
+        # what is not an address is not shown at all.
+        target = mask_email(operator_address(invocation.arguments.address) or "")
+        if invocation.command == "create":
+            target = f"{target} as {invocation.arguments.role}"
+    else:
+        target = next(
+            (
+                str(value)
+                for name in ("account_id", "job_id")
+                if (value := getattr(invocation.arguments, name, None)) is not None
+            ),
+            "-",
+        )
     plan = (
         f"environment: {settings.environment.value}\n"
         f"action: {invocation.group} {invocation.command}\n"
@@ -182,13 +215,16 @@ def confirmation_refusal(
 
 
 class UnknownCommandError(Exception):
-    """The parser accepted a command that `execute` has no case for: a bug of this module."""
+    """The parser accepted a command that nothing here answers: a bug of this module."""
 
 
 async def execute(
     invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
 ) -> CommandResult:
-    """Run one command on the engine; every command the parser knows has its own case."""
+    """Run one command on the engine: each has its own case.
+
+    `operators totp-code`, which needs no engine, is answered by `run`.
+    """
     if invocation.changes_something and context is None:
         return refused("this command needs an operator and a reason")
     match invocation.group:
@@ -200,6 +236,8 @@ async def execute(
             return await organizations.members(engine, invocation.arguments.organization_id)
         case "files":
             return await files.reconcile(engine, settings)
+        case "operators":
+            return await _operators(invocation, engine, settings, context)
         case _:
             raise UnknownCommandError(invocation.group)
 
@@ -266,9 +304,40 @@ async def _accounts(
     return await action(engine, arguments.account_id, operator, dry_run=arguments.dry_run)
 
 
+async def _operators(
+    invocation: Invocation, engine: AsyncEngine, settings: Settings, context: OperatorContext | None
+) -> CommandResult:
+    arguments = invocation.arguments
+    match (invocation.command, context):
+        case ("create", OperatorContext() as operator):
+            return await operators.create(
+                engine,
+                settings,
+                operator,
+                address=arguments.address,
+                display_name=arguments.display_name,
+                role=OperatorRole(arguments.role),
+                language=arguments.language,
+                dry_run=arguments.dry_run,
+            )
+        case ("reset", OperatorContext() as operator):
+            return await operators.reset(
+                engine,
+                settings,
+                operator,
+                address=arguments.address,
+                dry_run=arguments.dry_run,
+            )
+        case _:
+            raise UnknownCommandError(invocation.command)
+
+
 async def run(
     invocation: Invocation, settings: Settings, context: OperatorContext | None
 ) -> CommandResult:
+    if (invocation.group, invocation.command) == ("operators", "totp-code"):
+        # The one command that needs no database, so it runs where none is configured.
+        return operators.totp_code(settings, utc_now())
     engine = create_database_engine(settings)
     try:
         return await execute(invocation, engine, settings, context)

@@ -17,7 +17,7 @@ function addressOf(name: string): string {
 export const secondProcess = (): string => addressOf("CONFORMANCE_SECOND_URL");
 
 /** The identity provider's processes, one per issuer of `infra/oidc/config.json`. */
-export type ProviderProcess = "main" | "wrong-audience" | "wrong-issuer" | "expired";
+export type ProviderProcess = "main" | "wrong-audience" | "wrong-issuer" | "expired" | "new-person";
 
 export function providerProcess(name: ProviderProcess): string {
   switch (name) {
@@ -29,8 +29,13 @@ export function providerProcess(name: ProviderProcess): string {
       return addressOf("CONFORMANCE_OIDC_WRONG_ISSUER_URL");
     case "expired":
       return addressOf("CONFORMANCE_OIDC_EXPIRED_URL");
+    case "new-person":
+      return addressOf("CONFORMANCE_OIDC_NEW_PERSON_URL");
   }
 }
+
+/** The backoffice's process, which alone serves the operators' API (ADR-0114). */
+export const operatorProcess = (): string => addressOf("CONFORMANCE_OPERATOR_URL");
 
 /** The identity provider itself, whose issuers are `<address>/<issuer>`. */
 export const providerAddress = (): string => addressOf("CONFORMANCE_OIDC_PROVIDER_URL");

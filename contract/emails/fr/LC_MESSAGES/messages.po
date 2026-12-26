@@ -92,6 +92,22 @@ msgstr "Quelqu'un a demandé de remplacer l'adresse e-mail d'un compte par celle
 msgid "If you did not ask for this, ignore this email: the address of the account does not change without the link."
 msgstr "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : l'adresse du compte ne change pas sans le lien."
 
+#. Subject of the email that carries a re-authentication code.
+msgid "Your confirmation code for %(application)s"
+msgstr "Votre code de confirmation pour %(application)s"
+
+#. Re-authentication code email, first paragraph.
+msgid "Enter this code on the page that asked for it, to confirm that it is you: %(code)s"
+msgstr "Saisissez ce code sur la page qui l'a demandé, pour confirmer qu'il s'agit bien de vous : %(code)s"
+
+#. Re-authentication code email, before the link.
+msgid "If you did not ask for this code, someone may be using your account. Open this link, sign in and sign out everywhere:"
+msgstr "Si vous n'avez pas demandé ce code, quelqu'un utilise peut-être votre compte. Ouvrez ce lien, connectez-vous et déconnectez-vous partout :"
+
+#. Re-authentication code email, last paragraph.
+msgid "The code can be used once and expires in %(minutes)d minutes. Never give it to anyone."
+msgstr "Le code est utilisable une seule fois et expire dans %(minutes)d minutes. Ne le donnez jamais à personne."
+
 #. Subject of the notice sent to the current address when an email change is asked.
 msgid "A change of email address was asked for your account at %(application)s"
 msgstr "Un changement d'adresse e-mail a été demandé pour votre compte %(application)s"
@@ -175,3 +191,27 @@ msgstr "Se connecter avant cette date annule la suppression."
 #. Inactivity warning, last paragraph.
 msgid "If you no longer need your account, you do not have to do anything."
 msgstr "Si vous n'avez plus besoin de votre compte, vous n'avez rien à faire."
+
+#. Operator invitation, subject.
+msgid "You are invited to the backoffice of %(application)s"
+msgstr "Vous êtes invité au backoffice de %(application)s"
+
+#. Operator invitation, before the link.
+msgid "You were invited to be an operator of %(application)s. Open this link to choose your password and set up your second factor:"
+msgstr "Vous avez été invité à devenir opérateur de %(application)s. Ouvrez ce lien pour choisir votre mot de passe et configurer votre second facteur :"
+
+#. Operator invitation, second paragraph after the link.
+msgid "The page also asks for an enrollment code. The person who invited you gives it to you another way: it is never sent by email."
+msgstr "La page demande aussi un code d'enrôlement. La personne qui vous a invité vous le donne par un autre moyen : il n'est jamais envoyé par e-mail."
+
+#. Operator invitation, third paragraph after the link.
+msgid "Your access to the backoffice is recorded."
+msgstr "Vos accès au backoffice sont enregistrés."
+
+#. Operator invitation, last paragraph.
+msgid "If you did not expect this invitation, ignore this email."
+msgstr "Si vous n'attendiez pas cette invitation, ignorez cet e-mail."
+
+#. Last line of the operator invitation.
+msgid "You received this email because someone invited this address to the backoffice of %(application)s."
+msgstr "Vous recevez cet e-mail parce que quelqu'un a invité cette adresse au backoffice de %(application)s."

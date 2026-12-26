@@ -39,6 +39,12 @@ class RoleChangeDetails(Details):
     role: RoleName
 
 
+class SecondFactorDetails(Details):
+    """Which kind of code proved an operator's second factor."""
+
+    second_factor: Literal["totp", "recovery_code"]
+
+
 ExportFailure = Literal["too_large", "access_revoked", "interrupted", "error"]
 
 
@@ -71,6 +77,15 @@ class JobOperationDetails(OperationDetails):
 
     job_id: int
     task: str
+
+
+OperatorRoleName = Literal["support", "operations", "lead"]
+
+
+class OperatorRoleOperationDetails(OperationDetails):
+    """An operation that gives an operator a role: the role given (ADR-0117)."""
+
+    role: OperatorRoleName
 
 
 @dataclass(frozen=True)
@@ -143,6 +158,37 @@ OPS_JOB_RETRY_REQUESTED = _action(
 OPS_JOB_CANCEL_REQUESTED = _action(
     "ops.job_cancel_requested", JobOperationDetails, customer_visible=False
 )
+OPS_OPERATOR_INVITED = _action(
+    "ops.operator_invited", OperatorRoleOperationDetails, customer_visible=False
+)
+OPS_OPERATOR_ACCESS_RESET = _action(
+    "ops.operator_access_reset", OperationDetails, customer_visible=False
+)
+
+# What an operator does to their own access (ADR-0116): it touches no customer, so no organization
+# reads it and no reason is asked (ADR-0117). The operator is the actor and the target.
+ACCESS_OPERATOR_INVITATION_ACCEPTED = _action(
+    "access.operator_invitation_accepted", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_ENROLLED = _action("access.operator_enrolled", NoDetails, customer_visible=False)
+ACCESS_OPERATOR_SIGNED_IN = _action(
+    "access.operator_signed_in", SecondFactorDetails, customer_visible=False
+)
+ACCESS_OPERATOR_PASSWORD_CHANGED = _action(
+    "access.operator_password_changed", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_AUTHENTICATOR_ADDED = _action(
+    "access.operator_authenticator_added", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_AUTHENTICATOR_REMOVED = _action(
+    "access.operator_authenticator_removed", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_RECOVERY_CODES_REPLACED = _action(
+    "access.operator_recovery_codes_replaced", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_SESSIONS_REVOKED = _action(
+    "access.operator_sessions_revoked", NoDetails, customer_visible=False
+)
 
 AUDIT_ACTIONS: dict[str, AuditAction] = {
     action.code: action
@@ -169,5 +215,15 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         OPS_ACCOUNT_DELETION_STARTED,
         OPS_JOB_RETRY_REQUESTED,
         OPS_JOB_CANCEL_REQUESTED,
+        OPS_OPERATOR_INVITED,
+        OPS_OPERATOR_ACCESS_RESET,
+        ACCESS_OPERATOR_INVITATION_ACCEPTED,
+        ACCESS_OPERATOR_ENROLLED,
+        ACCESS_OPERATOR_SIGNED_IN,
+        ACCESS_OPERATOR_PASSWORD_CHANGED,
+        ACCESS_OPERATOR_AUTHENTICATOR_ADDED,
+        ACCESS_OPERATOR_AUTHENTICATOR_REMOVED,
+        ACCESS_OPERATOR_RECOVERY_CODES_REPLACED,
+        ACCESS_OPERATOR_SESSIONS_REVOKED,
     )
 }

@@ -14,6 +14,7 @@ The decisions are the authentication package's; this module reads the request an
 """
 
 import logging
+from collections.abc import Sequence
 
 from foundation_auth.csrf import CSRF_HEADER, CsrfRefused, check_csrf, request_origin
 from foundation_auth.sessions import (
@@ -35,6 +36,10 @@ logger = logging.getLogger(__name__)
 # The signed addresses of the local storage (ADR-0058): a direct upload carries only what the
 # protocol tells it to, and its signature is its proof, so no session or CSRF proof is asked.
 SIGNED_STORAGE_PREFIX = "/api/storage/"
+
+# What a provider sends (ADR-0066): there is no browser and no session, and the signature of the
+# raw body is the proof, checked by the route before it reads anything.
+WEBHOOK_PREFIX = "/api/webhooks/"
 
 API_PREFIX = "/api"
 
@@ -63,10 +68,10 @@ def credentials_of(headers: Headers, cookie: SessionCookieSettings) -> Credentia
 
 
 def refusal_of(
-    method: str, scheme: str, headers: Headers, cookie: SessionCookieSettings
+    method: str, scheme: str, headers: Headers, cookies: Sequence[SessionCookieSettings]
 ) -> tuple[ProblemCode, str] | None:
     """The code and the reason (for the logs only) of a request to refuse, or `None`."""
-    if credentials_of(headers, cookie) == BearerAndCookie():
+    if any(credentials_of(headers, cookie) == BearerAndCookie() for cookie in cookies):
         return BAD_REQUEST, "a session cookie and an Authorization header"
     proof = {name: headers[name] for name in ("origin", CSRF_HEADER) if name in headers}
     own_origin = request_origin(scheme, headers.get("host"))
@@ -75,19 +80,20 @@ def refusal_of(
 
 
 class SessionGuardMiddleware:
-    def __init__(self, app: ASGIApp, cookie: SessionCookieSettings) -> None:
+    def __init__(self, app: ASGIApp, cookies: Sequence[SessionCookieSettings]) -> None:
         self._app = app
-        self._cookie = cookie
+        # Every cookie of the application that is a credential: the public one has one.
+        self._cookies = tuple(cookies)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
             scope["type"] != "http"
             or not is_api_path(scope["path"], scope.get("root_path", ""))
-            or scope["path"].startswith(SIGNED_STORAGE_PREFIX)
+            or scope["path"].startswith((SIGNED_STORAGE_PREFIX, WEBHOOK_PREFIX))
         ):
             await self._app(scope, receive, send)
             return
-        refusal = refusal_of(scope["method"], scope["scheme"], Headers(scope=scope), self._cookie)
+        refusal = refusal_of(scope["method"], scope["scheme"], Headers(scope=scope), self._cookies)
         if refusal is None:
             await self._app(scope, receive, send)
             return

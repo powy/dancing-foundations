@@ -2,7 +2,12 @@
 // committed document before a test sees it. Declared status; body valid for its schema; an
 // error is `application/problem+json` with a listed code.
 import { client } from "@app/api-client";
-import { type JsonObject, type Operation, openApiDocument } from "./contract.js";
+import {
+  type JsonObject,
+  type Operation,
+  openApiDocument,
+  operatorApiDocument,
+} from "./contract.js";
 import { problemFaults } from "./problem.js";
 import { schemaProblems } from "./validation.js";
 
@@ -26,20 +31,27 @@ function templateToPattern(template: string): RegExp {
   return new RegExp(`^${escaped}$`);
 }
 
-const templates = Object.keys(openApiDocument.paths).map((path) => ({
-  path,
-  pattern: templateToPattern(path),
-}));
+// The two documents share no path: the operators' are all under `/api/operator`.
+const templates = [openApiDocument, operatorApiDocument].flatMap(({ paths, components }) =>
+  Object.entries(paths).map(([path, operations]) => ({
+    operations,
+    components,
+    pattern: templateToPattern(path),
+  })),
+);
 
-function findOperation(method: string, pathname: string): Operation | undefined {
+type Declared = { operation: Operation; components: JsonObject };
+
+function findOperation(method: string, pathname: string): Declared | undefined {
   const template = templates.find(({ pattern }) => pattern.test(pathname));
-  return template === undefined
+  const operation = template?.operations[method.toLowerCase()];
+  return template === undefined || operation === undefined
     ? undefined
-    : openApiDocument.paths[template.path]?.[method.toLowerCase()];
+    : { operation, components: template.components };
 }
 
 function declaredFaults(
-  operation: Operation,
+  { operation, components }: Declared,
   status: number,
   mediaType: string,
   body: unknown,
@@ -55,7 +67,7 @@ function declaredFaults(
   }
   if (schema === undefined) return [];
   const key = `${operation.operationId}:${status}:${mediaType}`;
-  return schemaProblems(key, schema as JsonObject, body);
+  return schemaProblems(key, components, schema as JsonObject, body);
 }
 
 /** Return the faults of one exchange, empty when the response is what the document declares. */
@@ -66,7 +78,7 @@ export function responseFaults(
   contentType: string | null,
   text: string,
 ): string[] {
-  const operation = findOperation(method, url.pathname);
+  const found = findOperation(method, url.pathname);
   const mediaType = contentType?.split(";")[0]?.trim() ?? "";
   let body: unknown = text;
   if (mediaType.endsWith("json")) {
@@ -76,9 +88,8 @@ export function responseFaults(
       return ["the body is not valid JSON"];
     }
   }
-  const declared = operation?.responses[String(status)] !== undefined;
-  if (declared && operation !== undefined) {
-    const faults = declaredFaults(operation, status, mediaType, body);
+  if (found?.operation.responses[String(status)] !== undefined) {
+    const faults = declaredFaults(found, status, mediaType, body);
     // A declared error that carries a `code` is a problem document and must use a listed one;
     // `/readyz`'s 503 declares its own body and is held to that schema only.
     const isProblem = status >= 400 && typeof body === "object" && body !== null && "code" in body;

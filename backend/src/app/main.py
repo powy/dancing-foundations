@@ -1,39 +1,30 @@
 """Assembles the application: its settings, routers and, later, adapters and error handlers."""
 
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from foundation_auth.passwords import create_password_hashing
 
 from app.core import health, public_config, readiness
 from app.core.config import Environment, Settings, load_settings
 from app.core.contract_route import ContractRoute
-from app.core.database import create_database_engine
-from app.core.flags import FLAGS, log_flag_state
 from app.core.frontend import create_frontend_router
-from app.core.logs import configure_logging
 from app.core.openapi_names import operation_identifier
 from app.core.private_responses import PrivateResponsesMiddleware
 from app.core.problem_handlers import install_problem_handlers
 from app.core.problem_openapi import install_problem_openapi
+from app.core.process import process_resources
 from app.core.readiness import ShutdownFlag
 from app.core.request_context import RequestContextMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.session_guard import SessionGuardMiddleware
-from app.core.startup import run_startup_checks
-from app.core.telemetry import (
-    flush_telemetry,
-    instrument_application,
-    instrument_engine,
-    start_telemetry,
-)
+from app.core.telemetry import instrument_application
 from app.features.items import attachment_routes as items_attachment_routes
 from app.features.items import router as items_router
 from app.platform.accounts import api as accounts
 from app.platform.files import api as files
 from app.platform.organizations import api as organizations
+from app.platform.webhooks import api as webhooks
 from app.workflows.organization_cleanups import ORGANIZATION_CLEANUPS
 
 
@@ -53,45 +44,23 @@ def create_oidc(settings: Settings) -> accounts.OidcAdapter:
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Open the database engine, refuse to start on a wrong or late database, close it after.
+    """Open what the process needs, and close it after.
 
     This runs when the server starts, never at import (ADR-0029): the OpenAPI schema is
-    produced with no database. An engine is closed even when a check refuses the start.
+    produced with no database.
     """
     settings: Settings = application.state.settings
-    configure_logging(settings.log_level)
-    log_flag_state(FLAGS, settings.enabled_flags)
-    start_telemetry(settings)
-    engine = create_database_engine(settings)
-    application.state.engine = engine
-    application.state.storage = files.create_storage(settings)
-    try:
-        instrument_engine(engine)
-        await run_startup_checks(engine)
-        # Making it computes one hash, so it runs off the event loop.
-        application.state.password_hashing = await asyncio.to_thread(
-            create_password_hashing,
-            settings.argon2_parameters(),
-            settings.argon2_memory_budget_mib,
-            settings.argon2_processes,
-        )
+    async with process_resources(application):
+        application.state.storage = files.create_storage(settings)
         # The provider's adapter, with its one HTTP client, exists only when one is configured.
-        if settings.oidc_is_configured():
-            application.state.oidc = create_oidc(settings)
-        yield
-    finally:
+        oidc = create_oidc(settings) if settings.oidc_is_configured() else None
+        if oidc is not None:
+            application.state.oidc = oidc
         try:
-            hashing = getattr(application.state, "password_hashing", None)
-            if hashing is not None:
-                # Waits for the hashes under way, off the event loop.
-                await asyncio.to_thread(hashing.shutdown)
-            await engine.dispose()
-            oidc = getattr(application.state, "oidc", None)
+            yield
+        finally:
             if oidc is not None:
                 await oidc.close()
-        finally:
-            # Network I/O: off the event loop, and bounded (ADR-0009, ADR-0080).
-            await asyncio.to_thread(flush_telemetry)
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -124,10 +93,12 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(accounts.oidc_sign_up_router)
     application.include_router(accounts.reset_router)
     application.include_router(accounts.reauthentication_router)
+    application.include_router(accounts.reauthentication_code_router)
     application.include_router(accounts.email_change_router)
     application.include_router(accounts.sign_out_everywhere_router)
     application.include_router(accounts.settings_router)
     application.include_router(accounts.account_router)
+    application.include_router(accounts.profile_router)
     application.include_router(accounts.deletion_router)
     application.include_router(accounts.export_router)
     application.include_router(organizations.router)
@@ -136,6 +107,7 @@ def create_app(settings: Settings) -> FastAPI:
     application.include_router(organizations.member_list_router)
     application.include_router(files.router)
     application.include_router(files.storage_router)
+    application.include_router(webhooks.router)
     application.include_router(items_router.router)
     application.include_router(items_attachment_routes.router)
     # What the features hold for an organization, deleted before the organization (C11): the
@@ -152,7 +124,7 @@ def create_app(settings: Settings) -> FastAPI:
             )
         )
     # Inside the request context and the security headers, which both apply to a refusal too.
-    application.add_middleware(SessionGuardMiddleware, cookie=settings.session_cookie())
+    application.add_middleware(SessionGuardMiddleware, cookies=(settings.session_cookie(),))
     application.add_middleware(PrivateResponsesMiddleware)
     application.add_middleware(SecurityHeadersMiddleware, documentation_paths=documentation)
     # The request context goes in first and the tracing last, which makes tracing the outer

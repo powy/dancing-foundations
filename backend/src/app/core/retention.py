@@ -16,6 +16,9 @@ from dataclasses import dataclass
 FINISHED_JOBS_RETENTION_DAYS = 30
 # What an email was, to whom, when and with what result (its content is cleared at sending): ADR-0041.
 EMAIL_OUTBOX_RETENTION_DAYS = 30
+# The raw content of a received webhook event, kept to debug and replay a processing step; it can
+# hold an address, so the privacy policy states this delay (ADR-0066 rule 7, C06).
+WEBHOOK_EVENT_RETENTION_DAYS = 30
 # The window an idempotency key protects a request, and how long its row lives: the API promises
 # 24 hours, so a project may lengthen it but never shorten it (ADR-0068, ADR-0079).
 IDEMPOTENCY_WINDOW = dt.timedelta(hours=24)
@@ -37,6 +40,12 @@ EXPIRED_CREDENTIAL_RETENTION_DAYS = 7
 # How long an invitation that expired, was accepted or was revoked is kept (C11); its history stays
 # in the audit log.
 INVITATION_RETENTION_DAYS = 30
+# How long an operator's invitation is kept once it ended, and an operator's session once it
+# expired (ADR-0116, rule 1): a session goes with the first daily purge a day after its expiry.
+OPERATOR_INVITATION_RETENTION_DAYS = 7
+OPERATOR_SESSION_RETENTION_DAYS = 1
+# A sign-in left without its second factor is refused after five minutes (ADR-0116, rule 8).
+OPERATOR_PENDING_SIGN_IN_RETENTION_DAYS = 1
 # An account with no sign-in and no use for this long is warned, then deleted `INACTIVITY_WARNING_DELAY`
 # later if it still shows none (C08, ADR-0079). Two years is the CNIL's recommendation for customer
 # accounts, not a legal limit; a project that wants another delay changes it here.
@@ -87,6 +96,26 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "(`platform.tasks.purge_email_outbox`)"
         ),
         origin="ADR-0041, ADR-0079",
+    ),
+    "email_deliverability": Permanent(
+        lifecycle=(
+            "One row per account, kept while the account lives: it names an address, and counts "
+            "only while the account's address is still that one; a mark of a former address is "
+            "ignored when read and removed by `platform.tasks.purge_stale_deliverability_marks`; "
+            "deleted by the application in the last step of the account's deletion "
+            "(`platform.accounts.delete_account`)"
+        ),
+        origin="ADR-0041, ADR-0066, ADR-0079, C08",
+    ),
+    "webhook_events": Delay(
+        days=WEBHOOK_EVENT_RETENTION_DAYS,
+        starts_at="Reception of the event",
+        purge_condition=(
+            "The event is processed, or no job can still process it (failed for good, which the "
+            "diagnostics report and the log names, canceled, aborted or removed); one whose job "
+            "can still run is never purged (`platform.tasks.purge_webhook_events`)"
+        ),
+        origin="ADR-0066, ADR-0079",
     ),
     "accounts": Permanent(
         lifecycle=(
@@ -257,6 +286,50 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "whatever the purge does"
         ),
         origin="ADR-0017, ADR-0079",
+    ),
+    "operators": Permanent(
+        lifecycle=(
+            "Kept while the operator has access; a suspended operator's row is kept 12 months from "
+            "`suspended_at`, since the audit log refers to it, then anonymized (nothing suspends "
+            "an operator yet: the anonymization is built with the suspension). An invited operator "
+            "who never accepts keeps the row too: nothing removes it yet (BKO-Q23)"
+        ),
+        origin="ADR-0116, ADR-0079",
+    ),
+    "operator_credentials": Permanent(
+        lifecycle="Kept while the operator has access; deleted when the access is reset",
+        origin="ADR-0116",
+    ),
+    "operator_factors": Permanent(
+        lifecycle="Kept until the operator removes the factor or the access is reset",
+        origin="ADR-0116",
+    ),
+    "operator_sessions": Delay(
+        days=OPERATOR_SESSION_RETENTION_DAYS,
+        starts_at="Absolute expiry, 12 hours at most after the sign-in",
+        purge_condition=(
+            "The session is past its absolute expiry; one that ends before is deleted at once "
+            "(`platform.tasks.purge_operator_sessions`)"
+        ),
+        origin="ADR-0116, ADR-0079",
+    ),
+    "operator_pending_sign_ins": Delay(
+        days=OPERATOR_PENDING_SIGN_IN_RETENTION_DAYS,
+        starts_at="Expiry, five minutes after the password was accepted",
+        purge_condition=(
+            "The sign-in is expired; one that ends with its second factor is deleted then "
+            "(`platform.tasks.purge_operator_pending_sign_ins`)"
+        ),
+        origin="ADR-0116, ADR-0079",
+    ),
+    "operator_invitations": Delay(
+        days=OPERATOR_INVITATION_RETENTION_DAYS,
+        starts_at="Expiry, acceptance or revocation, whichever comes first",
+        purge_condition=(
+            "The invitation is expired, accepted or revoked; an open one that has not expired is "
+            "never purged (`platform.tasks.purge_operator_invitations`)"
+        ),
+        origin="ADR-0116, ADR-0079",
     ),
     "procrastinate_jobs": Delay(
         days=FINISHED_JOBS_RETENTION_DAYS,

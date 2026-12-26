@@ -22,12 +22,13 @@ from app.core.operator import OperatorContext
 from app.diagnostics import build_report
 from app.operations import accounts, jobs, organizations
 from app.operations.cli import main
-from app.operations.result import CommandResult
+from app.operations.result import CommandResult, render
 
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 CONTEXT = OperatorContext("ana.martin", Environment.TEST, "a user asked for it")
 DELETE_TASK = "platform.accounts.delete_account"
+EMAIL_TASK = "platform.email.send"
 
 
 def new_id() -> str:
@@ -44,6 +45,25 @@ def create_account(database: ClonedDatabase, status: str = "active") -> str:
     return account_id
 
 
+def add_sign_in_method(
+    database: ClonedDatabase, account_id: str, issuer: str, password_hash: str | None = None
+) -> None:
+    """A way to sign in; the `local` one can be used only once it has a `password_hash`."""
+    method_id = new_id()
+    subject = account_id if issuer == "local" else f"subject-secret-{method_id}"
+    owner_query(
+        database,
+        "INSERT INTO sign_in_methods (id, account_id, issuer, subject) VALUES"
+        f" ('{method_id}', '{account_id}', '{issuer}', '{subject}')",
+    )
+    if password_hash is not None:
+        owner_query(
+            database,
+            "INSERT INTO credentials (sign_in_method_id, password_hash) VALUES"
+            f" ('{method_id}', '{password_hash}')",
+        )
+
+
 def create_session(database: ClonedDatabase, account_id: str) -> None:
     owner_query(
         database,
@@ -51,6 +71,43 @@ def create_session(database: ClonedDatabase, account_id: str) -> None:
         f" VALUES ('{new_id()}', '{account_id}', decode(md5('{new_id()}') || md5('{new_id()}'), 'hex'), 'cookie', 1,"
         " now() + interval '1 hour')",
     )
+
+
+def create_team(database: ClonedDatabase, owner_id: str) -> str:
+    organization_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO organizations (id, name, is_personal) VALUES"
+        f" ('{organization_id}', 'Team', false)",
+    )
+    owner_query(
+        database,
+        "INSERT INTO memberships (id, organization_id, account_id, role) VALUES"
+        f" ('{new_id()}', '{organization_id}', '{owner_id}', 'owner')",
+    )
+    return organization_id
+
+
+def create_invitation(
+    database: ClonedDatabase, organization_id: str, sender_id: str, closed_as: str | None = None
+) -> str:
+    """An invitation the account sent, open unless `closed_as` names the time that closed it."""
+    invitation_id = new_id()
+    owner_query(
+        database,
+        "INSERT INTO invitations (id, organization_id, email, role, token_hash, invited_by,"
+        " language, expires_at, accepted_at, revoked_at) VALUES"
+        f" ('{invitation_id}', '{organization_id}', 'guest-{invitation_id}@example.org', 'member',"
+        f" decode(md5('{new_id()}') || md5('{new_id()}'), 'hex'), '{sender_id}', 'en',"
+        f" now() + interval '7 days', {'now()' if closed_as == 'accepted_at' else 'NULL'},"
+        f" {'now()' if closed_as == 'revoked_at' else 'NULL'})",
+    )
+    return invitation_id
+
+
+def revoked_invitations(database: ClonedDatabase) -> set[str]:
+    rows = owner_query(database, "SELECT id FROM invitations WHERE revoked_at IS NOT NULL")
+    return {str(identifier) for (identifier,) in rows}
 
 
 def status_of(database: ClonedDatabase, account_id: str) -> str:
@@ -280,6 +337,68 @@ def test_finding_an_account_masks_its_address(cloned_database: ClonedDatabase) -
     assert "alice-" not in json.dumps(by_id.document, default=str)
 
 
+def test_finding_an_account_with_a_password_names_the_password_and_never_its_hash(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    add_sign_in_method(cloned_database, account_id, "local", "$argon2id$hash-secret")
+
+    found = run(
+        cloned_database,
+        lambda engine: accounts.find(engine, account_id=uuid.UUID(account_id), address=None),
+    )
+
+    assert found.document["account"]["sign_in_methods"] == [{"kind": "password", "issuer": None}]
+    assert found.lines[1] == "  sign-in methods: password"
+    assert "hash-secret" not in render(found, as_json=True) + render(found, as_json=False)
+
+
+def test_finding_a_blocked_account_names_each_provider_linked_to_it_and_never_a_subject(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database, "blocked")
+    other_id = create_account(cloned_database)
+    # The same provider twice: the person's own account there, and one an attacker linked.
+    for issuer in ("https://idp.example.org", "https://idp.example.org", "https://other.example"):
+        add_sign_in_method(cloned_database, account_id, issuer)
+    add_sign_in_method(cloned_database, account_id, "local", "$argon2id$hash-secret")
+    add_sign_in_method(cloned_database, other_id, "https://not-theirs.example")
+
+    found = run(
+        cloned_database,
+        lambda engine: accounts.find(
+            engine, account_id=None, address=f"alice-{account_id}@example.org"
+        ),
+    )
+
+    assert found.document["account"]["sign_in_methods"] == [
+        {"kind": "provider", "issuer": "https://idp.example.org"},
+        {"kind": "provider", "issuer": "https://idp.example.org"},
+        {"kind": "provider", "issuer": "https://other.example"},
+        {"kind": "password", "issuer": None},
+    ]
+    assert found.lines[1] == (
+        "  sign-in methods: https://idp.example.org, https://idp.example.org,"
+        " https://other.example, password"
+    )
+    assert "subject-secret" not in render(found, as_json=True) + render(found, as_json=False)
+
+
+def test_finding_an_account_with_no_usable_sign_in_method_says_none(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    add_sign_in_method(cloned_database, account_id, "local")
+
+    found = run(
+        cloned_database,
+        lambda engine: accounts.find(engine, account_id=uuid.UUID(account_id), address=None),
+    )
+
+    assert found.document["account"]["sign_in_methods"] == []
+    assert found.lines[1] == "  sign-in methods: none"
+
+
 def test_the_members_of_an_organization_come_owners_first_with_masked_addresses(
     cloned_database: ClonedDatabase,
 ) -> None:
@@ -311,11 +430,11 @@ def test_the_members_of_an_organization_come_owners_first_with_masked_addresses(
     assert unknown.exit_code == 1
 
 
-def add_job(database: ClonedDatabase, status: str) -> int:
+def add_job(database: ClonedDatabase, status: str, task: str = DELETE_TASK) -> int:
     ((job_id,),) = owner_query(
         database,
         "INSERT INTO procrastinate_jobs (queue_name, task_name, status, args, scheduled_at)"
-        f" VALUES ('default', 'platform.email.send', '{status}', '{{\"email_id\": \"x\"}}', now())"
+        f" VALUES ('default', '{task}', '{status}', '{{\"account_id\": \"x\"}}', now())"
         " RETURNING id",
     )
     return int(str(job_id))
@@ -340,9 +459,11 @@ def test_a_failed_job_is_listed_shown_without_its_values_and_retried_with_its_re
 
     assert [job["id"] for job in listed.document["jobs"]] == [str(job_id)]
     assert shown.document["job"]["status"] == "failed"
-    assert shown.document["job"]["argument_names"] == ["email_id"]
+    assert shown.document["job"]["argument_names"] == ["account_id"]
     assert '"x"' not in json.dumps(shown.document, default=str)
     assert retried.exit_code == 0
+    assert retried.document["result"] == "queued again"
+    assert retried.lines[0].startswith(f"job {job_id} queued again, not done yet")
     assert "second email" in json.dumps(retried.document, default=str)
     ((status,),) = owner_query(
         cloned_database,
@@ -351,6 +472,27 @@ def test_a_failed_job_is_listed_shown_without_its_values_and_retried_with_its_re
     assert status == "todo"
     ((_, _, _, details),) = events(cloned_database, "ops.job_retry_requested")
     assert json.loads(str(details))["job_id"] == job_id
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_failed_email_is_not_retried_and_the_command_says_why(
+    cloned_database: ClonedDatabase,
+    dry_run: bool,  # noqa: FBT001 - a test's parameter
+) -> None:
+    job_id = add_job(cloned_database, "failed", EMAIL_TASK)
+    database_url = cloned_database.application_url
+
+    result = run(
+        cloned_database,
+        lambda engine: jobs.retry(engine, database_url, job_id, CONTEXT, dry_run=dry_run),
+    )
+
+    assert result.exit_code == 1
+    assert "a failed email cannot be sent again" in str(result.document["error"])
+    assert owner_query(cloned_database, "SELECT status::text FROM procrastinate_jobs") == [
+        ("failed",)
+    ]
+    assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []
 
 
 def test_a_job_that_is_not_failed_or_stalled_is_not_retried_and_leaves_no_event(
@@ -383,6 +525,7 @@ def test_a_waiting_job_is_canceled_and_a_failed_one_is_not(cloned_database: Clon
     )
 
     assert (canceled.exit_code, refused.exit_code) == (0, 1)
+    assert canceled.document["result"] == "cancel done"
     ((status,),) = owner_query(
         cloned_database,
         f"SELECT status::text FROM procrastinate_jobs WHERE id = {waiting_id}",
@@ -502,6 +645,72 @@ def test_blocking_also_deletes_the_links_asked_for_before(cloned_database: Clone
     )
 
     assert owner_query(cloned_database, "SELECT 1 FROM auth_tokens") == []
+
+
+@pytest.mark.req("CASE-ORG-048")
+def test_blocking_revokes_the_open_invitations_the_account_sent_and_says_how_many(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    other_id = create_account(cloned_database)
+    create_session(cloned_database, account_id)
+    first_team = create_team(cloned_database, account_id)
+    second_team = create_team(cloned_database, account_id)
+    sent = {
+        create_invitation(cloned_database, first_team, account_id),
+        create_invitation(cloned_database, second_team, account_id),
+    }
+    create_invitation(cloned_database, first_team, account_id, "accepted_at")
+    create_invitation(cloned_database, first_team, other_id)
+    revoked_before = create_invitation(cloned_database, first_team, account_id, "revoked_at")
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    assert result.exit_code == 0
+    assert revoked_invitations(cloned_database) == {*sent, revoked_before}
+    assert result.document["invitations_revoked"] == 2
+    assert result.document["sessions_removed"] == 1
+    assert "2 invitations revoked" in result.lines[0]
+
+
+@pytest.mark.req("CASE-ORG-048")
+def test_a_preview_of_a_block_counts_the_invitations_and_revokes_none(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database)
+    create_invitation(cloned_database, create_team(cloned_database, account_id), account_id)
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.block(engine, uuid.UUID(account_id), CONTEXT, dry_run=True),
+    )
+
+    assert result.exit_code == 0
+    assert result.document["invitations_revoked"] == 1
+    assert "1 invitations would be revoked" in result.lines[0]
+    assert revoked_invitations(cloned_database) == set()
+
+
+@pytest.mark.req("CASE-ORG-048")
+def test_unblocking_revokes_an_invitation_left_open_so_none_comes_back_to_life(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id = create_account(cloned_database, "blocked")
+    left_open = create_invitation(
+        cloned_database, create_team(cloned_database, account_id), account_id
+    )
+
+    result = run(
+        cloned_database,
+        lambda engine: accounts.unblock(engine, uuid.UUID(account_id), CONTEXT, dry_run=False),
+    )
+
+    assert result.exit_code == 0
+    assert revoked_invitations(cloned_database) == {left_open}
+    assert result.document["invitations_revoked"] == 1
 
 
 def test_a_preview_of_a_deletion_queues_no_job_and_writes_no_event(
@@ -640,6 +849,7 @@ async def failing_record(*_arguments: object, **_keywords: object) -> None:
     raise EventNotWrittenError
 
 
+@pytest.mark.req("CASE-ORG-048")
 @pytest.mark.parametrize(
     ("command", "status_before"),
     [
@@ -657,6 +867,7 @@ def test_an_operations_event_that_cannot_be_written_rolls_the_action_back(
 ) -> None:
     account_id = create_account(cloned_database, status_before)
     create_session(cloned_database, account_id)
+    create_invitation(cloned_database, create_team(cloned_database, account_id), account_id)
     monkeypatch.setattr("app.platform.accounts.operations.record_event", failing_record)
     target = uuid.UUID(account_id)
 
@@ -672,6 +883,7 @@ def test_an_operations_event_that_cannot_be_written_rolls_the_action_back(
         run(cloned_database, call)
 
     assert status_of(cloned_database, account_id) == status_before
+    assert revoked_invitations(cloned_database) == set()
     assert len(owner_query(cloned_database, "SELECT 1 FROM sessions")) == 1
     assert owner_query(cloned_database, "SELECT 1 FROM procrastinate_jobs") == []
     assert owner_query(cloned_database, "SELECT 1 FROM audit_events") == []

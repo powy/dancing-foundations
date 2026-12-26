@@ -20,14 +20,7 @@ from typing import Annotated
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from foundation_auth.emails import normalize_email
-from foundation_auth.password_policy import (
-    PasswordFault,
-    PasswordTooCommon,
-    PasswordTooLong,
-    PasswordTooShort,
-    password_faults,
-)
-from foundation_auth.passwords import PasswordHashing
+from foundation_auth.password_policy import password_faults
 from foundation_auth.rate_limit import Limited, Operation, Scope
 from foundation_auth.sessions import COOKIE_TRANSPORT, set_cookie_header
 from foundation_auth.sign_up import (
@@ -47,21 +40,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.form_errors import invalid_field, password_error, refuse_fields
 from app.core.problem_codes import (
     CONFLICT,
     FIELD_INVALID_CHOICE,
     FIELD_INVALID_FORMAT,
-    FIELD_PASSWORD_TOO_COMMON,
-    FIELD_STRING_TOO_LONG,
-    FIELD_STRING_TOO_SHORT,
     INVALID_LINK,
     SERVICE_UNAVAILABLE,
     TOO_MANY_REQUESTS,
-    VALIDATION_FAILED,
 )
-from app.core.problem_model import NoParams
 from app.core.problem_openapi import problem_responses
-from app.core.problems import FieldError, build_problem_response, problem
+from app.core.problems import FieldError, problem
+from app.core.process import password_hashing_of
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
 from app.platform.accounts.auth_emails import EmailContext, OutboxEmails
@@ -114,39 +104,12 @@ class AccountCreated(BaseModel):
     email: str
 
 
-def invalid_field(location: str, code: str, **params: int | float) -> FieldError:
-    return FieldError(location=("body", location), code=code, params=params)
-
-
-def refuse_fields(*errors: FieldError) -> Response:
-    """A `422` with one entry per field in error: a business refusal, returned (ADR-0091)."""
-    return build_problem_response(
-        VALIDATION_FAILED, NoParams(), errors=errors, request_id=current_request_id.get()
-    )
-
-
-def password_error(fault: PasswordFault) -> FieldError:
-    match fault:
-        case PasswordTooShort(minimum=minimum):
-            return invalid_field("password", FIELD_STRING_TOO_SHORT.code, min_length=minimum)
-        case PasswordTooLong(maximum=maximum):
-            return invalid_field("password", FIELD_STRING_TOO_LONG.code, max_length=maximum)
-        case PasswordTooCommon():
-            return invalid_field("password", FIELD_PASSWORD_TOO_COMMON.code)
-
-
 def email_context(settings: Settings, public_url: str) -> EmailContext:
     return EmailContext(
         public_url=public_url,
         application=settings.application_name,
         link_lifetime_seconds=settings.sign_up_link_lifetime_seconds,
     )
-
-
-def password_hashing_of(request: Request) -> PasswordHashing:
-    """The hashing of this process, made at start and closed with the application."""
-    hashing: PasswordHashing = request.app.state.password_hashing
-    return hashing
 
 
 @router.post(

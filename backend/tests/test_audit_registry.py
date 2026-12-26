@@ -41,10 +41,10 @@ def test_every_action_has_a_code_of_the_form_area_dot_name_and_a_label_key() -> 
         assert action.label_key == f"audit.action.{code}"
 
 
-def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_declared() -> None:
-    customers_and_accounts = {code for code in AUDIT_ACTIONS if not code.startswith("ops.")}
+def test_the_codes_other_than_the_operations_are_declared() -> None:
+    declared = {code for code in AUDIT_ACTIONS if not code.startswith("ops.")}
 
-    assert customers_and_accounts == {
+    assert declared == {
         "organization.created",
         "organization.renamed",
         "organization.deleted",
@@ -61,6 +61,14 @@ def test_the_default_codes_of_the_organizations_memberships_and_accounts_are_dec
         "export.requested",
         "export.completed",
         "export.failed",
+        "access.operator_invitation_accepted",
+        "access.operator_enrolled",
+        "access.operator_signed_in",
+        "access.operator_password_changed",
+        "access.operator_authenticator_added",
+        "access.operator_authenticator_removed",
+        "access.operator_recovery_codes_replaced",
+        "access.operator_sessions_revoked",
     }
 
 
@@ -77,6 +85,14 @@ def test_only_what_no_one_organization_owns_is_hidden_from_customers() -> None:
         "account.deletion_requested",
         "account.deletion_completed",
         "account.deletion_failed",
+        "access.operator_invitation_accepted",
+        "access.operator_enrolled",
+        "access.operator_signed_in",
+        "access.operator_password_changed",
+        "access.operator_authenticator_added",
+        "access.operator_authenticator_removed",
+        "access.operator_recovery_codes_replaced",
+        "access.operator_sessions_revoked",
     }
 
 

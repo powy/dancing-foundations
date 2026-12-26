@@ -1,0 +1,57 @@
+# The rules on dependencies, read by cargo-deny in `mise run lint:rust` (ADR-0181). OSV-Scanner
+# reads `Cargo.lock` too, with every other lockfile (`mise run scan:dependencies`, ADR-0078).
+
+# What is behind an optional feature is checked too.
+[graph]
+all-features = true
+
+# Vulnerabilities are among them, which cargo-deny cannot leave to OSV-Scanner: an exception for
+# one is written for both.
+[advisories]
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+
+# The accepted licenses of ADR-0094; a test of `scripts/` keeps this list and the one of
+# `scan:dependencies` equal.
+[licenses]
+allow = [
+  "MIT",
+  "MIT-0",
+  "0BSD",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "PSF-2.0",
+  "Python-2.0",
+  "MPL-2.0",
+  "BlueOak-1.0.0",
+  "Unlicense",
+  "Unicode-3.0",
+  "Zlib",
+]
+# The dependencies of the tests are checked as the others.
+include-dev = true
+unused-allowed-license = "allow"
+
+[bans]
+# Two versions of a library are common and harmless, except where one copy must own the
+# connections, the runtime or the types the crates exchange.
+multiple-versions = "allow"
+wildcards = "deny"
+# A crate of the workspace is named by its path, with no version; none is published.
+allow-wildcard-paths = true
+deny = [
+  { crate = "openssl", reason = "TLS is rustls everywhere (ADR-0178)" },
+  { crate = "openssl-sys", reason = "TLS is rustls everywhere (ADR-0178)" },
+  { crate = "native-tls", reason = "TLS is rustls everywhere (ADR-0178)" },
+  { crate = "axum", deny-multiple-versions = true },
+  { crate = "rustls", deny-multiple-versions = true },
+  { crate = "sqlx", deny-multiple-versions = true },
+  { crate = "tokio", deny-multiple-versions = true },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
