@@ -50,6 +50,15 @@ export const givePassword = (email: string, password = PHRASE): Promise<Response
 export const giveCode = (cookie: string | undefined, second_factor: string, code: string) =>
   post("sign-in/factor", { second_factor, code }, cookie);
 
+/** Sign in to a session of its own, with one of the recovery codes; its cookie. */
+export async function openSession(
+  { email }: EnrolledOperator,
+  recoveryCode: string,
+): Promise<string> {
+  const pending = cookieSetBy(await givePassword(email), PENDING);
+  return cookieSetBy(await giveCode(pending, "recovery_code", recoveryCode), SESSION);
+}
+
 export const readSession = (headers: { [name: string]: string } = {}): Promise<Response> =>
   call(operatorProcess(), "/api/operator/auth/session", { headers });
 
@@ -61,6 +70,15 @@ export function cookieSetBy(response: Response, name: string): string {
     .find((candidate) => new RegExp(`^${name}=[A-Za-z0-9_-]{43}$`).test(candidate));
   if (pair === undefined) throw new Error(`${response.status} and no cookie ${name}`);
   return pair;
+}
+
+export const STRICT = ["HttpOnly", "Path=/", "SameSite=Strict", "Secure"];
+
+/** The attributes of a cookie an answer sets, but its lifetime: `STRICT` for the operators' (ADR-0114). */
+export function attributesOf(response: Response, name: string): string[] {
+  const line = response.headers.getSetCookie().find((entry) => entry.startsWith(`${name}=`));
+  const [, ...attributes] = (line ?? "").split("; ");
+  return attributes.filter((attribute) => !attribute.startsWith("Max-Age=")).sort();
 }
 
 /** Everything of a refusal a person could tell two apart by, but the identifier of the request. */

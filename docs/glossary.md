@@ -24,6 +24,7 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Pending sign-in | An operator's sign-in between the right password and the second factor: 5 minutes at most, carried by a cookie of its own (BKO-D45) | `OperatorPendingSignIn`, `operator_pending_sign_ins` | "Session": it opens the second step and nothing else |
 | Operator session | What a completed sign-in opens in the backoffice, ended by 30 minutes without a request, by 12 hours or by the sign-out (ADR-0116) | `OperatorSession`, `operator_sessions` | "Session" alone, which is an account's |
 | Fresh proof | A second factor an operator proved less than five minutes ago, at the sign-in or since; a sensitive request needs one (ADR-0116) | `require_fresh_proof`, `second_factor_proved_at` | Re-authentication, which is an account's. "Step-up" only in the contract's address, code and operation identifier (`step-up`, `step_up_required`, `operator_step_up`) |
+| Authenticator | An application that shows an operator's codes, and the secret it holds; an operator may have several, one of which always stays (ADR-0116, BKO-D49) | `OperatorFactor` of type `totp`, `own_access.py` | "Device", "token" |
 | Operator role | What an operator may do: `support`, `operations` or `lead` (ADR-0117) | `OperatorRole` | Role: a member's level in an organization |
 
 ## Organizations

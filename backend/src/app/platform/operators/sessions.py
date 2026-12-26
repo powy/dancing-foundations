@@ -117,10 +117,15 @@ async def find_session(
 async def end_session(session: AsyncSession, token_value: str | None) -> None:
     """Delete the session of a token; none, or one already ended, is not an error."""
     token_hash = None if token_value is None else hash_token(token_value)
-    if token_hash is not None:
-        await session.execute(
-            delete(OperatorSession).where(OperatorSession.token_hash == token_hash)
-        )
+    if token_hash is None:
+        return
+    # Two statements: a delete by the token that waits for a fresh proof would find it renewed and
+    # delete nothing.
+    session_id = await session.scalar(
+        select(OperatorSession.id).where(OperatorSession.token_hash == token_hash)
+    )
+    if session_id is not None:
+        await session.execute(delete(OperatorSession).where(OperatorSession.id == session_id))
 
 
 def _signed_in(operator: Operator, current: OperatorSession) -> SignedInOperator:

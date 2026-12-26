@@ -64,6 +64,11 @@ def test_the_codes_other_than_the_operations_are_declared() -> None:
         "access.operator_invitation_accepted",
         "access.operator_enrolled",
         "access.operator_signed_in",
+        "access.operator_password_changed",
+        "access.operator_authenticator_added",
+        "access.operator_authenticator_removed",
+        "access.operator_recovery_codes_replaced",
+        "access.operator_sessions_revoked",
     }
 
 
@@ -83,6 +88,11 @@ def test_only_what_no_one_organization_owns_is_hidden_from_customers() -> None:
         "access.operator_invitation_accepted",
         "access.operator_enrolled",
         "access.operator_signed_in",
+        "access.operator_password_changed",
+        "access.operator_authenticator_added",
+        "access.operator_authenticator_removed",
+        "access.operator_recovery_codes_replaced",
+        "access.operator_sessions_revoked",
     }
 
 
