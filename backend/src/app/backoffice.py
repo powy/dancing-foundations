@@ -57,7 +57,15 @@ def create_backoffice_app(settings: Settings) -> FastAPI:
     application.include_router(health.router, include_in_schema=False)
     application.include_router(readiness.router, include_in_schema=False)
     application.include_router(operators.auth_router)
-    application.add_middleware(SessionGuardMiddleware, cookie=operators.enrollment_cookie(settings))
+    application.include_router(operators.sign_in_router)
+    application.add_middleware(
+        SessionGuardMiddleware,
+        cookies=(
+            operators.operator_session_cookie(settings),
+            operators.pending_sign_in_cookie(settings),
+            operators.enrollment_cookie(settings),
+        ),
+    )
     application.add_middleware(SecurityHeadersMiddleware, documentation_paths=frozenset())
     application.add_middleware(RequestContextMiddleware)
     instrument_application(application)

@@ -4,6 +4,7 @@ from app.platform.audit.reading import StoredEvent, list_visible_events, operati
 from app.platform.audit.registry import (
     ACCESS_OPERATOR_ENROLLED,
     ACCESS_OPERATOR_INVITATION_ACCEPTED,
+    ACCESS_OPERATOR_SIGNED_IN,
     ACCOUNT_DELETION_COMPLETED,
     ACCOUNT_DELETION_FAILED,
     ACCOUNT_DELETION_REQUESTED,
@@ -39,6 +40,7 @@ from app.platform.audit.registry import (
     OperatorRoleOperationDetails,
     RoleChangeDetails,
     RoleDetails,
+    SecondFactorDetails,
 )
 from app.platform.audit.service import (
     Actor,
@@ -73,6 +75,7 @@ __all__ = [
     "OPS_JOB_RETRY_REQUESTED",
     "ACCESS_OPERATOR_ENROLLED",
     "ACCESS_OPERATOR_INVITATION_ACCEPTED",
+    "ACCESS_OPERATOR_SIGNED_IN",
     "OPS_OPERATOR_INVITED",
     "OPS_SESSIONS_REVOKED",
     "ORGANIZATION_CREATED",
@@ -90,6 +93,7 @@ __all__ = [
     "OperatorRoleOperationDetails",
     "RoleChangeDetails",
     "RoleDetails",
+    "SecondFactorDetails",
     "StoredEvent",
     "Target",
     "account_actor",

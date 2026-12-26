@@ -39,6 +39,12 @@ class RoleChangeDetails(Details):
     role: RoleName
 
 
+class SecondFactorDetails(Details):
+    """Which kind of code proved an operator's second factor."""
+
+    second_factor: Literal["totp", "recovery_code"]
+
+
 ExportFailure = Literal["too_large", "access_revoked", "interrupted", "error"]
 
 
@@ -162,6 +168,9 @@ ACCESS_OPERATOR_INVITATION_ACCEPTED = _action(
     "access.operator_invitation_accepted", NoDetails, customer_visible=False
 )
 ACCESS_OPERATOR_ENROLLED = _action("access.operator_enrolled", NoDetails, customer_visible=False)
+ACCESS_OPERATOR_SIGNED_IN = _action(
+    "access.operator_signed_in", SecondFactorDetails, customer_visible=False
+)
 
 AUDIT_ACTIONS: dict[str, AuditAction] = {
     action.code: action
@@ -191,5 +200,6 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         OPS_OPERATOR_INVITED,
         ACCESS_OPERATOR_INVITATION_ACCEPTED,
         ACCESS_OPERATOR_ENROLLED,
+        ACCESS_OPERATOR_SIGNED_IN,
     )
 }
