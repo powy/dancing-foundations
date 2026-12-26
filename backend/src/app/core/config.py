@@ -195,6 +195,10 @@ class Settings(BaseSettings):
     # base64. The backoffice refuses to start in production without it; development and tests use
     # a fixed value of their own (`operator_totp_key_bytes`).
     operator_totp_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    # An operator's session: 30 minutes idle, 12 hours in all, which a deployment can only shorten
+    # (ADR-0116, rule 10). No shorter than five minutes: the last use is written a minute late.
+    operator_session_idle_lifetime_seconds: Annotated[int, Field(ge=300, le=1800)] = 1800
+    operator_session_absolute_lifetime_seconds: Annotated[int, Field(ge=300, le=43200)] = 43200
     application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
     # The link of a password reset is short-lived (C02: for example 30 minutes).
@@ -405,6 +409,12 @@ class Settings(BaseSettings):
         return SessionLifetimes(
             absolute=timedelta(seconds=self.session_absolute_lifetime_seconds),
             idle=timedelta(seconds=self.session_idle_lifetime_seconds),
+        )
+
+    def operator_session_lifetimes(self) -> SessionLifetimes:
+        return SessionLifetimes(
+            absolute=timedelta(seconds=self.operator_session_absolute_lifetime_seconds),
+            idle=timedelta(seconds=self.operator_session_idle_lifetime_seconds),
         )
 
     @field_validator("rate_limit_secret", mode="after")

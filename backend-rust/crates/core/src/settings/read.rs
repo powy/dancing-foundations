@@ -594,6 +594,17 @@ fn read_operators(reader: &mut Reader) -> Result<OperatorSettings, InvalidVariab
             "be 32 bytes in base64",
             |text| (base64_length(text) == Some(32)).then(|| text.into()),
         )?,
+        // A deployment can only shorten them (ADR-0116).
+        session_idle_lifetime: reader.whole_seconds(
+            "APP_OPERATOR_SESSION_IDLE_LIFETIME_SECONDS",
+            "1800",
+            300..=1800,
+        )?,
+        session_absolute_lifetime: reader.whole_seconds(
+            "APP_OPERATOR_SESSION_ABSOLUTE_LIFETIME_SECONDS",
+            "43200",
+            300..=43_200,
+        )?,
     })
 }
 

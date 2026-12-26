@@ -132,6 +132,20 @@ def test_last_seen_is_due_for_an_update_after_the_interval() -> None:
     assert state == SessionActive(touch=True)
 
 
+def test_an_application_may_ask_for_the_last_use_to_be_written_more_often() -> None:
+    def touched_after(elapsed: timedelta) -> object:
+        return session_state(
+            LIFETIMES,
+            now=START + elapsed,
+            expires_at=LIFETIMES.expires_at(START),
+            last_seen_at=START,
+            last_seen_interval=timedelta(minutes=1),
+        )
+
+    assert touched_after(timedelta(seconds=59)) == SessionActive(touch=False)
+    assert touched_after(timedelta(seconds=60)) == SessionActive(touch=True)
+
+
 @pytest.mark.req("CASE-SESSION-002")
 def test_a_session_idle_for_the_idle_lifetime_is_expired() -> None:
     expires_at = LIFETIMES.expires_at(START)

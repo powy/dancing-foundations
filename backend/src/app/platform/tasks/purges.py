@@ -27,6 +27,7 @@ from app.core.retention import (
     EXPIRED_CREDENTIAL_RETENTION_DAYS,
     INVITATION_RETENTION_DAYS,
     OPERATOR_INVITATION_RETENTION_DAYS,
+    OPERATOR_PENDING_SIGN_IN_RETENTION_DAYS,
     OPERATOR_SESSION_RETENTION_DAYS,
     WEBHOOK_EVENT_RETENTION_DAYS,
 )
@@ -45,6 +46,7 @@ PURGE_WEBHOOK_EVENTS = "platform.tasks.purge_webhook_events"
 PURGE_STALE_DELIVERABILITY_MARKS = "platform.tasks.purge_stale_deliverability_marks"
 PURGE_OPERATOR_SESSIONS = "platform.tasks.purge_operator_sessions"
 PURGE_OPERATOR_INVITATIONS = "platform.tasks.purge_operator_invitations"
+PURGE_OPERATOR_PENDING_SIGN_INS = "platform.tasks.purge_operator_pending_sign_ins"
 
 # Daily, at quiet hours, a few minutes apart and off the hour so projects do not all start at once.
 PURGE_EMAIL_OUTBOX_CRON = "7 2 * * *"
@@ -57,6 +59,7 @@ PURGE_WEBHOOK_EVENTS_CRON = "7 3 * * *"
 PURGE_STALE_DELIVERABILITY_MARKS_CRON = "27 3 * * *"
 PURGE_OPERATOR_SESSIONS_CRON = "7 4 * * *"
 PURGE_OPERATOR_INVITATIONS_CRON = "17 4 * * *"
+PURGE_OPERATOR_PENDING_SIGN_INS_CRON = "37 4 * * *"
 
 # Through a database function: the application role cannot delete from the outbox, and the function
 # deletes only the rows sent or failed (a queued email still has to leave), ADR-0081.
@@ -124,6 +127,13 @@ STALE_MARKS_DOOMED = text(
 OPERATOR_SESSIONS_DOOMED = text(
     "DELETE FROM operator_sessions WHERE id IN ("
     "SELECT id FROM operator_sessions"
+    " WHERE expires_at < clock_timestamp() - make_interval(days => :days)"
+    " ORDER BY expires_at LIMIT :size)"
+)
+
+OPERATOR_PENDING_SIGN_INS_DOOMED = text(
+    "DELETE FROM operator_pending_sign_ins WHERE id IN ("
+    "SELECT id FROM operator_pending_sign_ins"
     " WHERE expires_at < clock_timestamp() - make_interval(days => :days)"
     " ORDER BY expires_at LIMIT :size)"
 )
@@ -260,6 +270,15 @@ async def purge_operator_invitations_in_batches(
     return await purge_in_batches(session_factory, OPERATOR_INVITATIONS_DOOMED, {"days": days})
 
 
+async def purge_operator_pending_sign_ins_in_batches(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    days: int = OPERATOR_PENDING_SIGN_IN_RETENTION_DAYS,
+) -> int:
+    """Remove the operators' sign-ins left without a second factor, expired `days` ago or more."""
+    return await purge_in_batches(session_factory, OPERATOR_PENDING_SIGN_INS_DOOMED, {"days": days})
+
+
 def register_purge(
     name: str,
     cron: str,
@@ -333,4 +352,10 @@ register_purge(
     PURGE_OPERATOR_INVITATIONS_CRON,
     purge_operator_invitations_in_batches,
     "operator invitations",
+)
+register_purge(
+    PURGE_OPERATOR_PENDING_SIGN_INS,
+    PURGE_OPERATOR_PENDING_SIGN_INS_CRON,
+    purge_operator_pending_sign_ins_in_batches,
+    "pending operator sign-ins",
 )

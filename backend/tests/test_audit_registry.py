@@ -63,6 +63,7 @@ def test_the_codes_other_than_the_operations_are_declared() -> None:
         "export.failed",
         "access.operator_invitation_accepted",
         "access.operator_enrolled",
+        "access.operator_signed_in",
     }
 
 
@@ -81,6 +82,7 @@ def test_only_what_no_one_organization_owns_is_hidden_from_customers() -> None:
         "account.deletion_failed",
         "access.operator_invitation_accepted",
         "access.operator_enrolled",
+        "access.operator_signed_in",
     }
 
 

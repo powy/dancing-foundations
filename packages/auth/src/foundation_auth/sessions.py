@@ -112,11 +112,16 @@ def session_state(
     now: datetime,
     expires_at: datetime,
     last_seen_at: datetime,
+    last_seen_interval: timedelta = LAST_SEEN_INTERVAL,
 ) -> SessionState:
-    """Whether a session is still valid at `now`, enforced by the server (ADR-0018)."""
+    """Whether a session is still valid at `now`, enforced by the server (ADR-0018).
+
+    `last_seen_interval` is how late `last_seen_at` may be written: an idle lifetime of minutes
+    needs less than the default.
+    """
     if now >= expires_at or now >= last_seen_at + lifetimes.idle:
         return SessionExpired()
-    return SessionActive(touch=now - last_seen_at >= LAST_SEEN_INTERVAL)
+    return SessionActive(touch=now - last_seen_at >= last_seen_interval)
 
 
 def is_recent(now: datetime, reauthenticated_at: datetime | None, max_age: timedelta) -> bool:

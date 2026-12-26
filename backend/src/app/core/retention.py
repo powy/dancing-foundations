@@ -44,6 +44,8 @@ INVITATION_RETENTION_DAYS = 30
 # expired (ADR-0116, rule 1): a session goes with the first daily purge a day after its expiry.
 OPERATOR_INVITATION_RETENTION_DAYS = 7
 OPERATOR_SESSION_RETENTION_DAYS = 1
+# A sign-in left without its second factor is refused after five minutes (ADR-0116, rule 8).
+OPERATOR_PENDING_SIGN_IN_RETENTION_DAYS = 1
 # An account with no sign-in and no use for this long is warned, then deleted `INACTIVITY_WARNING_DELAY`
 # later if it still shows none (C08, ADR-0079). Two years is the CNIL's recommendation for customer
 # accounts, not a legal limit; a project that wants another delay changes it here.
@@ -308,6 +310,15 @@ RETENTION_REGISTRY: dict[str, Retention] = {
         purge_condition=(
             "The session is past its absolute expiry; one that ends before is deleted at once "
             "(`platform.tasks.purge_operator_sessions`)"
+        ),
+        origin="ADR-0116, ADR-0079",
+    ),
+    "operator_pending_sign_ins": Delay(
+        days=OPERATOR_PENDING_SIGN_IN_RETENTION_DAYS,
+        starts_at="Expiry, five minutes after the password was accepted",
+        purge_condition=(
+            "The sign-in is expired; one that ends with its second factor is deleted then "
+            "(`platform.tasks.purge_operator_pending_sign_ins`)"
         ),
         origin="ADR-0116, ADR-0079",
     ),
