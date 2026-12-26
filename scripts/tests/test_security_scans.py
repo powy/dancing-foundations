@@ -33,6 +33,7 @@ ACCEPTED_LICENSES = {
     "Python-2.0",
     "Unicode-3.0",
     "Unlicense",
+    "Zlib",
 }
 # The lockfiles of the Python, JavaScript and Rust package managers, the ecosystems in use.
 LOCKFILE_NAMES = {
