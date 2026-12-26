@@ -9,7 +9,7 @@ export function TextField({ label, id, ...input }: Props) {
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      <input id={id} className="h-9 rounded-md border border-neutral-300 px-3" {...input} />
+      <input id={id} className="h-9 rounded-md border border-input px-3" {...input} />
     </div>
   );
 }

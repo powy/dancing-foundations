@@ -43,7 +43,11 @@ from app.platform.accounts.operations import (
     start_account_deletion,
     unblock_account,
 )
+from app.platform.accounts.profile_routes import router as profile_router
 from app.platform.accounts.profiles import create_profile
+from app.platform.accounts.reauthentication_code_routes import (
+    router as reauthentication_code_router,
+)
 from app.platform.accounts.reauthentication_routes import router as reauthentication_router
 from app.platform.accounts.recent_authentication import (
     require_recent_authentication,
@@ -85,6 +89,7 @@ __all__ = [
     "OidcAdapter",
     "create_oidc_adapter",
     "create_profile",
+    "profile_router",
     "queue_inactivity_warning",
     "read_account_for_export",
     "read_settings",
@@ -93,6 +98,7 @@ __all__ = [
     "export_router",
     "oidc_router",
     "oidc_sign_up_router",
+    "reauthentication_code_router",
     "reauthentication_router",
     "require_recent_authentication",
     "require_session",

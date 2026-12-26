@@ -16,6 +16,9 @@ from dataclasses import dataclass
 FINISHED_JOBS_RETENTION_DAYS = 30
 # What an email was, to whom, when and with what result (its content is cleared at sending): ADR-0041.
 EMAIL_OUTBOX_RETENTION_DAYS = 30
+# The raw content of a received webhook event, kept to debug and replay a processing step; it can
+# hold an address, so the privacy policy states this delay (ADR-0066 rule 7, C06).
+WEBHOOK_EVENT_RETENTION_DAYS = 30
 # The window an idempotency key protects a request, and how long its row lives: the API promises
 # 24 hours, so a project may lengthen it but never shorten it (ADR-0068, ADR-0079).
 IDEMPOTENCY_WINDOW = dt.timedelta(hours=24)
@@ -91,6 +94,26 @@ RETENTION_REGISTRY: dict[str, Retention] = {
             "(`platform.tasks.purge_email_outbox`)"
         ),
         origin="ADR-0041, ADR-0079",
+    ),
+    "email_deliverability": Permanent(
+        lifecycle=(
+            "One row per account, kept while the account lives: it names an address, and counts "
+            "only while the account's address is still that one; a mark of a former address is "
+            "ignored when read and removed by `platform.tasks.purge_stale_deliverability_marks`; "
+            "deleted by the application in the last step of the account's deletion "
+            "(`platform.accounts.delete_account`)"
+        ),
+        origin="ADR-0041, ADR-0066, ADR-0079, C08",
+    ),
+    "webhook_events": Delay(
+        days=WEBHOOK_EVENT_RETENTION_DAYS,
+        starts_at="Reception of the event",
+        purge_condition=(
+            "The event is processed, or no job can still process it (failed for good, which the "
+            "diagnostics report and the log names, canceled, aborted or removed); one whose job "
+            "can still run is never purged (`platform.tasks.purge_webhook_events`)"
+        ),
+        origin="ADR-0066, ADR-0079",
     ),
     "accounts": Permanent(
         lifecycle=(
