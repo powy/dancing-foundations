@@ -20,6 +20,7 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Recovery code | One of ten single-use codes, shown once, that stand in for the authenticator (ADR-0116) | `use_recovery_code` | "Backup code"; not the enrollment code of an invitation |
 | Operator invitation | A pending enrollment of an operator: the emailed link and the enrollment code are both needed to accept it (ADR-0116) | `OperatorInvitation`, `operator_invitations` | An invitation to an organization |
 | Enrollment code | The single-use code shown once to who invites an operator, and given to the person by another way than the email of the link (ADR-0116) | `issue_enrollment_code` | "Invitation code", "activation code"; not a recovery code |
+| Enrollment | What an invited operator does between accepting the invitation and confirming the authenticator: 30 minutes at most, carried by a cookie of its own (BKO-D44) | `platform/operators/enrollment.py` | "Session": an enrollment opens nothing but its own steps; "onboarding" |
 | Operator role | What an operator may do: `support`, `operations` or `lead` (ADR-0117) | `OperatorRole` | Role: a member's level in an organization |
 
 ## Organizations

@@ -5,7 +5,7 @@ Everything a backend must respect, in files that belong to no backend (ADR-0120,
 | File | What it is | Written by |
 | --- | --- | --- |
 | `openapi.json` | The public API document: OpenAPI 3.1, keys sorted. Committed; `mise run generate:contract` writes it from the FastAPI application, and CI fails when it is stale. | CTR-S1 |
-| `openapi-operator.json` | Reserved: the operator API document of the backoffice. Not written yet. | the BKO spec |
+| `openapi-operator.json` | The operator API document of the backoffice, an application apart from the public one (ADR-0114): every path is under `/api/operator`. Same form, same command as `openapi.json`. | the BKO spec, grown by each of its slices |
 | `releases/` | Reserved: the schemas of released application versions. Not written yet. | the MOB spec |
 | `problem-codes.json` | The public error code registry (ADR-0083) as data, edited by hand: the source of every backend's constants. | CTR-S4 |
 | `behavior-cases.md` | The rules a document cannot express, each with a `CONF-` or `CASE-` identifier. | CTR-S3, grown by every later slice |
@@ -32,7 +32,7 @@ Every schema in `components` has an explicit contract name (`ItemResponse`). A n
 
 ## Changing the API
 
-Change the FastAPI code, then run `mise run generate:contract` and `mise run generate:client`, and commit both results with the change.
+Change the FastAPI code, then run `mise run generate:contract` and `mise run generate:client`, and commit both results with the change. `generate:contract` writes both documents; the client of the operator API is not generated yet.
 
 ## Comparing another backend's document
 

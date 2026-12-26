@@ -796,6 +796,8 @@ CREATE UNIQUE INDEX uq_operator_factors_one_recovery_set ON public.operator_fact
 
 CREATE UNIQUE INDEX uq_operator_invitations_one_open_per_operator ON public.operator_invitations USING btree (operator_id) WHERE ((accepted_at IS NULL) AND (revoked_at IS NULL));
 
+GRANT INSERT ON TABLE public.operator_credentials TO app_user;
+
 GRANT SELECT ON TABLE public.project_identity TO app_user;
 
 GRANT SELECT,DELETE ON TABLE public.operator_sessions TO app_user;
@@ -817,6 +819,8 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.item_attachments TO app_user;
 GRANT SELECT,INSERT,DELETE ON TABLE public.items TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.memberships TO app_user;
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.operator_factors TO app_user;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.operator_invitations TO app_user;
 
@@ -852,6 +856,8 @@ GRANT SELECT,INSERT,UPDATE ON TABLE public.rate_limit_counters TO app_user;
 
 GRANT UPDATE(accepted_at) ON TABLE public.invitations TO app_user;
 
+GRANT UPDATE(accepted_at) ON TABLE public.operator_invitations TO app_user;
+
 GRANT UPDATE(content_hash) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(description) ON TABLE public.items TO app_user;
@@ -863,6 +869,8 @@ GRANT UPDATE(display_name) ON TABLE public.profiles TO app_user;
 GRANT UPDATE(expires_at) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(invited_by) ON TABLE public.invitations TO app_user;
+
+GRANT UPDATE(last_accepted_step) ON TABLE public.operator_factors TO app_user;
 
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
 
@@ -884,13 +892,19 @@ GRANT UPDATE(state) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(state) ON TABLE public.idempotency_keys TO app_user;
 
+GRANT UPDATE(status) ON TABLE public.operators TO app_user;
+
 GRANT UPDATE(title) ON TABLE public.items TO app_user;
 
 GRANT UPDATE(token_hash) ON TABLE public.invitations TO app_user;
 
+GRANT UPDATE(token_hash) ON TABLE public.operator_invitations TO app_user;
+
 GRANT UPDATE(updated_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;
+
+GRANT UPDATE(updated_at) ON TABLE public.operators TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.organizations TO app_user;
 
@@ -899,6 +913,8 @@ GRANT UPDATE(updated_at) ON TABLE public.profiles TO app_user;
 GRANT UPDATE(upload_started_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.items TO app_user;
+
+GRANT UPDATE(version) ON TABLE public.operators TO app_user;
 
 GRANT UPDATE(version) ON TABLE public.organizations TO app_user;
 

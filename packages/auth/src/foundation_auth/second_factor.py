@@ -20,7 +20,7 @@ from typing import Final
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from pyotp import HOTP
+from pyotp import HOTP, TOTP
 
 TOTP_SECRET_BYTES: Final = 20
 TOTP_CODE_DIGITS: Final = 6
@@ -127,6 +127,23 @@ def read_totp_secret(value: str) -> bytes | None:
         return None
     # Base32 padding would pass for characters of the secret.
     return secret if len(secret) == TOTP_SECRET_BYTES else None
+
+
+def written_totp_secret(secret: bytes) -> str:
+    """The secret in base32, for a person who types it in an authenticator application."""
+    return base64.b32encode(secret).decode("ascii")
+
+
+def totp_uri(secret: bytes, issuer: str, account: str) -> str:
+    """The `otpauth://` address of a secret, which a page shows as a QR code.
+
+    An authenticator application lists the code under `issuer` and `account`. The address holds
+    the secret: never log or store it.
+    """
+    generator = TOTP(
+        written_totp_secret(secret), digits=TOTP_CODE_DIGITS, interval=TOTP_STEP_SECONDS
+    )
+    return generator.provisioning_uri(name=account, issuer_name=issuer)
 
 
 def current_totp_code(secret: bytes, now: dt.datetime) -> str:
@@ -236,7 +253,7 @@ def _step_at(now: dt.datetime) -> int:
 
 
 def _code_generator(secret: bytes) -> HOTP:
-    return HOTP(base64.b32encode(secret).decode("ascii"), digits=TOTP_CODE_DIGITS)
+    return HOTP(written_totp_secret(secret), digits=TOTP_CODE_DIGITS)
 
 
 def _associated_data(factor_id: uuid.UUID) -> bytes:

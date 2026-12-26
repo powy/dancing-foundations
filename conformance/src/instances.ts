@@ -34,6 +34,9 @@ export function providerProcess(name: ProviderProcess): string {
   }
 }
 
+/** The backoffice's process, which alone serves the operators' API (ADR-0114). */
+export const operatorProcess = (): string => addressOf("CONFORMANCE_OPERATOR_URL");
+
 /** The identity provider itself, whose issuers are `<address>/<issuer>`. */
 export const providerAddress = (): string => addressOf("CONFORMANCE_OIDC_PROVIDER_URL");
 
