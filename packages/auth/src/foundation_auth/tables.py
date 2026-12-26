@@ -56,6 +56,7 @@ sessions = Table(
     Column("account_id", UUID(as_uuid=True)),
     Column("token_hash", LargeBinary),
     Column("transport", Text),
+    Column("client_name", Text),
     Column("aal", BigInteger),
     Column("created_at", DateTime(timezone=True)),
     Column("last_seen_at", DateTime(timezone=True)),

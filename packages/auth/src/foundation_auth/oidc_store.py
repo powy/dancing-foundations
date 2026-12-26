@@ -208,7 +208,11 @@ async def record_oidc_sign_in(
     if opening.previous_token is not None:
         await end_session(session, opening.previous_token)
     started = await start_session(
-        session, account_id=row.id, now=occasion.now, lifetimes=opening.lifetimes
+        session,
+        account_id=row.id,
+        now=occasion.now,
+        lifetimes=opening.lifetimes,
+        bearer_client=opening.bearer_client,
     )
     await _write_event(session, occasion, SIGN_IN_SUCCEEDED, row.id)
     return OidcSignedIn(account_id=row.id, started=started)

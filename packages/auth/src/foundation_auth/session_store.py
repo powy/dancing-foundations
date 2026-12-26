@@ -18,6 +18,7 @@ from foundation_auth.tables import sessions
 from foundation_auth.tokens import IssuedToken, hash_token, issue_token
 
 COOKIE_TRANSPORT: Final = "cookie"
+BEARER_TRANSPORT: Final = "bearer"
 
 
 @dataclass(frozen=True)
@@ -26,14 +27,30 @@ class StartedSession:
     expires_at: dt.datetime
 
 
+@dataclass(frozen=True)
+class BearerClient:
+    """The client a bearer session is issued to, by the name it gave (ADR-0107).
+
+    The name is the platform and device model, already validated by the caller: text to show in a
+    list of sessions, never an identifier of the device.
+    """
+
+    name: str
+
+
 async def start_session(
     session: AsyncSession,
     *,
     account_id: uuid.UUID,
     now: dt.datetime,
     lifetimes: SessionLifetimes,
+    bearer_client: BearerClient | None = None,
 ) -> StartedSession:
-    """Store a new cookie session for the account and return the token to send, once."""
+    """Store a new session for the account and return the token to send, once.
+
+    It is a bearer session when `bearer_client` says which client it is issued to, else a cookie
+    session, which has no client name.
+    """
     token = issue_token()
     expires_at = lifetimes.expires_at(now)
     await session.execute(
@@ -41,7 +58,8 @@ async def start_session(
             id=uuid.uuid7(),
             account_id=account_id,
             token_hash=token.token_hash,
-            transport=COOKIE_TRANSPORT,
+            transport=COOKIE_TRANSPORT if bearer_client is None else BEARER_TRANSPORT,
+            client_name=None if bearer_client is None else bearer_client.name,
             aal=1,
             created_at=now,
             last_seen_at=now,

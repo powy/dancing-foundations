@@ -182,6 +182,7 @@ mod rust_r5 {
         ("APP_ARGON2_PROCESSES", "16"),
         ("APP_SESSION_COOKIE_NAME", "session"),
         ("APP_SESSION_COOKIE_SECURE", "False"),
+        ("APP_BEARER_SESSIONS_ENABLED", "True"),
         ("APP_SESSION_ABSOLUTE_LIFETIME_SECONDS", "101"),
         ("APP_SESSION_IDLE_LIFETIME_SECONDS", "102"),
         ("APP_REAUTHENTICATION_MAX_AGE_SECONDS", "103"),
@@ -295,6 +296,7 @@ mod rust_r5 {
         assert_eq!(settings.email.from_address, "app@example.org");
         assert_eq!(settings.session.cookie_name, "session");
         assert!(!settings.session.cookie_secure);
+        assert!(settings.session.bearer_enabled);
         assert_eq!(settings.terms_version, "2");
         let oidc = settings.oidc.as_ref().unwrap();
         assert_eq!(oidc.issuer, "https://Accounts.example.org/main/");

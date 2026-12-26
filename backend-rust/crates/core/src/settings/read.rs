@@ -257,6 +257,7 @@ fn read_session(reader: &mut Reader) -> Result<SessionSettings, InvalidVariable>
             |text| (!text.is_empty() && has_only(text, "-_")).then(|| text.to_owned()),
         )?,
         cookie_secure: reader.boolean("APP_SESSION_COOKIE_SECURE", "true")?,
+        bearer_enabled: reader.boolean("APP_BEARER_SESSIONS_ENABLED", "false")?,
         absolute_lifetime: reader.whole_seconds(
             "APP_SESSION_ABSOLUTE_LIFETIME_SECONDS",
             "7776000",
