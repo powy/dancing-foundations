@@ -114,6 +114,10 @@ CONFORMANCE_DRIVER_FILES = frozenset(
     {"scripts/tests/test_conformance_stack.py", "scripts/tests/test_end_to_end_stack.py"}
 )
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
+# The one document a unit test reads with its pictures: each picture shown is one the script takes.
+README_FILE = "README.md"
+README_PICTURES_FOLDER = "docs/screenshots/"
+README_JOBS = frozenset({"unit"})
 # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
 WORKFLOW_JOBS = frozenset({"lint", "unit"})
 # Renovate's own validator reads it, and unit tests hold the project's choices (ADR-0038).
@@ -203,6 +207,17 @@ def _is_image_path(changed_path: str) -> bool:
     )
 
 
+def _jobs_for_checked_document(changed_path: str) -> frozenset[str] | None:
+    """The jobs of a document that a check reads, or None for any other path."""
+    if changed_path in TESTED_DOCUMENTS:
+        return TESTED_DOCUMENT_JOBS
+    if changed_path == PARITY_PAGE:
+        return frozenset({"lint"})
+    if changed_path == README_FILE or changed_path.startswith(README_PICTURES_FOLDER):
+        return README_JOBS
+    return None
+
+
 def _jobs_for_path(changed_path: str) -> frozenset[str]:
     # A document under `contract/` is not a plain document: this goes before the rule for documents.
     if changed_path.startswith(SCHEMA_SNAPSHOT_PATHS):
@@ -211,10 +226,9 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         )
     if changed_path.startswith(CONTRACT_PATHS):
         return CONTRACT_JOBS
-    if changed_path in TESTED_DOCUMENTS:
-        return TESTED_DOCUMENT_JOBS
-    if changed_path == PARITY_PAGE:
-        return frozenset({"lint"})
+    checked_document_jobs = _jobs_for_checked_document(changed_path)
+    if checked_document_jobs is not None:
+        return checked_document_jobs
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that

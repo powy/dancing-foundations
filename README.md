@@ -2,6 +2,18 @@
 
 A full-stack foundation for starting new projects: a FastAPI backend, a React frontend, PostgreSQL, and the tooling around them (pinned tools, git hooks, CI with a merge queue, security scans, a production image and an end-to-end suite). The application already has accounts, organizations with their members and invitations, files, an audit log with its Activity page, and one example entity, the items, to copy from.
 
+## What it looks like
+
+| Items | One item, with its attachments |
+| --- | --- |
+| ![The list of an organization's items, with the choice of their order](docs/screenshots/items.png) | ![The form that edits an item, above its attached file](docs/screenshots/item.png) |
+
+| Members and invitations | Activity |
+| --- | --- |
+| ![The members of an organization with their roles, the invitation form and a waiting invitation](docs/screenshots/members.png) | ![The sensitive actions of an organization, the newest first](docs/screenshots/activity.png) |
+
+`mise run screenshots` takes these pictures again from the current pages, with example data and one fixed date.
+
 ## Quick start
 
 > **Windows: use WSL 2 only.** This project does not run on native Windows. Clone it inside a WSL 2 distribution (not under `C:\`) and run every command there. Why: the database driver's async mode (psycopg) cannot use the default event loop of native Windows and fails at the first query; the containers run in WSL 2 anyway; and CI tests Linux only, so a native Windows setup would break without anyone noticing. `mise run setup` refuses to start there. Details: [ADR-0088](docs/adr/0088-development-platforms.md).
