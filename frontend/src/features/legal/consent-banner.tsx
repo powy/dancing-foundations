@@ -19,7 +19,7 @@ export function ConsentBanner({ enabled = NON_ESSENTIAL_COOKIES }: Props) {
   return (
     <section
       aria-labelledby="consent-title"
-      className="fixed inset-x-0 bottom-0 border-t bg-white p-4"
+      className="fixed inset-x-0 bottom-0 border-t bg-background p-4"
     >
       <h2 id="consent-title" className="font-semibold">
         {m.consent_title()}

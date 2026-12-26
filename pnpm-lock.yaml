@@ -250,6 +250,9 @@ importers:
       '@app/api-client':
         specifier: workspace:*
         version: link:../packages/api-client
+      '@app/theme':
+        specifier: workspace:*
+        version: link:../packages/theme
       '@inlang/paraglide-js':
         specifier: 3.5.1
         version: 3.5.1(typescript@6.0.3)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
@@ -357,6 +360,12 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
+
+  packages/theme:
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 'catalog:'
+        version: 2.6.10
 
 packages:
 
