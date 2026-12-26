@@ -11,7 +11,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from test_end_to_end_stack import MailStack
+from test_end_to_end_stack import SuiteStack
 
 PICTURES_FOLDER = "docs/screenshots"
 SCRIPT = "e2e/screenshots/readme.spec.ts"
@@ -58,7 +58,7 @@ def test_the_pictures_are_taken_from_the_stack(repository_root: Path) -> None:
     folder = repository_root / PICTURES_FOLDER
     # Made by the caller, so the container's account can write in it.
     folder.mkdir(exist_ok=True)
-    stack = MailStack(repository_root)
+    stack = SuiteStack(repository_root)
     # A stack a former run left behind would hold the network's address, and its accounts.
     stack.compose("down", "--volumes", "--remove-orphans", check=False)
     started = time.time_ns()

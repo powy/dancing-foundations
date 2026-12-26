@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -24,7 +24,22 @@ const BOB = "0190d3a0-0000-7000-8000-000000000002";
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
   window.history.replaceState(null, "", "/");
+  // The forms that ask for a proof of identity read the sign-in methods.
+  server.use(signInMethods("password"));
 });
+
+const signInMethods = (kind: "password" | "provider") =>
+  http.get("*/api/account/sign-in-methods", () =>
+    HttpResponse.json({
+      methods: [
+        {
+          id: "0190d3a0-0000-7000-8000-000000000011",
+          kind,
+          issuer: kind === "provider" ? "https://idp.example.org" : null,
+        },
+      ],
+    }),
+  );
 
 function renderPage(path: string) {
   const queryClient = new QueryClient({
@@ -545,7 +560,10 @@ describe("leaving and deleting from the general page", () => {
     await user.click(await screen.findByRole("button", { name: "Leave this organization" }));
     expect(await screen.findByText(/You are the last member/)).toBeInTheDocument();
     await user.type(document.getElementById("leave-name") as HTMLElement, "Acme");
-    await user.type(document.getElementById("leave-password") as HTMLElement, "phrase");
+    await user.type(
+      await screen.findByLabelText("Password", { selector: "#leave-password" }),
+      "phrase",
+    );
     await user.click(screen.getByRole("button", { name: "Delete the organization and leave" }));
 
     expect(await screen.findByTestId("start-page")).toBeInTheDocument();
@@ -618,9 +636,9 @@ describe("leaving and deleting from the general page", () => {
     const submit = screen.getByRole("button", { name: "Delete the organization" });
 
     await user.type(name, "Acme");
-    await user.type(screen.getByLabelText("Password"), typed);
+    await user.type(await screen.findByLabelText("Password"), typed);
     await user.click(submit);
-    expect(await screen.findByText("The password is incorrect.")).toBeInTheDocument();
+    expect(await screen.findByText("The password is not right.")).toBeInTheDocument();
     expect(sent).toEqual([]);
 
     typed = "phrase";
@@ -635,6 +653,123 @@ describe("leaving and deleting from the general page", () => {
     await user.type(name, "Acme");
     await user.click(submit);
     expect(await screen.findByTestId("start-page")).toBeInTheDocument();
+  });
+
+  it("lets the last member without a password leave with a code, kept when the name is wrong", async () => {
+    const calls: string[] = [];
+    server.use(
+      signedIn(),
+      team("member"),
+      signInMethods("provider"),
+      http.post("*/api/auth/reauthenticate/code", () => {
+        calls.push("ask");
+        return new HttpResponse(null, { status: 202 });
+      }),
+      http.post("*/api/auth/reauthenticate/code/complete", () => {
+        calls.push("complete");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(`*/api/orgs/${ORGANIZATION}/leave`, async ({ request }) => {
+        const body = (await request.json().catch(() => null)) as { name?: string } | null;
+        if (body === null) {
+          return problem(403, { code: "reauthentication_required" });
+        }
+        calls.push(`leave ${body.name}`);
+        return body.name === "Acme"
+          ? new HttpResponse(null, { status: 204 })
+          : problem(422, { code: "validation_failed" });
+      }),
+    );
+    renderPage(`/o/${ORGANIZATION}/settings`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Leave this organization" }));
+    await user.type(
+      await screen.findByLabelText("Type the name of the organization to confirm"),
+      "Acm",
+    );
+    expect(screen.queryByText(/your password/)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Send me a code" }));
+    await user.type(await screen.findByLabelText("Code from the email"), "12345678");
+    await user.click(screen.getByRole("button", { name: "Delete the organization and leave" }));
+    expect(await screen.findByText(/not the name of the organization/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Type the name of the organization to confirm"), "e");
+    await user.click(screen.getByRole("button", { name: "Delete the organization and leave" }));
+
+    expect(await screen.findByTestId("start-page")).toBeInTheDocument();
+    expect(calls).toEqual(["ask", "complete", "leave Acm", "leave Acme"]);
+  });
+
+  it("deletes with a code for an owner without a password, and says when it is refused", async () => {
+    const submitted: unknown[] = [];
+    server.use(
+      signedIn(),
+      team("owner"),
+      signInMethods("provider"),
+      http.post("*/api/auth/reauthenticate/code", () => new HttpResponse(null, { status: 202 })),
+      http.post("*/api/auth/reauthenticate/code/complete", async ({ request }) => {
+        const body = (await request.json()) as { code: string };
+        submitted.push(body);
+        return body.code === "12345678"
+          ? new HttpResponse(null, { status: 204 })
+          : problem(403, { code: "incorrect_code" });
+      }),
+      http.post(`*/api/orgs/${ORGANIZATION}/delete`, () => new HttpResponse(null, { status: 204 })),
+    );
+    renderPage(`/o/${ORGANIZATION}/settings`);
+    const user = userEvent.setup();
+
+    await user.type(
+      await screen.findByLabelText("Type the name of the organization to confirm"),
+      "Acme",
+    );
+    await user.click(await screen.findByRole("button", { name: "Send me a code" }));
+    const code = await screen.findByLabelText("Code from the email");
+    await user.type(code, "87654321");
+    await user.click(screen.getByRole("button", { name: "Delete the organization" }));
+    expect(await screen.findByText(/This code is wrong or has expired/)).toBeInTheDocument();
+
+    await user.clear(code);
+    await user.type(code, "12345678");
+    await user.click(screen.getByRole("button", { name: "Delete the organization" }));
+
+    expect(await screen.findByTestId("start-page")).toBeInTheDocument();
+    expect(submitted).toEqual([{ code: "87654321" }, { code: "12345678" }]);
+  });
+
+  it.each([
+    ["leaving", "leave", "Delete the organization and leave"],
+    ["deleting", "delete", "Delete the organization"],
+  ])("offers a new code when the proof is too old for %s", async (_action, route, submit) => {
+    server.use(
+      signedIn(),
+      team("owner"),
+      signInMethods("provider"),
+      http.post("*/api/auth/reauthenticate/code", () => new HttpResponse(null, { status: 202 })),
+      http.post(
+        "*/api/auth/reauthenticate/code/complete",
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+      http.post(`*/api/orgs/${ORGANIZATION}/${route}`, () =>
+        problem(403, { code: "reauthentication_required" }),
+      ),
+    );
+    renderPage(`/o/${ORGANIZATION}/settings`);
+    const user = userEvent.setup();
+    if (route === "leave") {
+      await user.click(await screen.findByRole("button", { name: "Leave this organization" }));
+    }
+    const button = await screen.findByRole("button", { name: submit });
+    const form = within(button.closest("form") as HTMLElement);
+
+    await user.type(form.getByLabelText("Type the name of the organization to confirm"), "Acme");
+    await user.click(await form.findByRole("button", { name: "Send me a code" }));
+    await user.type(await form.findByLabelText("Code from the email"), "12345678");
+    await user.click(button);
+
+    expect(await form.findByText(/This code is wrong or has expired/)).toBeInTheDocument();
+    expect(form.getByRole("button", { name: "Send me a new code" })).toBeEnabled();
   });
 
   it("offers neither action on the personal organization", async () => {

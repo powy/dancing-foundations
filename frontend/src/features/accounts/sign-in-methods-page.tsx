@@ -1,19 +1,10 @@
-import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { AccountPageFrame } from "@/components/account-page-frame";
 import { Button } from "@/components/ui/button";
-import { accountSignInMethodsList, authPasswordReset } from "@/lib/api";
+import { useSignInMethods } from "@/components/use-sign-in-methods";
+import { authPasswordReset } from "@/lib/api";
 import { emailLanguage } from "@/lib/i18n";
 import { m } from "@/lib/paraglide/messages";
-
-async function readMethods() {
-  const { data } = await accountSignInMethodsList();
-  if (data === undefined) {
-    throw new Error("unexpected answer");
-  }
-  return data.methods;
-}
-
-const methodsOptions = queryOptions({ queryKey: ["sign-in-methods"], queryFn: readMethods });
 
 // Changing the password goes through the link of an email to the account's address, the same
 // flow as a forgotten password (ADR-0070).
@@ -28,7 +19,7 @@ async function sendLink(email: string): Promise<void> {
 }
 
 function Methods({ email }: { email: string }) {
-  const methods = useQuery(methodsOptions);
+  const methods = useSignInMethods();
   const link = useMutation({ mutationFn: sendLink });
   const hasPassword = methods.data?.some((method) => method.kind === "password") === true;
   return (
