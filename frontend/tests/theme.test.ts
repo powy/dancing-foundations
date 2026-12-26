@@ -1,6 +1,6 @@
 // The web application's styles take their colors from the shared theme, `packages/theme` (ADR-0104,
 // ADR-0106). Tailwind drops a class whose token is not declared without a word, so the styles are
-// compiled here as the build compiles them.
+// compiled here, by the plugin the build uses.
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
@@ -41,6 +41,12 @@ function tokenValue(styles: string, property: string): string | undefined {
   return reference === undefined ? value : tokenValue(styles, reference);
 }
 
+/** The colors of Tailwind's palette the rules use, whatever the class; the tokens' own values are left out. */
+function paletteColorsIn(styles: string): readonly string[] {
+  const rules = styles.replace(/^\s*--color-[\w-]+:[^;]+;/gm, "");
+  return rules.match(/var\(--color-(?:white|black|[a-z]+-\d{2,3})\b/g) ?? [];
+}
+
 describe("the shared theme", () => {
   let styles = "";
   beforeAll(async () => {
@@ -62,10 +68,16 @@ describe("the shared theme", () => {
   });
 
   it("MOB-R3: no page uses a color of Tailwind's palette directly", () => {
-    const literalColors = styles.match(
-      /[.:](?:bg|text|border|outline|ring|fill|stroke)-(?:white|black|[a-z]+-\d{2,3})\b/g,
-    );
-    expect(literalColors).toBeNull();
+    expect(paletteColorsIn(styles)).toEqual([]);
+  });
+
+  it.each([
+    [".border-t-neutral-300 { border-top-color: var(--color-neutral-300); }", 1],
+    [".ring-offset-white { --tw-ring-offset-color: var(--color-white); }", 1],
+    [".border-spacing-100 { --tw-border-spacing-x: calc(var(--spacing) * 100); }", 0],
+    [":root {\n  --color-input: var(--color-neutral-300);\n}", 0],
+  ])("MOB-R3: %s names %i colors of the palette", (rule, count) => {
+    expect(paletteColorsIn(rule)).toHaveLength(count);
   });
 
   it("MOB-R3: the application's own style sheet declares no color", async () => {

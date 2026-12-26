@@ -7,7 +7,7 @@
 @theme {
   /* What a page, and what sits on it, is painted with. */
   --color-background: var(--color-white);
-  /* The main action: its surface, the same under the pointer, and the text on it. */
+  /* The main action: its surface, its surface under the pointer, and the text on it. */
   --color-primary: var(--color-neutral-900);
   --color-primary-hover: var(--color-neutral-800);
   --color-primary-foreground: var(--color-white);
