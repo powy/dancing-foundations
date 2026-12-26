@@ -1,9 +1,9 @@
 """CI starts the jobs a change needs, and no other (ADR-0037).
 
 A change to documents needs the security job only: a secret can sit in any file, and a
-newly published advisory concerns every pull request (ADR-0078). A path no rule knows
-needs every job: a new kind of file is checked by everything until a rule says which
-jobs it concerns.
+newly published advisory concerns every pull request (ADR-0078). The documents that unit
+tests read need the unit job too. A path no rule knows needs every job: a new kind of file is
+checked by everything until a rule says which jobs it concerns.
 """
 
 import json
@@ -37,6 +37,11 @@ def test_no_changed_path_needs_no_job() -> None:
 )
 def test_a_change_to_documents_needs_the_security_job_only(changed_paths: list[str]) -> None:
     assert jobs_for_changed_paths(changed_paths) == {"security"}
+
+
+@pytest.mark.parametrize("changed_path", ["docs/connection-budget.md", "docs/limits.md"])
+def test_a_change_to_a_document_that_unit_tests_read_runs_them(changed_path: str) -> None:
+    assert jobs_for_changed_paths([changed_path]) == {"unit", "security"}
 
 
 @pytest.mark.parametrize(
@@ -178,6 +183,7 @@ def test_a_change_to_the_image_files_needs_the_image_job_and_the_checks(
         "pnpm-workspace.yaml",
         "packages/api-client/src/index.ts",
         "packages/api-client/package.json",
+        "packages/theme/theme.css",
         "frontend/biome.json",
         "frontend/.dependency-cruiser.cjs",
     ],

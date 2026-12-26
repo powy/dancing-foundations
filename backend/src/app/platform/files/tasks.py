@@ -1,8 +1,9 @@
 """The periodic tasks that keep the rows and the objects consistent (ADR-0059, ADR-0053).
 
-Importing this module registers them, and the worker's entry point imports it. Each is idempotent,
-holds no transaction while it calls storage, and is short: a run stops after a bounded number of
-batches and the next tick goes on. With no storage configured they do nothing and say so.
+Importing this module registers them, and `known_tasks.py` imports it for the worker and the
+operations command line. Each is idempotent, holds no transaction while it calls storage, and is
+short: a run stops after a bounded number of batches and the next tick goes on. With no storage
+configured they do nothing and say so.
 """
 
 import logging
@@ -46,6 +47,8 @@ DELETE_CRON = "*/5 * * * *"
 RECONCILE_CRON = "27 4 * * *"
 # Hourly, off the hour: an export is refused at its expiry anyway, so the space is the only hurry.
 EXPIRE_EXPORTS_CRON = "17 * * * *"
+# Retried for about 13 minutes, as the email task: a storage that is away comes back.
+OBJECT_REMOVAL_RETRIES = 4
 
 
 class TickArguments(BaseModel):
@@ -146,11 +149,18 @@ async def delete_account_objects(arguments: DeleteAccountObjectsArguments, _: Ta
     logger.info("removed %d objects of a deleted account", removed)
 
 
-# Retried for about 13 minutes, as the email task: a storage that is away comes back.
 register_task(
-    DELETE_ORGANIZATION_OBJECTS, delete_organization_objects, retries=4, backoff_base_seconds=5
+    DELETE_ORGANIZATION_OBJECTS,
+    delete_organization_objects,
+    retries=OBJECT_REMOVAL_RETRIES,
+    backoff_base_seconds=5,
 )
-register_task(DELETE_ACCOUNT_OBJECTS, delete_account_objects, retries=4, backoff_base_seconds=5)
+register_task(
+    DELETE_ACCOUNT_OBJECTS,
+    delete_account_objects,
+    retries=OBJECT_REMOVAL_RETRIES,
+    backoff_base_seconds=5,
+)
 register_task(
     TaskDefinition(name=CLEANUP_STALE_UPLOADS, arguments=TickArguments),
     cleanup,

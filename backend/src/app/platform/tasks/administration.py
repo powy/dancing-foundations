@@ -7,7 +7,7 @@ own functions (`retry`, `cancel`), never its tables, with the semantics of the A
 
 | Command | Guarantee |
 | --- | --- |
-| retry | Only from `failed`, or from `running` when the worker is gone (`stalled`); a job whose worker is alive is refused, so a slow job is not run twice. |
+| retry | Only from `failed`, unless the task says its failure is final, or from `running` when the worker is gone (`stalled`); a job whose worker is alive is refused, so a slow job is not run twice. |
 | cancel | Only a job that has not started: `pending`. A running job is not stopped; no implicit rollback. |
 
 A retry runs the task again: its effects are handled by the task's idempotency (ADR-0052), and a
@@ -26,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.tasks.operations import STALLED_AFTER_SECONDS
+from app.platform.tasks.queue import registered_task
 from app.platform.tasks.status import JobStatus, JobView, job_view
 
 # What the engine gives to change a job: the rest of the application names it, never imports it.
@@ -174,20 +175,35 @@ async def queue_figures(session: AsyncSession) -> QueueFigures:
     )
 
 
-def may_retry(job: JobDetail) -> bool:
-    """A failed job, or a running one whose worker is gone and that nobody asked to abort.
+def retry_refusal(job: JobDetail) -> str | None:
+    """Why the job cannot be retried, or None when it can.
 
+    It must be a failed job, or a running one whose worker is gone and that nobody asked to abort.
     The engine itself accepts any running job and puts a job asked to abort back as `failed`
-    rather than `todo`, so those two are refused here (ADR-0074, point 4).
+    rather than `todo`, so those two are refused here (ADR-0074, point 4). A failed job is also
+    refused when its task says that its failure is final (ADR-0219); a stalled one has not failed
+    yet.
     """
-    if job.abort_requested:
-        return False
-    return job.view.status is JobStatus.FAILED or job.view.stalled
+    if job.abort_requested or not (job.view.status is JobStatus.FAILED or job.view.stalled):
+        return (
+            "only a failed job, or a running one whose worker is gone (stalled) and that nobody "
+            "asked to abort, is retried"
+        )
+    task = registered_task(job.task)
+    # The upkeep tasks, and a task this version no longer has, declare nothing: they are retried.
+    if job.view.stalled or task is None:
+        return None
+    return task.no_retry_reason
 
 
-def may_cancel(job: JobDetail) -> bool:
-    """Only a job no worker has taken."""
-    return job.view.status is JobStatus.PENDING
+def cancel_refusal(job: JobDetail) -> str | None:
+    """Why the job cannot be canceled, or None when no worker has taken it."""
+    if job.view.status is not JobStatus.PENDING:
+        return (
+            "only a job that has not started is canceled; a running job is not stopped by "
+            "this command"
+        )
+    return None
 
 
 async def retry_job(
@@ -197,11 +213,13 @@ async def retry_job(
 
     The check and the engine's call are two steps on two connections, so a worker that takes a
     stalled job in between is not seen: the window is the time of one round trip, and the caller
-    reads the job just before. A newer job holding the queueing key refuses the retry, which the
-    engine reports as a unique violation; an outage is raised, not returned.
+    reads the job just before. Nor is the sweep ending the job as failed in that window: the job of
+    a task whose failure is final then runs again and does nothing. A newer job holding the queueing
+    key refuses the retry, which the engine reports as a unique violation; an outage is raised, not
+    returned.
     """
-    if not may_retry(job):
-        return JobNotAllowed("the job is not in a state that can be retried")
+    if (refusal := retry_refusal(job)) is not None:
+        return JobNotAllowed(refusal)
     try:
         await manager.retry_job_by_id_async(job.job_id, now)
     except UniqueViolation:
@@ -217,8 +235,8 @@ async def retry_job(
 
 async def cancel_job(manager: JobManager, job: JobDetail) -> JobCanceled | JobNotAllowed:
     """Ask the engine to cancel a job that has not started; it refuses one a worker took since."""
-    if not may_cancel(job):
-        return JobNotAllowed("the job is not waiting")
+    if (refusal := cancel_refusal(job)) is not None:
+        return JobNotAllowed(refusal)
     if not await manager.cancel_job_by_id_async(job.job_id, abort=False):
         return JobNotAllowed("a worker took the job meanwhile")
     return JobCanceled()
