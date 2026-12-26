@@ -47,7 +47,7 @@ Each limit counts attempts in a fixed window, the refused ones included (ADR-008
 | Request of a re-authentication code, by address | Client address | 10 requests in 1 hour | `APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX`, `APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS` | `429` |
 | Email change, by account | Account, all its sessions together | 5 requests in 1 hour | `APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX`, `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | `429` |
 | Email change, by new email | New email, from any account | 3 requests in 1 hour | `APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX`, `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | Silence |
-| Attempts of an operator, by email or by operator | Submitted email for the password; operator for the second factor of the sign-in, counted apart; right answers count too | 5 attempts in 15 minutes | `APP_RATE_LIMIT_OPERATOR_ATTEMPT_MAX`, `APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS` | `429` |
+| Attempts of an operator, by email or by operator | Submitted email for the password; operator for the second factor of the sign-in and for a fresh proof, each counted apart; right answers count too | 5 attempts in 15 minutes | `APP_RATE_LIMIT_OPERATOR_ATTEMPT_MAX`, `APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS` | `429` |
 | Attempts at an operator's password, by address | Client address, whatever the emails | 30 attempts in 15 minutes | `APP_RATE_LIMIT_OPERATOR_ADDRESS_MAX`, `APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS` | `429` |
 | Invitations sent or sent again, in one organization | Member, in that organization | 30 invitations in 1 hour | `APP_RATE_LIMIT_INVITATION_MAX`, `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | `429` |
 | Invitations sent or sent again, everywhere | Account, all its organizations together | 60 invitations in 1 hour | `APP_RATE_LIMIT_INVITATION_SENDER_MAX`, `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | `429` |
@@ -90,6 +90,7 @@ An organization has one open invitation per email: inviting the same address aga
 | Time to give the second factor, once the password is accepted | Sign-in of an operator | 5 minutes | `PENDING_SIGN_IN_LIFETIME` in `backend/src/app/platform/operators/sign_in.py` | `401` `unauthenticated`: the operator starts again |
 | Life of an operator's session | Session of an operator | 12 hours | `APP_OPERATOR_SESSION_ABSOLUTE_LIFETIME_SECONDS` | `401` `operator_session_required`: the operator signs in again. The setting can only shorten it |
 | Life of an operator's session without a request | Session of an operator | 30 minutes | `APP_OPERATOR_SESSION_IDLE_LIFETIME_SECONDS` | `401` `operator_session_required`: the operator signs in again. The setting can only shorten it |
+| Age of the second factor's proof, for a sensitive action | Session of an operator | 5 minutes | `FRESH_PROOF_LIFETIME` in `backend/src/app/platform/operators/fresh_proof.py` | `403` `step_up_required`: the operator gives a code again |
 | Name of an operator of the backoffice | Operator, `operators create` | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/operators/invitations.py` | The command is refused, exit code 1 |
 
 ## Text lengths and page sizes
