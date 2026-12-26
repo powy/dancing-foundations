@@ -306,6 +306,14 @@ def test_a_complete_production_configuration_has_no_failure() -> None:
     assert not names_with("failed", settings)
 
 
+def test_a_production_configuration_that_sends_through_resend_needs_no_mail_server() -> None:
+    settings = production_settings(
+        email_provider="resend", email_resend_api_key=SecretStr("a-key-of-the-provider")
+    )
+
+    assert "APP_EMAIL_SMTP_HOST" in names_with("ok", settings)
+
+
 def test_the_same_development_values_are_only_warnings_outside_production() -> None:
     settings = production_settings().model_copy(update={"environment": Environment.DEVELOPMENT})
 

@@ -42,3 +42,15 @@ d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:infra/e2e/conformance.yml:generic-passw
 d2fecf78600ddb20b7dde2b0d7b33fb8a0d0db18:infra/e2e/conformance.yml:generic-password:158
 # expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), the one of `infra/e2e/docker-compose.yml`, not a secret
 d57d04504881039b5e9b9968f97d18dc39f34241:infra/e2e/conformance.yml:generic-password:158
+# The five lines below are the ones the entries above accept, at their current place. A merge of `main` into a
+# branch shows them to the commit hook with no commit to name, so these entries name the file and line only.
+# expires 2027-03-31: the passphrase of a sign-in the process cases send to a disposable stack (a request that is refused), not a secret
+conformance/process/shutdown.test.ts:generic-password:80
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:146
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:159
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:167
+# expires 2027-03-31: disposable default password of the conformance stack's second database server (ADR-0050), not a secret
+infra/e2e/conformance.yml:generic-password:172

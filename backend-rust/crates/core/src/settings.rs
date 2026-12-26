@@ -77,6 +77,22 @@ pub struct EmailSettings {
     pub smtp_port: u16,
     pub smtp_timeout: Duration,
     pub from_address: String,
+    pub provider: EmailProvider,
+}
+
+/// What sends the emails.
+#[derive(Clone, Debug)]
+pub enum EmailProvider {
+    /// The mail server of the settings above.
+    Smtp,
+    Resend(ResendSettings),
+}
+
+#[derive(Clone, Debug)]
+pub struct ResendSettings {
+    pub api_key: SecretString,
+    pub base_url: String,
+    pub timeout: Duration,
 }
 
 /// The cost of one Argon2id hash, and the memory that hashes made at once share.

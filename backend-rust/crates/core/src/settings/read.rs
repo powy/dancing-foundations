@@ -9,11 +9,11 @@ use secrecy::SecretString;
 use url::Url;
 
 use super::{
-    DatabaseSettings, EmailChangeLimits, EmailRequestLimits, EmailSettings, Environment,
-    FileStorageLocation, FileStorageSettings, InvitationLimits, LinkLifetimes, LogLevel,
-    OidcSettings, OrganizationRefusalLimits, PasswordHashSettings, RateLimitSettings,
-    ReauthenticationLimits, S3BucketSettings, ServerSettings, SessionSettings, Settings,
-    SignInLimits, TelemetrySettings, TracesSampler,
+    DatabaseSettings, EmailChangeLimits, EmailProvider, EmailRequestLimits, EmailSettings,
+    Environment, FileStorageLocation, FileStorageSettings, InvitationLimits, LinkLifetimes,
+    LogLevel, OidcSettings, OrganizationRefusalLimits, PasswordHashSettings, RateLimitSettings,
+    ReauthenticationLimits, ResendSettings, S3BucketSettings, ServerSettings, SessionSettings,
+    Settings, SignInLimits, TelemetrySettings, TracesSampler,
 };
 use crate::flags::{FlagDefinition, UnsetFlags, enabled_flags};
 use crate::variables::{InvalidVariable, Reader};
@@ -29,6 +29,7 @@ const ABOVE_ZERO_REQUIREMENT: &str = "be a number of seconds above 0";
 const KEY_MINIMUM_LENGTH: usize = 16;
 const ORIGIN_REQUIREMENT: &str =
     "be an http or https address with no credentials, path, query or fragment";
+const ADDRESS_REQUIREMENT: &str = "be an http or https address with no query or fragment";
 
 pub(super) fn read_settings(
     reader: &mut Reader,
@@ -179,7 +180,44 @@ fn read_email(reader: &mut Reader) -> Result<EmailSettings, InvalidVariable> {
             ABOVE_ZERO_REQUIREMENT,
         )?,
         from_address: reader.text("APP_EMAIL_FROM_ADDRESS", "noreply@localhost")?,
+        provider: read_email_provider(reader)?,
     })
+}
+
+/// The provider's variables are read, and refused, even when the mail server sends the emails.
+fn read_email_provider(reader: &mut Reader) -> Result<EmailProvider, InvalidVariable> {
+    let is_resend = reader.choice(
+        "APP_EMAIL_PROVIDER",
+        "smtp",
+        &[("smtp", false), ("resend", true)],
+    )?;
+    let api_key: Option<SecretString> = reader.optional_text("text", "APP_EMAIL_RESEND_API_KEY")?;
+    let base_url = reader.parsed(
+        "text",
+        "APP_EMAIL_RESEND_BASE_URL",
+        "https://api.resend.com",
+        ADDRESS_REQUIREMENT,
+        parse_address_as_written,
+    )?;
+    let timeout = reader.seconds(
+        "APP_EMAIL_RESEND_TIMEOUT_SECONDS",
+        "10.0",
+        (Excluded(0.0), Included(60.0)),
+        "be a number of seconds above 0, at most 60",
+    )?;
+    if !is_resend {
+        return Ok(EmailProvider::Smtp);
+    }
+    Ok(EmailProvider::Resend(ResendSettings {
+        api_key: api_key.ok_or_else(|| {
+            InvalidVariable::new(
+                "APP_EMAIL_RESEND_API_KEY",
+                "be set when APP_EMAIL_PROVIDER is resend",
+            )
+        })?,
+        base_url,
+        timeout,
+    }))
 }
 
 fn read_password_hash(reader: &mut Reader) -> Result<PasswordHashSettings, InvalidVariable> {
@@ -391,8 +429,8 @@ fn read_oidc(
     let issuer = reader.optional(
         "text",
         "APP_OIDC_ISSUER",
-        "be an http or https address with no query or fragment",
-        parse_issuer,
+        ADDRESS_REQUIREMENT,
+        parse_address_as_written,
     )?;
     let client_id = reader.optional(
         "text",
@@ -596,7 +634,7 @@ fn parse_origin(text: &str) -> Option<String> {
         .then(|| address.origin().ascii_serialization())
 }
 
-fn parse_issuer(text: &str) -> Option<String> {
+fn parse_address_as_written(text: &str) -> Option<String> {
     parse_address(text)
         .filter(|(_, address)| address.query().is_none())
         .map(|_| text.to_owned())

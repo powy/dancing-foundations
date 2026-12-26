@@ -138,6 +138,13 @@ class Settings(BaseSettings):
     email_smtp_port: PositiveInt = 1025
     email_smtp_timeout_seconds: PositiveFloat = 10.0
     email_from_address: str = "noreply@localhost"
+    # Which adapter sends the emails (ADR-0041): `smtp` (Mailpit in development and CI, never in
+    # production) or `resend`, the production provider, which needs its key. The key is never
+    # logged. The address of the API is a setting so that a test can point it at a local fake.
+    email_provider: Literal["smtp", "resend"] = "smtp"
+    email_resend_api_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    email_resend_base_url: str = "https://api.resend.com"
+    email_resend_timeout_seconds: Annotated[float, Field(gt=0, le=60.0)] = 10.0
 
     # Argon2id (ADR-0019): OWASP's minimum configuration until the benchmark on the target machine
     # says otherwise. The memory budget, divided by the memory of one hash and by the number of
@@ -613,6 +620,29 @@ class Settings(BaseSettings):
             "https://"
         ):
             message = "in production APP_OIDC_ISSUER must be an https address"
+            raise ValueError(message)
+        return self
+
+    @model_validator(mode="after")
+    def _resend_has_its_key_and_a_safe_address(self) -> Self:
+        # Chosen by configuration: a process that would start without the key of the provider it
+        # was told to use would only fail at the first email, in the worker, minutes later.
+        if self.email_provider != "resend":
+            return self
+        if self.email_resend_api_key is None or not self.email_resend_api_key.get_secret_value():
+            message = "APP_EMAIL_PROVIDER=resend needs APP_EMAIL_RESEND_API_KEY"
+            raise ValueError(message)
+        try:
+            parts = urlsplit(self.email_resend_base_url)
+        except ValueError:
+            parts = urlsplit("")
+        scheme = parts.scheme
+        if scheme not in {"http", "https"} or not parts.netloc:
+            message = "APP_EMAIL_RESEND_BASE_URL must be an http or https address"
+            raise ValueError(message)
+        # The key travels in every call: never in clear in production.
+        if self.environment is Environment.PRODUCTION and scheme != "https":
+            message = "in production APP_EMAIL_RESEND_BASE_URL must be an https address"
             raise ValueError(message)
         return self
 
