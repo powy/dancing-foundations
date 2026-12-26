@@ -1,4 +1,4 @@
-# feat(contract): compare a backend's API document with the committed contract
+# build(contract): compare a backend's API document with the committed contract
 
 - **Task ID:** 2026-12-25-0933Z_none_contract-comparison-gate
 - **Spec / slice:** docs/specs/CTR-backend-neutral-contract.md, slice CTR-S13 (part: the gate that compares a backend's documents with the committed ones)
