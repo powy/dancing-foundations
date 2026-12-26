@@ -116,7 +116,7 @@ def test_the_application_role_has_exactly_the_declared_rights_on_the_operator_ta
     assert found == DECLARED_RIGHTS
 
 
-def test_the_application_role_changes_only_the_columns_an_enrollment_and_a_sign_in_write(
+def test_the_application_role_changes_only_the_columns_an_enrollment_a_sign_in_and_a_proof_write(
     cloned_database: ClonedDatabase,
 ) -> None:
     role = make_url(cloned_database.application_url).username
@@ -136,6 +136,7 @@ def test_the_application_role_changes_only_the_columns_an_enrollment_and_a_sign_
         ("operator_invitations", "accepted_at"),
         ("operator_invitations", "token_hash"),
         ("operator_sessions", "last_seen_at"),
+        ("operator_sessions", "second_factor_proved_at"),
         ("operators", "last_sign_in_at"),
         ("operators", "status"),
         ("operators", "updated_at"),
