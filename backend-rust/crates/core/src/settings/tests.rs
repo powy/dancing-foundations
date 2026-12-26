@@ -160,6 +160,10 @@ mod rust_r5 {
         ("APP_EMAIL_RESEND_API_KEY", "secret-7"),
         ("APP_EMAIL_RESEND_BASE_URL", "https://mail.example.org/v1"),
         ("APP_EMAIL_RESEND_TIMEOUT_SECONDS", "11"),
+        (
+            "APP_EMAIL_RESEND_WEBHOOK_SECRETS",
+            "whsec_c2VjcmV0LTg=, whsec_c2VjcmV0LTk=",
+        ),
         ("APP_ARGON2_MEMORY_KIB", "160"),
         ("APP_ARGON2_TIME_COST", "13"),
         ("APP_ARGON2_PARALLELISM", "14"),
@@ -448,6 +452,17 @@ mod rust_r5 {
         assert_eq!(resend.timeout, Duration::from_secs(11));
     }
 
+    #[test]
+    fn the_secrets_of_the_delivery_events_are_read_and_not_shown() {
+        assert!(settings(&[]).email.resend_webhook_secrets.is_empty());
+
+        let secrets = settings(EVERY_VARIABLE).email.resend_webhook_secrets;
+
+        let exposed: Vec<_> = secrets.iter().map(ExposeSecret::expose_secret).collect();
+        assert_eq!(exposed, ["whsec_c2VjcmV0LTg=", "whsec_c2VjcmV0LTk="]);
+        assert!(!format!("{secrets:?}").contains("whsec_"), "{secrets:?}");
+    }
+
     /// Values each variable refuses alone, beside those the bounds of its type give.
     const REFUSED: &[(&str, &[&str])] = &[
         ("APP_ENVIRONMENT", &["staging", "Production", ""]),
@@ -483,6 +498,19 @@ mod rust_r5 {
             &["", "mail.example.org", "ftp://mail.example.org"],
         ),
         ("APP_EMAIL_RESEND_TIMEOUT_SECONDS", &["60.1"]),
+        (
+            "APP_EMAIL_RESEND_WEBHOOK_SECRETS",
+            &[
+                "",
+                " , ",
+                "whsec_",
+                "c2VjcmV0LTg=",
+                "whsec_c2VjcmV0LTg",
+                "whsec_c2VjcmV0L!g=",
+                "whsec_c2Vj====",
+                "whsec_c2VjcmV0LTg=,hide-me",
+            ],
+        ),
         ("OTEL_TRACES_SAMPLER", &["sometimes"]),
         ("OTEL_TRACES_SAMPLER_ARG", &["1.1", "-0.1", "NaN"]),
         ("APP_HOST", &[""]),
@@ -589,6 +617,7 @@ mod rust_r5 {
             &[("APP_ITEM_ATTACHMENTS_MAX", "50")],
             &[("APP_OIDC_TIMEOUT_SECONDS", "60")],
             &[("APP_EMAIL_RESEND_TIMEOUT_SECONDS", "60")],
+            &[("APP_EMAIL_RESEND_WEBHOOK_SECRETS", "whsec_c2VjcmV0LTg=,")],
             &[("OTEL_TRACES_SAMPLER_ARG", "0")],
             &[("OTEL_TRACES_SAMPLER_ARG", "1")],
             &[("APP_SHUTDOWN_DRAIN_SECONDS", "0")],
@@ -694,6 +723,7 @@ mod rust_r5 {
             ("APP_STORAGE_SIGNING_SECRET", "hide-me"),
             ("APP_OIDC_ISSUER", "hide-me"),
             ("APP_EMAIL_RESEND_BASE_URL", "hide-me"),
+            ("APP_EMAIL_RESEND_WEBHOOK_SECRETS", "hide-me"),
             ("APP_STORAGE_S3_ENDPOINT", "hide-me"),
             ("APP_PUBLIC_URL", "https://name:hide-me@app.example.org"),
             ("APP_SESSION_COOKIE_NAME", "hide;me"),

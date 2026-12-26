@@ -181,6 +181,14 @@ fn read_email(reader: &mut Reader) -> Result<EmailSettings, InvalidVariable> {
         )?,
         from_address: reader.text("APP_EMAIL_FROM_ADDRESS", "noreply@localhost")?,
         provider: read_email_provider(reader)?,
+        resend_webhook_secrets: reader
+            .optional(
+                "text",
+                "APP_EMAIL_RESEND_WEBHOOK_SECRETS",
+                "be one or more secrets of the form whsec_<base64>, separated by commas",
+                parse_webhook_secrets,
+            )?
+            .unwrap_or_default(),
     })
 }
 
@@ -607,6 +615,31 @@ fn text_of_length(text: &str, characters: RangeInclusive<usize>) -> Option<Strin
 fn has_only(text: &str, others: &str) -> bool {
     text.chars()
         .all(|character| character.is_ascii_alphanumeric() || others.contains(character))
+}
+
+/// How many bytes a text of standard base64 holds, or none when it is not base64.
+fn base64_length(text: &str) -> Option<usize> {
+    let digits = text.trim_end_matches('=');
+    let padding = text.len() - digits.len();
+    (text.len().is_multiple_of(4) && padding <= 2 && has_only(digits, "+/"))
+        .then(|| text.len() / 4 * 3 - padding)
+}
+
+/// A piece with nothing in it, as after a final comma, is skipped.
+fn parse_webhook_secrets(text: &str) -> Option<Vec<SecretString>> {
+    let secrets: Vec<_> = text
+        .split(',')
+        .map(str::trim)
+        .filter(|secret| !secret.is_empty())
+        .collect();
+    let is_secret = |secret: &&str| {
+        secret
+            .strip_prefix("whsec_")
+            .and_then(base64_length)
+            .is_some_and(|bytes| bytes > 0)
+    };
+    (!secrets.is_empty() && secrets.iter().all(is_secret))
+        .then(|| secrets.into_iter().map(SecretString::from).collect())
 }
 
 /// An `http` or `https` address, with what follows its `://` as it was written.
