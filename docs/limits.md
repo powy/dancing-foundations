@@ -47,6 +47,8 @@ Each limit counts attempts in a fixed window, the refused ones included (ADR-008
 | Request of a re-authentication code, by address | Client address | 10 requests in 1 hour | `APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX`, `APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS` | `429` |
 | Email change, by account | Account, all its sessions together | 5 requests in 1 hour | `APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX`, `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | `429` |
 | Email change, by new email | New email, from any account | 3 requests in 1 hour | `APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX`, `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | Silence |
+| Attempts of an operator, by email or by operator | Submitted email for the password; operator for the second factor of the sign-in, counted apart; right answers count too | 5 attempts in 15 minutes | `APP_RATE_LIMIT_OPERATOR_ATTEMPT_MAX`, `APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS` | `429` |
+| Attempts at an operator's password, by address | Client address, whatever the emails | 30 attempts in 15 minutes | `APP_RATE_LIMIT_OPERATOR_ADDRESS_MAX`, `APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS` | `429` |
 | Invitations sent or sent again, in one organization | Member, in that organization | 30 invitations in 1 hour | `APP_RATE_LIMIT_INVITATION_MAX`, `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | `429` |
 | Invitations sent or sent again, everywhere | Account, all its organizations together | 60 invitations in 1 hour | `APP_RATE_LIMIT_INVITATION_SENDER_MAX`, `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | `429` |
 | Requests to an organization the account is not in | Account; its requests to its own organizations never count | 30 requests in 15 minutes | `APP_RATE_LIMIT_ORGANIZATION_REFUSAL_MAX`, `APP_RATE_LIMIT_ORGANIZATION_REFUSAL_WINDOW_SECONDS` | `429` in place of the `404` `not_found` |
@@ -79,12 +81,24 @@ An organization has one open invitation per email: inviting the same address aga
 | Time without any use | Account | 730 days | `INACTIVE_ACCOUNT_DELAY` in `backend/src/app/core/retention.py` | At the next daily run, an email warns the person, once; not the only owner of an organization that has other members, who is not deleted either |
 | Time to come back after that warning | Account | 30 days | `INACTIVITY_WARNING_DELAY` in `backend/src/app/core/retention.py` | At the next daily run, the account is deleted, even if the warning could not be sent |
 
+## Operators of the backoffice
+
+| Limit | For whom | Default | Set by | When it is reached |
+| --- | --- | --- | --- | --- |
+| Life of an operator's invitation link | Invitation | 24 hours | `OPERATOR_INVITATION_LIFETIME` in `backend/src/app/platform/operators/invitations.py` | The link is refused |
+| Time to finish enrolling, once the invitation is accepted | Operator | 30 minutes | `ENROLLMENT_LIFETIME` in `backend/src/app/platform/operators/enrollment.py` | The enrollment is refused, and starts again from the link |
+| Time to give the second factor, once the password is accepted | Sign-in of an operator | 5 minutes | `PENDING_SIGN_IN_LIFETIME` in `backend/src/app/platform/operators/sign_in.py` | `401` `unauthenticated`: the operator starts again |
+| Life of an operator's session | Session of an operator | 12 hours | `APP_OPERATOR_SESSION_ABSOLUTE_LIFETIME_SECONDS` | `401` `operator_session_required`: the operator signs in again. The setting can only shorten it |
+| Life of an operator's session without a request | Session of an operator | 30 minutes | `APP_OPERATOR_SESSION_IDLE_LIFETIME_SECONDS` | `401` `operator_session_required`: the operator signs in again. The setting can only shorten it |
+| Name of an operator of the backoffice | Operator, `operators create` | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/operators/invitations.py` | The command is refused, exit code 1 |
+
 ## Text lengths and page sizes
 
 | Limit | For whom | Default | Set by | When it is reached |
 | --- | --- | --- | --- | --- |
 | Email | Every form that takes one | 254 bytes | `MAX_ADDRESS_BYTES` in `packages/auth/src/foundation_auth/emails.py` | `422` `validation_failed` on `email`; at sign-in, `401` `unauthenticated`, as for an unknown account, up to 320 characters and `422` above |
 | Name of an organization | Organization | 100 characters | `MAX_NAME_LENGTH` in `backend/src/app/platform/organizations/routes.py` | `422` `validation_failed`; the page's field takes no more |
+| Display name | Account | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/accounts/profile_routes.py` | `422` `validation_failed` on `display_name` |
 | Title of an item | Item | 200 characters | `TITLE_MAX_LENGTH` in `backend/src/app/features/items/models.py` | `422` `validation_failed`; the page's field takes no more |
 | Description of an item, through the API | Item | 5,000 characters | `DESCRIPTION_MAX_LENGTH` in `backend/src/app/features/items/models.py` | `422` `validation_failed` |
 | Description of an item, in the page | Item | 2,000 characters | `DESCRIPTION_MAX_LENGTH` in `frontend/src/features/items/item-form.tsx` | The field takes no more |
@@ -108,6 +122,7 @@ The name of an operator (`--operator`) has at most 64 characters; a longer one i
 | Time before an unfinished export can be asked again | Account, one export at a time | 1 hour | `STALE_EXPORT` in `backend/src/app/platform/accounts/export_routes.py` | Before it, `409` `conflict`; after it, the unfinished export is given up and a new one starts, unless its job still waits for a worker |
 | Time a repeated creation is recognized | Account, by `Idempotency-Key` | 24 hours | `IDEMPOTENCY_WINDOW` in `backend/src/app/core/retention.py` | No error: the key counts as new, and the request creates again |
 | Retries of an email | Email | 4 retries | `RETRIES` in `backend/src/app/platform/email/tasks.py` | The email fails for good, and its content is erased when the failure is recorded ([operations.md](operations.md)); the person asks again, when the email answers a request |
+| Size of an event a provider sends | Provider, `/api/webhooks/` | 262,144 bytes | `MAX_BODY_BYTES` in `backend/src/app/platform/webhooks/routes.py` | `413` `payload_too_large`, before its signature is checked |
 | Retries of a data export | Account | 4 retries | `RETRIES` in `backend/src/app/workflows/data_export.py` | The export is given up; the person asks for a new one |
 | Retries of an account deletion | Account | 6 retries | `RETRIES` in `backend/src/app/workflows/account_deletion.py` | The job fails and `account.deletion_failed` is recorded; the account stays blocked, and an hourly task queues the deletion again |
 | Retries of the removal of the files of a deleted organization or account | Job | 4 retries | `OBJECT_REMOVAL_RETRIES` in `backend/src/app/platform/files/tasks.py` | The job fails and the objects stay in storage until an operator runs `jobs retry` |
