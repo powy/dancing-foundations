@@ -22,6 +22,7 @@ def checkout(repository_root: Path, tmp_path: Path) -> Path:
     for path in (
         PAGE,
         Path("contract/openapi.json"),
+        Path("contract/openapi-operator.json"),
         Path("contract/schema.sql"),
         Path("contract/behavior-cases.md"),
     ):
