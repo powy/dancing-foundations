@@ -15,7 +15,7 @@ import logging
 from typing import Annotated, assert_never
 
 from fastapi import Depends, Request, Response
-from foundation_auth.rate_limit import Limited, Operation
+from foundation_auth.rate_limit import ClientOperation, Limited, Operation
 from foundation_auth.reauthentication import (
     CurrentSession,
     Reauthenticated,
@@ -75,7 +75,7 @@ class ReauthenticationCodeCompleteRequest(BaseModel):
 
 
 async def _refused_by_the_limiter(
-    request: Request, operation: Operation, current: CurrentSession
+    request: Request, operation: ClientOperation, current: CurrentSession
 ) -> Response | None:
     """The answer of an attempt over its limits (or of a limiter that is down), else `None`."""
     decision = await count_attempt(request, operation, str(current.account_id))

@@ -34,6 +34,10 @@ export type AccountDeletionRequest = {
  */
 export type AccountResponse = {
     /**
+     * Default Organization Id
+     */
+    default_organization_id: string;
+    /**
      * Display Name
      */
     display_name: string | null;
@@ -1208,6 +1212,35 @@ export type PreconditionRequiredProblem = {
 };
 
 /**
+ * ProfileChange
+ *
+ * A request to change the profile: only the fields it names; `null` clears one (ADR-0062).
+ *
+ * The field is nullable and has no default, so the published schema promises no value for a
+ * name that is left out: `model_fields_set` tells a name left out from a name cleared.
+ */
+export type ProfileChange = {
+    /**
+     * Display Name
+     */
+    display_name?: string | null;
+};
+
+/**
+ * ProfileResponse
+ */
+export type ProfileResponse = {
+    /**
+     * Display Name
+     */
+    display_name: string | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * ProviderSignUpCompleteRequest
  */
 export type ProviderSignUpCompleteRequest = {
@@ -1435,6 +1468,37 @@ export type SignedInAccount = {
 };
 
 /**
+ * StorageQuotaReachedProblem
+ */
+export type StorageQuotaReachedProblem = {
+    /**
+     * Code
+     */
+    code: 'storage_quota_reached';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 409;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/storage-quota-reached';
+};
+
+/**
  * TooManyRequestsProblem
  */
 export type TooManyRequestsProblem = {
@@ -1614,6 +1678,18 @@ export type ValidationFailedProblem = {
     type: '/problems/validation-failed';
 };
 
+/**
+ * WebhookReceipt
+ *
+ * The answer to a delivery: it was received, whether or not it changed anything.
+ */
+export type WebhookReceipt = {
+    /**
+     * Received
+     */
+    received?: boolean;
+};
+
 export type AccountGetData = {
     body?: never;
     path?: never;
@@ -1777,6 +1853,76 @@ export type AccountExportDownloadResponses = {
 
 export type AccountExportDownloadResponse = AccountExportDownloadResponses[keyof AccountExportDownloadResponses];
 
+export type AccountProfileGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/profile';
+};
+
+export type AccountProfileGetErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+};
+
+export type AccountProfileGetError = AccountProfileGetErrors[keyof AccountProfileGetErrors];
+
+export type AccountProfileGetResponses = {
+    /**
+     * The profile and its version.
+     */
+    200: ProfileResponse;
+};
+
+export type AccountProfileGetResponse = AccountProfileGetResponses[keyof AccountProfileGetResponses];
+
+export type AccountProfileUpdateData = {
+    body: ProfileChange;
+    headers?: {
+        /**
+         * If-Match
+         *
+         * The version read with the profile; required.
+         */
+        'If-Match'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/account/profile';
+};
+
+export type AccountProfileUpdateErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Precondition failed
+     */
+    412: PreconditionFailedProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+    /**
+     * Precondition required
+     */
+    428: PreconditionRequiredProblem;
+};
+
+export type AccountProfileUpdateError = AccountProfileUpdateErrors[keyof AccountProfileUpdateErrors];
+
+export type AccountProfileUpdateResponses = {
+    /**
+     * The profile after the change.
+     */
+    200: ProfileResponse;
+};
+
+export type AccountProfileUpdateResponse = AccountProfileUpdateResponses[keyof AccountProfileUpdateResponses];
+
 export type AccountSettingsGetData = {
     body?: never;
     path?: never;
@@ -1892,6 +2038,10 @@ export type AuthEmailChangeErrors = {
      * Validation failed
      */
     422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
     /**
      * Service unavailable
      */
@@ -2189,6 +2339,14 @@ export type AuthReauthenticateErrors = {
      * Validation failed
      */
     422: ValidationFailedProblem;
+    /**
+     * Too many requests
+     */
+    429: TooManyRequestsProblem;
+    /**
+     * Service unavailable
+     */
+    503: ServiceUnavailableProblem;
 };
 
 export type AuthReauthenticateError = AuthReauthenticateErrors[keyof AuthReauthenticateErrors];
@@ -2806,6 +2964,16 @@ export type FilesStartUploadErrors = {
      */
     404: NotFoundProblem;
     /**
+     * Response 409 Files Start Upload
+     *
+     * Conflict, Storage quota reached
+     */
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
+    /**
      * Payload too large
      */
     413: PayloadTooLargeProblem;
@@ -2910,9 +3078,15 @@ export type FilesCompleteUploadErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Files Complete Upload
+     *
+     * Conflict, Storage quota reached
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
     /**
      * Payload too large
      */
@@ -3022,9 +3196,15 @@ export type FilesUploadContentErrors = {
      */
     404: NotFoundProblem;
     /**
-     * Conflict
+     * Response 409 Files Upload Content
+     *
+     * Conflict, Storage quota reached
      */
-    409: ConflictProblem;
+    409: ({
+        code: 'conflict';
+    } & ConflictProblem) | ({
+        code: 'storage_quota_reached';
+    } & StorageQuotaReachedProblem);
     /**
      * Payload too large
      */
@@ -4024,6 +4204,50 @@ export type OrganizationMemberUpdateResponses = {
 };
 
 export type OrganizationMemberUpdateResponse = OrganizationMemberUpdateResponses[keyof OrganizationMemberUpdateResponses];
+
+export type WebhooksReceiveData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/webhooks/{provider}';
+};
+
+export type WebhooksReceiveErrors = {
+    /**
+     * Authentication required
+     */
+    401: UnauthenticatedProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
+     * Payload too large
+     */
+    413: PayloadTooLargeProblem;
+    /**
+     * Validation failed
+     */
+    422: ValidationFailedProblem;
+};
+
+export type WebhooksReceiveError = WebhooksReceiveErrors[keyof WebhooksReceiveErrors];
+
+export type WebhooksReceiveResponses = {
+    /**
+     * The delivery was received.
+     */
+    200: WebhookReceipt;
+};
+
+export type WebhooksReceiveResponse = WebhooksReceiveResponses[keyof WebhooksReceiveResponses];
 
 export type HealthLivenessData = {
     body?: never;

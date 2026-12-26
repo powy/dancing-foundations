@@ -15,6 +15,7 @@ import { server } from "../../../tests/server";
 import { CreateOrganizationPage } from "./create-organization-page";
 import { OrganizationSettingsPage } from "./organization-settings-page";
 
+const PERSONAL = "0190d3a0-0000-7000-8000-0000000000cc";
 const ORGANIZATION = "0190d3a0-0000-7000-8000-0000000000aa";
 
 beforeEach(() => {
@@ -65,6 +66,7 @@ const ACCOUNT = {
   email: "ada@example.com",
   email_verified: true,
   display_name: null,
+  default_organization_id: PERSONAL,
 };
 
 const TEAM = { id: ORGANIZATION, name: "Acme", is_personal: false, role: "owner", version: 1 };
@@ -194,6 +196,9 @@ describe("the general page of an organization", () => {
     const field = await screen.findByLabelText("Organization name");
     expect(field).toHaveValue("Acme");
     expect(screen.getByText("Your role: owner")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Go to the main page of this organization" }),
+    ).toHaveAttribute("href", `/o/${ORGANIZATION}`);
     await user.clear(field);
     await user.type(field, "Acme Corp");
     await user.click(screen.getByRole("button", { name: "Save the name" }));
