@@ -50,9 +50,12 @@ def test_an_unsafe_request_with_its_origin_and_header_reaches_the_route(api: Tes
     [
         {},
         {"Origin": ORIGIN},
-        {CSRF_HEADER: "1"},
+        {CSRF_HEADER: "1", "Cookie": "__Host-session=anything"},
+        {CSRF_HEADER: "1", "Cookie": "other=anything"},
+        {CSRF_HEADER: "1", "Cookie": ""},
         {"Origin": "http://evil.example", CSRF_HEADER: "1"},
         {"Origin": "null", CSRF_HEADER: "1"},
+        {"Origin": "", CSRF_HEADER: "1"},
     ],
 )
 def test_an_unsafe_request_without_its_proof_is_refused_before_the_route(
@@ -62,6 +65,16 @@ def test_an_unsafe_request_without_its_proof_is_refused_before_the_route(
 
     assert response.headers["content-type"] == "application/problem+json"
     refused(response.json())
+
+
+@pytest.mark.req("CASE-SESSION-006")
+@pytest.mark.parametrize("credentials", [{}, {"Authorization": "Bearer bogus"}])
+def test_an_unsafe_request_with_neither_origin_nor_cookie_reaches_the_route(
+    api: TestClient, credentials: dict[str, str]
+) -> None:
+    response = api.post("/api/changes", headers={CSRF_HEADER: "1", **credentials})
+
+    assert response.status_code == 200
 
 
 @pytest.mark.req("CASE-SESSION-006")

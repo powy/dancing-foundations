@@ -40,7 +40,7 @@ export const operatorProcess = (): string => addressOf("CONFORMANCE_OPERATOR_URL
 /** The identity provider itself, whose issuers are `<address>/<issuer>`. */
 export const providerAddress = (): string => addressOf("CONFORMANCE_OIDC_PROVIDER_URL");
 
-/** The proof of a process's own origin that every request that changes state carries. */
+/** The proof, for a process, that a browser's request that changes state carries. */
 export function proofFor(base: string): { Origin: string; "X-CSRF-Protection": string } {
   return { Origin: new URL(base).origin, "X-CSRF-Protection": "1" };
 }

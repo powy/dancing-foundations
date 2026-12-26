@@ -5,6 +5,9 @@ application's own origin and carry the custom header. A browser adds the `Origin
 a request and a page of another site cannot set a custom header without a preflight, which the
 API never allows: the two together stop a cross-site request. Sign-in and sign-out are checked
 like the rest.
+
+A request with neither an `Origin` nor a cookie does not come from a page: it is a client that is
+not a browser, such as the mobile application (ADR-0107). It needs the custom header alone.
 """
 
 from collections.abc import Mapping
@@ -45,14 +48,24 @@ def request_origin(scheme: str, host: str | None) -> str | None:
     return f"{lowered_scheme}://{lowered_host}"
 
 
-def check_csrf(method: str, headers: Mapping[str, str], own_origin: str | None) -> CsrfDecision:
-    """Decide on one request; `headers` are in lower case, `own_origin` is where it arrived."""
+def check_csrf(
+    method: str,
+    headers: Mapping[str, str],
+    own_origin: str | None,
+    *,
+    carries_cookie: bool = True,
+) -> CsrfDecision:
+    """Decide on one request; `headers` are in lower case, `own_origin` is where it arrived.
+
+    `carries_cookie` says whether the request has a `Cookie` header, whatever it holds. A caller
+    that does not say gets the stricter answer: no `Origin` is refused.
+    """
     if method.upper() in SAFE_METHODS:
         return CsrfAccepted()
     origin = headers.get("origin")
-    if origin is None:
-        return CsrfRefused("no Origin header")
-    if own_origin is None or origin != own_origin:
+    if origin is None and carries_cookie:
+        return CsrfRefused("a cookie and no Origin header")
+    if origin is not None and origin != own_origin:
         return CsrfRefused("Origin is not this application's")
     if headers.get(CSRF_HEADER) != CSRF_HEADER_VALUE:
         return CsrfRefused("custom header missing")
