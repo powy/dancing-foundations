@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from repo_checks import contract, contract_comparison
+from repo_checks import contract_comparison
 from repo_checks.contract_comparison import (
     Comparison,
     comparison_problems,
@@ -364,12 +364,7 @@ def test_a_document_the_backend_did_not_generate_is_named(
 
 
 @pytest.mark.req("CTR-R35")
-def test_every_committed_document_is_compared_with_the_build_output_of_the_backend(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    operator = contract.Document(Path("contract/openapi-operator.json"), ("true",))
-    monkeypatch.setattr(contract, "DOCUMENTS", (*contract.DOCUMENTS, operator))
-
+def test_every_committed_document_is_compared_with_the_build_output_of_the_backend() -> None:
     assert comparisons_for("nest") == (
         Comparison(Path("contract/openapi.json"), Path("backend-nest/openapi.generated.json")),
         Comparison(
@@ -422,6 +417,11 @@ def nest_checkout(
     for only_used_there in ("ItemPage", "ItemSort"):
         del generated["components"]["schemas"][only_used_there]
     write_document(tmp_path / "backend-nest/openapi.generated.json", generated)
+    operator = json.loads(
+        (repository_root / "contract/openapi-operator.json").read_text(encoding="utf-8")
+    )
+    write_document(tmp_path / "contract/openapi-operator.json", operator)
+    write_document(tmp_path / "backend-nest/openapi-operator.generated.json", operator)
     monkeypatch.chdir(tmp_path)
     return tmp_path, generated
 
