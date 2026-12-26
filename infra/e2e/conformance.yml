@@ -39,10 +39,12 @@ services:
     env_file:
       - ../../contract/conformance.env
 
+  # It is also the process whose bearer routes are off, as they are by default (CONF-MOBILE-001).
   api-second:
     <<: *instance
     environment:
       APP_PUBLIC_URL: https://localhost:8444
+      APP_BEARER_SESSIONS_ENABLED: "false"
 
   api-oidc:
     <<: *instance

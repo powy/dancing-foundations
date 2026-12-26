@@ -146,7 +146,7 @@ class BearerAndCookie:
 
 @dataclass(frozen=True)
 class BearerNotAccepted:
-    """A bearer token alone: the issuance is not built, so only the cookie is accepted."""
+    """A bearer token alone: no route reads it yet (ADR-0107), so only the cookie is accepted."""
 
 
 Credentials = CookieSession | BearerAndCookie | BearerNotAccepted

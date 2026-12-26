@@ -112,6 +112,8 @@ pub struct PasswordHashSettings {
 pub struct SessionSettings {
     pub cookie_name: String,
     pub cookie_secure: bool,
+    /// Whether a client that is not a browser can sign in and send its token (ADR-0107).
+    pub bearer_enabled: bool,
     pub absolute_lifetime: Duration,
     pub idle_lifetime: Duration,
     pub reauthentication_max_age: Duration,
