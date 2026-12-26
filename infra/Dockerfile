@@ -21,8 +21,10 @@ COPY frontend/package.json frontend/
 COPY e2e/package.json e2e/
 COPY conformance/package.json conformance/
 COPY packages/api-client/package.json packages/api-client/
+COPY packages/theme/package.json packages/theme/
 RUN pnpm install --frozen-lockfile --filter "frontend..."
 COPY packages/api-client/ packages/api-client/
+COPY packages/theme/ packages/theme/
 COPY frontend/ frontend/
 WORKDIR /build/frontend
 # The build checks the types, compiles the messages of the enabled languages and bundles.

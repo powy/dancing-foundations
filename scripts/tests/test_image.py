@@ -133,6 +133,7 @@ def test_the_build_context_leaves_out_secrets_and_dependency_folders(
         "frontend/node_modules/react/index.js",
         "frontend/dist/index.html",
         "packages/api-client/node_modules/zod/index.js",
+        "packages/theme/node_modules/@biomejs/biome/package.json",
         "backend/.venv/bin/python",
         "docs/adr/README.md",
         "infra/docker-compose.yml",
@@ -149,6 +150,8 @@ def test_the_build_context_leaves_out_secrets_and_dependency_folders(
         "pnpm-workspace.yaml",
         "packages/api-client/package.json",
         "packages/api-client/src/generated/sdk.gen.ts",
+        "packages/theme/package.json",
+        "packages/theme/theme.css",
     ):
         assert kept_by(lines, kept), kept
 

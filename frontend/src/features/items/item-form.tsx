@@ -48,7 +48,7 @@ export function ItemForm({ initial, submitLabel, pending, onSubmit, onEdit, chil
         </label>
         <textarea
           id="item-description"
-          className="min-h-24 rounded-md border border-neutral-300 px-3 py-2"
+          className="min-h-24 rounded-md border border-input px-3 py-2"
           maxLength={DESCRIPTION_MAX_LENGTH}
           value={description}
           onChange={(event) => {
