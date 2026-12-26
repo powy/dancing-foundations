@@ -31,7 +31,8 @@ const BEARER_IDLE_SECONDS = 45;
 const BEARER_ABSOLUTE_SECONDS = 90;
 // Well formed, so it is looked for and not found: 32 bytes of zeros.
 const UNKNOWN_TOKEN = "A".repeat(43);
-const SIGN_INS = ["auth_sign_in", "auth_sign_in_bearer"];
+// Their `401` is not about a session: a wrong password, or an event whose signature is not the provider's.
+const WITHOUT_SESSION = ["auth_sign_in", "auth_sign_in_bearer", "webhooks_receive"];
 
 type Headers = { [name: string]: string };
 
@@ -68,11 +69,11 @@ const signInByCookieRoute = (account: Account, headers: Headers): Promise<Respon
     body: JSON.stringify({ email: account.email, password: PHRASE }),
   });
 
-/** Every operation that needs a session: those that declare a `401`, but the sign-ins. */
+/** Every operation that needs a session: those that declare a `401`, but for the few above. */
 const operations = Object.entries(openApiDocument.paths).flatMap(([path, methods]) =>
   Object.entries(methods)
     .filter(([, operation]) => operation.responses["401"] !== undefined)
-    .filter(([, operation]) => !SIGN_INS.includes(operation.operationId))
+    .filter(([, operation]) => !WITHOUT_SESSION.includes(operation.operationId))
     .map(([method, { operationId }]) => ({ path, method: method.toUpperCase(), operationId })),
 );
 
