@@ -1,4 +1,4 @@
-# feat(contract): compare a backend's migrated schema with the contract schema
+# build(contract): compare a backend's migrated schema with the contract schema
 
 - **Task ID:** 2026-12-25-1025Z_none_schema-comparison-job
 - **Spec / slice:** docs/specs/CTR-backend-neutral-contract.md, slice CTR-S13 (part: the job that compares a backend's migrated schema with the contract schema)
