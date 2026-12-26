@@ -724,6 +724,19 @@ export const zSignedInAccount = z.object({
 });
 
 /**
+ * StorageQuotaReachedProblem
+ */
+export const zStorageQuotaReachedProblem = z.object({
+    code: z.literal('storage_quota_reached'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(409),
+    title: z.string(),
+    type: z.literal('/problems/storage-quota-reached')
+});
+
+/**
  * TooManyRequestsProblem
  */
 export const zTooManyRequestsProblem = z.object({

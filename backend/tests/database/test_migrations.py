@@ -26,8 +26,8 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-# The head: the purge of the email outbox (ADR-0079). A test that adds a revision builds on it.
-HEAD_REVISION = "e1b7c3a95d28"
+# The head: the check of the files' announced size, validated (ADR-0055). A test that adds a revision builds on it.
+HEAD_REVISION = "c3e9a7d5b160"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
 PACKAGE_SERIES_HEAD = "d7f3b0a15e29"
@@ -635,3 +635,37 @@ def test_the_provider_sign_up_revisions_keep_the_rows_the_earlier_ones_hold(
         "SELECT count(*) FROM pg_constraint WHERE NOT convalidated"
         " AND conrelid IN ('auth_tokens'::regclass, 'oidc_exchanges'::regclass)",
     ) == [(0,)]
+
+
+def test_the_announced_size_revisions_keep_the_files_the_earlier_ones_hold(
+    migrations_environment: ClonedDatabase, alembic_config: Config
+) -> None:
+    """A new check on a table that holds data (ADR-0075): the old files survive with no announced
+    size, and the check is validated at the end."""
+    # The files refer to accounts, which are the authentication package's.
+    command.upgrade(alembic_config, "auth@head")
+    command.upgrade(alembic_config, "app@e1b7c3a95d28")
+    url = migrations_environment.owner_url
+    organization = "00000000-0000-4000-8000-000000000001"
+    run_query(
+        url,
+        f"INSERT INTO organizations (id, name, is_personal) VALUES ('{organization}', 'Acme', false)",  # noqa: S608
+    )
+    for state, content in (("pending", "NULL, NULL"), ("ready", "20, 'image/png'")):
+        run_query(
+            url,
+            "INSERT INTO files (id, organization_id, purpose, storage_key, display_name, state,"  # noqa: S608
+            f" size_bytes, detected_type) SELECT id, '{organization}', 'attachment',"
+            f" 'org/{organization}/' || id, 'a.png', '{state}', {content}"
+            " FROM (SELECT gen_random_uuid() AS id) AS made",
+        )
+
+    command.upgrade(alembic_config, "heads")
+
+    assert run_query(
+        url, "SELECT state, size_bytes, announced_size_bytes FROM files ORDER BY state"
+    ) == [("pending", None, None), ("ready", 20, None)]
+    assert run_query(
+        url,
+        "SELECT convalidated FROM pg_constraint WHERE conname = 'ck_files_announced_size_not_negative'",
+    ) == [(True,)]
