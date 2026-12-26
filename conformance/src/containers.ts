@@ -17,10 +17,11 @@ interface Answer {
   body: Buffer;
 }
 
-function engine(method: string, path: string): Promise<Answer> {
+function engine(method: string, path: string, body?: unknown): Promise<Answer> {
   const socketPath = setting("CONFORMANCE_ENGINE_SOCKET", "/var/run/docker.sock");
   return new Promise((resolve, reject) => {
-    const request = http.request({ socketPath, method, path }, (response) => {
+    const headers = body === undefined ? {} : { "Content-Type": "application/json" };
+    const request = http.request({ socketPath, method, path, headers }, (response) => {
       const chunks: Buffer[] = [];
       response.on("data", (chunk: Buffer) => chunks.push(chunk));
       response.on("end", () =>
@@ -28,12 +29,12 @@ function engine(method: string, path: string): Promise<Answer> {
       );
     });
     request.on("error", reject);
-    request.end();
+    request.end(body === undefined ? undefined : JSON.stringify(body));
   });
 }
 
-async function engineJson(method: string, path: string): Promise<unknown> {
-  const answer = await engine(method, path);
+async function engineJson(method: string, path: string, body?: unknown): Promise<unknown> {
+  const answer = await engine(method, path, body);
   if (answer.status >= 300) {
     throw new Error(`${method} ${path}: ${answer.status} ${answer.body.toString("utf8")}`);
   }
@@ -85,18 +86,47 @@ export async function start(id: string): Promise<void> {
   if (answer.status !== 204 && answer.status !== 304) throw new Error(`start: ${answer.status}`);
 }
 
+const STANDARD_OUTPUT = 1;
+
+/** The frames of what a process wrote: which stream, then the text. */
+function framesOf(body: Buffer): { stream: number; text: string }[] {
+  const frames: { stream: number; text: string }[] = [];
+  let offset = 0;
+  // Each frame is a header of eight bytes (the stream, then the length of the frame) and its text.
+  while (offset + 8 <= body.length) {
+    const length = body.readUInt32BE(offset + 4);
+    const text = body.subarray(offset + 8, offset + 8 + length).toString("utf8");
+    frames.push({ stream: body.readUInt8(offset), text });
+    offset += 8 + length;
+  }
+  return frames;
+}
+
 /** What the container's process wrote, both streams, without the engine's framing. */
 export async function logsOf(id: string): Promise<string> {
   const answer = await engine("GET", `/containers/${id}/logs?stdout=1&stderr=1`);
-  const parts: string[] = [];
-  let offset = 0;
-  // Each frame is a header of eight bytes (the stream, then the length of the frame) and its text.
-  while (offset + 8 <= answer.body.length) {
-    const length = answer.body.readUInt32BE(offset + 4);
-    parts.push(answer.body.subarray(offset + 8, offset + 8 + length).toString("utf8"));
-    offset += 8 + length;
+  return framesOf(answer.body)
+    .map(({ text }) => text)
+    .join("");
+}
+
+/** Runs a command in a running container, as `docker exec` does, and returns its standard output. */
+export async function outputOf(id: string, command: string[]): Promise<string> {
+  const { Id } = (await engineJson("POST", `/containers/${id}/exec`, {
+    AttachStdout: true,
+    AttachStderr: true,
+    Cmd: command,
+  })) as { Id: string };
+  const answer = await engine("POST", `/exec/${Id}/start`, { Detach: false, Tty: false });
+  const frames = framesOf(answer.body);
+  const { ExitCode } = (await engineJson("GET", `/exec/${Id}/json`)) as { ExitCode: number };
+  if (ExitCode !== 0) {
+    throw new Error(`${command.join(" ")}: ${ExitCode} ${frames.map(({ text }) => text).join("")}`);
   }
-  return parts.join("");
+  return frames
+    .filter(({ stream }) => stream === STANDARD_OUTPUT)
+    .map(({ text }) => text)
+    .join("");
 }
 
 /** Waits until the container is no longer running, and says how it ended. */

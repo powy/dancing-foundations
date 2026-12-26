@@ -141,6 +141,10 @@ mod rust_r5 {
             "APP_OPERATOR_FIXED_TOTP_SECRET",
             "SECRETSECRETSECRETSECRETSECRET23",
         ),
+        (
+            "APP_OPERATOR_TOTP_KEY",
+            "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlcyE=",
+        ),
         ("APP_DATABASE_URL", "secret-1"),
         ("APP_MIGRATION_DATABASE_URL", "secret-2"),
         ("APP_DATABASE_APPLICATION_ROLE", "role"),
@@ -488,9 +492,14 @@ mod rust_r5 {
             exposed(operators.fixed_totp_secret.as_ref()),
             "SECRETSECRETSECRETSECRETSECRET23"
         );
+        assert_eq!(
+            exposed(operators.totp_key.as_ref()),
+            "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlcyE="
+        );
+        let shown = format!("{operators:?}");
         assert!(
-            !format!("{operators:?}").contains("SECRET"),
-            "{operators:?}"
+            !shown.contains("SECRET") && !shown.contains("VE9U"),
+            "{shown}"
         );
     }
 
@@ -557,6 +566,15 @@ mod rust_r5 {
                 "SECRETSECRETSECRETSECRETSECRET21",
                 "secretsecretsecretsecretsecret23",
                 "SECRETSECRETSECRETSECRETSECRET2=",
+            ],
+        ),
+        (
+            "APP_OPERATOR_TOTP_KEY",
+            &[
+                "",
+                "c2VjcmV0LTg=",
+                "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlcyE",
+                "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlc!E=",
             ],
         ),
         ("APP_TERMS_VERSION", &["", "2 beta"]),
@@ -780,6 +798,7 @@ mod rust_r5 {
                 "https://name:hide-me@admin.example.org",
             ),
             ("APP_OPERATOR_FIXED_TOTP_SECRET", "hide-me"),
+            ("APP_OPERATOR_TOTP_KEY", "hide-me"),
             ("APP_SESSION_COOKIE_NAME", "hide;me"),
             ("APP_TERMS_VERSION", "hide me"),
         ];

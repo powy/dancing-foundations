@@ -1,5 +1,6 @@
 """The application's settings, read once at start into a typed, immutable value (ADR-0047)."""
 
+import base64
 import os
 import re
 from collections.abc import Mapping
@@ -19,7 +20,7 @@ from foundation_auth.passwords import (
     PasswordHashParameters,
 )
 from foundation_auth.rate_limit import ClientOperation, EmailChangePolicy, Operation, Policy
-from foundation_auth.second_factor import read_totp_secret
+from foundation_auth.second_factor import TOTP_ENCRYPTION_KEY_BYTES, read_totp_secret
 from foundation_auth.sessions import (
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
     DEFAULT_IDLE_LIFETIME_SECONDS,
@@ -187,9 +188,13 @@ class Settings(BaseSettings):
     # operator receives. Unset, no operator can be invited.
     backoffice_url: str | None = None
     # An authenticator secret known to all, so that a test computes the codes without a phone:
-    # development and tests only, a production start refuses it (BKO-D43). So far only
-    # `operators totp-code` reads it.
+    # development and tests only, a production start refuses it (BKO-D43).
+    # `operators totp-code` and an operator's enrollment read it.
     operator_fixed_totp_secret: Annotated[SecretStr | None, Field(repr=False)] = None
+    # Encrypts the operators' authenticator secrets, never stored with them (ADR-0116): 32 bytes in
+    # base64. The backoffice refuses to start in production without it; development and tests use
+    # a fixed value of their own (`operator_totp_key_bytes`).
+    operator_totp_key: Annotated[SecretStr | None, Field(repr=False)] = None
     application_name: Annotated[str, Field(min_length=1, max_length=100)] = "Application"
     sign_up_link_lifetime_seconds: PositiveInt = 24 * 3600
     # The link of a password reset is short-lived (C02: for example 30 minutes).
@@ -641,6 +646,23 @@ class Settings(BaseSettings):
             return None
         return read_totp_secret(self.operator_fixed_totp_secret.get_secret_value())
 
+    @field_validator("operator_totp_key", mode="after")
+    @classmethod
+    def _totp_key_is_32_bytes(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and _read_totp_key(value) is None:
+            message = "APP_OPERATOR_TOTP_KEY must be 32 bytes in base64 (`openssl rand -base64 32`)"
+            raise ValueError(message)
+        return value
+
+    def operator_totp_key_bytes(self) -> bytes | None:
+        """The key of the authenticator secrets, or `None` when production has none set."""
+        if self.operator_totp_key is not None:
+            return _read_totp_key(self.operator_totp_key)
+        if self.environment is Environment.PRODUCTION:
+            return None
+        # Not secret, like the rate limits' value: it protects no real operator.
+        return b"development-operator-totp-key-32"
+
     @field_validator("oidc_issuer", mode="after")
     @classmethod
     def _oidc_issuer_is_an_address(cls, value: str | None) -> str | None:
@@ -752,6 +774,14 @@ class Settings(BaseSettings):
             )
             raise ValueError(message)
         return self
+
+
+def _read_totp_key(value: SecretStr) -> bytes | None:
+    try:
+        key = base64.b64decode(value.get_secret_value(), validate=True)
+    except ValueError:
+        return None
+    return key if len(key) == TOTP_ENCRYPTION_KEY_BYTES else None
 
 
 def load_settings(environ: Mapping[str, str] | None = None) -> Settings:

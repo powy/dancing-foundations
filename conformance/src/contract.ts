@@ -24,4 +24,6 @@ export function readContractFile<T>(name: string): T {
 }
 
 export const openApiDocument = readContractFile<OpenApiDocument>("openapi.json");
+/** The operators' API, which another process serves at another address (ADR-0114). */
+export const operatorApiDocument = readContractFile<OpenApiDocument>("openapi-operator.json");
 export const problemCodes = readContractFile<ProblemCodes>("problem-codes.json");

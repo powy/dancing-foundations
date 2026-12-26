@@ -84,6 +84,12 @@ def configuration_findings(settings: Settings) -> tuple[Finding, ...]:
             severity=severity,
         ),
         _finding(
+            "APP_OPERATOR_TOTP_KEY",
+            settings.backoffice_url is None or settings.operator_totp_key is not None,
+            "not set: the backoffice encrypts the operators' authenticator secrets with it",
+            severity=severity,
+        ),
+        _finding(
             "APP_SESSION_COOKIE_SECURE",
             settings.session_cookie_secure,
             "false: the session cookie travels over plain HTTP",

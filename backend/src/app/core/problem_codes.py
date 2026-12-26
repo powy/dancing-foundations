@@ -41,11 +41,18 @@ IDEMPOTENCY_KEY_IN_PROGRESS = ProblemCode("idempotency_key_in_progress", 409, "R
 IDEMPOTENCY_KEY_REUSED = ProblemCode("idempotency_key_reused", 422, "Idempotency key reused")
 INCORRECT_CODE = ProblemCode("incorrect_code", 403, "Incorrect code")
 INCORRECT_PASSWORD = ProblemCode("incorrect_password", 403, "Incorrect password")
+INCORRECT_SECOND_FACTOR = ProblemCode("incorrect_second_factor", 403, "Incorrect second factor")
 INTERNAL_ERROR = ProblemCode("internal_error", 500, "Internal error")
+INVALID_INVITATION = ProblemCode("invalid_invitation", 400, "Invalid invitation")
 INVALID_LINK = ProblemCode("invalid_link", 400, "Invalid link")
 MALFORMED_JSON = ProblemCode("malformed_json", 400, "Malformed JSON")
 METHOD_NOT_ALLOWED = ProblemCode("method_not_allowed", 405, "Method not allowed")
 NOT_FOUND = ProblemCode("not_found", 404, "Not found")
+OPERATOR_SESSION_REQUIRED = ProblemCode(
+    "operator_session_required",
+    401,
+    "Operator session required",
+)
 ORGANIZATION_LIMIT_REACHED = ProblemCode(
     "organization_limit_reached",
     409,
@@ -73,11 +80,14 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     IDEMPOTENCY_KEY_REUSED,
     INCORRECT_CODE,
     INCORRECT_PASSWORD,
+    INCORRECT_SECOND_FACTOR,
     INTERNAL_ERROR,
+    INVALID_INVITATION,
     INVALID_LINK,
     MALFORMED_JSON,
     METHOD_NOT_ALLOWED,
     NOT_FOUND,
+    OPERATOR_SESSION_REQUIRED,
     ORGANIZATION_LIMIT_REACHED,
     PASSWORD_REQUIRED,
     PAYLOAD_TOO_LARGE,

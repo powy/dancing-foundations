@@ -29,7 +29,10 @@ from app.main import create_app
 
 ROOT = Path(__file__).parents[2]
 REGISTRY = json.loads((ROOT / "contract" / "problem-codes.json").read_text(encoding="utf-8"))
-DOCUMENT = json.loads((ROOT / "contract" / "openapi.json").read_text(encoding="utf-8"))
+DOCUMENTS = [
+    json.loads((ROOT / "contract" / name).read_text(encoding="utf-8"))
+    for name in ("openapi.json", "openapi-operator.json")
+]
 SOURCE = ROOT / "backend" / "src" / "app"
 PROBLEM_TYPE = "application/problem+json"
 # The codes the framework answers whatever the route declares: an unknown route, a wrong method,
@@ -86,7 +89,7 @@ def test_the_constants_are_the_codes_of_the_file() -> None:
 def test_the_list_is_closed_the_code_of_a_framework_error_is_in_it() -> None:
     listed = set(REGISTRY["codes"])
 
-    declared = declared_codes(DOCUMENT)
+    declared = set().union(*map(declared_codes, DOCUMENTS))
 
     assert ANSWERED_BY_THE_FRAMEWORK | AWAITING_THE_FIRST_ROUTE | declared == listed
     assert not ANSWERED_BY_THE_FRAMEWORK & AWAITING_THE_FIRST_ROUTE
@@ -94,7 +97,7 @@ def test_the_list_is_closed_the_code_of_a_framework_error_is_in_it() -> None:
 
 @pytest.mark.req("CTR-R8")
 def test_a_code_in_the_document_is_listed_and_a_listed_code_is_declared_or_awaiting() -> None:
-    declared = declared_codes(DOCUMENT)
+    declared = set().union(*map(declared_codes, DOCUMENTS))
     listed = set(REGISTRY["codes"])
 
     assert declared <= listed

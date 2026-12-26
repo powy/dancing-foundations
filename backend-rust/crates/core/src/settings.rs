@@ -227,6 +227,8 @@ pub struct OperatorSettings {
     pub backoffice_url: Option<String>,
     /// The authenticator secret everyone knows, in base32: for development and tests only.
     pub fixed_totp_secret: Option<SecretString>,
+    /// Encrypts the operators' authenticator secrets: 32 bytes in base64, never kept with them.
+    pub totp_key: Option<SecretString>,
 }
 
 #[derive(Clone, Debug)]

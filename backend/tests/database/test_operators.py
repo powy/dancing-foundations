@@ -16,6 +16,7 @@ from database_access import engine_for, owner_query
 from database_server import ClonedDatabase
 from foundation_auth.second_factor import hash_recovery_code
 from foundation_auth.tokens import hash_token
+from sqlalchemy import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from test_auth_tables import rights_of
@@ -45,13 +46,13 @@ HASH = "decode(md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text), 'he
 ENCRYPTED = "decode(repeat('ab', 48), 'hex')"
 KEY_ID = "0123456789abcdef"
 
-# What the application role may do with each table, as the revision grants it (ADR-0081).
+# What the application role may do with each table, as the revisions grant it (ADR-0081).
 DECLARED_RIGHTS: dict[str, set[str]] = {
-    "operators": {"SELECT", "INSERT"},
-    "operator_credentials": set(),
-    "operator_factors": set(),
+    "operators": {"SELECT", "INSERT", "UPDATE"},
+    "operator_credentials": {"INSERT"},
+    "operator_factors": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "operator_sessions": {"SELECT", "DELETE"},
-    "operator_invitations": {"SELECT", "INSERT", "DELETE"},
+    "operator_invitations": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 }
 
 
@@ -112,6 +113,28 @@ def test_the_application_role_has_exactly_the_declared_rights_on_the_operator_ta
     found = {table: rights_of(cloned_database, table) for table in DECLARED_RIGHTS}
 
     assert found == DECLARED_RIGHTS
+
+
+def test_the_application_role_changes_only_the_columns_an_enrollment_writes(
+    cloned_database: ClonedDatabase,
+) -> None:
+    role = make_url(cloned_database.application_url).username
+    updatable = owner_query(
+        cloned_database,
+        "SELECT table_name, column_name FROM information_schema.column_privileges"
+        f" WHERE grantee = '{role}' AND privilege_type = 'UPDATE'"
+        " AND table_name LIKE 'operator%' ORDER BY 1, 2",
+    )
+
+    # An operator's email and role are not among them.
+    assert updatable == [
+        ("operator_factors", "last_accepted_step"),
+        ("operator_invitations", "accepted_at"),
+        ("operator_invitations", "token_hash"),
+        ("operators", "status"),
+        ("operators", "updated_at"),
+        ("operators", "version"),
+    ]
 
 
 @pytest.mark.req("CASE-OPS-004")

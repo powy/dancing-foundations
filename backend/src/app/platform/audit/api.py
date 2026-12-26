@@ -2,6 +2,8 @@
 
 from app.platform.audit.reading import StoredEvent, list_visible_events, operation_has_event
 from app.platform.audit.registry import (
+    ACCESS_OPERATOR_ENROLLED,
+    ACCESS_OPERATOR_INVITATION_ACCEPTED,
     ACCOUNT_DELETION_COMPLETED,
     ACCOUNT_DELETION_FAILED,
     ACCOUNT_DELETION_REQUESTED,
@@ -69,6 +71,8 @@ __all__ = [
     "OPS_ACCOUNT_UNBLOCKED",
     "OPS_JOB_CANCEL_REQUESTED",
     "OPS_JOB_RETRY_REQUESTED",
+    "ACCESS_OPERATOR_ENROLLED",
+    "ACCESS_OPERATOR_INVITATION_ACCEPTED",
     "OPS_OPERATOR_INVITED",
     "OPS_SESSIONS_REVOKED",
     "ORGANIZATION_CREATED",

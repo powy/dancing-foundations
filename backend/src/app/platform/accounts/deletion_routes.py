@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
+from app.core.form_errors import invalid_field, refuse_fields
 from app.core.identifiers import new_identifier
 from app.core.problem_codes import (
     CONFLICT,
@@ -41,7 +42,7 @@ from app.platform.accounts.deletion import (
     begin_account_deletion,
 )
 from app.platform.accounts.recent_authentication import NO_STORE, require_recent_authentication
-from app.platform.accounts.routes import LANGUAGE_FORMAT, invalid_field, refuse_fields
+from app.platform.accounts.routes import LANGUAGE_FORMAT
 from app.platform.audit.api import (
     ACCOUNT_DELETION_REQUESTED,
     NoDetails,
