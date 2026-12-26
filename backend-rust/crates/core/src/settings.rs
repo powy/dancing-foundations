@@ -114,6 +114,8 @@ pub struct SessionSettings {
     pub absolute_lifetime: Duration,
     pub idle_lifetime: Duration,
     pub reauthentication_max_age: Duration,
+    /// How long the code emailed to an account with no password can be used.
+    pub reauthentication_code_lifetime: Duration,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -134,6 +136,7 @@ pub struct RateLimitSettings {
     pub invitation: InvitationLimits,
     pub organization_refusal: OrganizationRefusalLimits,
     pub reauthentication: ReauthenticationLimits,
+    pub reauthentication_code: ReauthenticationLimits,
     pub email_change: EmailChangeLimits,
 }
 
@@ -166,6 +169,7 @@ pub struct OrganizationRefusalLimits {
     pub max: u32,
 }
 
+/// The limits of a re-authentication, and those of asking for its code.
 #[derive(Clone, Copy, Debug)]
 pub struct ReauthenticationLimits {
     pub window: Duration,

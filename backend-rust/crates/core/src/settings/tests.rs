@@ -174,6 +174,7 @@ mod rust_r5 {
         ("APP_SESSION_ABSOLUTE_LIFETIME_SECONDS", "101"),
         ("APP_SESSION_IDLE_LIFETIME_SECONDS", "102"),
         ("APP_REAUTHENTICATION_MAX_AGE_SECONDS", "103"),
+        ("APP_REAUTHENTICATION_CODE_LIFETIME_SECONDS", "115"),
         ("APP_SIGN_UP_LINK_LIFETIME_SECONDS", "104"),
         ("APP_RESET_LINK_LIFETIME_SECONDS", "105"),
         ("APP_EMAIL_CHANGE_LINK_LIFETIME_SECONDS", "106"),
@@ -200,6 +201,9 @@ mod rust_r5 {
         ("APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS", "113"),
         ("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "31"),
         ("APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX", "30"),
+        ("APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS", "116"),
+        ("APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX", "36"),
+        ("APP_RATE_LIMIT_REAUTHENTICATION_CODE_ACCOUNT_MAX", "35"),
         ("APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS", "114"),
         ("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "33"),
         ("APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX", "32"),
@@ -338,9 +342,11 @@ mod rust_r5 {
                 limits.email_change.email_max,
                 limits.email_change.account_max,
                 settings.file_storage.max_pending_uploads_per_organization,
+                limits.reauthentication_code.account_max,
+                limits.reauthentication_code.address_max,
             ],
             [
-                18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34
+                18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36
             ]
         );
         assert_eq!(
@@ -398,10 +404,12 @@ mod rust_r5 {
                 limits.organization_refusal.window,
                 limits.reauthentication.window,
                 limits.email_change.window,
+                session.reauthentication_code_lifetime,
+                limits.reauthentication_code.window,
             ],
             seconds([
                 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0, 111.0, 112.0,
-                113.0, 114.0,
+                113.0, 114.0, 115.0, 116.0,
             ])
         );
     }
@@ -681,6 +689,10 @@ mod rust_r5 {
             (
                 &[("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "4")],
                 "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX",
+            ),
+            (
+                &[("APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX", "4")],
+                "APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX",
             ),
             (
                 &[("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "2")],
