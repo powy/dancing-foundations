@@ -77,6 +77,8 @@ def test_the_database_job_builds_the_template_from_scratch_and_keeps_the_server_
     # step restores one: the migrated template is built by the tests themselves (ADR-0031).
     assert "mise run test" in run_lines
     assert not [name for name in uses if "cache" in name]
+    # The comparison of a backend's schema with the contract's needs the same server (ADR-0121).
+    assert "mise run test:schema-compare" in run_lines
     # Clone errors appear in the server's log, not in pytest's output, and the log is kept
     # even when the tests fail.
     (log_step,) = log_steps
