@@ -8,7 +8,7 @@ Points that are decided, and easy to get wrong in code. Nothing here is a new re
 - [ ] **Decimals as strings** (ADR-0063): response models emit `"12.30"`, with a test of the format.
 - [ ] **Conditional state changes** (ADR-0059, ADR-0069): `UPDATE … WHERE id = … AND state = 'pending'`, then check the row count.
 - [ ] **Test helpers that destroy** (ADR-0031): the clone and drop helper ends sessions and drops databases with `FORCE`. It refuses any server other than the configured disposable test server, and any name it did not create. The template cache key covers the package's and the queue's migrations, not only the application's.
-- [ ] **Stalled and finished jobs** (ADR-0080, ADR-0079): the stalled-job retry is periodic with a queueing lock; the removal of old jobs also covers failed, canceled and aborted ones.
+- [ ] **Stalled and finished jobs** (ADR-0080, ADR-0079): the stalled-job retry is periodic with a queueing lock; a task whose last attempt ends a row or writes an event also declares `give_up`, for a worker that dies during that attempt; the removal of old jobs also covers failed, canceled and aborted ones.
 
 ## HTTP and frontend
 

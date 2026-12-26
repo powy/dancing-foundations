@@ -20,6 +20,7 @@ from csrf_proof import CSRF_PROOF
 from database_access import engine_for, owner_query
 from database_server import ClonedDatabase
 from fastapi.testclient import TestClient
+from stalled_jobs import stalled_job, sweep
 from test_account_deletion import (
     add_membership,
     add_personal_organization,
@@ -37,7 +38,7 @@ from test_items import add_item
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.main import create_app
-from app.platform.accounts.api import GenerateDataExportArguments
+from app.platform.accounts.api import GENERATE_DATA_EXPORT, GenerateDataExportArguments
 from app.platform.files.consistency import expire_exports
 from app.workflows.data_export import GivenUp, give_up, produce_export
 
@@ -664,6 +665,27 @@ def test_an_aborted_last_attempt_gives_the_export_up_as_interrupted(
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(generate_data_export(arguments, TaskRun(5, is_last_attempt=True)))
 
+    assert export_state(cloned_database, person.account_id) == ["deleting"]
+    ((_, _, operation, details),) = events_of(cloned_database, "export.failed")
+    assert json.loads(str(details)) == {"reason": "interrupted"}
+    assert operation == events_of(cloned_database, "export.requested")[0][2]
+
+
+@pytest.mark.req("CASE-JOBS-005")
+def test_an_export_stalled_on_its_last_attempt_is_given_up_as_interrupted(
+    api: TestClient, cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    person = Person(cloned_database, api)
+    api.post(EXPORT)
+    arguments = arguments_of(cloned_database, person.account_id).model_dump(mode="json")
+    owner_query(cloned_database, "DELETE FROM procrastinate_jobs")
+
+    fourth = stalled_job(cloned_database, GENERATE_DATA_EXPORT.name, arguments, earlier_attempts=3)
+    assert sweep(cloned_database, monkeypatch).retried == (fourth,)
+    assert export_state(cloned_database, person.account_id) == ["pending"]
+
+    fifth = stalled_job(cloned_database, GENERATE_DATA_EXPORT.name, arguments, earlier_attempts=4)
+    assert sweep(cloned_database, monkeypatch).failed == (fifth,)
     assert export_state(cloned_database, person.account_id) == ["deleting"]
     ((_, _, operation, details),) = events_of(cloned_database, "export.failed")
     assert json.loads(str(details)) == {"reason": "interrupted"}
