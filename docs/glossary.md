@@ -37,6 +37,7 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | File | Stored content with its row in `files` (ADR-0055) | `File`, `files`, `FileStorage` | "Upload", "blob", "document" |
 | Purpose | Why a file exists: `attachment`, `export`, or what a project adds (ADR-0055) | `purpose` | "Type" (the detected content type is something else) |
 | Attachment | A file attached to an organization's data | `purpose = attachment` | "Account file" |
+| Storage quota | What the files of one organization may weigh together, in bytes (ADR-0055) | `StorageLimits`, `storage_quota_reached` | "Quota" alone where a rate limit is also meant (ADR-0085); "disk space", "storage plan" |
 | Account file | A file that belongs to an account (the data export), stored under its personal organization (ADR-0055) | `files.account_id` set | "Attachment", "owner" |
 | Task | A unit of background work defined in code, idempotent (ADR-0052) | task functions behind the task interface (ADR-0052) | "Job" for the definition |
 | Job | One queued execution of a task, a row of the queue (ADR-0053) | Procrastinate's `procrastinate_jobs` | "Task" for the execution |

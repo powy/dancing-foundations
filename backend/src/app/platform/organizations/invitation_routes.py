@@ -10,7 +10,7 @@ and organization (ADR-0085).
 `POST /api/invitations/lookup` and `POST /api/invitations/accept` take the link's token in the
 body, never in an address (ADR-0050). Lookup is public: the link is the proof. Accepting needs a
 session whose address is the one invited. A link that is unknown, expired, revoked, used, or whose
-sender may no longer invite is one `400 invalid_link`: nothing says which.
+sender may no longer invite or has no active account, is one `400 invalid_link`: nothing says which.
 
 Each route decides before its first write; the refusals are returned (ADR-0091).
 """

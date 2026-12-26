@@ -38,5 +38,6 @@ The full list, with what each command needs, is in [AGENTS.md](AGENTS.md).
 ## Where to read next
 
 - How to work here: [AGENTS.md](AGENTS.md) (with [backend/AGENTS.md](backend/AGENTS.md) and [frontend/AGENTS.md](frontend/AGENTS.md)) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- What each backend does not do yet, and what may differ between backends: [docs/backends.md](docs/backends.md).
 - Why each choice was made: [docs/adr/](docs/adr/README.md).
 - Every document of `docs/`: [docs/README.md](docs/README.md). To start a project from this foundation: [docs/starting-a-project.md](docs/starting-a-project.md).
