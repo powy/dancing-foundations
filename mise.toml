@@ -7,6 +7,7 @@ min_version = "2026.12.5"
 
 [tools]
 betterleaks = "1.10.1"
+"github:oasdiff/oasdiff" = "1.46.0"
 "github:sbdchd/squawk" = "2.75.0"
 lefthook = "2.3.2"
 node = "24.24.0"
@@ -16,11 +17,24 @@ pnpm = "12.29.0"
 uv = "0.13.13"
 zizmor = "1.33.1"
 
+# Rust is not in the list above: its one version is in `backend-rust/rust-toolchain.toml`, which mise
+# reads in that folder thanks to this line. A `rust` entry above would override the file (ADR-0181).
+[settings]
+idiomatic_version_file_enable_tools = ["rust"]
+
 # Docker Compose reads the services from `infra/`. `.env` holds a copy's own values
 # (ports, names); without it the defaults of the Compose file apply, which `.env.example` states.
 [env]
 COMPOSE_FILE = "infra/docker-compose.yml"
 _.file = [{ path = ".env", redact = true }]
+# The backend the tasks act on (ADR-0123, rule 5): `fastapi`, or another one the repository holds.
+# `setup`, `migrate`, `seed`, `dev:api`, `dev:worker` and `build:image`, and so every task that
+# depends on them (`dev`, `e2e`, `conformance`…), run the task of the same name with the backend's
+# suffix, `migrate:fastapi`. `migrate`, `seed`, `dev:api` and `dev:worker` pass on their arguments
+# (`mise run migrate -- --sql`), not mise's own options: for `--skip-deps`, call `migrate:fastapi`.
+# A backend that is not there has no such task, and mise says so. `kebabcase` drops what is not
+# part of a name: mise reads `*` in a task's name as a pattern.
+BACKEND = "{{ env.BACKEND | default(value='fastapi') | kebabcase }}"
 # What the backend reads to reach the development database, built from the same values
 # the services are created with (`.env`, else the defaults of `.env.example`). The API
 # connects as the application role; migrations run as the owner role (ADR-0081). These
@@ -38,12 +52,11 @@ APP_PUBLIC_URL = "http://localhost:{{ env.WEB_PORT | default(value='5173') }}"
 APP_STORAGE_DIRECTORY = "{{ config_root }}/.storage"
 
 [tasks.setup]
-description = "Install the pinned tools, the dependencies and the git hooks, start the services, migrate and seed the demo data"
+description = "Install the pinned tools, the dependencies of the chosen backend and the git hooks, start the services, migrate and seed the demo data"
 run = [
   "mise install",
   "uv sync --locked --project scripts",
-  "uv sync --locked --directory backend",
-  "uv sync --locked --directory packages/auth",
+  'mise run "setup:$BACKEND"',
   "mise run web:install",
   "lefthook install",
   "mise run services:dev",
@@ -61,28 +74,46 @@ run_windows = [
   'exit 1',
 ]
 
+[tasks."setup:fastapi"]
+description = "Install the dependencies of the FastAPI backend"
+run = [
+  "uv sync --locked --directory backend",
+  "uv sync --locked --directory packages/auth",
+]
+
+# `lint`, `typecheck` and `test:unit` check the whole repository. What they run on the FastAPI
+# backend is in their `:fastapi` task, left out once a project has deleted that backend (ADR-0123,
+# rule 10): its `pyproject.toml` is what tells, since ignored files can keep the folder.
 # Ruff runs from the repository root, over every Python file (`--project`); mypy and pytest
 # run inside the project, where they find their configuration (`--directory`).
 # zizmor scans the workflows; its options are explained in ADR-0078.
 [tasks.lint]
-description = "Lint every Python file, the frontend and its boundaries, the end-to-end suite and the API client package, check their format, the message catalogs and the release flags, and scan the workflows"
+description = "Lint every Python file, the frontend and its boundaries, the end-to-end suite, the API client package and the theme, check their format, the message catalogs and the release flags, and scan the workflows"
 depends = ["web:install"]
 run = [
   "uv run --locked --project scripts ruff check .",
   "uv run --locked --project scripts ruff format --check .",
-  "uv run --locked --directory backend lint-imports",
-  "uv run --locked --project scripts python -m repo_checks.flag_cleanup .",
   "zizmor --offline --pedantic --no-progress .github",
   "pnpm --filter frontend run lint",
   "pnpm --filter frontend run boundaries",
   "pnpm --filter e2e run lint",
   "pnpm --filter conformance run lint",
   "pnpm --filter @app/api-client run lint",
-  "uv run --locked --project scripts python -m repo_checks.contract check",
+  "pnpm --filter @app/theme run lint",
   "uv run --locked --project scripts python -m repo_checks.api_client check",
   "uv run --locked --project scripts python -m repo_checks.message_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.po_catalogs check",
   "uv run --locked --project scripts python -m repo_checks.behavior_cases check",
+  "uv run --locked --project scripts python -m repo_checks.backend_parity check",
+  "[ ! -f backend/pyproject.toml ] || mise run lint:fastapi",
+]
+
+[tasks."lint:fastapi"]
+description = "Check the boundaries of the FastAPI backend, its release flags, and the files generated from or for it"
+run = [
+  "uv run --locked --directory backend lint-imports",
+  "uv run --locked --project scripts python -m repo_checks.flag_cleanup .",
+  "uv run --locked --project scripts python -m repo_checks.contract check",
   "uv run --locked --project scripts python -m repo_checks.problem_codes check",
 ]
 
@@ -91,12 +122,18 @@ description = "Check the types"
 depends = ["web:install"]
 run = [
   "uv run --locked --directory scripts mypy",
-  "uv run --locked --directory backend mypy",
-  "uv run --locked --directory packages/auth mypy",
   "pnpm --filter frontend run typecheck",
   "pnpm --filter e2e run typecheck",
   "pnpm --filter conformance run typecheck",
   "pnpm --filter @app/api-client run typecheck",
+  "[ ! -f backend/pyproject.toml ] || mise run typecheck:fastapi",
+]
+
+[tasks."typecheck:fastapi"]
+description = "Check the types of the FastAPI backend and its authentication package"
+run = [
+  "uv run --locked --directory backend mypy",
+  "uv run --locked --directory packages/auth mypy",
 ]
 
 # `web:install`: the tests of the git hooks run the installed Biome and tsc of the
@@ -106,6 +143,12 @@ description = "Run the tests that need no database or service"
 depends = ["web:install"]
 run = [
   "uv run --locked --directory scripts pytest",
+  "[ ! -f backend/pyproject.toml ] || mise run test:unit:fastapi",
+]
+
+[tasks."test:unit:fastapi"]
+description = "Run the tests of the FastAPI backend and its authentication package that need no database or service"
+run = [
   "uv run --locked --directory backend pytest",
   "uv run --locked --directory packages/auth pytest",
 ]
@@ -127,10 +170,18 @@ depends = ["build:image", "web:install"]
 # the result. `-s` shows Playwright's own output as it comes.
 run = "uv run --locked --directory scripts pytest -m e2e -s"
 
+# The pictures of the README, written into `docs/screenshots/` from the pages of this checkout, on the
+# stack of `e2e` (ADR-0101): never run both at once. The dates they show are fixed, so
+# `git status` afterwards says which pages changed.
+[tasks.screenshots]
+description = "Take the README's screenshots again, from the production image on the end-to-end stack (needs Docker)"
+depends = ["build:image", "web:install"]
+run = "uv run --locked --directory scripts pytest -m screenshots -s"
+
 # The conformance suite (ADR-0124): black-box tests of the API, run in Node's container against the
 # production image on the end-to-end stack, with the settings of `contract/conformance.env`. `IMAGE`
-# names the backend's image, the stack's one parameter; its own lint and types run in `lint` and
-# `typecheck`. The stack of `e2e` and this one share a network address: never run both at once.
+# names the backend's image and `BACKEND` the backend whose declared gaps are skipped
+# (CTR-R36): the two must match. Its own lint and types run in `lint` and `typecheck`. The stack of `e2e` and this one share a network address: never run both at once.
 [tasks.conformance]
 description = "Run the conformance suite against the production image on the end-to-end stack (needs Docker)"
 depends = ["build:image", "web:install"]
@@ -199,7 +250,8 @@ run = [
 # the head of that series on main, which a change adding a revision to the series replaces; nor the
 # two that read the project's name, in the first migration's file and in `project_identity`, which
 # the pull request that renames the project replaces on purpose: those two exclusions can go once
-# it is merged. The checkout is overwritten: make it for the purpose, never use a working
+# it is merged; nor is the test of the exact rights on the operator tables, which a revision that grants
+# one more changes on purpose: the pull request's own version of it runs in `test`. The checkout is overwritten: make it for the purpose, never use a working
 # copy. One worker per core, with the options of `test`. The authentication package is copied whole,
 # so its dependencies may be newer than main's lockfile says: main's backend is installed without
 # `--locked`, which updates the lockfile of that throwaway checkout only.
@@ -209,7 +261,7 @@ depends = ["services:test"]
 run = [
   'uv run --locked --project scripts python -m repo_checks.schema_overlay . "${MAIN_CHECKOUT:?set MAIN_CHECKOUT to a throwaway checkout of main}"',
   'uv sync --directory "${MAIN_CHECKOUT:?}/backend"',
-  "uv run --directory \"${MAIN_CHECKOUT:?}/backend\" --with-editable \"${MAIN_CHECKOUT:?}/packages/auth\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --ignore=tests/test_storage_s3.py --deselect=tests/test_database_clones.py::test_every_series_is_part_of_the_hash --deselect=tests/database/test_startup.py::test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision --deselect=tests/database/test_startup.py::test_another_projects_database_refuses_to_start_even_when_it_looks_ahead --deselect=tests/database/test_startup.py::test_the_application_role_can_read_the_version_table_and_the_identity_but_not_write --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_that_is_behind_the_code --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_where_only_the_package_series_is_behind --deselect=tests/database/test_startup.py::test_a_database_with_only_the_package_series_behind_refuses_to_start --deselect=tests/database/test_startup.py::test_a_database_with_only_the_application_series_behind_refuses_to_start --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught --deselect=tests/database/test_auth_tables.py::test_the_package_declares_the_tables_its_revisions_create --deselect=tests/database/test_auth_tables.py::test_every_table_of_the_package_is_in_the_retention_registry '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM memberships]' --deselect=tests/database/test_sign_up.py::test_the_application_role_may_read_and_write_organizations_but_not_change_or_delete_them --deselect=tests/database/test_invitations.py::test_the_application_role_cannot_change_the_address_or_the_role_of_an_invitation '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM organizations]' --deselect=tests/database/test_organizations.py::test_the_application_role_may_delete_a_membership_but_not_an_organization --deselect=tests/database/test_items.py::test_the_application_role_may_read_insert_and_delete_items_but_not_change_them --deselect=tests/database/test_sign_up.py::test_the_application_role_may_read_write_and_delete_organizations_but_not_change_them --deselect=tests/database/test_clone_isolation.py::test_a_clone_is_migrated_and_owned_as_in_production --deselect=tests/test_application.py::test_the_application_code_and_the_first_migration_name_the_same_project",
+  "uv run --directory \"${MAIN_CHECKOUT:?}/backend\" --with-editable \"${MAIN_CHECKOUT:?}/packages/auth\" pytest --numprocesses auto -m 'database or not database' --ignore=tests/database/test_migrations.py --ignore=tests/test_storage_s3.py --deselect=tests/test_database_clones.py::test_every_series_is_part_of_the_hash --deselect=tests/database/test_startup.py::test_a_database_ahead_of_the_code_starts_and_the_warning_names_the_revision --deselect=tests/database/test_startup.py::test_another_projects_database_refuses_to_start_even_when_it_looks_ahead --deselect=tests/database/test_startup.py::test_the_application_role_can_read_the_version_table_and_the_identity_but_not_write --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_that_is_behind_the_code --deselect=tests/database/test_worker.py::test_the_worker_refuses_a_database_where_only_the_package_series_is_behind --deselect=tests/database/test_startup.py::test_a_database_with_only_the_package_series_behind_refuses_to_start --deselect=tests/database/test_startup.py::test_a_database_with_only_the_application_series_behind_refuses_to_start --deselect=tests/database/test_queue_operations.py::test_every_table_of_the_migrated_database_is_declared_in_the_retention_registry --deselect=tests/database/test_queue_operations.py::test_a_table_added_without_a_declaration_is_caught --deselect=tests/database/test_auth_tables.py::test_the_package_declares_the_tables_its_revisions_create --deselect=tests/database/test_auth_tables.py::test_every_table_of_the_package_is_in_the_retention_registry '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM memberships]' --deselect=tests/database/test_sign_up.py::test_the_application_role_may_read_and_write_organizations_but_not_change_or_delete_them --deselect=tests/database/test_invitations.py::test_the_application_role_cannot_change_the_address_or_the_role_of_an_invitation '--deselect=tests/database/test_organizations.py::test_the_application_role_changes_only_what_a_rename_and_a_role_change_need[DELETE FROM organizations]' --deselect=tests/database/test_organizations.py::test_the_application_role_may_delete_a_membership_but_not_an_organization --deselect=tests/database/test_items.py::test_the_application_role_may_read_insert_and_delete_items_but_not_change_them --deselect=tests/database/test_sign_up.py::test_the_application_role_may_read_write_and_delete_organizations_but_not_change_them --deselect=tests/database/test_operators.py::test_the_application_role_has_exactly_the_declared_rights_on_the_operator_tables --deselect=tests/database/test_operators.py::test_the_application_role_changes_only_the_columns_an_enrollment_writes --deselect=tests/database/test_operators.py::test_the_application_role_changes_only_the_columns_an_enrollment_and_a_sign_in_write --deselect=tests/database/test_operators.py::test_the_application_role_changes_only_the_columns_an_enrollment_a_sign_in_and_a_proof_write --deselect=tests/database/test_clone_isolation.py::test_a_clone_is_migrated_and_owned_as_in_production --deselect=tests/test_application.py::test_the_application_code_and_the_first_migration_name_the_same_project",
 ]
 
 # Squawk reads the SQL of each revision the change adds or modifies, written with
@@ -219,30 +271,38 @@ run = [
 description = "Lint the SQL of the new migrations with Squawk (BASE: the commit the change starts from)"
 run = 'uv run --locked --project scripts python -m repo_checks.migration_lint "${BASE:-origin/main}"'
 
+[tasks."dev:api"]
+description = "Run the API of the chosen backend with reload"
+run = 'mise run "dev:api:$BACKEND" --'
+
 # `fastapi dev` runs uvicorn with reload (ADR-0087). The application is told it is a
 # development one: without a setting it takes the safest reading, production.
-[tasks."dev:api"]
-description = "Run the API with reload"
+[tasks."dev:api:fastapi"]
+description = "Run the FastAPI backend's API with reload"
 # The plain session cookie: development runs on `http://localhost`, where WebKit refuses a `Secure` one (ADR-0018).
 # The bearer routes are on in development, for the mobile application (ADR-0107).
 env = { APP_ENVIRONMENT = "development", APP_SESSION_COOKIE_NAME = "session", APP_SESSION_COOKIE_SECURE = "false", APP_BEARER_SESSIONS_ENABLED = "true" }
 run = 'uv run --locked --directory backend fastapi dev src/app/main.py --port "${API_PORT:-8000}"'
 
+[tasks."dev:worker"]
+description = "Run the worker of the chosen backend"
+run = 'mise run "dev:worker:$BACKEND" --'
+
 # The worker (ADR-0080, ADR-0035): the same checks as the API at start, then the jobs of the queue.
 # It does not reload: stop it with Ctrl-C and start it again after a change of a task.
-[tasks."dev:worker"]
-description = "Run the worker"
+[tasks."dev:worker:fastapi"]
+description = "Run the FastAPI backend's worker"
 env = { APP_ENVIRONMENT = "development" }
 run = "uv run --locked --directory backend python -m app.worker"
 
 # The API, the worker and the frontend together, once the services are healthy and the database
 # is migrated (the API and the worker refuse to start on a database that is behind, ADR-0080).
 # The frontend's development server forwards the API's addresses to `dev:api`. Ctrl-C stops all
-# three.
+# three; the backend's own tasks are named, so no other mise process stands between it and them.
 [tasks.dev]
 description = "Run the API, the worker and the frontend with development services"
 depends = ["migrate"]
-run = [{ tasks = ["dev:api", "dev:worker", "dev:web"] }]
+run = [{ tasks = ["dev:api:{{ env.BACKEND }}", "dev:worker:{{ env.BACKEND }}", "dev:web"] }]
 
 [tasks."repo:configure"]
 description = "Bring the GitHub repository's settings (merge commits only, label queue, CodeQL default setup off, rulesets) to the files; an administrator's task, never CI (add -- --dry-run to only list the calls)"
@@ -252,10 +312,11 @@ run = "uv run --locked --project scripts python -m repo_checks.repo_settings con
 description = "Report any difference between the GitHub repository's settings and the files, and change nothing; an administrator's task, never CI"
 run = "uv run --locked --project scripts python -m repo_checks.repo_settings check"
 
-# The API document is committed (ADR-0120): `contract/openapi.json` is written from the imported
-# application, so no service is needed. `lint` runs `check`, so a stale document fails CI.
+# The API documents are committed (ADR-0120): `contract/openapi.json` and the backoffice's
+# `contract/openapi-operator.json` are written from the imported applications, so no service is
+# needed. `lint` runs `check`, so a stale document fails CI.
 [tasks."generate:contract"]
-description = "Regenerate the committed API document, contract/openapi.json, from the FastAPI application"
+description = "Regenerate the committed API documents, contract/openapi.json and contract/openapi-operator.json, from the FastAPI applications"
 run = "uv run --locked --project scripts python -m repo_checks.contract generate"
 
 # The schema snapshot is committed (ADR-0121): the reference backend's migrations are run on a
@@ -272,6 +333,22 @@ description = "Fail when contract/schema.sql is stale or its generation is not r
 depends = ["services:test"]
 run = "uv run --locked --project scripts python -m repo_checks.schema_snapshot check"
 
+# The gate on another backend's migrations (ADR-0121, rule 6): `mise run schema-compare -- nest` runs
+# them on a throwaway database of the test server, compares its schema with `contract/schema.sql`,
+# undoes them all and applies them again. A backend is an entry of `BACKENDS` in the module, and its CI
+# job is `schema-compare (<backend>)` (CTR-D28).
+[tasks.schema-compare]
+description = "Fail when the migrations of a backend (named after --) do not build the contract schema, up, down and up again"
+depends = ["services:test"]
+run = "uv run --locked --project scripts python -m repo_checks.schema_comparison"
+
+# The tests of that gate, on the same server: a stand-in backend with planted differences. CI
+# runs them in the `database` job.
+[tasks."test:schema-compare"]
+description = "Test the schema comparison on databases of the test server (needs Docker)"
+depends = ["services:test"]
+run = "uv run --locked --directory scripts pytest -m schema_comparison"
+
 # The public code registry is `contract/problem-codes.json`, edited by hand (CTR-R8); the FastAPI
 # backend's constants are written from it. `lint` runs `check`, so a stale module fails CI.
 [tasks."generate:problem-codes"]
@@ -286,17 +363,35 @@ description = "Regenerate the frontend API client from contract/openapi.json"
 depends = ["web:install"]
 run = "uv run --locked --project scripts python -m repo_checks.api_client generate"
 
+# The gate on another backend's API document (ADR-0120, rule 6): `mise run contract-compare -- nest`
+# compares `backend-nest/openapi.generated.json`, which that backend's own command writes, with the
+# committed document. Each backend's CI job, `contract-compare (<backend>)`, generates it first (CTR-D26).
+[tasks.contract-compare]
+description = "Fail when the API document generated by a backend (named after --) is not the committed contract"
+depends = ["web:install"]
+run = "uv run --locked --project scripts python -m repo_checks.contract_comparison"
+
+# What each backend does not do yet, from its `backend-<name>/conformance-gaps.toml` (ADR-0125, rule 4).
+# `lint` runs `check`, so a page that no longer matches the gap files fails CI.
+[tasks."generate:parity"]
+description = "Regenerate the parity table of docs/backends.md from the gap files of the backends"
+run = "uv run --locked --project scripts python -m repo_checks.backend_parity generate"
+
 # The production entry point (ADR-0087): one uvicorn process whose stop signal is answered in
 # ADR-0080's order. It reads its settings from `APP_*` and takes the safest reading without them.
 [tasks."serve:api"]
 description = "Run the API as production does, from its own entry point"
 run = "uv run --locked --directory backend python -m app.serve"
 
+[tasks.migrate]
+description = "Apply every migration of the chosen backend to the development database"
+run = 'mise run "migrate:$BACKEND" --'
+
 # `upgrade heads`, never `upgrade head`: the database may hold several series (ADR-0011). It
 # runs as the owner role, from `APP_MIGRATION_DATABASE_URL`, and applies each revision in its
 # own transaction (ADR-0075, ADR-0081).
-[tasks.migrate]
-description = "Apply every migration of every series to the development database"
+[tasks."migrate:fastapi"]
+description = "Apply every migration of every series of the FastAPI backend to the development database"
 depends = ["services:dev"]
 run = "uv run --locked --directory backend alembic upgrade heads"
 
@@ -304,7 +399,11 @@ run = "uv run --locked --directory backend alembic upgrade heads"
 # nothing. It refuses a production database: the demo password is public.
 [tasks.seed]
 description = "Create the demo account, its personal organization and a few items in the development database; running it again changes nothing"
-depends = ["migrate"]
+run = 'mise run "seed:$BACKEND" --'
+
+[tasks."seed:fastapi"]
+description = "Create the demo data with the FastAPI backend's command"
+depends = ["migrate:fastapi"]
 env = { APP_ENVIRONMENT = "development" }
 run = "uv run --locked --directory backend python -m app.seed"
 
@@ -340,17 +439,22 @@ run = [
   'betterleaks git --log-opts="--diff-merges=remerge HEAD^1..HEAD^2" --redact --verbose --no-banner --ignore-gitleaks-allow .',
 ]
 
-# The production image (ADR-0082): the API and the built frontend, from the repository root.
-# `IMAGE` names it; the default is `.env.example`'s. A rebuild moves the name to the new image and
+# The production image (ADR-0082) of the chosen backend: the API and the built frontend, from the
+# repository root. `IMAGE` names it, whichever the backend, so the stacks and the scan take the
+# image built last; the default is `.env.example`'s. A rebuild moves the name to the new image and
 # leaves the previous one on disk without a name, so the build is followed by the removal of the
 # project's unnamed images (the label of the Dockerfile): never `-a`, which would take every image
 # of the machine, and never a named image or one a container uses.
 [tasks."build:image"]
-description = "Build the production image, then remove this project's unnamed images"
+description = "Build the chosen backend's production image, then remove this project's unnamed images"
 run = [
-  'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --label dancing.build=true --tag "${IMAGE:-dancing-app:local}" .',
+  'mise run "build:image:$BACKEND"',
   "docker image prune --force --filter label=dancing.build=true",
 ]
+
+[tasks."build:image:fastapi"]
+description = "Build the FastAPI backend's production image"
+run = 'docker build --file infra/Dockerfile --build-arg ENABLED_LOCALES --label dancing.build=true --tag "${IMAGE:-dancing-app:local}" .'
 
 # Trivy scans the image meant for deployment (ADR-0078). Every finding blocks, whatever its
 # severity, and one that has no fix yet too: only a dated exception in `.trivyignore`
@@ -368,10 +472,11 @@ run = "uv run --locked --directory scripts pytest -m image"
 
 # Every lockfile is named: a test fails when one is tracked and missing here.
 # `--licenses` holds the accepted licenses (ADR-0094); exceptions are in `osv-scanner.toml`.
+# A deleted FastAPI backend takes its two lockfiles with it (ADR-0123, rule 10).
 # The scanner asks osv.dev and deps.dev, so this task needs the network.
 [tasks."scan:dependencies"]
 description = "Scan the lockfiles for known vulnerabilities and refused licenses"
-run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense --lockfile=scripts/uv.lock --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock --lockfile=pnpm-lock.yaml"
+run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense,Unicode-3.0,Zlib --lockfile=scripts/uv.lock {% if config_root ~ '/backend/pyproject.toml' is file %} --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock {% endif %} --lockfile=pnpm-lock.yaml --lockfile=backend-rust/Cargo.lock"
 
 # The development database and Mailpit. `--wait` returns once each service is healthy.
 [tasks."services:dev"]
@@ -397,6 +502,40 @@ run = "docker compose --profile storage up -d --wait storage"
 description = "Run the S3 contract tests of file storage against the emulator (needs Docker)"
 depends = ["services:storage"]
 run = "uv run --locked --directory backend pytest -m storage_s3"
+
+# The Rust backend's own tasks (ADR-0123: `<task>:<backend>`). They run in its folder, where mise
+# finds its toolchain and its tools; `setup` leaves both out, so `setup:rust` comes first. The
+# linker is the system's: Rust brings none, and mise has none to install.
+[tasks."setup:rust"]
+description = "Install the toolchain and the tools of the Rust backend (needs a C toolchain, such as the package build-essential)"
+dir = "backend-rust"
+run = [
+  "command -v cc > /dev/null || { echo 'The Rust backend needs a C toolchain, which provides cc: on Debian and Ubuntu, install the package build-essential.' >&2; exit 1; }",
+  "mise install",
+  "cargo fetch --locked",
+]
+
+# `CARGO_BUILD_WARNINGS` makes every warning an error, Cargo's own included (an unused dependency).
+# cargo-deny reads the advisory database from the network.
+[tasks."lint:rust"]
+description = "Check the format of the Rust backend, lint it, and check its dependencies (needs the network)"
+dir = "backend-rust"
+env = { CARGO_BUILD_WARNINGS = "deny" }
+run = [
+  "cargo fmt --all --check",
+  "cargo clippy --workspace --all-targets --all-features --locked",
+  "cargo deny --locked check",
+]
+
+# cargo-nextest does not run documentation tests: `cargo test --doc` does (ADR-0180).
+# `TEST_DATABASE_URL` is the application role's address on the test server, from the values its
+# service is created with, as `APP_DATABASE_URL` above. The tests write nothing to that database.
+[tasks."test:rust"]
+description = "Run the tests of the Rust backend"
+depends = ["services:test"]
+dir = "backend-rust"
+env = { TEST_DATABASE_URL = "postgresql://{{ env.DB_APP_USER | default(value='app_user') | urlencode_strict }}:{{ env.DB_APP_PASSWORD | default(value='app-user-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_TEST_PORT | default(value='5433') }}/{{ env.POSTGRES_TEST_DB | default(value='app_test') | urlencode_strict }}" }
+run = ["cargo nextest run --workspace --locked", "cargo test --workspace --doc --locked"]
 
 # The test database is disposable and not durable (ADR-0032).
 [tasks."services:test"]

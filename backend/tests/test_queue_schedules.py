@@ -44,6 +44,11 @@ PURGE_TASKS = (
     purges.PURGE_EXPIRED_AUTH_TOKENS,
     purges.PURGE_AUTH_EVENTS,
     purges.PURGE_AUDIT_EVENTS,
+    purges.PURGE_WEBHOOK_EVENTS,
+    purges.PURGE_STALE_DELIVERABILITY_MARKS,
+    purges.PURGE_OPERATOR_SESSIONS,
+    purges.PURGE_OPERATOR_INVITATIONS,
+    purges.PURGE_OPERATOR_PENDING_SIGN_INS,
 )
 # The task that purges each table the registry declares with a delay (ADR-0079, point 3).
 PURGE_OF_TABLE = {
@@ -57,6 +62,10 @@ PURGE_OF_TABLE = {
     "auth_tokens": purges.PURGE_EXPIRED_AUTH_TOKENS,
     "auth_events": purges.PURGE_AUTH_EVENTS,
     "audit_events": purges.PURGE_AUDIT_EVENTS,
+    "webhook_events": purges.PURGE_WEBHOOK_EVENTS,
+    "operator_sessions": purges.PURGE_OPERATOR_SESSIONS,
+    "operator_invitations": purges.PURGE_OPERATOR_INVITATIONS,
+    "operator_pending_sign_ins": purges.PURGE_OPERATOR_PENDING_SIGN_INS,
 }
 
 
@@ -89,6 +98,19 @@ def test_the_task_interface_alone_registers_the_upkeep_tasks() -> None:
     )
 
     assert result.stdout.strip() == str(sorted(UPKEEP_TASKS + PURGE_TASKS))
+
+
+def test_the_worker_registers_the_task_that_processes_the_webhook_events() -> None:
+    # A fresh process: only what the worker itself imports counts, not this file's imports.
+    code = (
+        "from app import worker; from app.platform.tasks.queue import app;"
+        " print('platform.webhooks.process_event' in app.tasks)"
+    )
+    result = subprocess.run(  # noqa: S603 - the command is built in this file
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+
+    assert result.stdout.strip() == "True"
 
 
 def test_each_periodic_task_has_a_queueing_lock_and_a_valid_schedule() -> None:
@@ -157,6 +179,13 @@ def test_every_table_the_registry_purges_after_a_delay_has_its_scheduled_task() 
             "oidc_exchanges",
             "idempotency_keys",
         }, table
+
+
+def test_the_registry_names_the_task_that_removes_the_marks_of_former_addresses() -> None:
+    entry = RETENTION_REGISTRY["email_deliverability"]
+
+    assert isinstance(entry, Permanent)
+    assert f"`{purges.PURGE_STALE_DELIVERABILITY_MARKS}`" in entry.lifecycle
 
 
 def test_the_registry_names_the_tasks_that_warn_and_delete_the_inactive_accounts() -> None:

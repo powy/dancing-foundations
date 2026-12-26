@@ -44,10 +44,10 @@ from app.core.current_session import cookie_session_token_of, presented_token_of
 from app.core.problem_codes import SERVICE_UNAVAILABLE, TOO_MANY_REQUESTS, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
+from app.core.process import password_hashing_of
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import engine_of, unit_of_work
 from app.platform.accounts.rate_limiting import count_attempt, too_many_requests
-from app.platform.accounts.routes import password_hashing_of
 
 logger = logging.getLogger(__name__)
 

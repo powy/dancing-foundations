@@ -2,7 +2,7 @@
 
 What is written in the database columns that every backend shares, to the byte (CTR-R14, ADR-0121 rule 11, ADR-0122). A row written by one backend is read by another only if these rules hold. The tables are in [`schema.sql`](schema.sql); this file says what their values mean. The test vectors of these formats are in `auth-vectors.json`, written with the slice that builds each format.
 
-This file holds, for now, the formats of the authentication tables. The shapes of the account settings and of the outbox, and the formats of the operator's second factor, are added by the slices that create them.
+This file holds, for now, the formats of the authentication tables and of an operator's second factor. The shapes of the account settings and of the outbox are added by the slices that create them.
 
 ## Identifiers and instants
 
@@ -40,7 +40,7 @@ The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth
 | `accounts.status` | `active`, `blocked`, `being_deleted` |
 | `sessions.transport` | `cookie`, `bearer` |
 | `sessions.aal` | `1`, `2`, `3` (a bigint, as Squawk asks for any integer: the authentication assurance level) |
-| `auth_tokens.purpose` | `sign_up`, `oidc_sign_up`, `email_change`, `password_reset` |
+| `auth_tokens.purpose` | `sign_up`, `oidc_sign_up`, `email_change`, `password_reset`, `reauthentication_code` |
 | `auth_events.actor_type` | `account`, `system` |
 
 A new value is added by a migration that changes the check constraint (`ck_<table>_<column>_known`), with its entry here. `auth_factors.type` is not constrained: a second factor is added without a migration (ADR-0017).
@@ -91,8 +91,56 @@ The token is never stored, logged or returned after the response that issues it.
 | `oidc_sign_up` | empty, like `sign_up` | the address the provider announced as verified, to verify with our own link | as `sign_up`; the row also holds the provider's `issuer`, the person's `subject` (which become the account's sign-in method when the link is used) and `browser_hash`, the SHA-256 of a token as above held by the browser that signed in, which must send it when the link is used |
 | `email_change` | the account | the new address | empty |
 | `password_reset` | the account | the account's address | empty |
+| `reauthentication_code` | the account | the account's address, which the code was sent to | empty |
+
+A **re-authentication code** (ADR-0070) is not a token as above: a person types it, so it is 8 decimal digits from the system's secure random generator, leading zeros kept. Its `token_hash` is the SHA-256 of 40 bytes: the 16 bytes of the identifier of the session that asked, the 16 bytes of the row's own `id`, then the 8 digits in ASCII. The session's identifier makes the code useless in any other session, and the row's keeps two equal codes from having the same hash. For the session `019b4f3e-0000-7000-8000-000000000001`, the row `019b4f3e-0000-7000-8000-000000000002` and the code `00001234` it is `54c55694baaac1289048ed9106febb1cd15ed31ca16eb263481bc81d4c924d81`. So few digits can be found from the hash by trying them all: what protects the code is its short life, its single use, the session it is bound to and the limit on attempts, not the hash. An account has at most one usable code, the last one asked for: asking again consumes the earlier ones.
 
 The database enforces that `account_id` is empty exactly when the purpose is `sign_up` or `oidc_sign_up`, and that `issuer`, `subject` and `browser_hash` are set exactly for `oidc_sign_up` (`ck_auth_tokens_provider_matches_purpose`). A pending sign-up holds no password.
+
+## Second factor
+
+The formats of an operator's second factor (ADR-0116, BKO-D41). The columns that hold them are under "Operators", below.
+
+**Authenticator code (TOTP, RFC 6238).** The secret is 20 bytes from the system's secure random generator. A code is six ASCII digits, computed with HMAC-SHA-1 over a time step: the whole number of 30-second periods since the Unix epoch.
+
+- A submitted code is compared with the codes of the current step, the one before and the one after. Any other form (a space, another digit script, another length) is refused.
+- The step of the last accepted code is stored. Only a later step is accepted, so a code works once. When a code matches several steps, the latest is the one stored.
+
+**Authenticator secret.** It is never stored in clear, but as two values:
+
+| Value | Form |
+| --- | --- |
+| The encrypted secret | 48 bytes: a random 12-byte nonce, the 20 encrypted bytes, the 16-byte tag. The algorithm is AES-256-GCM; the additional data is the ASCII text `totp-secret:` followed by the factor's identifier (lowercase, hyphenated), so a value copied to another factor's row cannot be read |
+| The key identifier | 16 characters: the first 8 bytes of the SHA-256 of the 32-byte key, in lowercase hexadecimal. It says which key reads the value, so a new key can be added while the older one still reads what it encrypted |
+
+A value that no known key reads is a fault of the configuration or of the row, never a wrong code.
+
+**Recovery code.** Ten are made at once, and replace the ones the operator had.
+
+1. 15 bytes (120 bits) from the system's secure random generator.
+2. Shown once, in base32 (RFC 4648, `A` to `Z` and `2` to `7`): 24 characters, in six groups of four joined by `-`.
+3. Stored as the **SHA-256 of the 15 bytes** (32 bytes). No slow hash is needed: the code is random and too long to guess.
+
+A submitted code is read without its spaces (U+0020) and hyphens, with ASCII lowercase letters taken as uppercase; what is left must be exactly 24 characters of the alphabet. A code that was used is never accepted again.
+
+`contract/auth-vectors.json` holds these as `totp_codes` (`accepted_step` is `null` when the code is refused; the first six are RFC 6238's, cut to six digits, and the last two are a code that two steps share), `totp_secrets` and `recovery_codes` (`sha256_hex` is `null` when the text is not a recovery code).
+
+**Enrollment code.** The code an operator's invitation asks for beside its emailed link has the form, the reading and the stored hash of a recovery code.
+
+## Operators
+
+An operator is an identity of its own, tied to no account (ADR-0116). The six tables are the application's; no foreign key joins them to another table.
+
+- `operators`: `email` is the normalized form of "Account email", unique among operators (`uq_operators_email`), of which the database holds what it can (`ck_operators_email_is_normalized`); the same address may also be an account's. `role` is `support`, `operations` or `lead` (`ck_operators_role_is_known`). `status` is `invited` until the enrollment ends with a confirmed authenticator, then `active` or `suspended` (`ck_operators_status_is_known`); `suspended_at` is set exactly when it is `suspended`. `display_name` is 1 to 100 characters, with no space at either end and no line break or other control character (the database holds only that it is not empty). `language` is a language code the application offers. `invited_by` is the operator who invited, and empty for one created from the command line. `version` starts at 1 and grows by 1 with every change, a sign-in not being one. `last_sign_in_at` is empty before the first sign-in.
+- `operator_credentials`: one row per operator who has a password, `password_hash` in the format of "Password hash".
+- `operator_factors`: `type` says which columns hold (`ck_operator_factors_data_follows_type`). For `totp`, `encrypted_secret` and `key_id` are the two values of "Authenticator secret", and `last_accepted_step` is empty until a first code is accepted: an authenticator is not confirmed before, and proves nothing. An operator may have several confirmed, never none once `active`, and at most one that is not. For `recovery_codes`, at most one row per operator, `recovery_code_hashes` holds the hashes of the codes not used yet: ten when they are made, one fewer after each use.
+- `operator_sessions`: `token_hash` as for a session of an account, replaced at each fresh proof by the hash of a new token; `second_factor` is `totp` or `recovery_code`, the one that signed in; `second_factor_proved_at` is the instant of the last fresh proof, the sign-in being the first: a sensitive request is refused once it is 5 minutes old; `expires_at` is the absolute expiry, 12 hours after the sign-in unless a setting shortens it; the idle expiry is `last_seen_at` plus 30 minutes, or the shorter delay of its setting. `last_seen_at` is written when it is a minute old. The cookie `__Host-operator-session` carries the token. A session that ends before is deleted, so no column says it was revoked.
+- `operator_pending_sign_ins`: a sign-in whose password was right and whose second factor is awaited. `token_hash` is the SHA-256 of a token as above, which the cookie `__Host-operator-sign-in` carries; `expires_at` is 5 minutes after `created_at`. The second factor deletes the row in the transaction that writes the session. An operator may have several.
+- `operator_invitations`: `token_hash` is the SHA-256 of the link's token (a token as above), `enrollment_code_hash` that of the enrollment code. Both expire at `expires_at`, 24 hours after the creation. The acceptance sets `accepted_at` and puts in `token_hash`, in the place of the link's, the hash of a new token: that of the enrollment, which the cookie `__Host-operator-enrollment` carries. The enrollment is open for 30 minutes after `accepted_at`, while the operator is `invited`. At most one of `accepted_at` and `revoked_at` is set, and an operator has at most one invitation with neither (`uq_operator_invitations_one_open_per_operator`), expired or not.
+
+A reset of an operator's access deletes their rows in `operator_credentials`, `operator_factors`, `operator_sessions`, `operator_pending_sign_ins` and `operator_invitations`, then writes the status `invited` and one new invitation. The accepted invitations go too: an enrollment is open while its operator is `invited`, so one accepted less than 30 minutes before would open again.
+
+The application role has only the rights the code uses so far: read and insert in `operators`, and update of `status`, `version`, `updated_at` and `last_sign_in_at`; read, insert and delete in `operator_invitations`, and update of `accepted_at` and `token_hash`; read, insert and delete in `operator_factors`, and update of `last_accepted_step` and `recovery_code_hashes`; read, insert and delete in `operator_credentials`, and update of `password_hash` and `updated_at`; read, insert and delete in `operator_sessions`, and update of `last_seen_at`, `second_factor_proved_at` and `token_hash`; read, insert and delete in `operator_pending_sign_ins`.
 
 ## Exchanges with an identity provider
 
@@ -122,10 +170,10 @@ The sign-in method of an external provider has the provider's issuer address as 
 
 These are the application's tables (ADR-0072, ADR-0044), not the authentication package's. A sign-up that completes writes all of them in the transaction that creates the account, so an account never exists without its profile, its personal organization and the owner's membership.
 
-- `profiles` has one row per account (`account_id`, the key). `display_name` is empty (`NULL`) until the person gives one, and never an empty string (`ck_profiles_display_name_not_empty`). `created_at` and `updated_at` are `timestamptz`, UTC. No avatar column exists until the file storage does.
+- `profiles` has one row per account (`account_id`, the key). `display_name` is empty (`NULL`) until the person gives one, and never an empty string (`ck_profiles_display_name_not_empty`). `version` (`ck_profiles_version_positive`) starts at 1, and each change of the profile adds 1 in the statement that checks it (ADR-0067). `created_at` and `updated_at` are `timestamptz`, UTC. No avatar column exists until the file storage does.
 - `organizations` holds `id`, `is_personal`, `personal_account_id`, `name` and `created_at`. A personal organization has `is_personal` true, the account it belongs to in `personal_account_id` and no name: the interface writes its name in the account's language (ADR-0054). The database holds the flag and the account together (`ck_organizations_personal_has_its_account`), a personal organization to no name and any other to a non-empty one (`ck_organizations_name_follows_the_kind`), and an account to at most one personal organization (`uq_organizations_personal_account_id`).
 - `memberships` holds `id`, `organization_id`, `account_id`, `role` and `created_at`. `role` is `owner`, `admin` or `member` (`ck_memberships_role_is_known`); an account has at most one membership per organization (`uq_memberships_organization_id_account_id`), and `UNIQUE (organization_id, id)` is there for the composite references of ADR-0044. The personal organization's one membership is its account's, as `owner`.
-- For now the application role may only read and insert in these three tables; the work that adds editing, leaving an organization or deletion grants what it needs.
+- The application role may read, insert and delete in these three tables. It may update `display_name`, `version` and `updated_at` of a profile, `name`, `version` and `updated_at` of an organization, and `role` of a membership, and no other column.
 
 ## Account settings
 
@@ -157,18 +205,28 @@ An event never carries an address, a name, a token or a hash: people and things 
 | `membership.left` | A member leaves, or an account being deleted is taken out of an organization | `account`, the member | `role`, the one held |
 | `account.deletion_requested` | A person asked to delete the account, or the inactivity task did (actor type `system`, no actor: the account was warned and stayed inactive, C08), and it was blocked; no organization; not visible to customers | `account` | none |
 | `account.deletion_completed` | The task that completes the deletion finished; no organization; not visible to customers; same `operation_id` as the request | `account` | none |
-| `account.deletion_failed` | The task that completes the deletion gave up (its last attempt failed or was aborted); no organization; not visible to customers; same `operation_id` as the request, or as the resumption that gave up; the account stays blocked and is resumed | `account` | none |
+| `account.deletion_failed` | The task that completes the deletion gave up (its last attempt failed or was aborted, or its worker died during it); no organization; not visible to customers; same `operation_id` as the request, or as the resumption that gave up; the account stays blocked and is resumed | `account` | none |
 | `export.requested` | A person asked for the export of their data; the organization is their personal one | `account` | none |
 | `export.completed` | The archive was stored and can be downloaded; same `operation_id` as the request | `account` | none |
-| `export.failed` | The archive was not delivered; same `operation_id` as the request, except when the new request that replaces a lost one writes it (`interrupted`), which has none | `account` | `reason`: `too_large`, `access_revoked`, `interrupted` (the task's last attempt was aborted, or it never finished and a new request replaced it) or `error` |
-| `ops.account_blocked` | An operator blocked an active account: its sessions and links were deleted; no organization; not visible to customers | `account` | the operation details |
-| `ops.account_unblocked` | An operator gave a blocked account its sign-in back | `account` | the operation details |
+| `export.failed` | The archive was not delivered; same `operation_id` as the request, except when the new request that replaces a lost one writes it (`interrupted`), which has none | `account` | `reason`: `too_large`, `access_revoked`, `interrupted` (the task's last attempt was aborted or its worker died during it, or it never finished and a new request replaced it) or `error` |
+| `ops.account_blocked` | An operator blocked an active account: its sessions and links were deleted and the open invitations it sent revoked; no organization; not visible to customers | `account` | the operation details |
+| `ops.account_unblocked` | An operator gave a blocked account its sign-in back; the invitations it sent that were still open were revoked | `account` | the operation details |
 | `ops.sessions_revoked` | An operator deleted every session of an account | `account` | the operation details |
 | `ops.account_deletion_started` | An operator started an account's deletion (the account is blocked, the task queued); same `operation_id` as the task's completion | `account` | the operation details |
 | `ops.job_retry_requested` | An operator asked the queue to run a failed or stalled job again; written before the engine acts | none | the operation details, `job_id` (a number), `task` |
 | `ops.job_cancel_requested` | An operator asked the queue to cancel a job that had not started; written before the engine acts | none | the operation details, `job_id`, `task` |
+| `access.operator_invitation_accepted` | An invited operator accepted with the link and the enrollment code, and chose a password; the operator is the actor (`actor_id`) and the target; no organization; not visible to customers | `operator` | none |
+| `access.operator_enrolled` | The operator confirmed their authenticator, received the recovery codes and is active; same actor and target | `operator` | none |
+| `access.operator_signed_in` | An operator gave the password and the second factor, and a session was opened; same actor and target | `operator` | `second_factor` (`totp` or `recovery_code`) |
+| `access.operator_password_changed` | An operator changed their own password, which ended their other sessions; same actor and target | `operator` | none |
+| `access.operator_authenticator_added` | A signed-in operator confirmed one more authenticator; same actor and target | `operator` | none |
+| `access.operator_authenticator_removed` | An operator removed one of their own authenticators; same actor and target | `operator` | none |
+| `access.operator_recovery_codes_replaced` | An operator generated new recovery codes; same actor and target | `operator` | none |
+| `access.operator_sessions_revoked` | An operator ended their own other sessions; same actor and target | `operator` | none |
+| `ops.operator_invited` | An operator was created and invited; no organization; not visible to customers | `operator` | the operation details, `role` (`support`, `operations` or `lead`) |
+| `ops.operator_access_reset` | An operator's access was reset and they were invited again; no organization; not visible to customers | `operator` | the operation details |
 
-`role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
+Except where a line says otherwise, `role` is `owner`, `admin` or `member`. When an account's deletion takes the last owner out of an organization that gained members since the request, the earliest member is named owner: `membership.role_changed` with the actor type `system` and no actor.
 
 The `ops.*` codes (ADR-0074) are written by the operations command line, with the actor type `operator` and no `actor_id`: who acted is only what the operator declared. The operation details are `operator` (a handle: lowercase letters, digits, dots, dashes and underscores, 1 to 64 characters), `identity` (always `declared`), `environment` (`development`, `test` or `production`) and `reason` (3 to 500 characters, written by the operator, who is told to put no personal data in it). Every `ops.*` event carries an `operation_id`.
 
@@ -186,8 +244,8 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.sign_out` | a session was ended by its owner | none |
 | `auth.sign_out_everywhere` | a session's owner ended every session of the account, at least one being deleted | none |
 | `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
-| `auth.reauthenticated` | a session's owner gave the password again, or signed in again at the provider, and the session's `reauthenticated_at` was set | `method` (`local`, `oidc`) |
-| `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, or a provider's return that did not prove it | `method` (`local`, `oidc`) |
+| `auth.reauthenticated` | a session's owner gave the password again, signed in again at the provider or gave the code sent to the account's address, and the session's `reauthenticated_at` was set | `method` (`local`, `oidc`, `email_code`) |
+| `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, a provider's return that did not prove it, or a code that is not the usable one | `method` (`local`, `oidc`, `email_code`) |
 | `auth.sign_in_method_linked` | a signed-in account added the sign-in method of a provider, after a recent proof and a new sign-in at that provider | `method` (`oidc`) |
 | `auth.sign_in_method_link_failed` | a linking was refused: a return that did not prove it, a stale proof, or an identity that an account already holds | `method` (`oidc`) |
 | `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |

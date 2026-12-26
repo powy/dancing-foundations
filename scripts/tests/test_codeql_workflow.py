@@ -1,8 +1,9 @@
 """CodeQL, the deeper code analysis of a public repository (ADR-0078).
 
 A workflow of the repository runs it, so that pull requests from forks are analyzed too.
-Its job is the only one that may write anything: it sends its results to GitHub's code
-scanning. In exchange, it runs nothing but the checkout and the analysis itself.
+Its job is one of the two that may write anything (the other is the report of the nightly
+scan): it sends its results to GitHub's code scanning. In exchange, it runs nothing but the
+checkout and the analysis itself.
 """
 
 import json
@@ -14,7 +15,7 @@ import pytest
 from workflows import read_workflow
 
 CODEQL_ACTION = re.compile(r"github/codeql-action/(?P<part>init|analyze)@(?P<commit>[0-9a-f]{40})")
-# The languages the repository holds.
+# The languages the repository holds, Rust apart: its analysis would run code (RUST-Q14).
 LANGUAGES = {"actions", "javascript-typescript", "python"}
 
 

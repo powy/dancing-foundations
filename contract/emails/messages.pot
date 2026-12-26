@@ -91,6 +91,22 @@ msgstr ""
 msgid "If you did not ask for this, ignore this email: the address of the account does not change without the link."
 msgstr ""
 
+#. Subject of the email that carries a re-authentication code.
+msgid "Your confirmation code for %(application)s"
+msgstr ""
+
+#. Re-authentication code email, first paragraph.
+msgid "Enter this code on the page that asked for it, to confirm that it is you: %(code)s"
+msgstr ""
+
+#. Re-authentication code email, before the link.
+msgid "If you did not ask for this code, someone may be using your account. Open this link, sign in and sign out everywhere:"
+msgstr ""
+
+#. Re-authentication code email, last paragraph.
+msgid "The code can be used once and expires in %(minutes)d minutes. Never give it to anyone."
+msgstr ""
+
 #. Subject of the notice sent to the current address when an email change is asked.
 msgid "A change of email address was asked for your account at %(application)s"
 msgstr ""
@@ -173,4 +189,28 @@ msgstr ""
 
 #. Inactivity warning, last paragraph.
 msgid "If you no longer need your account, you do not have to do anything."
+msgstr ""
+
+#. Operator invitation, subject.
+msgid "You are invited to the backoffice of %(application)s"
+msgstr ""
+
+#. Operator invitation, before the link.
+msgid "You were invited to be an operator of %(application)s. Open this link to choose your password and set up your second factor:"
+msgstr ""
+
+#. Operator invitation, second paragraph after the link.
+msgid "The page also asks for an enrollment code. The person who invited you gives it to you another way: it is never sent by email."
+msgstr ""
+
+#. Operator invitation, third paragraph after the link.
+msgid "Your access to the backoffice is recorded."
+msgstr ""
+
+#. Operator invitation, last paragraph.
+msgid "If you did not expect this invitation, ignore this email."
+msgstr ""
+
+#. Last line of the operator invitation.
+msgid "You received this email because someone invited this address to the backoffice of %(application)s."
 msgstr ""

@@ -1,7 +1,15 @@
 """What the rest of the application uses of the audit log (ADR-0003)."""
 
-from app.platform.audit.reading import StoredEvent, list_visible_events
+from app.platform.audit.reading import StoredEvent, list_visible_events, operation_has_event
 from app.platform.audit.registry import (
+    ACCESS_OPERATOR_AUTHENTICATOR_ADDED,
+    ACCESS_OPERATOR_AUTHENTICATOR_REMOVED,
+    ACCESS_OPERATOR_ENROLLED,
+    ACCESS_OPERATOR_INVITATION_ACCEPTED,
+    ACCESS_OPERATOR_PASSWORD_CHANGED,
+    ACCESS_OPERATOR_RECOVERY_CODES_REPLACED,
+    ACCESS_OPERATOR_SESSIONS_REVOKED,
+    ACCESS_OPERATOR_SIGNED_IN,
     ACCOUNT_DELETION_COMPLETED,
     ACCOUNT_DELETION_FAILED,
     ACCOUNT_DELETION_REQUESTED,
@@ -21,6 +29,8 @@ from app.platform.audit.registry import (
     OPS_ACCOUNT_UNBLOCKED,
     OPS_JOB_CANCEL_REQUESTED,
     OPS_JOB_RETRY_REQUESTED,
+    OPS_OPERATOR_ACCESS_RESET,
+    OPS_OPERATOR_INVITED,
     OPS_SESSIONS_REVOKED,
     ORGANIZATION_CREATED,
     ORGANIZATION_DELETED,
@@ -32,8 +42,11 @@ from app.platform.audit.registry import (
     JobOperationDetails,
     NoDetails,
     OperationDetails,
+    OperatorRoleName,
+    OperatorRoleOperationDetails,
     RoleChangeDetails,
     RoleDetails,
+    SecondFactorDetails,
 )
 from app.platform.audit.service import (
     Actor,
@@ -42,6 +55,7 @@ from app.platform.audit.service import (
     job_operation_details,
     operation_details,
     operator_actor,
+    operator_role_details,
     record_event,
 )
 
@@ -65,6 +79,16 @@ __all__ = [
     "OPS_ACCOUNT_UNBLOCKED",
     "OPS_JOB_CANCEL_REQUESTED",
     "OPS_JOB_RETRY_REQUESTED",
+    "ACCESS_OPERATOR_ENROLLED",
+    "ACCESS_OPERATOR_INVITATION_ACCEPTED",
+    "ACCESS_OPERATOR_SIGNED_IN",
+    "ACCESS_OPERATOR_PASSWORD_CHANGED",
+    "ACCESS_OPERATOR_AUTHENTICATOR_ADDED",
+    "ACCESS_OPERATOR_AUTHENTICATOR_REMOVED",
+    "ACCESS_OPERATOR_RECOVERY_CODES_REPLACED",
+    "ACCESS_OPERATOR_SESSIONS_REVOKED",
+    "OPS_OPERATOR_ACCESS_RESET",
+    "OPS_OPERATOR_INVITED",
     "OPS_SESSIONS_REVOKED",
     "ORGANIZATION_CREATED",
     "ORGANIZATION_DELETED",
@@ -77,14 +101,19 @@ __all__ = [
     "ExportFailureDetails",
     "NoDetails",
     "OperationDetails",
+    "OperatorRoleName",
+    "OperatorRoleOperationDetails",
     "RoleChangeDetails",
     "RoleDetails",
+    "SecondFactorDetails",
     "StoredEvent",
     "Target",
     "account_actor",
     "job_operation_details",
     "list_visible_events",
     "operation_details",
+    "operation_has_event",
     "operator_actor",
+    "operator_role_details",
     "record_event",
 ]

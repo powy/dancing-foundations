@@ -70,6 +70,16 @@
       "title": "Idempotency key reused",
       "type": "/problems/idempotency-key-reused"
     },
+    "incorrect_code": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Incorrect code",
+      "type": "/problems/incorrect-code"
+    },
     "incorrect_password": {
       "params": {
         "additionalProperties": false,
@@ -80,6 +90,16 @@
       "title": "Incorrect password",
       "type": "/problems/incorrect-password"
     },
+    "incorrect_second_factor": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Incorrect second factor",
+      "type": "/problems/incorrect-second-factor"
+    },
     "internal_error": {
       "params": {
         "additionalProperties": false,
@@ -89,6 +109,16 @@
       "status": 500,
       "title": "Internal error",
       "type": "/problems/internal-error"
+    },
+    "invalid_invitation": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 400,
+      "title": "Invalid invitation",
+      "type": "/problems/invalid-invitation"
     },
     "invalid_link": {
       "params": {
@@ -130,6 +160,16 @@
       "title": "Not found",
       "type": "/problems/not-found"
     },
+    "operator_session_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 401,
+      "title": "Operator session required",
+      "type": "/problems/operator-session-required"
+    },
     "organization_limit_reached": {
       "params": {
         "additionalProperties": false,
@@ -139,6 +179,16 @@
       "status": 409,
       "title": "Organization limit reached",
       "type": "/problems/organization-limit-reached"
+    },
+    "password_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Password required",
+      "type": "/problems/password-required"
     },
     "payload_too_large": {
       "params": {
@@ -189,6 +239,26 @@
       "status": 503,
       "title": "Service unavailable",
       "type": "/problems/service-unavailable"
+    },
+    "step_up_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Fresh proof required",
+      "type": "/problems/step-up-required"
+    },
+    "storage_quota_reached": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 409,
+      "title": "Storage quota reached",
+      "type": "/problems/storage-quota-reached"
     },
     "too_many_requests": {
       "params": {

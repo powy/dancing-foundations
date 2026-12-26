@@ -5,7 +5,7 @@ Everything a backend must respect, in files that belong to no backend (ADR-0120,
 | File | What it is | Written by |
 | --- | --- | --- |
 | `openapi.json` | The public API document: OpenAPI 3.1, keys sorted. Committed; `mise run generate:contract` writes it from the FastAPI application, and CI fails when it is stale. | CTR-S1 |
-| `openapi-operator.json` | Reserved: the operator API document of the backoffice. Not written yet. | the BKO spec |
+| `openapi-operator.json` | The operator API document of the backoffice, an application apart from the public one (ADR-0114): every path is under `/api/operator`. Same form, same command as `openapi.json`. | the BKO spec, grown by each of its slices |
 | `releases/` | Reserved: the schemas of released application versions. Not written yet. | the MOB spec |
 | `problem-codes.json` | The public error code registry (ADR-0083) as data, edited by hand: the source of every backend's constants. | CTR-S4 |
 | `behavior-cases.md` | The rules a document cannot express, each with a `CONF-` or `CASE-` identifier. | CTR-S3, grown by every later slice |
@@ -32,7 +32,11 @@ Every schema in `components` has an explicit contract name (`ItemResponse`). A n
 
 ## Changing the API
 
-Change the FastAPI code, then run `mise run generate:contract` and `mise run generate:client`, and commit both results with the change.
+Change the FastAPI code, then run `mise run generate:contract` and `mise run generate:client`, and commit both results with the change. `generate:contract` writes both documents; the client of the operator API is not generated yet.
+
+## Comparing another backend's document
+
+Another backend generates its own document, `backend-<name>/openapi.generated.json`, never committed. `mise run contract-compare -- <name>` brings it and `openapi.json` to one form, then requires an identical generated client and no `oasdiff` difference. The accepted differences are what `scripts/src/repo_checks/openapi_normalization.py` removes or rewrites: the spelling of a nullable field, the order of keys, of `required` fields and of `parameters`, free text (`title`, `summary`, `description`, examples) and extensions other than `x-operator-*`. Anything else fails, the order of an enumeration and the names of the components included. The operations the backend declares as not built yet are left out of both documents first ([docs/backends.md](../docs/backends.md), CTR-R36).
 
 ## Problem codes
 
@@ -41,3 +45,7 @@ Change the FastAPI code, then run `mise run generate:contract` and `mise run gen
 ## Changing the schema
 
 Write the migration, then run `mise run generate:schema` and commit `schema.sql` with it: its diff shows the effect of the migration. The task migrates a throwaway copy of the test database's empty database as the owner role, dumps it with the `pg_dump` of the server's own container (so with the pinned PostgreSQL), and normalizes the dump with `scripts/src/repo_checks/schema_snapshot.py`. A new object of the job engine or of the migration tool goes in `schema-exclusions/fastapi.txt`; the task fails when such an object is missing there, or when an entry names nothing. Every constraint and index is named by the convention of `docs/conventions.md`: another backend's migrations must produce the same names.
+
+## Comparing another backend's schema
+
+`mise run schema-compare -- <name>` runs that backend's own migrations on a throwaway database of the test server, dumps and normalizes it in the same way, leaves out the objects of `schema-exclusions/<name>.txt`, and requires `schema.sql`. It then undoes every migration, which must give back the empty schema, and applies them again. Names, rights and the order of a table's columns are compared; the order in which objects were created is not, nor are rights on the database itself, which no migration may change. The tables the backend declares as not built yet are left out of both schemas ([docs/backends.md](../docs/backends.md)). A new backend adds its entry to `BACKENDS` in `scripts/src/repo_checks/schema_comparison.py`: its exclusion file, its bookkeeping tables, a word found in every name of its job engine's objects, and the two commands of its migration tool. An engine whose objects have plain names in a PostgreSQL schema of its own needs exclusions that name the schema first: they do not exist yet. These commands never go through `mise`, which would point them at the development database.

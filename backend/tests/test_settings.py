@@ -1,9 +1,16 @@
 """The settings are typed, read from `APP_*` variables and immutable (ADR-0047)."""
 
-import pytest
-from pydantic import ValidationError
+import base64
+from datetime import timedelta
 
-from app.core.config import Environment, Settings, load_settings
+import pytest
+from foundation_auth.sessions import SessionLifetimes
+from pydantic import SecretStr, ValidationError
+
+from app.core.config import Environment, Settings, invalid_setting_names, load_settings
+
+# The published secret of RFC 6238's test vectors.
+PUBLISHED_KEY = base64.b32encode(b"12345678901234567890").decode("ascii")
 
 
 def test_a_process_with_no_configuration_is_a_production_one(
@@ -37,6 +44,142 @@ def test_the_settings_cannot_be_changed() -> None:
 def test_argon2_memory_below_eight_kib_per_lane_stops_the_start_naming_the_setting() -> None:
     with pytest.raises(ValueError, match="APP_ARGON2_MEMORY_KIB"):
         Settings(argon2_memory_kib=8, argon2_parallelism=2)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "admin.example.org",
+        "ftp://admin.example.org",
+        "https://admin.example.org/path",
+        "https://admin.example.org:abc",
+    ],
+)
+def test_a_backoffice_address_that_is_no_origin_stops_the_start_naming_the_setting(
+    address: str,
+) -> None:
+    with pytest.raises(ValueError, match="APP_BACKOFFICE_URL"):
+        Settings(environment=Environment.TEST, backoffice_url=address)
+
+
+@pytest.mark.req("CASE-OPS-006")
+@pytest.mark.parametrize("environment", [None, "production"], ids=["no environment", "production"])
+def test_production_refuses_the_fixed_authenticator_secret_and_names_it_without_its_value(
+    monkeypatch: pytest.MonkeyPatch, environment: str | None
+) -> None:
+    monkeypatch.delenv("APP_ENVIRONMENT", raising=False)
+    if environment is not None:
+        monkeypatch.setenv("APP_ENVIRONMENT", environment)
+    monkeypatch.setenv("APP_OPERATOR_FIXED_TOTP_SECRET", PUBLISHED_KEY)
+
+    with pytest.raises(ValidationError, match="APP_OPERATOR_FIXED_TOTP_SECRET") as refused:
+        load_settings()
+
+    assert invalid_setting_names(refused.value) == ["operator_fixed_totp_secret"]
+    assert PUBLISHED_KEY not in str(refused.value)
+
+
+@pytest.mark.req("CASE-OPS-006")
+def test_an_unknown_environment_does_not_let_the_fixed_authenticator_secret_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_ENVIRONMENT", "staging")
+    monkeypatch.setenv("APP_OPERATOR_FIXED_TOTP_SECRET", PUBLISHED_KEY)
+
+    with pytest.raises(ValidationError) as refused:
+        load_settings()
+
+    assert invalid_setting_names(refused.value) == ["environment", "operator_fixed_totp_secret"]
+
+
+@pytest.mark.req("CASE-OPS-006")
+@pytest.mark.parametrize("environment", [Environment.DEVELOPMENT, Environment.TEST])
+def test_development_and_tests_accept_the_fixed_authenticator_secret_and_never_show_it(
+    environment: Environment,
+) -> None:
+    settings = Settings(
+        environment=environment, operator_fixed_totp_secret=SecretStr(PUBLISHED_KEY)
+    )
+
+    assert settings.operator_fixed_totp_secret_bytes() == b"12345678901234567890"
+    assert PUBLISHED_KEY not in repr(settings)
+    assert Settings(environment=environment).operator_fixed_totp_secret_bytes() is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", PUBLISHED_KEY[:-1], PUBLISHED_KEY + "GEZDGNBV", PUBLISHED_KEY.lower(), "1" * 32],
+    ids=["empty", "short", "long", "lowercase", "not base32"],
+)
+def test_a_fixed_authenticator_secret_that_is_not_20_bytes_in_base32_stops_the_start(
+    value: str,
+) -> None:
+    with pytest.raises(ValidationError, match="APP_OPERATOR_FIXED_TOTP_SECRET"):
+        Settings(environment=Environment.TEST, operator_fixed_totp_secret=SecretStr(value))
+
+
+@pytest.mark.parametrize("environment", [Environment.DEVELOPMENT, Environment.TEST])
+def test_only_production_has_no_default_key_of_the_authenticator_secrets(
+    environment: Environment,
+) -> None:
+    assert len(Settings(environment=environment).operator_totp_key_bytes() or b"") == 32
+    assert Settings(environment=Environment.PRODUCTION).operator_totp_key_bytes() is None
+
+
+def test_the_key_of_the_authenticator_secrets_is_read_and_never_shown() -> None:
+    written = base64.b64encode(bytes(range(32))).decode()
+
+    settings = Settings(environment=Environment.PRODUCTION, operator_totp_key=SecretStr(written))
+
+    assert settings.operator_totp_key_bytes() == bytes(range(32))
+    assert written not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "A" * 42, base64.b64encode(bytes(31)).decode(), base64.b64encode(bytes(33)).decode()]
+    + [base64.b64encode(bytes(32)).decode() + "\n!"],
+    ids=["empty", "not base64", "31 bytes", "33 bytes", "a stray character"],
+)
+def test_a_key_that_is_not_32_bytes_in_base64_stops_the_start(value: str) -> None:
+    with pytest.raises(ValidationError, match="APP_OPERATOR_TOTP_KEY"):
+        Settings(environment=Environment.TEST, operator_totp_key=SecretStr(value))
+
+
+@pytest.mark.req("BKO-R6")
+def test_the_lifetimes_of_an_operators_session_can_only_be_shortened() -> None:
+    names = ("operator_session_idle_lifetime_seconds", "operator_session_absolute_lifetime_seconds")
+
+    assert Settings().operator_session_lifetimes() == SessionLifetimes(
+        absolute=timedelta(hours=12), idle=timedelta(minutes=30)
+    )
+    shortest = Settings.model_validate(dict.fromkeys(names, 300))
+    assert shortest.operator_session_lifetimes() == SessionLifetimes(
+        absolute=timedelta(minutes=5), idle=timedelta(minutes=5)
+    )
+    for name, refused in zip(names, (1801, 43201), strict=True):
+        for seconds in (refused, 299):
+            with pytest.raises(ValidationError) as error:
+                Settings.model_validate({name: seconds})
+            assert invalid_setting_names(error.value) == [name]
+
+
+@pytest.mark.req("BKO-R8")
+def test_the_limits_of_an_operators_attempts_can_only_be_made_stricter() -> None:
+    settings = Settings()
+    assert settings.rate_limit_operator_window_seconds == 900
+    assert settings.rate_limit_operator_attempt_max == 5
+    for name, refused in (
+        ("rate_limit_operator_window_seconds", 899),
+        ("rate_limit_operator_attempt_max", 6),
+        # A lower one would refuse an operator who mistypes twice.
+        ("rate_limit_operator_attempt_max", 2),
+        # The client address stays the looser limit.
+        ("rate_limit_operator_address_max", 4),
+    ):
+        with pytest.raises(ValidationError) as error:
+            Settings.model_validate({name: refused})
+        assert invalid_setting_names(error.value) == [name]
 
 
 @pytest.mark.req("CASE-SESSION-003")

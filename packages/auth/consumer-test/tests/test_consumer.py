@@ -1,6 +1,7 @@
 """ADR-0073's scenarios: the built package, installed alone, runs in an application that is not
 the foundation's backend."""
 
+import datetime as dt
 import importlib.metadata
 import json
 import os
@@ -16,6 +17,13 @@ from alembic.script import ScriptDirectory
 from conftest import Database, Running, Server, migrate, migration_config
 from consumer_app.app import MINIMUM_PASSWORD_LENGTH
 from consumer_app.extension import ExtensionFailedError
+from foundation_auth.second_factor import (
+    TotpCodeAccepted,
+    TotpEncryptionKey,
+    check_totp_code,
+    decrypt_totp_secret,
+    encrypt_totp_secret,
+)
 
 PASSWORD = secrets.token_urlsafe(18)
 NEW_PASSWORD = secrets.token_urlsafe(18)
@@ -304,3 +312,13 @@ async def test_sign_in_is_limited_by_the_consumers_own_store(
         "/auth/sign-in", json={"email": address, "password": PASSWORD}
     )
     assert right.status_code == 429
+
+
+def test_the_second_factor_functions_work_from_the_installed_package() -> None:
+    key, factor_id = TotpEncryptionKey(secrets.token_bytes(32)), uuid.uuid7()
+    # The secret of RFC 6238's test vectors, whose code is 287082 at 59 seconds.
+    stored = encrypt_totp_secret(key, factor_id, b"12345678901234567890")
+    secret = decrypt_totp_secret([key], factor_id, stored)
+
+    at_59_seconds = dt.datetime(1970, 1, 1, 0, 0, 59, tzinfo=dt.UTC)
+    assert check_totp_code(secret, "287082", at_59_seconds, None) == TotpCodeAccepted(1)
