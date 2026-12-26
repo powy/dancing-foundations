@@ -26,8 +26,8 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-# The head: the check of the files' announced size, validated (ADR-0055). A test that adds a revision builds on it.
-HEAD_REVISION = "c3e9a7d5b160"
+# The head: the webhook events and the email deliverability (ADR-0066). A test that adds a revision builds on it.
+HEAD_REVISION = "e3b7a1d94c26"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
 PACKAGE_SERIES_HEAD = "d7f3b0a15e29"

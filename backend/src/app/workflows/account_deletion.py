@@ -11,7 +11,8 @@ task that is stopped or fails goes on from where it was when it runs again (ADR-
    its idempotency keys are deleted;
 3. last, in one transaction: the profile, the settings and the terms acceptances are deleted, and
    the package deletes its own data, anonymizes the address, and writes the confirmation email,
-   which still holds the address the account had.
+   which still holds the address the account had; then the mark of an undeliverable address,
+   which names that address, is deleted.
 
 A task that gives up (its last attempt fails or is aborted, or its worker dies during it) writes
 `account.deletion_failed`, linked to the request by its operation; the account stays blocked and the periodic task below
@@ -67,6 +68,7 @@ from app.platform.audit.api import (
     operation_has_event,
     record_event,
 )
+from app.platform.email.api import delete_marks_of_account
 from app.platform.files.api import delete_files_of_account
 from app.platform.idempotency.api import delete_keys_of_account
 from app.platform.organizations.api import (
@@ -271,6 +273,10 @@ async def _finalize(
         if not isinstance(outcome, AccountDeleted):
             # The account was never blocked: a bug, so nothing of this block is kept.
             raise RuntimeError("the account to delete is not being deleted")
+        # After the package locked the account row: an event applied meanwhile has committed or
+        # waits for it, and finds the account no longer active (ADR-0041). The mark holds the
+        # address the account had.
+        await delete_marks_of_account(session, arguments.account_id)
         await record_event(
             session,
             ACCOUNT_DELETION_COMPLETED,

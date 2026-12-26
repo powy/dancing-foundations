@@ -10,14 +10,16 @@ from app.features.items.attachment_models import ItemAttachment
 from app.features.items.models import Item
 from app.platform.accounts.models import Profile, TermsAcceptance
 from app.platform.audit.models import AuditEvent
-from app.platform.email.models import EmailOutbox
+from app.platform.email.models import EmailDeliverability, EmailOutbox
 from app.platform.files.models import File
 from app.platform.idempotency.models import IdempotencyKey
 from app.platform.organizations.models import Membership, Organization
+from app.platform.webhooks.models import WebhookEvent
 
 __all__ = [
     "AuditEvent",
     "Base",
+    "EmailDeliverability",
     "EmailOutbox",
     "File",
     "IdempotencyKey",
@@ -28,4 +30,5 @@ __all__ = [
     "Profile",
     "ProjectIdentity",
     "TermsAcceptance",
+    "WebhookEvent",
 ]
