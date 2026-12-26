@@ -158,7 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--language", help="the language of the emails; the first enabled")
     _add_write_options(create)
     reset = operator_commands.add_parser(
-        "reset", help="end every way in an operator has and invite them again"
+        "reset", help="end everything an operator signs in with, and invite them again"
     )
     reset.add_argument("--email", dest="address", required=True)
     _add_write_options(reset)
