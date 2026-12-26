@@ -7,7 +7,7 @@ their first version, and lets the previous release go on inserting profiles with
 change, and nothing else of the row.
 
 Revision ID: c7d2f5a81b46
-Revises: e1b7c3a95d28
+Revises: e3b7a1d94c26
 Create Date: 2026-12-24 09:00:00.000000
 """
 
@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "c7d2f5a81b46"
-down_revision: str | Sequence[str] | None = "e1b7c3a95d28"
+down_revision: str | Sequence[str] | None = "e3b7a1d94c26"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -31,6 +31,7 @@ from app.platform.files.consistency import (
     remove_marked_files,
 )
 from app.platform.files.deletion import remove_organization_objects
+from app.platform.files.quota import StorageLimits
 from app.platform.files.transfers import (
     FileView,
     UploadClosed,
@@ -164,6 +165,7 @@ async def slow_upload_outcome(
             UPLOAD_POLICIES,
             file_id=uuid.UUID(file_id),
             chunks=body(),
+            limits=StorageLimits(max_bytes=1_000_000, max_pending_uploads=10),
             now=utc_now(),
         )
         # The deletion task runs after the upload has written, as it may in production.

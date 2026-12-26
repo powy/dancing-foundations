@@ -33,12 +33,12 @@ Sharing the loading, error and not-found states of the general page and the main
 
 ## How to check
 - `mise run test:web`: `frontend/src/app.test.tsx` (the redirect, on the application's own router and cache) and `frontend/src/features/organizations/main-page.test.tsx`.
-- `mise run test`: `backend/tests/database/test_account_read.py`. `mise run conformance`: `CONF-AUTH-050`.
+- `mise run test`: `backend/tests/database/test_account_read.py`. `mise run conformance`: `CONF-AUTH-059`.
 - `mise run e2e`: `e2e/tests/main-page.spec.ts`.
 - By hand, with `mise run dev`: open `/`, sign up, follow "home page", open the account icon, sign out, and go back.
 
 ## Verification
-- Red tests: the arbiter asked for three changes (a personal organization for the accounts of five existing tests, a stronger check of the redirect with an old cache, the entry of `CONF-AUTH-050`); all made, then approved.
+- Red tests: the arbiter asked for three changes (a personal organization for the accounts of five existing tests, a stronger check of the redirect with an old cache, the entry of `CONF-AUTH-059`); all made, then approved.
 - Review: behavior, code quality, security and a general review by another model. Two blocking findings, both fixed: private data left in the cache after a sign-out, and the default organization missing from the glossary. Nine minor ones fixed; one rejected (always showing the link to the home page, even on that page). A second round on the corrections found nothing blocking.
 - General review: done, findings in .agent-review/round-1/general-review.md (a working file, not kept: its three findings are among those above)
 - Size: about 700 lines added, more than half of them tests; the clearing of the cache, asked for by the review, touches six more pages.

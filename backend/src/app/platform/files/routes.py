@@ -22,6 +22,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core.clock import format_instant, utc_now
+from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.current_session import NO_STORE
 from app.core.problem_codes import (
@@ -31,6 +32,7 @@ from app.core.problem_codes import (
     NOT_FOUND,
     PAYLOAD_TOO_LARGE,
     SERVICE_UNAVAILABLE,
+    STORAGE_QUOTA_REACHED,
     UNAUTHENTICATED,
     UNSUPPORTED_MEDIA_TYPE,
     VALIDATION_FAILED,
@@ -44,6 +46,11 @@ from app.core.unit_of_work import engine_of
 from app.platform.files import transfers
 from app.platform.files.models import DISPLAY_NAME_MAX_LENGTH
 from app.platform.files.policies import UPLOAD_POLICIES, UploadPolicy
+from app.platform.files.quota import (
+    StorageLimits,
+    StorageQuotaReached,
+    TooManyPendingUploads,
+)
 from app.platform.files.upload_stream import (
     TOO_LARGE,
     UploadObservation,
@@ -138,6 +145,15 @@ def policies_of(request: Request) -> dict[str, UploadPolicy]:
     return policies
 
 
+def storage_limits_of(request: Request) -> StorageLimits:
+    """What each organization may store, from the settings the application started with."""
+    settings: Settings = request.app.state.settings
+    return StorageLimits(
+        max_bytes=settings.storage_max_bytes_per_organization,
+        max_pending_uploads=settings.storage_max_pending_uploads_per_organization,
+    )
+
+
 Storage = Annotated[FileStorage, Depends(storage_of)]
 Context = Annotated[OrganizationContext, Depends(require_organization_context)]
 
@@ -149,7 +165,9 @@ def _refusal(
     | transfers.NotReceived
     | transfers.TooLarge
     | transfers.TypeNotAllowed
-    | transfers.UnknownPolicy,
+    | transfers.UnknownPolicy
+    | StorageQuotaReached
+    | TooManyPendingUploads,
 ) -> Response:
     """The answer to an outcome that is not a success."""
     match outcome:
@@ -157,8 +175,10 @@ def _refusal(
             return problem(NOT_FOUND, headers=NO_STORE)
         case transfers.Forbidden():
             return problem(FORBIDDEN, headers=NO_STORE)
-        case transfers.UploadClosed() | transfers.NotReceived():
+        case transfers.UploadClosed() | transfers.NotReceived() | TooManyPendingUploads():
             return problem(CONFLICT, headers=NO_STORE)
+        case StorageQuotaReached():
+            return problem(STORAGE_QUOTA_REACHED, headers=NO_STORE)
         case transfers.TooLarge():
             return problem(PAYLOAD_TOO_LARGE, headers=NO_STORE)
         case transfers.TypeNotAllowed():
@@ -191,6 +211,8 @@ def _refusal(
             NOT_FOUND,
             FORBIDDEN,
             VALIDATION_FAILED,
+            CONFLICT,
+            STORAGE_QUOTA_REACHED,
             PAYLOAD_TOO_LARGE,
             UNSUPPORTED_MEDIA_TYPE,
             SERVICE_UNAVAILABLE,
@@ -209,6 +231,7 @@ async def files_start_upload(
         display_name=body.name,
         announced_size=body.size_bytes,
         announced_type=body.type,
+        limits=storage_limits_of(request),
         now=utc_now(),
         base_path=_public_base(request),
     )
@@ -251,6 +274,7 @@ _BINARY_BODY: dict[str, Any] = {
             FORBIDDEN,
             VALIDATION_FAILED,
             CONFLICT,
+            STORAGE_QUOTA_REACHED,
             PAYLOAD_TOO_LARGE,
             UNSUPPORTED_MEDIA_TYPE,
             SERVICE_UNAVAILABLE,
@@ -268,6 +292,7 @@ async def files_upload_content(
         policies_of(request),
         file_id=file_id,
         chunks=request.stream(),
+        limits=storage_limits_of(request),
         now=utc_now(),
     )
     if not isinstance(outcome, transfers.FileView):
@@ -288,6 +313,7 @@ async def files_upload_content(
             FORBIDDEN,
             VALIDATION_FAILED,
             CONFLICT,
+            STORAGE_QUOTA_REACHED,
             PAYLOAD_TOO_LARGE,
             UNSUPPORTED_MEDIA_TYPE,
             SERVICE_UNAVAILABLE,
@@ -303,6 +329,7 @@ async def files_complete_upload(
         context,
         policies_of(request),
         file_id=file_id,
+        limits=storage_limits_of(request),
         now=utc_now(),
     )
     if not isinstance(outcome, transfers.FileView):
