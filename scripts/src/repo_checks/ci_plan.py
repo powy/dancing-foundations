@@ -33,6 +33,9 @@ ALL_JOBS = frozenset(
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
+# The documents the backend's unit tests compare with the code and the settings.
+TESTED_DOCUMENTS = frozenset({"docs/connection-budget.md", "docs/limits.md"})
+TESTED_DOCUMENT_JOBS = frozenset({"unit"})
 # The jobs that run one backend's code and nothing else, by the backend's folder: without the
 # folder they could only fail. The other jobs check the whole repository or the chosen backend.
 JOBS_OF_ONE_BACKEND: Mapping[str, frozenset[str]] = {
@@ -196,6 +199,8 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         )
     if changed_path.startswith(CONTRACT_PATHS):
         return CONTRACT_JOBS
+    if changed_path in TESTED_DOCUMENTS:
+        return TESTED_DOCUMENT_JOBS
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that

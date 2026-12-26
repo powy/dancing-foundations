@@ -1,8 +1,9 @@
 """CodeQL, the deeper code analysis of a public repository (ADR-0078).
 
 A workflow of the repository runs it, so that pull requests from forks are analyzed too.
-Its job is the only one that may write anything: it sends its results to GitHub's code
-scanning. In exchange, it runs nothing but the checkout and the analysis itself.
+Its job is one of the two that may write anything (the other is the report of the nightly
+scan): it sends its results to GitHub's code scanning. In exchange, it runs nothing but the
+checkout and the analysis itself.
 """
 
 import json

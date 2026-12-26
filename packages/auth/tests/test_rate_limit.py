@@ -8,6 +8,7 @@ from foundation_auth.rate_limit import (
     UNKNOWN_CLIENT,
     Allowed,
     Consumption,
+    EmailChangePolicy,
     Limited,
     Operation,
     Policy,
@@ -15,6 +16,7 @@ from foundation_auth.rate_limit import (
     Scope,
     client_network,
     decide,
+    email_change_quotas,
     fingerprint,
     most_restrictive,
     quotas_for,
@@ -23,6 +25,7 @@ from foundation_auth.rate_limit import (
 SECRET = b"a secret shared by every copy"
 SIGN_IN = Policy(window_seconds=900, address_max=30, identifier_max=10, pair_max=5)
 RESET = Policy(window_seconds=3600, address_max=10, identifier_max=3)
+EMAIL_CHANGE = EmailChangePolicy(window_seconds=3600, account_max=5, email_max=3)
 
 
 @pytest.mark.req("CASE-AUTH-017")
@@ -109,6 +112,30 @@ def test_the_keys_of_the_same_email_from_two_addresses_share_the_email_and_not_t
     assert keys[Scope.IDENTIFIER][0] == keys[Scope.IDENTIFIER][1]
     assert keys[Scope.PAIR][0] != keys[Scope.PAIR][1]
     assert keys[Scope.ADDRESS][0] != keys[Scope.ADDRESS][1]
+
+
+@pytest.mark.req("CASE-AUTH-051")
+def test_an_email_change_counts_the_account_first_then_the_new_address() -> None:
+    quotas = email_change_quotas(EMAIL_CHANGE, SECRET, "account-1", "ada@example.org")
+
+    assert [(quota.scope, quota.max_attempts, quota.window_seconds) for quota in quotas] == [
+        (Scope.ACCOUNT, 5, 3600),
+        (Scope.IDENTIFIER, 3, 3600),
+    ]
+    assert [quota.key.rsplit(":", 1)[0] for quota in quotas] == [
+        "email_change:account",
+        "email_change:identifier",
+    ]
+    assert not any("ada" in quota.key or "account-1" in quota.key for quota in quotas)
+
+
+@pytest.mark.req("CASE-AUTH-051")
+def test_two_accounts_asking_for_one_new_address_share_its_count_only() -> None:
+    first = email_change_quotas(EMAIL_CHANGE, SECRET, "account-1", "ada@example.org")
+    second = email_change_quotas(EMAIL_CHANGE, SECRET, "account-2", "ada@example.org")
+
+    assert first[0].key != second[0].key
+    assert first[1].key == second[1].key
 
 
 @pytest.mark.req("CASE-AUTH-017")

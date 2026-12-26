@@ -38,20 +38,31 @@ def _summary_document(summary: AccountSummary) -> dict[str, object]:
         "email": summary.masked_email,
         "created_at": summary.created_at,
         "deleted_at": summary.deleted_at,
+        "sign_in_methods": [
+            {
+                "kind": "password" if method.is_password else "provider",
+                "issuer": None if method.is_password else method.issuer,
+            }
+            for method in summary.sign_in_methods
+        ],
     }
 
 
-def _summary_line(summary: AccountSummary) -> str:
+def _summary_lines(summary: AccountSummary) -> tuple[str, str]:
+    methods = ", ".join(
+        "password" if method.is_password else method.issuer for method in summary.sign_in_methods
+    )
     return (
         f"{summary.id}  {summary.status}  {summary.masked_email}  "
-        f"created {instant_text(summary.created_at)}"
+        f"created {instant_text(summary.created_at)}",
+        f"  sign-in methods: {methods or 'none'}",
     )
 
 
 async def find(
     engine: AsyncEngine, *, account_id: uuid.UUID | None, address: str | None
 ) -> CommandResult:
-    """Show one account by identifier or by address; the address is masked in the answer."""
+    """Show one account by identifier or by address, with its sign-in methods; the address is masked."""
     async with unit_of_work(engine) as session:
         if account_id is not None and address is not None:
             return refused("give --id or --email, not both")
@@ -66,8 +77,22 @@ async def find(
     return CommandResult(
         DONE_EXIT_CODE,
         {"ok": True, "account": _summary_document(found)},
-        (_summary_line(found),),
+        _summary_lines(found),
     )
+
+
+def _counts_text(done: Done, *, dry_run: bool) -> str:
+    """What the action ended, for the line a person reads: ` (…)`, or nothing when it ended none."""
+    would_be = "would be " if dry_run else ""
+    parts = [
+        f"{count} {what}"
+        for count, what in (
+            (done.sessions_removed, f"sessions {would_be}removed"),
+            (done.invitations_revoked, f"invitations {would_be}revoked"),
+        )
+        if count
+    ]
+    return f" ({', '.join(parts)})" if parts else ""
 
 
 def _describe(
@@ -78,10 +103,9 @@ def _describe(
 ) -> CommandResult:
     """The result of one account action, from the service's outcome."""
     match outcome:
-        case Done(account_id=account_id, operation_id=operation_id, count=count):
+        case Done(account_id=account_id, operation_id=operation_id):
             prefix = "would " if dry_run else ""
-            suffix = f" ({count} sessions {'would be ' if dry_run else ''}removed)" if count else ""
-            line = f"{prefix}{verb} {account_id}{suffix}"
+            line = f"{prefix}{verb} {account_id}{_counts_text(outcome, dry_run=dry_run)}"
             return CommandResult(
                 DONE_EXIT_CODE,
                 {
@@ -89,7 +113,12 @@ def _describe(
                     "dry_run": dry_run,
                     "account_id": account_id,
                     **({} if dry_run else {"operation_id": operation_id}),
-                    "sessions_removed": count,
+                    "sessions_removed": outcome.sessions_removed,
+                    **(
+                        {}
+                        if outcome.invitations_revoked is None
+                        else {"invitations_revoked": outcome.invitations_revoked}
+                    ),
                 },
                 (line,),
             )
