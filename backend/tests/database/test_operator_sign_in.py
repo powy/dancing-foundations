@@ -87,6 +87,10 @@ def api(cloned_database: ClonedDatabase) -> Iterator[TestClient]:
 
 @pytest.fixture
 def operator(cloned_database: ClonedDatabase) -> Enrolled:
+    return add_enrolled_operator(cloned_database)
+
+
+def add_enrolled_operator(database: ClonedDatabase) -> Enrolled:
     codes = issue_recovery_codes()
     encrypted = encrypt_totp_secret(KEY, FACTOR_ID, SECRET)
     hashes = ", ".join(f"decode('{code.code_hash.hex()}', 'hex')" for code in codes)
@@ -102,7 +106,7 @@ def operator(cloned_database: ClonedDatabase) -> Enrolled:
         "INSERT INTO operator_factors (id, operator_id, type, recovery_code_hashes)"
         f" VALUES (gen_random_uuid(), '{OPERATOR_ID}', 'recovery_codes', ARRAY[{hashes}])",
     ):
-        owner_query(cloned_database, statement)
+        owner_query(database, statement)
     return Enrolled(tuple(code.value for code in codes))
 
 

@@ -284,7 +284,7 @@ describe("a request that has a session", () => {
 });
 
 describe("re-authentication", () => {
-  beforeEach(startInFreshWindow, FRESH_WINDOW_TIMEOUT);
+  beforeEach(() => startInFreshWindow(), FRESH_WINDOW_TIMEOUT);
 
   it("CONF-AUTH-025: a wrong password is refused and the right one accepted, for the session's account", async () => {
     const account = await signUpAccount();

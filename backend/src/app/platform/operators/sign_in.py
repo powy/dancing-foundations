@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from foundation_auth.second_factor import TotpEncryptionKey
 from foundation_auth.tokens import hash_token
-from sqlalchemy import delete, select, update
+from sqlalchemy import Select, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.identifiers import new_identifier
@@ -121,6 +121,18 @@ async def start_sign_in(
     return SecondFactorAwaited()
 
 
+async def find_signing_in_operator(
+    session: AsyncSession, pending_token: str | None, now: dt.datetime
+) -> uuid.UUID | None:
+    """Whose second factor is awaited under this token, to count the attempt before the code is
+    checked. `complete_sign_in` decides again, with the operator's row locked."""
+    pending_hash = None if pending_token is None else hash_token(pending_token)
+    if pending_hash is None:
+        return None
+    operator_id: uuid.UUID | None = await session.scalar(_pending_operator(pending_hash, now))
+    return operator_id
+
+
 async def complete_sign_in(  # noqa: PLR0913 - what the second step needs, each on its own
     session: AsyncSession,
     pending_token: str | None,
@@ -158,13 +170,17 @@ async def complete_sign_in(  # noqa: PLR0913 - what the second step needs, each 
     return signed_in
 
 
+def _pending_operator(pending_hash: bytes, now: dt.datetime) -> Select[uuid.UUID]:
+    return select(OperatorPendingSignIn.operator_id).where(
+        OperatorPendingSignIn.token_hash == pending_hash, OperatorPendingSignIn.expires_at > now
+    )
+
+
 async def _signing_in_operator(
     session: AsyncSession, pending_hash: bytes, now: dt.datetime
 ) -> Operator | None:
     """The active operator of a usable pending sign-in, their row locked until the end."""
-    pending = select(OperatorPendingSignIn.operator_id).where(
-        OperatorPendingSignIn.token_hash == pending_hash, OperatorPendingSignIn.expires_at > now
-    )
+    pending = _pending_operator(pending_hash, now)
     operator: Operator | None = await session.scalar(
         select(Operator)
         .where(Operator.id.in_(pending), Operator.status == OperatorStatus.ACTIVE)

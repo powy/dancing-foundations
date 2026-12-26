@@ -218,6 +218,9 @@ mod rust_r5 {
         ("APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS", "114"),
         ("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "33"),
         ("APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX", "32"),
+        ("APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS", "901"),
+        ("APP_RATE_LIMIT_OPERATOR_ATTEMPT_MAX", "4"),
+        ("APP_RATE_LIMIT_OPERATOR_ADDRESS_MAX", "37"),
         ("APP_OIDC_ISSUER", "https://Accounts.example.org/main/"),
         ("APP_OIDC_CLIENT_ID", "client"),
         ("APP_OIDC_CLIENT_SECRET", "secret-4"),
@@ -355,9 +358,11 @@ mod rust_r5 {
                 settings.file_storage.max_pending_uploads_per_organization,
                 limits.reauthentication_code.account_max,
                 limits.reauthentication_code.address_max,
+                limits.operator.address_max,
+                limits.operator.attempt_max,
             ],
             [
-                18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36
+                18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 4
             ]
         );
         assert_eq!(
@@ -417,10 +422,11 @@ mod rust_r5 {
                 limits.email_change.window,
                 session.reauthentication_code_lifetime,
                 limits.reauthentication_code.window,
+                limits.operator.window,
             ],
             seconds([
                 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0, 111.0, 112.0,
-                113.0, 114.0, 115.0, 116.0,
+                113.0, 114.0, 115.0, 116.0, 901.0,
             ])
         );
     }
@@ -529,6 +535,9 @@ mod rust_r5 {
         ("APP_RATE_LIMIT_TIMEOUT_SECONDS", &["0.04", "30.1"]),
         ("APP_RATE_LIMIT_SIGN_IN_PAIR_MAX", &["2"]),
         ("APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX", &["2"]),
+        ("APP_RATE_LIMIT_OPERATOR_WINDOW_SECONDS", &["899"]),
+        ("APP_RATE_LIMIT_OPERATOR_ATTEMPT_MAX", &["2", "6"]),
+        ("APP_RATE_LIMIT_OPERATOR_ADDRESS_MAX", &["4"]),
         (
             "APP_STORAGE_MAX_BYTES_PER_ORGANIZATION",
             &["9223372036854775808"],
