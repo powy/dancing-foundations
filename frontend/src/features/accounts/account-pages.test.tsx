@@ -28,8 +28,10 @@ const EXPORT = "*/api/account/export";
 
 beforeEach(() => {
   client.setConfig({ baseUrl: "http://localhost" });
-  // The profile page reads where the data export stands: by default, none was asked for.
+  // The profile page reads the profile, and where the data export stands: by default, no name was
+  // given and no export was asked for.
   server.use(
+    http.get("*/api/account/profile", () => HttpResponse.json({ display_name: null, version: 1 })),
     http.get(EXPORT, () =>
       HttpResponse.json(
         { status: 404, code: "not_found", errors: [], params: {} },

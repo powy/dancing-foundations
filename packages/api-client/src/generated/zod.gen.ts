@@ -478,6 +478,26 @@ export const zPreconditionRequiredProblem = z.object({
 });
 
 /**
+ * ProfileChange
+ *
+ * A request to change the profile: only the fields it names; `null` clears one (ADR-0062).
+ *
+ * The field is nullable and has no default, so the published schema promises no value for a
+ * name that is left out: `model_fields_set` tells a name left out from a name cleared.
+ */
+export const zProfileChange = z.object({
+    display_name: z.string().min(1).max(100).regex(/^[^\x00]*$/).nullish()
+});
+
+/**
+ * ProfileResponse
+ */
+export const zProfileResponse = z.object({
+    display_name: z.string().nullable(),
+    version: z.int()
+});
+
+/**
  * ProviderSignUpCompleteRequest
  */
 export const zProviderSignUpCompleteRequest = z.object({
@@ -843,6 +863,22 @@ export const zAccountExportRequestResponse = zExportResponse;
  * The archive, always as an attachment.
  */
 export const zAccountExportDownloadResponse = z.string();
+
+/**
+ * The profile and its version.
+ */
+export const zAccountProfileGetResponse = zProfileResponse;
+
+export const zAccountProfileUpdateBody = zProfileChange;
+
+export const zAccountProfileUpdateHeaders = z.object({
+    'If-Match': z.string().nullish()
+});
+
+/**
+ * The profile after the change.
+ */
+export const zAccountProfileUpdateResponse = zProfileResponse;
 
 /**
  * The settings and their version.

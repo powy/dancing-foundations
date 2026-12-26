@@ -26,8 +26,8 @@ from app.core.database import Base
 pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 
 FIRST_REVISION = "accad2b8bbbd"
-# The head: the webhook events and the email deliverability (ADR-0066). A test that adds a revision builds on it.
-HEAD_REVISION = "e3b7a1d94c26"
+# The head: the version of the profiles (ADR-0067). A test that adds a revision builds on it.
+HEAD_REVISION = "c7d2f5a81b46"
 # The head of the authentication package's series (ADR-0046): its rate-limit counters, after its
 # log table, its other tables and the revision that starts the series.
 PACKAGE_SERIES_HEAD = "d7f3b0a15e29"
@@ -130,6 +130,28 @@ def test_the_series_upgrades_downgrades_and_upgrades_again(
     assert sorted(run_query(url, "SELECT version_num FROM alembic_version")) == sorted(
         [(HEAD_REVISION,), (PACKAGE_SERIES_HEAD,)]
     )
+
+
+def test_the_profiles_of_the_previous_schema_get_their_first_version(
+    migrations_environment: ClonedDatabase, alembic_config: Config
+) -> None:
+    url = migrations_environment.owner_url
+    command.upgrade(alembic_config, "auth@head")
+    command.upgrade(alembic_config, "e1b7c3a95d28")
+    account_id = "0190d3a0-0000-7000-8000-000000000001"
+    run_query(
+        url,
+        "INSERT INTO accounts (id, status, email, email_verified_at)"  # noqa: S608
+        f" VALUES ('{account_id}', 'active', 'ada@example.org', now())",
+    )
+    run_query(
+        url,
+        f"INSERT INTO profiles (account_id, display_name) VALUES ('{account_id}', 'Ada')",  # noqa: S608
+    )
+
+    command.upgrade(alembic_config, "heads")
+
+    assert run_query(url, "SELECT display_name, version FROM profiles") == [("Ada", 1)]
 
 
 def test_each_series_has_one_head_under_its_label(alembic_config: Config) -> None:
