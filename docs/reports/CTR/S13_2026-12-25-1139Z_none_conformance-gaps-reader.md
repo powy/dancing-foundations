@@ -1,4 +1,4 @@
-# feat(contract): let a backend declare dated gaps and show them in a parity table
+# build(contract): let a backend declare dated gaps and show them in a parity table
 
 - **Task ID:** 2026-12-25-1139Z_none_conformance-gaps-reader
 - **Spec / slice:** docs/specs/CTR-backend-neutral-contract.md, slice CTR-S13 (part: the gap file's reader, and the parity table it generates)
