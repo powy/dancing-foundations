@@ -79,6 +79,13 @@ An organization has one open invitation per email: inviting the same address aga
 | Time without any use | Account | 730 days | `INACTIVE_ACCOUNT_DELAY` in `backend/src/app/core/retention.py` | At the next daily run, an email warns the person, once; not the only owner of an organization that has other members, who is not deleted either |
 | Time to come back after that warning | Account | 30 days | `INACTIVITY_WARNING_DELAY` in `backend/src/app/core/retention.py` | At the next daily run, the account is deleted, even if the warning could not be sent |
 
+## Operators of the backoffice
+
+| Limit | For whom | Default | Set by | When it is reached |
+| --- | --- | --- | --- | --- |
+| Life of an operator's invitation link | Invitation | 24 hours | `OPERATOR_INVITATION_LIFETIME` in `backend/src/app/platform/operators/invitations.py` | The link is refused |
+| Name of an operator of the backoffice | Operator, `operators create` | 100 characters | `MAX_DISPLAY_NAME_LENGTH` in `backend/src/app/platform/operators/invitations.py` | The command is refused, exit code 1 |
+
 ## Text lengths and page sizes
 
 | Limit | For whom | Default | Set by | When it is reached |
