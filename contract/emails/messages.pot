@@ -91,6 +91,22 @@ msgstr ""
 msgid "If you did not ask for this, ignore this email: the address of the account does not change without the link."
 msgstr ""
 
+#. Subject of the email that carries a re-authentication code.
+msgid "Your confirmation code for %(application)s"
+msgstr ""
+
+#. Re-authentication code email, first paragraph.
+msgid "Enter this code on the page that asked for it, to confirm that it is you: %(code)s"
+msgstr ""
+
+#. Re-authentication code email, before the link.
+msgid "If you did not ask for this code, someone may be using your account. Open this link, sign in and sign out everywhere:"
+msgstr ""
+
+#. Re-authentication code email, last paragraph.
+msgid "The code can be used once and expires in %(minutes)d minutes. Never give it to anyone."
+msgstr ""
+
 #. Subject of the notice sent to the current address when an email change is asked.
 msgid "A change of email address was asked for your account at %(application)s"
 msgstr ""

@@ -70,6 +70,16 @@
       "title": "Idempotency key reused",
       "type": "/problems/idempotency-key-reused"
     },
+    "incorrect_code": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Incorrect code",
+      "type": "/problems/incorrect-code"
+    },
     "incorrect_password": {
       "params": {
         "additionalProperties": false,
@@ -139,6 +149,16 @@
       "status": 409,
       "title": "Organization limit reached",
       "type": "/problems/organization-limit-reached"
+    },
+    "password_required": {
+      "params": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "status": 403,
+      "title": "Password required",
+      "type": "/problems/password-required"
     },
     "payload_too_large": {
       "params": {

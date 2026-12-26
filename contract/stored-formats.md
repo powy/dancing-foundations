@@ -40,7 +40,7 @@ The database checks the part it can (`ck_accounts_email_is_normalized`, `ck_auth
 | `accounts.status` | `active`, `blocked`, `being_deleted` |
 | `sessions.transport` | `cookie`, `bearer` |
 | `sessions.aal` | `1`, `2`, `3` (a bigint, as Squawk asks for any integer: the authentication assurance level) |
-| `auth_tokens.purpose` | `sign_up`, `oidc_sign_up`, `email_change`, `password_reset` |
+| `auth_tokens.purpose` | `sign_up`, `oidc_sign_up`, `email_change`, `password_reset`, `reauthentication_code` |
 | `auth_events.actor_type` | `account`, `system` |
 
 A new value is added by a migration that changes the check constraint (`ck_<table>_<column>_known`), with its entry here. `auth_factors.type` is not constrained: a second factor is added without a migration (ADR-0017).
@@ -89,6 +89,9 @@ The token is never stored, logged or returned after the response that issues it.
 | `oidc_sign_up` | empty, like `sign_up` | the address the provider announced as verified, to verify with our own link | as `sign_up`; the row also holds the provider's `issuer`, the person's `subject` (which become the account's sign-in method when the link is used) and `browser_hash`, the SHA-256 of a token as above held by the browser that signed in, which must send it when the link is used |
 | `email_change` | the account | the new address | empty |
 | `password_reset` | the account | the account's address | empty |
+| `reauthentication_code` | the account | the account's address, which the code was sent to | empty |
+
+A **re-authentication code** (ADR-0070) is not a token as above: a person types it, so it is 8 decimal digits from the system's secure random generator, leading zeros kept. Its `token_hash` is the SHA-256 of 40 bytes: the 16 bytes of the identifier of the session that asked, the 16 bytes of the row's own `id`, then the 8 digits in ASCII. The session's identifier makes the code useless in any other session, and the row's keeps two equal codes from having the same hash. For the session `019b4f3e-0000-7000-8000-000000000001`, the row `019b4f3e-0000-7000-8000-000000000002` and the code `00001234` it is `54c55694baaac1289048ed9106febb1cd15ed31ca16eb263481bc81d4c924d81`. So few digits can be found from the hash by trying them all: what protects the code is its short life, its single use, the session it is bound to and the limit on attempts, not the hash. An account has at most one usable code, the last one asked for: asking again consumes the earlier ones.
 
 The database enforces that `account_id` is empty exactly when the purpose is `sign_up` or `oidc_sign_up`, and that `issuer`, `subject` and `browser_hash` are set exactly for `oidc_sign_up` (`ck_auth_tokens_provider_matches_purpose`). A pending sign-up holds no password.
 
@@ -184,8 +187,8 @@ An event never carries an address, a password, a token or a hash. The codes of t
 | `auth.sign_out` | a session was ended by its owner | none |
 | `auth.sign_out_everywhere` | a session's owner ended every session of the account, at least one being deleted | none |
 | `auth.password_reset_completed` | a password was replaced with a valid reset link, and the account's sessions were ended | none |
-| `auth.reauthenticated` | a session's owner gave the password again, or signed in again at the provider, and the session's `reauthenticated_at` was set | `method` (`local`, `oidc`) |
-| `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, or a provider's return that did not prove it | `method` (`local`, `oidc`) |
+| `auth.reauthenticated` | a session's owner gave the password again, signed in again at the provider or gave the code sent to the account's address, and the session's `reauthenticated_at` was set | `method` (`local`, `oidc`, `email_code`) |
+| `auth.reauthentication_failed` | a re-authentication was refused for a wrong password, an account with none, a provider's return that did not prove it, or a code that is not the usable one | `method` (`local`, `oidc`, `email_code`) |
 | `auth.sign_in_method_linked` | a signed-in account added the sign-in method of a provider, after a recent proof and a new sign-in at that provider | `method` (`oidc`) |
 | `auth.sign_in_method_link_failed` | a linking was refused: a return that did not prove it, a stale proof, or an identity that an account already holds | `method` (`oidc`) |
 | `auth.email_change_requested` | a signed-in account asked for a new address, and a link was stored | none |

@@ -270,6 +270,11 @@ fn read_session(reader: &mut Reader) -> Result<SessionSettings, InvalidVariable>
             "600",
             AT_LEAST_ONE,
         )?,
+        reauthentication_code_lifetime: reader.whole_seconds(
+            "APP_REAUTHENTICATION_CODE_LIFETIME_SECONDS",
+            "600",
+            AT_LEAST_ONE,
+        )?,
     };
     // A browser refuses such a cookie, so nobody could sign in.
     if session.cookie_name.starts_with("__Host-") && !session.cookie_secure {
@@ -334,7 +339,23 @@ fn read_rate_limits(reader: &mut Reader) -> Result<RateLimitSettings, InvalidVar
             )?,
             max: reader.integer("APP_RATE_LIMIT_ORGANIZATION_REFUSAL_MAX", "30", ATTEMPTS)?,
         },
-        reauthentication: read_reauthentication_limits(reader)?,
+        reauthentication: read_reauthentication_limits(
+            reader,
+            ("APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS", "900"),
+            ("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "30"),
+            ("APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX", "5"),
+            3..=10_000,
+        )?,
+        reauthentication_code: read_reauthentication_limits(
+            reader,
+            (
+                "APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS",
+                "3600",
+            ),
+            ("APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX", "10"),
+            ("APP_RATE_LIMIT_REAUTHENTICATION_CODE_ACCOUNT_MAX", "5"),
+            ATTEMPTS,
+        )?,
         email_change: read_email_change_limits(reader)?,
     })
 }
@@ -384,26 +405,23 @@ fn read_email_request_limits(
     Ok(limits)
 }
 
+/// Each variable comes with its default.
 fn read_reauthentication_limits(
     reader: &mut Reader,
+    (window, default_window): (&'static str, &'static str),
+    (address_max, default_address_max): (&'static str, &'static str),
+    (account_max, default_account_max): (&'static str, &'static str),
+    account_attempts: RangeInclusive<u32>,
 ) -> Result<ReauthenticationLimits, InvalidVariable> {
     let limits = ReauthenticationLimits {
-        window: reader.whole_seconds(
-            "APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS",
-            "900",
-            WINDOW_SECONDS,
-        )?,
-        address_max: reader.integer("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "30", ATTEMPTS)?,
-        account_max: reader.integer(
-            "APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX",
-            "5",
-            3..=10_000,
-        )?,
+        window: reader.whole_seconds(window, default_window, WINDOW_SECONDS)?,
+        address_max: reader.integer(address_max, default_address_max, ATTEMPTS)?,
+        account_max: reader.integer(account_max, default_account_max, account_attempts)?,
     };
     if limits.address_max < limits.account_max {
         return Err(InvalidVariable::new(
-            "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX",
-            "be at least APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX",
+            address_max,
+            format!("be at least {account_max}"),
         ));
     }
     Ok(limits)

@@ -41,8 +41,10 @@ Each limit counts attempts in a fixed window, the refused ones included (ADR-008
 | Sign-up, by email | Submitted email, or the one a provider announces | 3 requests in 1 hour | `APP_RATE_LIMIT_SIGN_UP_EMAIL_MAX`, `APP_RATE_LIMIT_SIGN_UP_WINDOW_SECONDS` | Silence |
 | Password reset, by address | Client address | 10 requests in 1 hour | `APP_RATE_LIMIT_RESET_ADDRESS_MAX`, `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | `429` |
 | Password reset, by email | Submitted email | 3 requests in 1 hour | `APP_RATE_LIMIT_RESET_EMAIL_MAX`, `APP_RATE_LIMIT_RESET_WINDOW_SECONDS` | Silence |
-| Re-authentication by password, by account | Account, all its sessions together; right passwords count too | 5 attempts in 15 minutes | `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX`, `APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS` | `429` |
-| Re-authentication by password, by address | Client address | 30 attempts in 15 minutes | `APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX`, `APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS` | `429` |
+| Re-authentication by password or emailed code, by account | Account, all its sessions together; right answers count too | 5 attempts in 15 minutes | `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX`, `APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS` | `429` |
+| Re-authentication by password or emailed code, by address | Client address | 30 attempts in 15 minutes | `APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX`, `APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS` | `429` |
+| Request of a re-authentication code, by account | Account, all its sessions together | 5 requests in 1 hour | `APP_RATE_LIMIT_REAUTHENTICATION_CODE_ACCOUNT_MAX`, `APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS` | `429` |
+| Request of a re-authentication code, by address | Client address | 10 requests in 1 hour | `APP_RATE_LIMIT_REAUTHENTICATION_CODE_ADDRESS_MAX`, `APP_RATE_LIMIT_REAUTHENTICATION_CODE_WINDOW_SECONDS` | `429` |
 | Email change, by account | Account, all its sessions together | 5 requests in 1 hour | `APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX`, `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | `429` |
 | Email change, by new email | New email, from any account | 3 requests in 1 hour | `APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX`, `APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS` | Silence |
 | Invitations sent or sent again, in one organization | Member, in that organization | 30 invitations in 1 hour | `APP_RATE_LIMIT_INVITATION_MAX`, `APP_RATE_LIMIT_INVITATION_WINDOW_SECONDS` | `429` |
@@ -71,6 +73,7 @@ An organization has one open invitation per email: inviting the same address aga
 | Age of the proof of identity, for a sensitive change | Session | 10 minutes | `APP_REAUTHENTICATION_MAX_AGE_SECONDS` | `403` `reauthentication_required`: the person proves their identity again |
 | Life of a sign-up link | Link | 24 hours | `APP_SIGN_UP_LINK_LIFETIME_SECONDS` | `400` `invalid_link`; the person asks for another |
 | Life of a password reset link | Link | 30 minutes | `APP_RESET_LINK_LIFETIME_SECONDS` | `400` `invalid_link`; the person asks for another |
+| Life of a re-authentication code | Code | 10 minutes | `APP_REAUTHENTICATION_CODE_LIFETIME_SECONDS` | `403` `incorrect_code`; the person asks for another |
 | Life of an email change link | Link | 30 minutes | `APP_EMAIL_CHANGE_LINK_LIFETIME_SECONDS` | `400` `invalid_link`; the person asks for another |
 | Time to come back from a provider | Sign-in, re-authentication or linking under way | 10 minutes | `EXCHANGE_LIFETIME` in `packages/auth/src/foundation_auth/oidc.py` | Back to the sign-in page, with an error |
 | Time without any use | Account | 730 days | `INACTIVE_ACCOUNT_DELAY` in `backend/src/app/core/retention.py` | At the next daily run, an email warns the person, once; not the only owner of an organization that has other members, who is not deleted either |

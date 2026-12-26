@@ -79,7 +79,7 @@ No account exists before its email address is verified (ADR-0070, point 4).
 
 **Profile changes**
 
-- Sensitive changes (email, sign-in methods, account deletion) and downloading the data export require a recent re-authentication by the method the account has: its password, or a new sign-in at its identity provider (ADR-0070). Changing the password is done on the Sign-in methods page only, which Profile links to; it requires the current password when one exists, and revokes other sessions.
+- Sensitive changes (email, sign-in methods, account deletion) and downloading the data export require a recent re-authentication by the method the account has: its password, or a new sign-in at its identity provider, or a code sent to its email address when it has no password (ADR-0070). Changing the password is done on the Sign-in methods page only, which Profile links to; it requires the current password when one exists, and revokes other sessions.
 - Changing the email requires a recent re-authentication, sends a verification link to the new address, and a notice to the old one; the change applies only after verification.
 - **Sign-in methods** (its own page, C01): list the password and linked identity providers; link a provider after re-authentication; remove one, except the last usable method; an account without a password can add one through a link sent to its account email (ADR-0070).
 - **Undeliverable address.** When the email provider reports that the account's address bounced, was reported as spam or is suppressed (ADR-0041, ADR-0066), the Profile page says that emails to this address are not being delivered, and offers to change it or to check it again by a confirmation link. The message is a translated sentence (ADR-0076). Nothing else is blocked: sign-in works as before.
@@ -87,7 +87,7 @@ No account exists before its email address is verified (ADR-0070, point 4).
 
 **Protections common to all flows**
 
-- Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by password; per account and per new address on an email change request (ADR-0085).
+- Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by password or by an emailed code; per account and per new address on an email change request (ADR-0085).
 - All tokens (session, reset, verification) are random, stored hashed, single-use where applicable, and time-limited.
 - Security-relevant events (sign-in, failed sign-in, password change, email change, session revocation) are recorded in the authentication audit log (`auth_events`, ADR-0017), without secrets.
 - Web clients use the session cookie. Mobile apps and command-line tools will use the same sessions through a bearer token; issuing such tokens is not built in the foundation and is added by the first project that has such a client (ADR-0018).

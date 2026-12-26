@@ -14,6 +14,7 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Profile | The displayed data of an account (name, avatar), owned by the application (ADR-0072) | `Profile`, `profiles` | "Account": the account is the registration, the profile what others see |
 | Account settings | An account's preferences, such as language and time zone (ADR-0016, C04) | `account_settings` | "Preferences", "options" |
 | Re-authentication | Proof of a recent sign-in, required before a sensitive action (ADR-0070) | none | "Sudo mode", "step-up" |
+| Re-authentication code | The 8 digits sent to the account email of an account with no password, typed back to re-authenticate (ADR-0070). The email calls it a "confirmation code" | `reauthentication_code` | "Token", "link": those are opened, not typed; "one-time password", "OTP" |
 
 ## Organizations
 

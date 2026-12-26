@@ -3,7 +3,8 @@
 `POST /api/auth/reauthenticate` checks the password of the account of the request's session and,
 when it is right, records the instant on the session (ADR-0070, point 1). It answers `204`; `401`
 when the request has no usable session; `403` with the code `incorrect_password` for a wrong
-password or an account that has none. It is the way back after `reauthentication_required`.
+password or an account that has none. It is the way back after `reauthentication_required`; an
+account with no password uses `reauthentication_code_routes.py`, or its provider.
 
 Like sign-in, it reads, then verifies the password with no transaction open, then writes (rule 4).
 Between the read, which tells the account, and the password, the attempt is counted per client
@@ -24,7 +25,7 @@ from foundation_auth.reauthentication import (
     record_reauthentication,
     record_reauthentication_failed,
 )
-from foundation_auth.sign_in import Occasion
+from foundation_auth.sign_in import LOCAL_METHOD_DETAILS, Occasion
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.clock import utc_now
@@ -101,9 +102,9 @@ async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Res
     # Second block: the proof, or the log line of the refusal, never both.
     async with unit_of_work(engine) as session:
         if verified is None:
-            await record_reauthentication_failed(session, current, occasion)
+            await record_reauthentication_failed(session, current, occasion, LOCAL_METHOD_DETAILS)
         else:
-            await record_reauthentication(session, current, occasion)
+            await record_reauthentication(session, current, occasion, LOCAL_METHOD_DETAILS)
     if verified is None:
         return problem(INCORRECT_PASSWORD, headers=NO_STORE)
     return Response(status_code=204, headers=NO_STORE)

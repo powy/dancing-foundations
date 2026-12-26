@@ -43,6 +43,7 @@ class Operation(StrEnum):
     SIGN_IN = "sign_in"
     SIGN_UP = "sign_up"
     PASSWORD_RESET = "password_reset"  # noqa: S105 - the name of an operation, not a password
+    REAUTHENTICATION_CODE = "reauthentication_code"
     REAUTHENTICATE = "reauthenticate"
     EMAIL_CHANGE = "email_change"
 
@@ -50,7 +51,11 @@ class Operation(StrEnum):
 # The operations counted per client address, with a `Policy`. An email change is counted per account
 # instead: it has an `EmailChangePolicy`.
 ClientOperation = Literal[
-    Operation.SIGN_IN, Operation.SIGN_UP, Operation.PASSWORD_RESET, Operation.REAUTHENTICATE
+    Operation.SIGN_IN,
+    Operation.SIGN_UP,
+    Operation.PASSWORD_RESET,
+    Operation.REAUTHENTICATION_CODE,
+    Operation.REAUTHENTICATE,
 ]
 
 
@@ -76,7 +81,8 @@ class Policy:
     """The limits of one operation: attempts allowed per fixed window, per kind of key.
 
     `pair_max` is `None` for an operation that has no pair: sign-up and reset take the email
-    alone (and only their address limit answers `429`), a re-authentication the account alone.
+    alone (and only their address limit answers `429`), a re-authentication and the
+    request of its code the account of the session alone.
     """
 
     window_seconds: int
