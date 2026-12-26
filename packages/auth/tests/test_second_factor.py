@@ -18,6 +18,7 @@ from foundation_auth.second_factor import (
     TotpEncryptionKey,
     TotpSecretUnreadableError,
     check_totp_code,
+    current_totp_code,
     decrypt_totp_secret,
     encrypt_totp_secret,
     hash_enrollment_code,
@@ -25,6 +26,7 @@ from foundation_auth.second_factor import (
     issue_enrollment_code,
     issue_recovery_codes,
     issue_totp_secret,
+    read_totp_secret,
     use_recovery_code,
 )
 
@@ -90,9 +92,42 @@ def test_a_wrong_or_malformed_code_is_refused(code: str) -> None:
 
 
 @pytest.mark.req("CASE-OPS-001")
+@pytest.mark.parametrize(
+    ("unix_seconds", "code"),
+    [(29, "755224"), (30, RFC_CODE), (59, RFC_CODE), (1111111109, "081804")],
+)
+def test_the_current_code_is_the_one_of_its_30_seconds(unix_seconds: int, code: str) -> None:
+    now = at(unix_seconds)
+
+    assert current_totp_code(RFC_SECRET, now) == code
+    assert check_totp_code(RFC_SECRET, code, now, None) == TotpCodeAccepted(unix_seconds // 30)
+
+
+@pytest.mark.req("CASE-OPS-006")
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", RFC_SECRET),
+        ("gezdgnbvgy3tqojqgezdgnbvgy3tqojq", None),
+        ("GEZDGNBVGY3TQOJQ", None),
+        ("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOI=", None),
+        ("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJé", None),
+        ("", None),
+    ],
+    ids=["20 bytes", "lowercase", "short", "padded", "not ASCII", "empty"],
+)
+def test_a_secret_is_read_from_the_base32_an_authenticator_application_takes(
+    text: str, secret: bytes | None
+) -> None:
+    assert read_totp_secret(text) == secret
+
+
+@pytest.mark.req("CASE-OPS-001")
 def test_an_instant_without_an_offset_is_refused() -> None:
     with pytest.raises(TypeError):
         check_totp_code(RFC_SECRET, RFC_CODE, at(59).replace(tzinfo=None), None)
+    with pytest.raises(TypeError):
+        current_totp_code(RFC_SECRET, dt.datetime(2026, 12, 24, 12, 0))  # noqa: DTZ001 - the fault
 
 
 @pytest.mark.req("CASE-OPS-002")

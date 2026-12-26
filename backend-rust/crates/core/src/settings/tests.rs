@@ -137,6 +137,10 @@ mod rust_r5 {
         ("APP_PUBLIC_URL", "https://app.example.org"),
         ("ENABLED_LOCALES", "fr-CA, en"),
         ("APP_BACKOFFICE_URL", "https://admin.example.org"),
+        (
+            "APP_OPERATOR_FIXED_TOTP_SECRET",
+            "SECRETSECRETSECRETSECRETSECRET23",
+        ),
         ("APP_DATABASE_URL", "secret-1"),
         ("APP_MIGRATION_DATABASE_URL", "secret-2"),
         ("APP_DATABASE_APPLICATION_ROLE", "role"),
@@ -480,6 +484,14 @@ mod rust_r5 {
             operators.backoffice_url.as_deref(),
             Some("https://admin.example.org")
         );
+        assert_eq!(
+            exposed(operators.fixed_totp_secret.as_ref()),
+            "SECRETSECRETSECRETSECRETSECRET23"
+        );
+        assert!(
+            !format!("{operators:?}").contains("SECRET"),
+            "{operators:?}"
+        );
     }
 
     /// Values each variable refuses alone, beside those the bounds of its type give.
@@ -536,6 +548,16 @@ mod rust_r5 {
         (
             "APP_BACKOFFICE_URL",
             &["", "admin.example.org", "https://admin.example.org/path"],
+        ),
+        (
+            "APP_OPERATOR_FIXED_TOTP_SECRET",
+            &[
+                "",
+                "SECRETSECRETSECRETSECRETSECRET2",
+                "SECRETSECRETSECRETSECRETSECRET21",
+                "secretsecretsecretsecretsecret23",
+                "SECRETSECRETSECRETSECRETSECRET2=",
+            ],
         ),
         ("APP_TERMS_VERSION", &["", "2 beta"]),
         ("APP_RATE_LIMIT_SECRET", &["fifteen-letters"]),
@@ -757,6 +779,7 @@ mod rust_r5 {
                 "APP_BACKOFFICE_URL",
                 "https://name:hide-me@admin.example.org",
             ),
+            ("APP_OPERATOR_FIXED_TOTP_SECRET", "hide-me"),
             ("APP_SESSION_COOKIE_NAME", "hide;me"),
             ("APP_TERMS_VERSION", "hide me"),
         ];

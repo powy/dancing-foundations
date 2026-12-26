@@ -582,6 +582,12 @@ fn read_operators(reader: &mut Reader) -> Result<OperatorSettings, InvalidVariab
             ORIGIN_REQUIREMENT,
             parse_origin,
         )?,
+        fixed_totp_secret: reader.optional(
+            "text",
+            "APP_OPERATOR_FIXED_TOTP_SECRET",
+            "be 20 bytes in base32, 32 uppercase characters",
+            parse_totp_secret,
+        )?,
     })
 }
 
@@ -645,6 +651,12 @@ fn text_of_length(text: &str, characters: RangeInclusive<usize>) -> Option<Strin
 fn has_only(text: &str, others: &str) -> bool {
     text.chars()
         .all(|character| character.is_ascii_alphanumeric() || others.contains(character))
+}
+
+/// 20 bytes in base32: 32 characters, with no padding.
+fn parse_totp_secret(text: &str) -> Option<SecretString> {
+    let is_base32 = |digit: u8| matches!(digit, b'A'..=b'Z' | b'2'..=b'7');
+    (text.len() == 32 && text.bytes().all(is_base32)).then(|| text.into())
 }
 
 /// How many bytes a text of standard base64 holds, or none when it is not base64.
