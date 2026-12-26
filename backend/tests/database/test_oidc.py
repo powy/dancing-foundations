@@ -24,6 +24,7 @@ from database_server import ClonedDatabase, TestServer
 from fastapi.testclient import TestClient
 from foundation_auth.tokens import issue_token
 from pydantic import SecretStr
+from test_account_deletion import add_personal_organization
 
 from app.core.clock import utc_now
 from app.core.config import Environment, Settings
@@ -301,6 +302,7 @@ def test_a_known_subject_is_signed_in_with_a_session_cookie_that_works(
     api = make_api()
     address = new_address()
     account_id = create_account(cloned_database, address, issuer=issuer_address("main"))
+    add_personal_organization(cloned_database, account_id)
 
     response = sign_in_through_provider(api)
 
@@ -637,6 +639,7 @@ def test_a_new_sign_in_at_the_provider_makes_the_sessions_proof_recent(
 ) -> None:
     api = make_api()
     account_id = create_account(cloned_database, new_address(), issuer=issuer_address("main"))
+    add_personal_organization(cloned_database, account_id)
     cookie = session_cookie(sign_in_through_provider(api))
     other = create_account(
         cloned_database, new_address(), issuer=issuer_address("main"), subject="x"

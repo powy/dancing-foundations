@@ -26,6 +26,7 @@ from repo_checks import ci_plan
 
 COMPOSE_FILE = "infra/e2e/docker-compose.yml"
 MAIL_FILE = "infra/e2e/mail.yml"
+PROVIDER_FILE = "infra/e2e/oidc.yml"
 DOCKER = shutil.which("docker") or "docker"
 VARIABLE = re.compile(r"\$\{(?P<name>[A-Z0-9_]+)(?::-(?P<default>[^}]*))?\}")
 DEFAULT_IMAGE = "dancing-app:local"
@@ -118,6 +119,35 @@ def test_the_mail_file_adds_mailpit_for_the_worker_and_the_suite(
     assert services["playwright"]["environment"]["MAILPIT_URL"] == "http://mailpit:8025"
     for name in ("worker", "playwright"):
         assert services[name]["depends_on"] == {"mailpit": {"condition": "service_healthy"}}
+
+
+def test_the_provider_file_adds_a_process_that_signs_in_through_the_mock_provider(
+    repository_root: Path,
+) -> None:
+    provider = yaml.safe_load((repository_root / PROVIDER_FILE).read_text(encoding="utf-8"))
+    services = provider["services"]
+    development = yaml.safe_load(
+        (repository_root / "infra/docker-compose.yml").read_text(encoding="utf-8")
+    )
+    caddyfile = (repository_root / "infra/e2e/Caddyfile.oidc").read_text(encoding="utf-8")
+    base_caddyfile = (repository_root / "infra/e2e/Caddyfile").read_text(encoding="utf-8")
+    base_site = base_caddyfile[base_caddyfile.index("localhost {") :]
+
+    # The same image as the development services, with no published port.
+    assert services["oidc"]["image"] == development["services"]["oidc"]["image"]
+    assert not any("ports" in service for service in services.values())
+    # The application under test keeps its production settings: only the added process runs as
+    # development, since production refuses an `http` issuer.
+    assert set(services) == {"oidc", "api-oidc", "proxy", "playwright"}
+    assert services["api-oidc"]["environment"]["APP_ENVIRONMENT"] == "development"
+    # A sign-up is a recent proof of identity: it must grow old within a test.
+    assert services["api-oidc"]["environment"]["APP_REAUTHENTICATION_MAX_AGE_SECONDS"] == "5"
+    # The proxy serves the application as before, and the added process at the address the
+    # suite and the process are told.
+    assert base_site in caddyfile
+    assert "localhost:8445 {\n\ttls internal\n\treverse_proxy api-oidc:8000\n}" in caddyfile
+    assert services["api-oidc"]["environment"]["APP_PUBLIC_URL"] == "https://localhost:8445"
+    assert services["playwright"]["environment"]["E2E_PROVIDER_URL"] == "https://localhost:8445"
 
 
 def test_the_stack_opens_no_port_on_the_machine(compose: dict[str, Any]) -> None:
@@ -258,13 +288,16 @@ def test_the_smoke_test_runs_in_chromium_and_the_cookie_test_in_the_three_browse
         path.name for path in (repository_root / "e2e/tests").iterdir() if path.is_file()
     ) == [
         "account-deletion.spec.ts",
+        "account-settings.spec.ts",
         "data-export.spec.ts",
         "item-attachments.spec.ts",
         "items-concurrency.spec.ts",
         "items-pages.spec.ts",
+        "main-page.spec.ts",
         "organization-members.spec.ts",
         "organization.spec.ts",
         "password-reset.spec.ts",
+        "reauthentication-code.spec.ts",
         "session-cookie.spec.ts",
         "sign-up.spec.ts",
         "smoke.spec.ts",
@@ -374,15 +407,15 @@ class Stack:
         )  # fmt: skip
 
 
-class MailStack(Stack):
-    """The stack the suite runs on: the base file and the one that adds Mailpit."""
+class SuiteStack(Stack):
+    """The stack the suite runs on: the base file, Mailpit and the identity provider."""
 
-    files = (COMPOSE_FILE, MAIL_FILE)
+    files = (COMPOSE_FILE, MAIL_FILE, PROVIDER_FILE)
 
 
 @pytest.fixture(scope="module")
 def stack(repository_root: Path, request: pytest.FixtureRequest) -> Iterator[Stack]:
-    running = MailStack(repository_root)
+    running = SuiteStack(repository_root)
     # A stack a former run left behind (a killed process) would hold the network's address.
     running.compose("down", "--volumes", "--remove-orphans", check=False)
     try:

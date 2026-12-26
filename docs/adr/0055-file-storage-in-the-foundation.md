@@ -58,7 +58,11 @@ Each operation is there because a decision needs it: `stat` for the real size of
 - **Type** is detected from the content (file signature), never trusted from the client; an allow-list is defined per use.
 - **Safe serving on the single origin.** An HTML or SVG file served inline from the application's origin could run JavaScript with the person's session (stored XSS). Files are therefore served with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` and a restrictive content security policy. Inline display is allowed only for a closed list of safe types (raster images, PDF).
 - **File name** is kept only as display metadata, sanitized, and encoded properly in the header (RFC 6266).
-- **Limits:** a maximum size per use, checked while streaming; a quota per organization is optional.
+- **Limits:** a maximum size per use, checked while streaming, and a quota in bytes per organization, since sign-up is open and nothing else bounds what is stored.
+  - **What counts:** a `ready` file for its real size, a `pending` one for the size it announced (`files.announced_size_bytes`). An account file does not count, so a full organization never prevents a person from exporting their data (C08); nor does a file marked `deleting`.
+  - **When:** at the announcement, and again when the file would become `ready`, with its real size: the announced one is never trusted. Both read the total under a lock on the organization's row, so two uploads never pass the quota together (ADR-0069).
+  - **Open uploads** are limited in number too, since an announcement of a few bytes can carry a file as large as its use allows until it is checked. What is in storage can pass the quota by that much for a moment, never what is `ready`.
+  - Both numbers are settings. Lowering the quota deletes nothing: the organization stores nothing more until it is under it again.
 - **Per project, not in the foundation:** antivirus scanning, EXIF stripping, thumbnails.
 
 **Files that belong to an account.** Some files belong to a person, not to an organization: the data export of C08, which covers several organizations, and an avatar if a project adds one. Without a rule, each would be an exception or stored outside `FileStorage`.

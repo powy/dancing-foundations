@@ -27,9 +27,16 @@ from app.platform.organizations.operations import (
     organization_with_members,
 )
 from app.platform.organizations.permissions import Action, Role, can
-from app.platform.organizations.personal import create_personal_organization
+from app.platform.organizations.personal import (
+    create_personal_organization,
+    read_default_organization_id,
+)
 from app.platform.organizations.routes import router
-from app.platform.organizations.service import OrganizationCleanup, lock_role_for_write
+from app.platform.organizations.service import (
+    OrganizationCleanup,
+    lock_organization_for_count,
+    lock_role_for_write,
+)
 from app.platform.organizations.work import Lock, organization_unit_of_work
 
 __all__ = [
@@ -48,12 +55,14 @@ __all__ = [
     "find_organization_context",
     "invitation_router",
     "Lock",
+    "lock_organization_for_count",
     "lock_role_for_write",
     "organization_unit_of_work",
     "member_list_router",
     "create_personal_organization",
     "end_membership_for_deletion",
     "organization_ids_of",
+    "read_default_organization_id",
     "read_memberships_for_export",
     "read_personal_organization_id",
     "organizations_left_without_owner",

@@ -1,11 +1,15 @@
 """Which CI jobs a change needs, from the paths it touches (ADR-0037).
 
+A project may keep one backend and delete the others (ADR-0123, rule 10): the jobs that run only
+a deleted backend's code are left out of the plan.
+
 The workflow starts each job only when it is listed here, and the final check reads the
 same list to know which jobs had to run (`repo_checks.ci_verdict`).
 """
 
 import json
 import sys
+from collections.abc import Mapping, Set
 from pathlib import Path
 
 # Every job the workflow may start. The workflow's own two jobs (the one that calls this
@@ -26,9 +30,20 @@ ALL_JOBS = frozenset(
         "image",
         "conformance",
         "clean-start",
+        "lint-rust",
+        "test-rust",
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
+# The documents the backend's unit tests compare with the code and the settings.
+TESTED_DOCUMENTS = frozenset({"docs/connection-budget.md", "docs/limits.md"})
+TESTED_DOCUMENT_JOBS = frozenset({"unit"})
+# The jobs that run one backend's code and nothing else, by the backend's folder: without the
+# folder they could only fail. The other jobs check the whole repository or the chosen backend.
+JOBS_OF_ONE_BACKEND: Mapping[str, frozenset[str]] = {
+    "backend": frozenset({"database", "storage", "migrations", "compatibility"}),
+    "backend-rust": frozenset({"lint-rust", "test-rust"}),
+}
 # Whatever the path: a secret can sit in any file, and a newly published advisory
 # concerns every pull request (ADR-0078).
 EVERY_CHANGE_JOBS = frozenset({"security"})
@@ -99,6 +114,10 @@ CONFORMANCE_DRIVER_FILES = frozenset(
     {"scripts/tests/test_conformance_stack.py", "scripts/tests/test_end_to_end_stack.py"}
 )
 CHECKS_CONFIGURATION_FILES = frozenset({"ruff.toml", "lefthook.yml"})
+# The one document a unit test reads with its pictures: each picture shown is one the script takes.
+README_FILE = "README.md"
+README_PICTURES_FOLDER = "docs/screenshots/"
+README_JOBS = frozenset({"unit"})
 # The lint job holds the workflow scan (ADR-0078), and unit tests read every workflow.
 WORKFLOW_JOBS = frozenset({"lint", "unit"})
 # Renovate's own validator reads it, and unit tests hold the project's choices (ADR-0038).
@@ -125,21 +144,32 @@ E2E_STACK_JOBS = frozenset({"unit", "conformance"})
 # The mock identity provider's issuers: the services start it for the backend's tests, and the
 # conformance stack mounts the same configuration for its provider cases (CTR-R28).
 OIDC_PROVIDER_FOLDER = "infra/oidc/"
+# The Rust backend, which no job of another backend or of a client reads (ADR-0123, rule 8). Its
+# lockfile is scanned by the security job, which every change runs.
+RUST_FOLDER = "backend-rust/"
+RUST_JOBS = frozenset({"lint-rust", "test-rust"})
 # The contract folder and the conformance suite (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every
 # client. The conformance job runs the suite on the production image; the one client is the frontend's, whose lint (the
 # freshness of the document and of the client), types and tests run in these jobs. Each backend
 # or client added later is one more entry in the union, and the conformance job one more job.
 CONTRACT_PATHS = ("contract/", "conformance/")
-CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"}
+CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"} | RUST_JOBS
 # The schema snapshot is produced by migrating a database of the test server: a change to it, to what
-# it leaves out, or to the code that makes it also runs the `database` job, where `check:schema` is
-# (CTR-R17).
+# it leaves out, or to the code that makes it or compares a backend's schema with it also runs the
+# `database` job, where `check:schema` and `test:schema-compare` are (CTR-R17, CTR-R35).
 SCHEMA_SNAPSHOT_PATHS = (
     "contract/schema.sql",
     "contract/schema-exclusions/",
     "scripts/src/repo_checks/schema_snapshot.py",
     "scripts/tests/test_schema_snapshot.py",
+    "scripts/src/repo_checks/schema_comparison.py",
+    "scripts/src/repo_checks/schema_tables.py",
+    "scripts/tests/test_schema_comparison.py",
 )
+# The reader of the gap files: the schema comparison and the conformance run both use it (CTR-R36).
+GAPS_READER = "scripts/src/repo_checks/conformance_gaps.py"
+# The one document `mise run lint` reads: its parity table is generated from the gap files (CTR-R36).
+PARITY_PAGE = "docs/backends.md"
 # A change to the workflow that runs the jobs can break any of them.
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
@@ -150,6 +180,16 @@ def jobs_for_changed_paths(changed_paths: list[str]) -> frozenset[str]:
     for changed_path in changed_paths:
         jobs |= EVERY_CHANGE_JOBS | _jobs_for_path(changed_path)
     return jobs
+
+
+def jobs_without_absent_backends(jobs: frozenset[str], present_folders: Set[str]) -> frozenset[str]:
+    """Return the jobs without those of the backends whose folder is not in the repository."""
+    absent_jobs = [
+        backend_jobs
+        for folder, backend_jobs in JOBS_OF_ONE_BACKEND.items()
+        if folder not in present_folders
+    ]
+    return jobs.difference(*absent_jobs)
 
 
 def _is_migration_path(changed_path: str) -> bool:
@@ -167,6 +207,17 @@ def _is_image_path(changed_path: str) -> bool:
     )
 
 
+def _jobs_for_checked_document(changed_path: str) -> frozenset[str] | None:
+    """The jobs of a document that a check reads, or None for any other path."""
+    if changed_path in TESTED_DOCUMENTS:
+        return TESTED_DOCUMENT_JOBS
+    if changed_path == PARITY_PAGE:
+        return frozenset({"lint"})
+    if changed_path == README_FILE or changed_path.startswith(README_PICTURES_FOLDER):
+        return README_JOBS
+    return None
+
+
 def _jobs_for_path(changed_path: str) -> frozenset[str]:
     # A document under `contract/` is not a plain document: this goes before the rule for documents.
     if changed_path.startswith(SCHEMA_SNAPSHOT_PATHS):
@@ -175,6 +226,9 @@ def _jobs_for_path(changed_path: str) -> frozenset[str]:
         )
     if changed_path.startswith(CONTRACT_PATHS):
         return CONTRACT_JOBS
+    checked_document_jobs = _jobs_for_checked_document(changed_path)
+    if checked_document_jobs is not None:
+        return checked_document_jobs
     # Documents are named here, so the safe default below does not cover them. The checks
     # that read documents run where every pull request passes: record numbers in the final
     # check of this workflow, the report format in `pr-checks.yml`. A planned job that
@@ -218,17 +272,27 @@ def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
     return _jobs_for_code_path(changed_path)
 
 
+def _jobs_for_migration(changed_path: str) -> frozenset[str]:
+    if changed_path.startswith(("backend/", AUTH_PACKAGE_FOLDER)):
+        return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
+    return MIGRATION_JOBS
+
+
 def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     if _is_migration_path(changed_path):
-        if changed_path.startswith(("backend/", AUTH_PACKAGE_FOLDER)):
-            return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
-        return MIGRATION_JOBS
+        return _jobs_for_migration(changed_path)
     if changed_path.startswith(BACKEND_TESTS_FOLDER):
         return BACKEND_JOBS | STORAGE_JOBS
     if changed_path.startswith("backend/"):
         return BACKEND_JOBS | STORAGE_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
+    if changed_path.startswith(RUST_FOLDER):
+        # The unit tests compare its versions and its accepted licenses with the repository's, and
+        # check its release flags.
+        return RUST_JOBS | {"unit"}
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
+    if changed_path == GAPS_READER:
+        return BACKEND_JOBS | CONFORMANCE_JOBS
     if changed_path in CONFORMANCE_DRIVER_FILES:
         return CHECKS_JOBS | CONFORMANCE_JOBS
     if changed_path in CLEAN_START_FILES:
@@ -238,18 +302,24 @@ def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     return ALL_JOBS
 
 
-def main(arguments: list[str], changed_paths_text: str) -> int:
+def main(arguments: list[str], changed_paths_text: str, repository_root: Path) -> int:
     """Append `jobs=<JSON list>` to the output file GitHub gives the step.
 
     `arguments` holds that file's path; `changed_paths_text` holds the changed paths as
-    `git diff --name-only -z` prints them, each ended by a NUL character.
+    `git diff --name-only -z` prints them, each ended by a NUL character. `repository_root` is
+    the checkout, whose folders say which backends are there.
     """
     changed_paths = [path for path in changed_paths_text.split("\0") if path]
     if not changed_paths:
         # A pull request always changes a path: an empty list means the list was not made.
         sys.stderr.write("ci plan: no changed path was given, so no job can be planned.\n")
         return 1
-    jobs = sorted(jobs_for_changed_paths(changed_paths))
+    present_folders = {
+        folder for folder in JOBS_OF_ONE_BACKEND if (repository_root / folder).is_dir()
+    }
+    jobs = sorted(
+        jobs_without_absent_backends(jobs_for_changed_paths(changed_paths), present_folders)
+    )
     with Path(arguments[0]).open("a", encoding="utf-8") as output_file:
         output_file.write(f"jobs={json.dumps(jobs)}\n")
     sys.stdout.write(
@@ -259,4 +329,4 @@ def main(arguments: list[str], changed_paths_text: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], sys.stdin.read()))
+    sys.exit(main(sys.argv[1:], sys.stdin.read(), Path.cwd()))

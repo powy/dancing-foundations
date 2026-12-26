@@ -1,0 +1,15 @@
+# The proxy of the end-to-end stack with an identity provider (`oidc.yml`): the application's own
+# site, as in `Caddyfile`, and the process that signs in through the provider, on its own port.
+{
+	auto_https disable_redirects
+}
+
+localhost {
+	tls internal
+	reverse_proxy api:8000
+}
+
+localhost:8445 {
+	tls internal
+	reverse_proxy api-oidc:8000
+}

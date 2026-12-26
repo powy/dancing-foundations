@@ -1,0 +1,79 @@
+# The Rust backend (docs/specs/RUST-rust-backend.md): one crate per module of the levels of
+# ADR-0178, `core`, `platform/*`, `features/*`, `workflows` and `app`, with `auth` apart.
+# `tests/boundaries.rs` refuses a crate placed elsewhere, or that depends on a level it may not.
+[workspace]
+resolver = "3"
+members = ["crates/app", "crates/core", "tests"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+# The pinned toolchain of `rust-toolchain.toml`; a test of `scripts/` compares the two.
+rust-version = "1.100.1"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1.0"
+app-core = { path = "crates/core" }
+# The trait of the exporters' HTTP client is written with it.
+async-trait = "0.1.89"
+# Only what is used: no form, no WebSocket, no HTTP/2, which stays between the proxy and the client.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "matched-path", "tokio"] }
+clap = { version = "4.6", features = ["derive"] }
+# The error of an answer that is too long, which axum wraps.
+http-body-util = "0.1.5"
+# TLS of the exporters: rustls with `ring` and the certificates of the machine, as for the database
+# (RUST-D57, RUST-D62).
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
+# The client of the exporters. Its feature `http2` would turn HTTP/2 on in the server too, and so
+# does the feature `hyper` of `opentelemetry-http`.
+hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+# One set, pinned and updated together (RUST-D17): the bridge to `tracing` follows with its own number.
+opentelemetry = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
+opentelemetry-http = { version = "=0.33.1", default-features = false }
+opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = ["http-proto", "internal-logs", "metrics", "trace"] }
+opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
+regex = "1.13"
+rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
+secrecy = "0.10.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_path_to_error = "0.1.20"
+serde_urlencoded = "0.7.1"
+# TLS is rustls (ADR-0178). It verifies the server with `verify-ca` and `verify-full` only, against the
+# certificates of the machine or the one of the address (RUST-D57).
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots"] }
+tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["catch-panic"] }
+tracing = "0.1.45"
+tracing-opentelemetry = { version = "=0.34.0", default-features = false }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry"] }
+url = "2.5"
+uuid = { version = "1.29", features = ["serde", "v4", "v7"] }
+
+# Every crate inherits these with `[lints] workspace = true` and nothing else, which a test of
+# `scripts/` checks; `mise run lint:rust` turns every warning into an error.
+# `tests/lint_rules.rs` holds one deliberate fault per rule: a rule added here comes with its fault.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+await_holding_lock = "warn"
+dbg_macro = "warn"
+disallowed_methods = "warn"
+disallowed_types = "warn"
+expect_used = "warn"
+panic = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+# A new outcome must break every `match` that does not handle it (ADR-0179, rule 3). The first is
+# for an arm that hides one outcome, the second for one that hides several.
+match_wildcard_for_single_variants = "warn"
+wildcard_enum_match_arm = "warn"

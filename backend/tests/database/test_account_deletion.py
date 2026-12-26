@@ -26,17 +26,26 @@ from foundation_auth.account_deletion import (
 from foundation_auth.passwords import PasswordHashParameters, hash_password
 from foundation_auth.sign_in import Occasion
 from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncSession
+from stalled_jobs import job_state, stalled_job, sweep
 
 from app.core.clock import utc_now
 from app.core.config import Environment, Settings
 from app.core.unit_of_work import unit_of_work
 from app.main import create_app
-from app.platform.accounts.api import DeleteAccountArguments, EmailContext, OutboxEmails
+from app.platform.accounts.api import (
+    DELETE_ACCOUNT,
+    DeleteAccountArguments,
+    EmailContext,
+    OutboxEmails,
+)
+from app.platform.audit.api import AuditAction, operation_has_event
 from app.platform.tasks.api import TaskRun
 from app.workflows.account_deletion import (
     ResumeArguments,
     complete_account_deletion,
     delete_account,
+    give_up_deletion,
     resume_deletions,
 )
 
@@ -275,6 +284,7 @@ def test_an_old_proof_of_identity_is_refused_and_nothing_changes(
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     account_id, address = create_account(cloned_database)
+    add_personal_organization(cloned_database, account_id)
     assert sign_in(api, address).status_code == 200
     owner_query(
         cloned_database,
@@ -296,6 +306,7 @@ def test_the_only_owner_of_a_team_with_other_members_is_refused_and_keeps_the_ac
     api: TestClient, cloned_database: ClonedDatabase
 ) -> None:
     account_id, address = create_account(cloned_database)
+    add_personal_organization(cloned_database, account_id)
     other_id, _ = create_account(cloned_database)
     organization_id = team_organization(
         cloned_database, [(account_id, "owner"), (other_id, "member")]
@@ -381,6 +392,27 @@ def rows_of_account(database: ClonedDatabase, account_id: str) -> dict[str, int]
         "terms_acceptances": count(database, "terms_acceptances", f"account_id = '{account_id}'"),
         "memberships": count(database, "memberships", f"account_id = '{account_id}'"),
     }
+
+
+@pytest.mark.req("CASE-HOOKS-008")
+def test_the_task_deletes_the_mark_of_an_undeliverable_address(
+    cloned_database: ClonedDatabase,
+) -> None:
+    account_id, address = create_account(cloned_database)
+    other_id, other_address = create_account(cloned_database)
+    add_personal_organization(cloned_database, account_id)
+    for mark_owner, mark_address in ((account_id, address), (other_id, other_address)):
+        owner_query(
+            cloned_database,
+            "INSERT INTO email_deliverability (account_id, address, reason, marked_at)"  # noqa: S608
+            f" VALUES ('{mark_owner}', '{mark_address}', 'bounced', now())",
+        )
+    run_block(cloned_database, account_id)
+
+    run_task(cloned_database, arguments_for(account_id))
+
+    assert count(cloned_database, "email_deliverability", f"account_id = '{account_id}'") == 0
+    assert count(cloned_database, "email_deliverability", f"account_id = '{other_id}'") == 1
 
 
 @pytest.mark.req("CASE-AUTH-026")
@@ -817,3 +849,109 @@ def test_an_aborted_attempt_that_will_be_retried_writes_nothing(
         run_handler(arguments_for(account_id), last=False)
 
     assert count(cloned_database, "audit_events", "action = 'account.deletion_failed'") == 0
+
+
+@pytest.mark.req("CASE-JOBS-005")
+def test_a_deletion_stalled_on_its_last_attempt_writes_its_failure_event(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id).model_dump(mode="json")
+
+    sixth = stalled_job(cloned_database, DELETE_ACCOUNT.name, arguments, earlier_attempts=5)
+    assert sweep(cloned_database, monkeypatch).retried == (sixth,)
+    assert failed_events(cloned_database, operation_id) == []
+
+    seventh = stalled_job(cloned_database, DELETE_ACCOUNT.name, arguments, earlier_attempts=6)
+    assert sweep(cloned_database, monkeypatch).failed == (seventh,)
+    assert job_state(cloned_database, seventh) == ("failed", 7)
+    ((actor, organization, target, details),) = failed_events(cloned_database, operation_id)
+    assert (str(actor), organization, str(target)) == (account_id, None, account_id)
+    assert details == "{}"
+    assert status_of(cloned_database, account_id) == "being_deleted"
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_a_worker_that_dies_after_giving_a_deletion_up_leaves_one_failure_event(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id)
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+        )
+        patched.setattr(
+            "app.workflows.account_deletion.complete_account_deletion", aborted_completion
+        )
+        with pytest.raises(asyncio.CancelledError):
+            run_handler(arguments, last=True)
+    stalled_job(
+        cloned_database,
+        DELETE_ACCOUNT.name,
+        arguments.model_dump(mode="json"),
+        earlier_attempts=6,
+    )
+
+    assert len(sweep(cloned_database, monkeypatch).failed) == 1
+
+    assert len(failed_events(cloned_database, operation_id)) == 1
+
+
+@pytest.mark.req("CASE-JOBS-005")
+def test_a_stalled_deletion_whose_event_cannot_be_written_is_given_up_by_the_next_sweep(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id).model_dump(mode="json")
+    job_id = stalled_job(cloned_database, DELETE_ACCOUNT.name, arguments, earlier_attempts=6)
+
+    with monkeypatch.context() as patched:
+        patched.setattr("app.workflows.account_deletion.record_event", failing_record)
+        outcome = sweep(cloned_database, monkeypatch)
+    assert (outcome.retried, outcome.failed) == ((), ())
+    assert job_state(cloned_database, job_id) == ("doing", 6)
+    assert failed_events(cloned_database, operation_id) == []
+
+    assert sweep(cloned_database, monkeypatch).failed == (job_id,)
+    assert job_state(cloned_database, job_id) == ("failed", 7)
+    assert len(failed_events(cloned_database, operation_id)) == 1
+
+
+@pytest.mark.req("CASE-AUTH-038")
+def test_two_give_ups_of_one_deletion_at_the_same_time_write_one_failure_event(
+    cloned_database: ClonedDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two sweeps can overlap, and a worker thought dead can still be giving up by itself.
+    account_id, _ = create_account(cloned_database)
+    run_block(cloned_database, account_id)
+    operation_id = new_id()
+    arguments = arguments_for(account_id, operation_id)
+    monkeypatch.setattr(
+        "app.workflows.account_deletion.load_settings", lambda: settings_for(cloned_database)
+    )
+
+    async def slow_check(
+        session: AsyncSession,
+        action: AuditAction,
+        organization_id: uuid.UUID | None,
+        operation: uuid.UUID,
+    ) -> bool:
+        found = await operation_has_event(session, action, organization_id, operation)
+        await asyncio.sleep(0.5)  # long enough for the other one to read too, were it not waiting
+        return found
+
+    monkeypatch.setattr("app.workflows.account_deletion.operation_has_event", slow_check)
+
+    async def both() -> None:
+        await asyncio.gather(give_up_deletion(arguments), give_up_deletion(arguments))
+
+    asyncio.run(both())
+
+    assert len(failed_events(cloned_database, operation_id)) == 1
