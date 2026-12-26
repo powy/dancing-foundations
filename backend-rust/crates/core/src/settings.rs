@@ -78,6 +78,8 @@ pub struct EmailSettings {
     pub smtp_timeout: Duration,
     pub from_address: String,
     pub provider: EmailProvider,
+    /// Each `whsec_` and base64, any of them accepted; none: no delivery event is received.
+    pub resend_webhook_secrets: Vec<SecretString>,
 }
 
 /// What sends the emails.
