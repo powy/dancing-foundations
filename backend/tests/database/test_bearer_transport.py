@@ -9,8 +9,10 @@ import pytest
 from database_server import ClonedDatabase
 from fastapi import Depends, FastAPI
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from test_account_deletion import add_personal_organization
 from test_bearer_sign_in import api_with, bearer_sign_in
-from test_sign_in import create_account, new_address
+from test_sign_in import create_account as create_bare_account
+from test_sign_in import new_address
 
 from app.core.current_session import require_session
 
@@ -19,6 +21,13 @@ pytestmark = [pytest.mark.database, pytest.mark.real_commit]
 ACCOUNT = "/api/account"
 FAILING = "/api/test/failing"
 UNKNOWN_TOKEN = "A" * 43
+
+
+def create_account(database: ClonedDatabase, address: str) -> str:
+    """An account as a sign-up leaves it: `/api/account` answers for one with its organization."""
+    account_id = create_bare_account(database, address)
+    add_personal_organization(database, account_id)
+    return account_id
 
 
 def mount_failing_route(application: FastAPI) -> None:

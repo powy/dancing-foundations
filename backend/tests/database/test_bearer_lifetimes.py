@@ -21,7 +21,8 @@ from foundation_auth.email_change import (
 from foundation_auth.tokens import hash_token
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_bearer_sign_in import api_with, bearer_sign_in
-from test_sign_in import PASSPHRASE, cookie_value, create_account, new_address, sign_in
+from test_bearer_transport import create_account
+from test_sign_in import PASSPHRASE, cookie_value, new_address, sign_in
 
 from app.core.clock import utc_now
 from app.platform.accounts import auth_emails, email_change_routes
