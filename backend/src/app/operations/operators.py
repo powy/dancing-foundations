@@ -1,10 +1,12 @@
-"""The operator commands: invite an operator; the code of the fixed test secret (ADR-0116, BKO-R4)."""
+"""The operator commands: invite an operator, reset their access; the code of the fixed test secret
+(ADR-0116, BKO-R4, BKO-R7)."""
 
 import datetime as dt
-from typing import assert_never
+import uuid
+from typing import Final, assert_never
 
 from foundation_auth.second_factor import current_totp_code
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.clock import utc_now
 from app.core.config import Settings
@@ -15,14 +17,22 @@ from app.platform.operators.api import (
     InvalidAddress,
     InvalidDisplayName,
     NewOperator,
+    OperatorAccessReset,
     OperatorAlreadyExists,
     OperatorInvitationEmailContext,
     OperatorInvited,
+    OperatorIsSuspended,
+    OperatorNotFound,
     OperatorRole,
     StartedInvitation,
+    find_operator_id,
     invite_operator,
     new_operator,
+    operator_address,
+    reset_operator_access,
 )
+
+NO_SUCH_OPERATOR: Final = "no operator has this address"
 
 
 async def create(  # noqa: PLR0913 - the command's own inputs
@@ -74,7 +84,24 @@ async def reset(
     dry_run: bool,
 ) -> CommandResult:
     """End every way in an operator has, queue the email with a new link and show the new code."""
-    return refused("not built")
+    if settings.backoffice_url is None:
+        return refused("APP_BACKOFFICE_URL is not set: the link of the invitation needs it")
+    email = operator_address(address)
+    if email is None:
+        return refused(NO_SUCH_OPERATOR)
+    email_context = OperatorInvitationEmailContext(
+        settings.backoffice_url, settings.application_name
+    )
+    now = utc_now()
+
+    async def find_and_reset(session: AsyncSession) -> CommandResult:
+        operator_id = await find_operator_id(session, email)
+        if operator_id is None:
+            return refused(NO_SUCH_OPERATOR)
+        outcome = await reset_operator_access(session, operator_id, context, email_context, now)
+        return _describe_reset(outcome, operator_id, mask_email(email), dry_run=dry_run)
+
+    return await run_operation(engine, find_and_reset, dry_run=dry_run)
 
 
 def totp_code(settings: Settings, now: dt.datetime) -> CommandResult:
@@ -115,6 +142,44 @@ def _describe(
                     "enrollment_code": invitation.enrollment_code,
                 },
                 (f"invited {who}: operator {outcome.operator_id}", *_invitation_lines(invitation)),
+            )
+        case unreachable:
+            assert_never(unreachable)
+
+
+def _describe_reset(
+    outcome: OperatorAccessReset | OperatorNotFound | OperatorIsSuspended,
+    operator_id: uuid.UUID,
+    who: str,
+    *,
+    dry_run: bool,
+) -> CommandResult:
+    match outcome:
+        case OperatorNotFound():
+            return refused(NO_SUCH_OPERATOR)
+        case OperatorIsSuspended():
+            return refused("the operator is suspended: a reset would let them back in")
+        case OperatorAccessReset() if dry_run:
+            return CommandResult(
+                DONE_EXIT_CODE,
+                {"ok": True, "dry_run": True, "operator_id": operator_id},
+                (f"would reset the access of {who}: operator {operator_id}",),
+            )
+        case OperatorAccessReset(operation_id=operation_id, invitation=invitation):
+            return CommandResult(
+                DONE_EXIT_CODE,
+                {
+                    "ok": True,
+                    "dry_run": False,
+                    "operator_id": operator_id,
+                    "operation_id": operation_id,
+                    "expires_at": invitation.expires_at,
+                    "enrollment_code": invitation.enrollment_code,
+                },
+                (
+                    f"reset the access of {who}: operator {operator_id}",
+                    *_invitation_lines(invitation),
+                ),
             )
         case unreachable:
             assert_never(unreachable)

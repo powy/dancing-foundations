@@ -51,6 +51,7 @@ CHANGING_COMMANDS = frozenset(
         ("accounts", "revoke-sessions"),
         ("accounts", "start-deletion"),
         ("operators", "create"),
+        ("operators", "reset"),
     }
 )
 
@@ -156,6 +157,11 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--role", required=True, choices=[role.value for role in OperatorRole])
     create.add_argument("--language", help="the language of the emails; the first enabled")
     _add_write_options(create)
+    reset = operator_commands.add_parser(
+        "reset", help="end every way in an operator has and invite them again"
+    )
+    reset.add_argument("--email", dest="address", required=True)
+    _add_write_options(reset)
     operator_commands.add_parser(
         "totp-code", help="development and tests: the current code of the fixed secret"
     )
@@ -168,11 +174,12 @@ def invocation_of(arguments: argparse.Namespace) -> Invocation:
 
 def plan_text(invocation: Invocation, settings: Settings) -> str:
     """The environment and the target, shown before a change (ADR-0074, point 5)."""
-    if (invocation.group, invocation.command) == ("operators", "create"):
-        # A new operator has no identifier yet, and a host keeps this text: the address is masked,
-        # and what is not an address is not shown at all.
-        address = operator_address(invocation.arguments.address) or ""
-        target = f"{mask_email(address)} as {invocation.arguments.role}"
+    if invocation.group == "operators":
+        # An operator is named by address, and a host keeps this text: the address is masked, and
+        # what is not an address is not shown at all.
+        target = mask_email(operator_address(invocation.arguments.address) or "")
+        if invocation.command == "create":
+            target = f"{target} as {invocation.arguments.role}"
     else:
         target = next(
             (
@@ -309,6 +316,14 @@ async def _operators(
                 display_name=arguments.display_name,
                 role=OperatorRole(arguments.role),
                 language=arguments.language,
+                dry_run=arguments.dry_run,
+            )
+        case ("reset", OperatorContext() as operator):
+            return await operators.reset(
+                engine,
+                settings,
+                operator,
+                address=arguments.address,
                 dry_run=arguments.dry_run,
             )
         case _:
