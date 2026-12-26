@@ -229,6 +229,8 @@ pub struct OperatorSettings {
     pub fixed_totp_secret: Option<SecretString>,
     /// Encrypts the operators' authenticator secrets: 32 bytes in base64, never kept with them.
     pub totp_key: Option<SecretString>,
+    pub session_idle_lifetime: Duration,
+    pub session_absolute_lifetime: Duration,
 }
 
 #[derive(Clone, Debug)]
