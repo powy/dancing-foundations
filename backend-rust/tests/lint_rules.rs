@@ -148,7 +148,8 @@ mod rust_r29 {
         let Ok(m) = n.clone() else { panic!(\"not a number\") }; \
         assert_eq!(n.clone().unwrap(), m); assert_eq!(n.expect(\"a number\"), m); }";
 
-    /// The two libraries the bans name, reduced to the banned functions: neither is a dependency yet.
+    /// The two libraries the bans name, reduced to the banned functions: this workspace is built
+    /// with no network.
     const STUBS: &[(&str, &str)] = &[
         (
             "chrono",
@@ -222,6 +223,36 @@ mod rust_r29 {
             }
         }
         reported
+    }
+
+    /// What a `clippy.toml` says, one line per setting or banned call, without the comments.
+    fn rules_of(file: &str) -> Vec<String> {
+        fs::read_to_string(Path::new(WORKSPACE).join(file))
+            .unwrap()
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The file of `core` replaces the workspace's, so a rule left out of it is lost there.
+    #[test]
+    fn core_may_only_call_the_environment_the_clock_and_the_identifiers() {
+        let core_rules = rules_of("crates/core/clippy.toml");
+        let lifted: Vec<_> = rules_of("clippy.toml")
+            .into_iter()
+            .filter(|rule| !core_rules.contains(rule))
+            .collect();
+
+        assert_eq!(lifted.len(), 10, "{lifted:#?}");
+        for rule in lifted {
+            assert!(
+                ["\"std::env::", "\"std::time::", "\"chrono::", "\"uuid::"]
+                    .iter()
+                    .any(|allowed| rule.contains(allowed)),
+                "{rule}"
+            );
+        }
     }
 
     #[test]
