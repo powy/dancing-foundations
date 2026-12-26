@@ -1,5 +1,7 @@
 //! The connections to the database (ADR-0172).
 
+use opentelemetry::KeyValue;
+use opentelemetry::metrics::Meter;
 use secrecy::ExposeSecret;
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
@@ -31,6 +33,29 @@ pub fn create_pool(settings: &DatabaseSettings) -> Result<PgPool, InvalidVariabl
         .acquire_timeout(settings.pool_timeout)
         .max_lifetime(settings.pool_recycle)
         .connect_lazy_with(connection))
+}
+
+/// Measures how many connections of the pool are used and how many are idle (ADR-0050).
+pub fn measure_pool(meter: &Meter, pool: &PgPool) {
+    let pool = pool.clone();
+    let attributes = |state| {
+        [
+            KeyValue::new("db.client.connection.pool.name", "app"),
+            KeyValue::new("db.client.connection.state", state),
+        ]
+    };
+    meter
+        .i64_observable_up_down_counter("db.client.connection.count")
+        .with_unit("{connection}")
+        .with_description("Connections of the pool, by state.")
+        .with_callback(move |observer| {
+            let open = i64::from(pool.size());
+            // Read apart from the first: it may be the larger for an instant.
+            let idle = i64::try_from(pool.num_idle()).map_or(open, |idle| idle.min(open));
+            observer.observe(idle, &attributes("idle"));
+            observer.observe(open - idle, &attributes("used"));
+        })
+        .build();
 }
 
 /// The parameters of an address that `SQLx` reads, by their usual names, beside `options[…]`. It ignores any other, a

@@ -4,11 +4,17 @@
 use std::time::Duration;
 
 use app_core::database::create_pool;
+use app_core::extract::{ApiQuery, NoParameters};
+use app_core::failure::Failure;
+use app_core::request_trace::RequestMetrics;
+use app_core::routing::{Route, get_only};
 use app_core::settings::settings_from;
 use app_core::variables::Variables;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
+use opentelemetry::metrics::MeterProvider;
+use opentelemetry_sdk::metrics::SdkMeterProvider;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -31,6 +37,8 @@ fn state_with(database_url: &str) -> AppState {
     AppState {
         database: create_pool(&settings_from(&variables).unwrap().database).unwrap(),
         readiness_timeout: Duration::from_millis(500),
+        // Nothing reads these measures.
+        request_metrics: RequestMetrics::new(&SdkMeterProvider::default().meter("test")),
         shutdown: ShutdownFlag::default(),
     }
 }
@@ -79,6 +87,26 @@ async fn problem(router: Router, request: Request<Body>) -> (HeaderMap, Value) {
     assert_eq!(body["status"], status.as_u16(), "{shown}");
     (headers, body)
 }
+
+/// What a caller sends, or an error says, and nothing may repeat: no answer, line, span or measure.
+const MARKER: &str = "marker-7c1f";
+
+async fn fails(_: ApiQuery<NoParameters>) -> Result<(), Failure> {
+    Err(std::io::Error::other(MARKER))?
+}
+
+async fn panics(_: ApiQuery<NoParameters>) {
+    panic!("{MARKER}")
+}
+
+fn routes_with_faults() -> Vec<Route<AppState>> {
+    let mut routes = routes();
+    routes.push(("/fails", get_only(fails)));
+    routes.push(("/panics", get_only(panics)));
+    routes
+}
+
+mod rust_r25;
 
 mod rust_r10 {
     use tokio::net::TcpListener;
@@ -144,28 +172,10 @@ mod rust_r10 {
 }
 
 mod rust_r15 {
-    use app_core::extract::{ApiQuery, NoParameters};
-    use app_core::failure::Failure;
-    use app_core::routing::get_only;
-
     use super::*;
 
-    /// What a caller sends, or an error says, and no answer may repeat.
-    const MARKER: &str = "marker-7c1f";
-
-    async fn fails(_: ApiQuery<NoParameters>) -> Result<(), Failure> {
-        Err(std::io::Error::other(MARKER))?
-    }
-
-    async fn panics(_: ApiQuery<NoParameters>) {
-        panic!("{MARKER}")
-    }
-
     fn router_with_faults() -> Router {
-        let mut routes = routes();
-        routes.push(("/fails", get_only(fails)));
-        routes.push(("/panics", get_only(panics)));
-        assemble(routes, state_with(NO_DATABASE))
+        assemble(routes_with_faults(), state_with(NO_DATABASE))
     }
 
     #[tokio::test]

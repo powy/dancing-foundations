@@ -10,6 +10,7 @@ use secrecy::SecretString;
 
 use crate::flags::{EnabledFlags, FLAGS};
 use crate::variables::{InvalidVariable, Reader, Variables};
+pub(crate) use read::parse_address;
 use read::read_settings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
