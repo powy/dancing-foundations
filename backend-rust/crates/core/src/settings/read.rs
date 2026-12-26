@@ -9,10 +9,11 @@ use secrecy::SecretString;
 use url::Url;
 
 use super::{
-    DatabaseSettings, EmailRequestLimits, EmailSettings, Environment, FileStorageLocation,
-    FileStorageSettings, InvitationLimits, LinkLifetimes, LogLevel, OidcSettings,
-    OrganizationRefusalLimits, PasswordHashSettings, RateLimitSettings, S3BucketSettings,
-    ServerSettings, SessionSettings, Settings, SignInLimits, TelemetrySettings, TracesSampler,
+    DatabaseSettings, EmailChangeLimits, EmailRequestLimits, EmailSettings, Environment,
+    FileStorageLocation, FileStorageSettings, InvitationLimits, LinkLifetimes, LogLevel,
+    OidcSettings, OrganizationRefusalLimits, PasswordHashSettings, RateLimitSettings,
+    ReauthenticationLimits, S3BucketSettings, ServerSettings, SessionSettings, Settings,
+    SignInLimits, TelemetrySettings, TracesSampler,
 };
 use crate::flags::{FlagDefinition, UnsetFlags, enabled_flags};
 use crate::variables::{InvalidVariable, Reader};
@@ -20,6 +21,8 @@ use crate::variables::{InvalidVariable, Reader};
 const AT_LEAST_ONE: RangeInclusive<u32> = 1..=u32::MAX;
 const WINDOW_SECONDS: RangeInclusive<u32> = 1..=86_400;
 const ATTEMPTS: RangeInclusive<u32> = 1..=10_000;
+/// PostgreSQL and JSON readers hold a size in a signed number.
+const SIZE_BYTES: RangeInclusive<u64> = 1..=i64::MAX.unsigned_abs();
 const PORTS: RangeInclusive<u16> = 1..=u16::MAX;
 const ABOVE_ZERO: (Bound<f64>, Bound<f64>) = (Excluded(0.0), Unbounded);
 const ABOVE_ZERO_REQUIREMENT: &str = "be a number of seconds above 0";
@@ -87,11 +90,10 @@ pub(super) fn read_settings(
             1..=1000,
         )?,
         item_attachments_max: reader.integer("APP_ITEM_ATTACHMENTS_MAX", "20", 1..=50)?,
-        // PostgreSQL and JSON readers hold a size in a signed number.
         export_max_size_bytes: reader.integer(
             "APP_EXPORT_MAX_SIZE_BYTES",
             "1073741824",
-            1..=i64::MAX.unsigned_abs(),
+            SIZE_BYTES,
         )?,
         telemetry: read_telemetry(reader)?,
     })
@@ -286,6 +288,8 @@ fn read_rate_limits(reader: &mut Reader) -> Result<RateLimitSettings, InvalidVar
             )?,
             max: reader.integer("APP_RATE_LIMIT_ORGANIZATION_REFUSAL_MAX", "30", ATTEMPTS)?,
         },
+        reauthentication: read_reauthentication_limits(reader)?,
+        email_change: read_email_change_limits(reader)?,
     })
 }
 
@@ -329,6 +333,50 @@ fn read_email_request_limits(
         return Err(InvalidVariable::new(
             address_max,
             format!("be at least {email_max}"),
+        ));
+    }
+    Ok(limits)
+}
+
+fn read_reauthentication_limits(
+    reader: &mut Reader,
+) -> Result<ReauthenticationLimits, InvalidVariable> {
+    let limits = ReauthenticationLimits {
+        window: reader.whole_seconds(
+            "APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS",
+            "900",
+            WINDOW_SECONDS,
+        )?,
+        address_max: reader.integer("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "30", ATTEMPTS)?,
+        account_max: reader.integer(
+            "APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX",
+            "5",
+            3..=10_000,
+        )?,
+    };
+    if limits.address_max < limits.account_max {
+        return Err(InvalidVariable::new(
+            "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX",
+            "be at least APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX",
+        ));
+    }
+    Ok(limits)
+}
+
+fn read_email_change_limits(reader: &mut Reader) -> Result<EmailChangeLimits, InvalidVariable> {
+    let limits = EmailChangeLimits {
+        window: reader.whole_seconds(
+            "APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS",
+            "3600",
+            WINDOW_SECONDS,
+        )?,
+        account_max: reader.integer("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "5", ATTEMPTS)?,
+        email_max: reader.integer("APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX", "3", ATTEMPTS)?,
+    };
+    if limits.account_max < limits.email_max {
+        return Err(InvalidVariable::new(
+            "APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX",
+            "be at least APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX",
         ));
     }
     Ok(limits)
@@ -398,6 +446,16 @@ fn read_file_storage(reader: &mut Reader) -> Result<FileStorageSettings, Invalid
     Ok(FileStorageSettings {
         location,
         signing_secret,
+        max_bytes_per_organization: reader.integer(
+            "APP_STORAGE_MAX_BYTES_PER_ORGANIZATION",
+            "1073741824",
+            SIZE_BYTES,
+        )?,
+        max_pending_uploads_per_organization: reader.integer(
+            "APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION",
+            "50",
+            1..=10_000,
+        )?,
     })
 }
 

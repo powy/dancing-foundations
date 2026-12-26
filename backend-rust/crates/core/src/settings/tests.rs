@@ -189,12 +189,20 @@ mod rust_r5 {
         ("APP_RATE_LIMIT_INVITATION_SENDER_MAX", "26"),
         ("APP_RATE_LIMIT_ORGANIZATION_REFUSAL_WINDOW_SECONDS", "112"),
         ("APP_RATE_LIMIT_ORGANIZATION_REFUSAL_MAX", "27"),
+        ("APP_RATE_LIMIT_REAUTHENTICATE_WINDOW_SECONDS", "113"),
+        ("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "31"),
+        ("APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX", "30"),
+        ("APP_RATE_LIMIT_EMAIL_CHANGE_WINDOW_SECONDS", "114"),
+        ("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "33"),
+        ("APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX", "32"),
         ("APP_OIDC_ISSUER", "https://Accounts.example.org/main/"),
         ("APP_OIDC_CLIENT_ID", "client"),
         ("APP_OIDC_CLIENT_SECRET", "secret-4"),
         ("APP_OIDC_TIMEOUT_SECONDS", "10"),
         ("APP_STORAGE_DIRECTORY", "/files"),
         ("APP_STORAGE_SIGNING_SECRET", "secret-5-long-enough"),
+        ("APP_STORAGE_MAX_BYTES_PER_ORGANIZATION", "6000000000"),
+        ("APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION", "34"),
         ("APP_MAX_ORGANIZATIONS_PER_ACCOUNT", "28"),
         ("APP_ITEM_ATTACHMENTS_MAX", "29"),
         ("APP_EXPORT_MAX_SIZE_BYTES", "5000000000"),
@@ -317,14 +325,27 @@ mod rust_r5 {
                 limits.organization_refusal.max,
                 settings.max_organizations_per_account,
                 settings.item_attachments_max,
+                limits.reauthentication.account_max,
+                limits.reauthentication.address_max,
+                limits.email_change.email_max,
+                limits.email_change.account_max,
+                settings.file_storage.max_pending_uploads_per_organization,
             ],
-            [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+            [
+                18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34
+            ]
         );
         assert_eq!(
             [settings.server.port, settings.email.smtp_port],
             [8001, 1026]
         );
-        assert_eq!(settings.export_max_size_bytes, 5_000_000_000);
+        assert_eq!(
+            [
+                settings.export_max_size_bytes,
+                settings.file_storage.max_bytes_per_organization
+            ],
+            [5_000_000_000, 6_000_000_000]
+        );
         assert!((settings.telemetry.traces_sampler_ratio - 0.5).abs() < f64::EPSILON);
     }
 
@@ -367,9 +388,12 @@ mod rust_r5 {
                 limits.password_reset.window,
                 limits.invitation.window,
                 limits.organization_refusal.window,
+                limits.reauthentication.window,
+                limits.email_change.window,
             ],
             seconds([
-                101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0, 111.0, 112.0
+                101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0, 111.0, 112.0,
+                113.0, 114.0,
             ])
         );
     }
@@ -424,6 +448,15 @@ mod rust_r5 {
         ("APP_PASSWORD_MINIMUM_LENGTH", &["7", "129"]),
         ("APP_RATE_LIMIT_TIMEOUT_SECONDS", &["0.04", "30.1"]),
         ("APP_RATE_LIMIT_SIGN_IN_PAIR_MAX", &["2"]),
+        ("APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX", &["2"]),
+        (
+            "APP_STORAGE_MAX_BYTES_PER_ORGANIZATION",
+            &["9223372036854775808"],
+        ),
+        (
+            "APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION",
+            &["10001"],
+        ),
         ("APP_MAX_ORGANIZATIONS_PER_ACCOUNT", &["1001"]),
         ("APP_ITEM_ATTACHMENTS_MAX", &["51"]),
         ("APP_OIDC_TIMEOUT_SECONDS", &["60.1"]),
@@ -525,6 +558,8 @@ mod rust_r5 {
             &[("APP_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS", "86400")],
             &[("APP_RATE_LIMIT_INVITATION_MAX", "10000")],
             &[("APP_RATE_LIMIT_SIGN_IN_PAIR_MAX", "3")],
+            &[("APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX", "3")],
+            &[("APP_STORAGE_MAX_PENDING_UPLOADS_PER_ORGANIZATION", "10000")],
             &[("APP_MAX_ORGANIZATIONS_PER_ACCOUNT", "1")],
             &[("APP_MAX_ORGANIZATIONS_PER_ACCOUNT", "1000")],
             &[("APP_ITEM_ATTACHMENTS_MAX", "1")],
@@ -589,6 +624,14 @@ mod rust_r5 {
             (
                 &[("APP_RATE_LIMIT_RESET_ADDRESS_MAX", "2")],
                 "APP_RATE_LIMIT_RESET_ADDRESS_MAX",
+            ),
+            (
+                &[("APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX", "4")],
+                "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX",
+            ),
+            (
+                &[("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "2")],
+                "APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX",
             ),
             (&[public_url, client, client_secret], "APP_OIDC_ISSUER"),
             (&[public_url, issuer, client_secret], "APP_OIDC_CLIENT_ID"),
