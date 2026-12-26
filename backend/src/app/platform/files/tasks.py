@@ -1,8 +1,9 @@
 """The periodic tasks that keep the rows and the objects consistent (ADR-0059, ADR-0053).
 
-Importing this module registers them, and the worker's entry point imports it. Each is idempotent,
-holds no transaction while it calls storage, and is short: a run stops after a bounded number of
-batches and the next tick goes on. With no storage configured they do nothing and say so.
+Importing this module registers them, and `known_tasks.py` imports it for the worker and the
+operations command line. Each is idempotent, holds no transaction while it calls storage, and is
+short: a run stops after a bounded number of batches and the next tick goes on. With no storage
+configured they do nothing and say so.
 """
 
 import logging

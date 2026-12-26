@@ -161,4 +161,8 @@ register_task(
     retries=RETRIES,
     backoff_base_seconds=BACKOFF_BASE_SECONDS,
     give_up=give_up_email,
+    no_retry_reason=(
+        "a failed email cannot be sent again: its content is erased when the failure is recorded; "
+        "the person asks again, or whoever invited them sends the invitation again"
+    ),
 )

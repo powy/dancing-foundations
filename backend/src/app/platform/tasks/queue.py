@@ -26,11 +26,13 @@ app = App(connector=PsycopgConnector())
 
 @dataclass(frozen=True)
 class RegisteredTask:
-    """What the sweep of stalled jobs needs of a task: its retries and how it is given up."""
+    """What the upkeep and the operator need of a task beyond the engine's own record of it."""
 
     retries: int
     # Called with the job's raw arguments; None when the task leaves nothing to end.
     give_up: Callable[[dict[str, Any]], Awaitable[None]] | None
+    # Why an operator may not retry a failed job of the task; None when they may.
+    no_retry_reason: str | None
 
 
 _registered_tasks: dict[str, RegisteredTask] = {}
@@ -132,6 +134,7 @@ def register_handler(  # noqa: PLR0913 - the task's own declaration
     backoff_base_seconds: int,
     periodic_cron: str | None = None,
     give_up: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+    no_retry_reason: str | None = None,
 ) -> None:
     """Register `handler` as the task `name`, retried `retries` times with an exponential wait.
 
@@ -142,9 +145,10 @@ def register_handler(  # noqa: PLR0913 - the task's own declaration
     The handler gets the raw arguments, the attempt's number (from 1) and whether it is the last
     one: a failure of the last attempt is final. The wait before retry n is
     `backoff_base_seconds ** n` seconds. The retries and `give_up` are recorded for the sweep of
-    stalled jobs, which ends the job of a worker that died on the last attempt.
+    stalled jobs, which ends the job of a worker that died on the last attempt, and
+    `no_retry_reason` for the operator who asks to retry a failed job.
     """
-    _registered_tasks[name] = RegisteredTask(retries, give_up)
+    _registered_tasks[name] = RegisteredTask(retries, give_up, no_retry_reason)
     strategy = (
         RetryStrategy(max_attempts=retries, exponential_wait=backoff_base_seconds)
         if retries > 0

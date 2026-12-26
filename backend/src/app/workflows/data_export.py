@@ -423,4 +423,7 @@ register_task(
     retries=RETRIES,
     backoff_base_seconds=BACKOFF_BASE_SECONDS,
     give_up=give_up_export,
+    no_retry_reason=(
+        "a failed export cannot be resumed, its file is given up; the person requests a new one"
+    ),
 )
