@@ -23,6 +23,9 @@ e2e/test-results/
 backend/junit-report.xml
 packages/auth/junit-report.xml
 
+# The API documents another backend generates, compared with those of contract/ (ADR-0120, rule 5)
+backend-*/*.generated.json
+
 # The fuzzing run's JUnit report, kept by its workflow on a failure (CTR-R32)
 fuzzing-reports/
 

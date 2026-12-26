@@ -225,6 +225,7 @@ def test_a_missing_flag_list_does_not_pass(
     assert "not found" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("fastapi_backend")
 def test_the_flags_of_this_repository_are_marked(repository_root: Path) -> None:
     assert main([str(repository_root)], NOW) == 0
 
