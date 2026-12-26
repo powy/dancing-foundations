@@ -59,7 +59,7 @@ PURGE_WEBHOOK_EVENTS_CRON = "7 3 * * *"
 PURGE_STALE_DELIVERABILITY_MARKS_CRON = "27 3 * * *"
 PURGE_OPERATOR_SESSIONS_CRON = "7 4 * * *"
 PURGE_OPERATOR_INVITATIONS_CRON = "17 4 * * *"
-PURGE_OPERATOR_PENDING_SIGN_INS_CRON = "7 4 * * *"
+PURGE_OPERATOR_PENDING_SIGN_INS_CRON = "37 4 * * *"
 
 # Through a database function: the application role cannot delete from the outbox, and the function
 # deletes only the rows sent or failed (a queued email still has to leave), ADR-0081.

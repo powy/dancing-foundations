@@ -901,9 +901,9 @@ GRANT UPDATE(last_sign_in_at) ON TABLE public.operators TO app_user;
 
 GRANT UPDATE(name) ON TABLE public.organizations TO app_user;
 
-GRANT UPDATE(processed_at) ON TABLE public.webhook_events TO app_user;
-
 GRANT UPDATE(password_hash) ON TABLE public.operator_credentials TO app_user;
+
+GRANT UPDATE(processed_at) ON TABLE public.webhook_events TO app_user;
 
 GRANT UPDATE(recovery_code_hashes) ON TABLE public.operator_factors TO app_user;
 
