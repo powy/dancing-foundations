@@ -2,19 +2,24 @@
 
 A token is 32 bytes from the system's secure random generator, sent to the client as base64url
 without padding (43 characters). Only the SHA-256 of the 32 bytes is stored, so a copy of the
-database cannot be used to sign in. The functions are pure apart from the random generator.
+database cannot be used to sign in. A re-authentication code is shorter, since a person types it:
+the same document says how it is hashed and what protects it. The functions are pure apart from the
+random generator.
 """
 
 import base64
 import binascii
 import hashlib
 import secrets
+import uuid
 from dataclasses import dataclass
 from typing import Final
 
 TOKEN_BYTES: Final = 32
 TOKEN_LENGTH: Final = 43
 HASH_BYTES: Final = 32
+# A code a person types, sent by email (ADR-0070).
+CODE_DIGITS: Final = 8
 
 
 @dataclass(frozen=True)
@@ -61,3 +66,18 @@ def hash_token(value: str) -> bytes | None:
 def issue_token() -> IssuedToken:
     raw = secrets.token_bytes(TOKEN_BYTES)
     return IssuedToken(value=encode_token(raw), token_hash=hash_raw_token(raw))
+
+
+def encode_code(number: int) -> str:
+    """The code of a number below `10 ** CODE_DIGITS`, its leading zeros kept."""
+    return f"{number:0{CODE_DIGITS}d}"
+
+
+def issue_code() -> str:
+    """A new code: digits a person types, unlike a token."""
+    return encode_code(secrets.randbelow(10**CODE_DIGITS))
+
+
+def hash_code(session_id: uuid.UUID, row_id: uuid.UUID, code: str) -> bytes:
+    """The stored hash of a code: the session that asked, the code's own row, then its digits."""
+    return hashlib.sha256(session_id.bytes + row_id.bytes + code.encode("ascii")).digest()

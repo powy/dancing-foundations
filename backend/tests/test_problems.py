@@ -336,6 +336,8 @@ def test_the_schema_of_the_application_alone_documents_its_errors_as_problems() 
         "/api/auth/password-reset",
         "/api/auth/password-reset/complete",
         "/api/auth/reauthenticate",
+        "/api/auth/reauthenticate/code",
+        "/api/auth/reauthenticate/code/complete",
         "/api/auth/email-change",
         "/api/auth/email-change/complete",
         "/api/auth/sign-out-everywhere",

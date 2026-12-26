@@ -180,6 +180,8 @@ class Settings(BaseSettings):
     reset_link_lifetime_seconds: PositiveInt = 30 * 60
     # The link of an email change, sent to the new address, is as short-lived as a reset's.
     email_change_link_lifetime_seconds: PositiveInt = 30 * 60
+    # The code emailed to re-authenticate an account with no password (ADR-0070).
+    reauthentication_code_lifetime_seconds: PositiveInt = 10 * 60
     # The link of an invitation to an organization (C11: for example 7 days). It needs `public_url`.
     invitation_lifetime_seconds: PositiveInt = 7 * 24 * 3600
     # How many team organizations one account may belong to, the ones it created and the ones it
@@ -214,8 +216,13 @@ class Settings(BaseSettings):
     rate_limit_reset_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_reset_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
     rate_limit_reset_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
-    # Re-authentication checks the password of the session's account: the account is the strict
-    # limit, so a stolen session guesses no faster than one client does at sign-in.
+    # Re-authentication by an emailed code (ADR-0070): asking for one sends an email, so it is limited apart.
+    rate_limit_reauthentication_code_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_reauthentication_code_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
+    rate_limit_reauthentication_code_account_max: Annotated[int, Field(ge=1, le=10000)] = 5
+    # Re-authentication checks the password of the session's account, or the code emailed to it: the
+    # account is the strict limit of both together, so a stolen session guesses no faster than one
+    # client does at sign-in.
     rate_limit_reauthenticate_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
     rate_limit_reauthenticate_address_max: Annotated[int, Field(ge=1, le=10000)] = 30
     rate_limit_reauthenticate_account_max: Annotated[int, Field(ge=3, le=10000)] = 5
@@ -492,12 +499,17 @@ class Settings(BaseSettings):
                 "which must not exceed APP_RATE_LIMIT_SIGN_IN_ADDRESS_MAX"
             )
             raise ValueError(message)
-        for operation in ("sign_up", "reset"):
-            email_max = getattr(self, f"rate_limit_{operation}_email_max")
+        for operation, identifier in (
+            ("sign_up", "email"),
+            ("reset", "email"),
+            ("reauthentication_code", "account"),
+            ("reauthenticate", "account"),
+        ):
+            identifier_max = getattr(self, f"rate_limit_{operation}_{identifier}_max")
             address_max = getattr(self, f"rate_limit_{operation}_address_max")
-            if email_max > address_max:
+            if identifier_max > address_max:
                 name = f"APP_RATE_LIMIT_{operation.upper()}"
-                message = f"{name}_EMAIL_MAX must not exceed {name}_ADDRESS_MAX"
+                message = f"{name}_{identifier.upper()}_MAX must not exceed {name}_ADDRESS_MAX"
                 raise ValueError(message)
         if self.rate_limit_reauthenticate_account_max > self.rate_limit_reauthenticate_address_max:
             message = (
@@ -553,6 +565,12 @@ class Settings(BaseSettings):
                     window_seconds=self.rate_limit_reset_window_seconds,
                     address_max=self.rate_limit_reset_address_max,
                     identifier_max=self.rate_limit_reset_email_max,
+                )
+            case Operation.REAUTHENTICATION_CODE:
+                return Policy(
+                    window_seconds=self.rate_limit_reauthentication_code_window_seconds,
+                    address_max=self.rate_limit_reauthentication_code_address_max,
+                    identifier_max=self.rate_limit_reauthentication_code_account_max,
                 )
             case Operation.REAUTHENTICATE:
                 return Policy(

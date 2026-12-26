@@ -756,6 +756,61 @@
         "title": "IdempotencyKeyReusedProblem",
         "type": "object"
       },
+      "IncorrectCodeProblem": {
+        "properties": {
+          "code": {
+            "const": "incorrect_code",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 403,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/incorrect-code",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "IncorrectCodeProblem",
+        "type": "object"
+      },
       "IncorrectPasswordProblem": {
         "properties": {
           "code": {
@@ -1718,6 +1773,61 @@
         "title": "OrganizationResponse",
         "type": "object"
       },
+      "PasswordRequiredProblem": {
+        "properties": {
+          "code": {
+            "const": "password_required",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 403,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/password-required",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "PasswordRequiredProblem",
+        "type": "object"
+      },
       "PasswordResetCompleteRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2051,6 +2161,41 @@
           "status"
         ],
         "title": "Readiness",
+        "type": "object"
+      },
+      "ReauthenticationCodeCompleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{8}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ReauthenticationCodeCompleteRequest",
+        "type": "object"
+      },
+      "ReauthenticationCodeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "title": "ReauthenticationCodeRequest",
         "type": "object"
       },
       "ReauthenticationRequest": {
@@ -3874,6 +4019,163 @@
           }
         },
         "summary": "Reauthenticate"
+      }
+    },
+    "/api/auth/reauthenticate/code": {
+      "post": {
+        "operationId": "auth_reauthenticate_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "A code is on its way to the account's address."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordRequiredProblem"
+                }
+              }
+            },
+            "description": "Password required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Ask For Code"
+      }
+    },
+    "/api/auth/reauthenticate/code/complete": {
+      "post": {
+        "operationId": "auth_reauthenticate_code_complete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReauthenticationCodeCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The code is right: the session's proof of identity is recent."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "incorrect_code": "#/components/schemas/IncorrectCodeProblem",
+                      "password_required": "#/components/schemas/PasswordRequiredProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IncorrectCodeProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PasswordRequiredProblem"
+                    }
+                  ],
+                  "title": "Response 403 Auth Reauthenticate Code Complete"
+                }
+              }
+            },
+            "description": "Incorrect code, Password required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Complete"
       }
     },
     "/api/auth/sign-in": {
