@@ -8,3 +8,9 @@ allow-panic-in-tests = true
 disallowed-methods = [
   { path = "std::thread::sleep", reason = "it blocks a thread of the async runtime: use tokio::time::sleep or spawn_blocking" },
 ]
+
+# The extractors of a route are those of `app_core::extract` (ADR-0179). Axum's for JSON, a query or
+# a form are not compiled at all: `Cargo.toml` leaves their features out.
+disallowed-types = [
+  { path = "axum::extract::Path", reason = "its refusals are not problems: use ApiPath", allow-invalid = true },
+]

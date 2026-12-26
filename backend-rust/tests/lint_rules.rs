@@ -140,6 +140,11 @@ mod rust_r29 {
             "pub(crate) fn f(d: std::time::Duration) { std::thread::sleep(d); }",
             BANNED,
         ),
+        (
+            "path_extractor",
+            "pub(crate) fn f(_: &axum::extract::Path) {}",
+            "clippy::disallowed_types",
+        ),
     ];
     const BANNED: &str = "clippy::disallowed_methods";
 
@@ -148,9 +153,10 @@ mod rust_r29 {
         let Ok(m) = n.clone() else { panic!(\"not a number\") }; \
         assert_eq!(n.clone().unwrap(), m); assert_eq!(n.expect(\"a number\"), m); }";
 
-    /// The two libraries the bans name, reduced to the banned functions: this workspace is built
+    /// The libraries the bans name, reduced to what is banned: this workspace is built
     /// with no network.
     const STUBS: &[(&str, &str)] = &[
+        ("axum", "pub mod extract { pub struct Path; }"),
         (
             "chrono",
             "pub struct Utc; impl Utc { pub fn now() {} }\npub struct Local; impl Local { pub fn now() {} }",

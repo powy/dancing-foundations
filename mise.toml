@@ -465,7 +465,7 @@ run = "uv run --locked --directory scripts pytest -m image"
 # The scanner asks osv.dev and deps.dev, so this task needs the network.
 [tasks."scan:dependencies"]
 description = "Scan the lockfiles for known vulnerabilities and refused licenses"
-run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense,Unicode-3.0 --lockfile=scripts/uv.lock {% if config_root ~ '/backend/pyproject.toml' is file %} --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock {% endif %} --lockfile=pnpm-lock.yaml --lockfile=backend-rust/Cargo.lock"
+run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense,Unicode-3.0,Zlib --lockfile=scripts/uv.lock {% if config_root ~ '/backend/pyproject.toml' is file %} --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock {% endif %} --lockfile=pnpm-lock.yaml --lockfile=backend-rust/Cargo.lock"
 
 # The development database and Mailpit. `--wait` returns once each service is healthy.
 [tasks."services:dev"]
@@ -517,9 +517,13 @@ run = [
 ]
 
 # cargo-nextest does not run documentation tests: `cargo test --doc` does (ADR-0180).
+# `TEST_DATABASE_URL` is the application role's address on the test server, from the values its
+# service is created with, as `APP_DATABASE_URL` above. The tests write nothing to that database.
 [tasks."test:rust"]
 description = "Run the tests of the Rust backend"
+depends = ["services:test"]
 dir = "backend-rust"
+env = { TEST_DATABASE_URL = "postgresql://{{ env.DB_APP_USER | default(value='app_user') | urlencode_strict }}:{{ env.DB_APP_PASSWORD | default(value='app-user-password') | urlencode_strict }}@127.0.0.1:{{ env.POSTGRES_TEST_PORT | default(value='5433') }}/{{ env.POSTGRES_TEST_DB | default(value='app_test') | urlencode_strict }}" }
 run = ["cargo nextest run --workspace --locked", "cargo test --workspace --doc --locked"]
 
 # The test database is disposable and not durable (ADR-0032).
