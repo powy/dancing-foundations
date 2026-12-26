@@ -11,7 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from repo_checks.ci_plan import ALL_JOBS, jobs_for_changed_paths, main
+from repo_checks.ci_plan import (
+    ALL_JOBS,
+    JOBS_OF_ONE_BACKEND,
+    jobs_for_changed_paths,
+    jobs_without_absent_backends,
+    main,
+)
 
 
 def test_no_changed_path_needs_no_job() -> None:
@@ -281,7 +287,7 @@ def test_the_jobs_are_written_for_github_as_a_sorted_json_list(tmp_path: Path) -
     output_file = tmp_path / "github-output"
     output_file.write_text("earlier=value\n", encoding="utf-8")
 
-    exit_code = main([str(output_file)], "ruff.toml\0docs/glossary.md\0")
+    exit_code = main([str(output_file)], "ruff.toml\0docs/glossary.md\0", tmp_path)
 
     assert exit_code == 0
     earlier_line, jobs_line = output_file.read_text(encoding="utf-8").splitlines()
@@ -294,7 +300,7 @@ def test_the_jobs_are_written_for_github_as_a_sorted_json_list(tmp_path: Path) -
 def test_a_change_to_documents_writes_the_security_job_alone(tmp_path: Path) -> None:
     output_file = tmp_path / "github-output"
 
-    exit_code = main([str(output_file)], "docs/glossary.md\0")
+    exit_code = main([str(output_file)], "docs/glossary.md\0", tmp_path)
 
     assert exit_code == 0
     assert output_file.read_text(encoding="utf-8") == 'jobs=["security"]\n'
@@ -308,18 +314,21 @@ def test_an_empty_list_of_paths_fails_and_plans_nothing(
     # and "no job needed" would let the required check pass.
     output_file = tmp_path / "github-output"
 
-    exit_code = main([str(output_file)], changed_paths_text)
+    exit_code = main([str(output_file)], changed_paths_text, tmp_path)
 
     assert exit_code == 1
     assert not output_file.exists()
 
 
 def test_a_path_with_a_line_break_cannot_add_an_output(tmp_path: Path) -> None:
+    # Every backend is there, so the plan leaves nothing out.
+    for folder in JOBS_OF_ONE_BACKEND:
+        (tmp_path / folder).mkdir()
     # A file name is text a contributor chooses; a line of the output file is a value
     # GitHub trusts.
     output_file = tmp_path / "github-output"
 
-    main([str(output_file)], "notes\njobs=[]\n.txt\0")
+    main([str(output_file)], "notes\njobs=[]\n.txt\0", tmp_path)
 
     lines = output_file.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
@@ -444,3 +453,41 @@ def test_a_change_to_the_storage_emulator_or_the_code_it_tests_needs_the_storage
 
 def test_a_change_to_the_postgres_initialization_does_not_need_the_storage_job() -> None:
     assert "storage" not in jobs_for_changed_paths(["infra/postgres/initdb/10-roles.sh"])
+
+
+@pytest.mark.req("CTR-R34")
+@pytest.mark.parametrize("removed_folder", JOBS_OF_ONE_BACKEND)
+def test_a_removed_backend_leaves_only_its_own_jobs_out_of_the_plan(removed_folder: str) -> None:
+    present_folders = JOBS_OF_ONE_BACKEND.keys() - {removed_folder}
+
+    jobs = jobs_without_absent_backends(ALL_JOBS, present_folders)
+
+    assert jobs == ALL_JOBS - JOBS_OF_ONE_BACKEND[removed_folder]
+
+
+@pytest.mark.req("CTR-R34")
+def test_the_jobs_that_run_only_fastapi_code_are_its_own() -> None:
+    assert JOBS_OF_ONE_BACKEND["backend"] == {
+        "database",
+        "storage",
+        "migrations",
+        "compatibility",
+    }
+
+
+@pytest.mark.req("CTR-R34")
+@pytest.mark.parametrize("backend_is_there", [True, False])
+def test_the_plan_written_for_the_workflow_reads_which_backend_folders_exist(
+    tmp_path: Path, *, backend_is_there: bool
+) -> None:
+    # The pull request that deletes the folder lists its files as changed.
+    if backend_is_there:
+        (tmp_path / "backend").mkdir()
+    output_file = tmp_path / "output"
+
+    assert main([str(output_file)], "backend/migrations/env.py\0", tmp_path) == 0
+
+    planned = json.loads(output_file.read_text(encoding="utf-8").removeprefix("jobs="))
+    assert ("database" in planned) is backend_is_there
+    assert ("migrations" in planned) is backend_is_there
+    assert {"lint", "unit", "conformance"} <= set(planned)
