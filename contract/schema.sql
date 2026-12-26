@@ -933,6 +933,8 @@ GRANT UPDATE(token_hash) ON TABLE public.invitations TO app_user;
 
 GRANT UPDATE(token_hash) ON TABLE public.operator_invitations TO app_user;
 
+GRANT UPDATE(token_hash) ON TABLE public.operator_sessions TO app_user;
+
 GRANT UPDATE(updated_at) ON TABLE public.files TO app_user;
 
 GRANT UPDATE(updated_at) ON TABLE public.items TO app_user;

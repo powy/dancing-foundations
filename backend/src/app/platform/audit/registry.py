@@ -171,6 +171,21 @@ ACCESS_OPERATOR_ENROLLED = _action("access.operator_enrolled", NoDetails, custom
 ACCESS_OPERATOR_SIGNED_IN = _action(
     "access.operator_signed_in", SecondFactorDetails, customer_visible=False
 )
+ACCESS_OPERATOR_PASSWORD_CHANGED = _action(
+    "access.operator_password_changed", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_AUTHENTICATOR_ADDED = _action(
+    "access.operator_authenticator_added", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_AUTHENTICATOR_REMOVED = _action(
+    "access.operator_authenticator_removed", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_RECOVERY_CODES_REPLACED = _action(
+    "access.operator_recovery_codes_replaced", NoDetails, customer_visible=False
+)
+ACCESS_OPERATOR_SESSIONS_REVOKED = _action(
+    "access.operator_sessions_revoked", NoDetails, customer_visible=False
+)
 
 AUDIT_ACTIONS: dict[str, AuditAction] = {
     action.code: action
@@ -201,5 +216,10 @@ AUDIT_ACTIONS: dict[str, AuditAction] = {
         ACCESS_OPERATOR_INVITATION_ACCEPTED,
         ACCESS_OPERATOR_ENROLLED,
         ACCESS_OPERATOR_SIGNED_IN,
+        ACCESS_OPERATOR_PASSWORD_CHANGED,
+        ACCESS_OPERATOR_AUTHENTICATOR_ADDED,
+        ACCESS_OPERATOR_AUTHENTICATOR_REMOVED,
+        ACCESS_OPERATOR_RECOVERY_CODES_REPLACED,
+        ACCESS_OPERATOR_SESSIONS_REVOKED,
     )
 }
