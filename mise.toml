@@ -316,6 +316,22 @@ description = "Fail when contract/schema.sql is stale or its generation is not r
 depends = ["services:test"]
 run = "uv run --locked --project scripts python -m repo_checks.schema_snapshot check"
 
+# The gate on another backend's migrations (ADR-0121, rule 6): `mise run schema-compare -- nest` runs
+# them on a throwaway database of the test server, compares its schema with `contract/schema.sql`,
+# undoes them all and applies them again. A backend is an entry of `BACKENDS` in the module, and its CI
+# job is `schema-compare (<backend>)` (CTR-D28).
+[tasks.schema-compare]
+description = "Fail when the migrations of a backend (named after --) do not build the contract schema, up, down and up again"
+depends = ["services:test"]
+run = "uv run --locked --project scripts python -m repo_checks.schema_comparison"
+
+# The tests of that gate, on the same server: a stand-in backend with planted differences. CI
+# runs them in the `database` job.
+[tasks."test:schema-compare"]
+description = "Test the schema comparison on databases of the test server (needs Docker)"
+depends = ["services:test"]
+run = "uv run --locked --directory scripts pytest -m schema_comparison"
+
 # The public code registry is `contract/problem-codes.json`, edited by hand (CTR-R8); the FastAPI
 # backend's constants are written from it. `lint` runs `check`, so a stale module fails CI.
 [tasks."generate:problem-codes"]

@@ -12,7 +12,6 @@ What neither sees still fails, such as the order of an enumeration in a header: 
 differences are those the normalization removes, and no other (CTR-D27).
 """
 
-import difflib
 import json
 import os
 import subprocess
@@ -23,12 +22,11 @@ from pathlib import Path
 
 from repo_checks import api_client, contract
 from repo_checks.openapi_normalization import normalized_text
+from repo_checks.text_difference import shown_difference
 
 # It takes a fraction of a second; a hung tool must fail the check, not hold the job.
 TIMEOUT_SECONDS = 60
 OPENAPI_VERSION = "3.1"
-# Enough to see what differs; two unrelated documents would fill the log of the job.
-SHOWN_DIFFERENCE_LINES = 80
 
 
 @dataclass(frozen=True)
@@ -84,7 +82,9 @@ def _differences(
     if report:
         problems.append(f"oasdiff reports a difference:\n{report}")
     if committed_text != generated_text:
-        shown = _shown_difference(comparison, committed_text, generated_text)
+        shown = shown_difference(
+            str(comparison.committed), committed_text, str(comparison.generated), generated_text
+        )
         problems.append(f"the normalized documents differ:\n{shown}")
     return problems
 
@@ -135,22 +135,6 @@ def _one_way_report(base: Path, revision: Path) -> str:
     if compared.returncode != 1 or not compared.stdout.strip():
         raise RuntimeError(f"oasdiff failed:\n{compared.stderr}")
     return compared.stdout
-
-
-def _shown_difference(comparison: Comparison, committed_text: str, generated_text: str) -> str:
-    """Return the first lines that differ, and how many more there are."""
-    lines = list(
-        difflib.unified_diff(
-            committed_text.splitlines(),
-            generated_text.splitlines(),
-            fromfile=str(comparison.committed),
-            tofile=str(comparison.generated),
-            lineterm="",
-        )
-    )
-    hidden_count = len(lines) - SHOWN_DIFFERENCE_LINES
-    end = [f"... {hidden_count} more lines not shown"] if hidden_count > 0 else []
-    return "\n".join([*lines[:SHOWN_DIFFERENCE_LINES], *end])
 
 
 def main(arguments: list[str]) -> int:
