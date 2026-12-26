@@ -51,3 +51,37 @@ test("the four legal pages open without a session and the footer links to them",
   expect(names.filter((name) => name !== "PARAGLIDE_LOCALE")).toEqual([]);
   expect(await page.evaluate(() => window.localStorage.getItem("consent"))).toBeNull();
 });
+
+test("an unknown address shows the not-found page, which leads back to the home page", async ({
+  page,
+}) => {
+  await page.goto("/nowhere/at/all");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await page.getByRole("link", { name: "home page" }).click();
+  await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+});
+
+test("a page whose code cannot be loaded shows the error page, which leads back to the home page", async ({
+  page,
+}) => {
+  // The code of a page is loaded when the page is first opened (ADR-0082): everything the home
+  // page needs still loads, and what the sign-in page adds is refused. The router reloads the
+  // document once before it gives up; the refusal outlives that reload.
+  const loaded = new Set<string>();
+  page.on("requestfinished", (request) => loaded.add(request.url()));
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible();
+  const homeFiles = new Set(loaded);
+  await page.route("**/assets/*.js", (route) =>
+    homeFiles.has(route.request().url()) ? route.continue() : route.abort(),
+  );
+
+  await page.getByRole("link", { name: "sign in" }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Something went wrong" })).toBeVisible();
+  await page.getByRole("link", { name: "home page" }).click();
+  await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+});
