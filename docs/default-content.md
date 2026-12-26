@@ -87,7 +87,7 @@ No account exists before its email address is verified (ADR-0070, point 4).
 
 **Protections common to all flows**
 
-- Rate limiting per IP and per account on sign in, sign up (each request sends a link), and forgot password (ADR-0085).
+- Rate limiting per IP and per account on sign in, sign up (each request sends a link), forgot password, and re-authentication by password; per account and per new address on an email change request (ADR-0085).
 - All tokens (session, reset, verification) are random, stored hashed, single-use where applicable, and time-limited.
 - Security-relevant events (sign-in, failed sign-in, password change, email change, session revocation) are recorded in the authentication audit log (`auth_events`, ADR-0017), without secrets.
 - Web clients use the session cookie. Mobile apps and command-line tools will use the same sessions through a bearer token; issuing such tokens is not built in the foundation and is added by the first project that has such a client (ADR-0018).
@@ -224,7 +224,7 @@ Organizations, memberships and roles are defined in ADR-0044 and ADR-0045; how a
 4. Only a signed-in account whose email matches the invited address can accept; an account's email is always verified (C02). A forwarded or intercepted link grants nothing. An account signed in with another address is told which address the invitation is for. A person without an account signs up with that address, then accepts.
 5. An existing account is never added without accepting.
 6. Owners and admins can list, resend and revoke pending invitations. Sending is rate-limited (ADR-0085).
-7. An invitation is valid only while its sender still has the right to invite in that organization; this is checked when it is accepted (ADR-0047). A sender who is removed or demoted cannot leave a way in behind them. The cost is accepted: after an ordinary departure, the pending invitations of that person are sent again by someone else. Keeping them valid until revoked or expired was the alternative.
+7. An invitation is valid only while its sender still has the right to invite in that organization; this is checked when it is accepted (ADR-0047). A sender who is removed or demoted cannot leave a way in behind them. Nor can an account that is blocked or being deleted: the invitations it sent are revoked, none can be read or accepted while the account is not active, and unblocking brings none back. The cost is accepted: after an ordinary departure, the pending invitations of that person are sent again by someone else. Keeping them valid until revoked or expired was the alternative.
 
 *Optional per project, disabled by default:* a reusable invitation link (anyone with the link can join). It has an expiry date, can be disabled, and is capped at the member role.
 

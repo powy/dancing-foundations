@@ -181,7 +181,7 @@ function MemberRow({
           </label>
           <select
             id={`role-${member.account_id}`}
-            className="h-9 rounded-md border border-neutral-300 px-2"
+            className="h-9 rounded-md border border-input px-2"
             value={member.role}
             disabled={change.isPending}
             onChange={(event) => change.mutate(event.target.value as Role)}
@@ -412,7 +412,7 @@ function InviteForm({
         </label>
         <select
           id="invite-role"
-          className="h-9 rounded-md border border-neutral-300 px-2"
+          className="h-9 rounded-md border border-input px-2"
           value={role}
           onChange={(event) => {
             setRole(event.target.value as Role);

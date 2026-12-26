@@ -2279,6 +2279,61 @@
         "title": "SignedInAccount",
         "type": "object"
       },
+      "StorageQuotaReachedProblem": {
+        "properties": {
+          "code": {
+            "const": "storage_quota_reached",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/storage-quota-reached",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "StorageQuotaReachedProblem",
+        "type": "object"
+      },
       "TooManyRequestsProblem": {
         "properties": {
           "code": {
@@ -3095,6 +3150,16 @@
             },
             "description": "Validation failed"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -3591,6 +3656,26 @@
               }
             },
             "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
           }
         },
         "summary": "Reauthenticate"
@@ -4592,6 +4677,31 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "storage_quota_reached": "#/components/schemas/StorageQuotaReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageQuotaReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Files Start Upload"
+                }
+              }
+            },
+            "description": "Conflict, Storage quota reached"
+          },
           "413": {
             "content": {
               "application/problem+json": {
@@ -4802,11 +4912,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "storage_quota_reached": "#/components/schemas/StorageQuotaReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageQuotaReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Files Complete Upload"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Storage quota reached"
           },
           "413": {
             "content": {
@@ -5038,11 +5163,26 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConflictProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "conflict": "#/components/schemas/ConflictProblem",
+                      "storage_quota_reached": "#/components/schemas/StorageQuotaReachedProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConflictProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageQuotaReachedProblem"
+                    }
+                  ],
+                  "title": "Response 409 Files Upload Content"
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict, Storage quota reached"
           },
           "413": {
             "content": {

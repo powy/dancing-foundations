@@ -55,6 +55,7 @@ PRECONDITION_FAILED = ProblemCode("precondition_failed", 412, "Precondition fail
 PRECONDITION_REQUIRED = ProblemCode("precondition_required", 428, "Precondition required")
 REAUTHENTICATION_REQUIRED = ProblemCode("reauthentication_required", 403, "Recent sign-in required")
 SERVICE_UNAVAILABLE = ProblemCode("service_unavailable", 503, "Service unavailable")
+STORAGE_QUOTA_REACHED = ProblemCode("storage_quota_reached", 409, "Storage quota reached")
 TOO_MANY_REQUESTS = ProblemCode("too_many_requests", 429, "Too many requests")
 UNAUTHENTICATED = ProblemCode("unauthenticated", 401, "Authentication required")
 UNSUPPORTED_MEDIA_TYPE = ProblemCode("unsupported_media_type", 415, "Unsupported media type")
@@ -80,6 +81,7 @@ PROBLEM_CODES: tuple[ProblemCode, ...] = (
     PRECONDITION_REQUIRED,
     REAUTHENTICATION_REQUIRED,
     SERVICE_UNAVAILABLE,
+    STORAGE_QUOTA_REACHED,
     TOO_MANY_REQUESTS,
     UNAUTHENTICATED,
     UNSUPPORTED_MEDIA_TYPE,

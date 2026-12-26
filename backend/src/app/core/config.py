@@ -18,7 +18,7 @@ from foundation_auth.passwords import (
     DEFAULT_TIME_COST,
     PasswordHashParameters,
 )
-from foundation_auth.rate_limit import Operation, Policy
+from foundation_auth.rate_limit import ClientOperation, EmailChangePolicy, Operation, Policy
 from foundation_auth.sessions import (
     DEFAULT_ABSOLUTE_LIFETIME_SECONDS,
     DEFAULT_IDLE_LIFETIME_SECONDS,
@@ -214,6 +214,16 @@ class Settings(BaseSettings):
     rate_limit_reset_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_reset_address_max: Annotated[int, Field(ge=1, le=10000)] = 10
     rate_limit_reset_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
+    # Re-authentication checks the password of the session's account: the account is the strict
+    # limit, so a stolen session guesses no faster than one client does at sign-in.
+    rate_limit_reauthenticate_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 900
+    rate_limit_reauthenticate_address_max: Annotated[int, Field(ge=1, le=10000)] = 30
+    rate_limit_reauthenticate_account_max: Annotated[int, Field(ge=3, le=10000)] = 5
+    # An email change request sends two emails, one to an address the account chooses: it is limited
+    # per account and per new address, whichever accounts ask for it.
+    rate_limit_email_change_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
+    rate_limit_email_change_account_max: Annotated[int, Field(ge=1, le=10000)] = 5
+    rate_limit_email_change_email_max: Annotated[int, Field(ge=1, le=10000)] = 3
     # Invitations (C11): what one member may send, or send again, in one organization in a window.
     rate_limit_invitation_window_seconds: Annotated[int, Field(ge=1, le=86400)] = 3600
     rate_limit_invitation_max: Annotated[int, Field(ge=1, le=10000)] = 30
@@ -249,6 +259,10 @@ class Settings(BaseSettings):
     storage_s3_region: Annotated[str, Field(min_length=1, max_length=64)] = "us-east-1"
     storage_s3_access_key_id: Annotated[str, Field(min_length=1, max_length=255)] | None = None
     storage_s3_secret_access_key: Annotated[SecretStr | None, Field(repr=False)] = None
+    # What the files of one organization may weigh together, in bytes, and how many uploads it may
+    # have open at once (ADR-0055): one gibibyte by default; a project sets its own.
+    storage_max_bytes_per_organization: PositiveInt = 1024 * 1024 * 1024
+    storage_max_pending_uploads_per_organization: Annotated[int, Field(ge=1, le=10_000)] = 50
     # How many files one item may carry (C03): the next one is refused with `attachment_limit_reached`.
     item_attachments_max: Annotated[int, Field(ge=1, le=DEFAULT_PAGE_SIZE)] = 20
     # The most an account's data export may weigh, in bytes (C08): an export over it fails with a
@@ -485,6 +499,19 @@ class Settings(BaseSettings):
                 name = f"APP_RATE_LIMIT_{operation.upper()}"
                 message = f"{name}_EMAIL_MAX must not exceed {name}_ADDRESS_MAX"
                 raise ValueError(message)
+        if self.rate_limit_reauthenticate_account_max > self.rate_limit_reauthenticate_address_max:
+            message = (
+                "APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX must not exceed "
+                "APP_RATE_LIMIT_REAUTHENTICATE_ADDRESS_MAX"
+            )
+            raise ValueError(message)
+        # The new address is the strict limit: above the account's, one account could never reach it.
+        if self.rate_limit_email_change_email_max > self.rate_limit_email_change_account_max:
+            message = (
+                "APP_RATE_LIMIT_EMAIL_CHANGE_EMAIL_MAX must not exceed "
+                "APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX"
+            )
+            raise ValueError(message)
         return self
 
     def rate_limit_secret_bytes(self) -> bytes | None:
@@ -497,8 +524,16 @@ class Settings(BaseSettings):
         # must still agree on the keys.
         return b"development-rate-limit-secret"
 
-    def rate_limit_policy(self, operation: Operation) -> Policy:
-        """The limits of one operation, as the settings give them."""
+    def email_change_rate_limit_policy(self) -> EmailChangePolicy:
+        """The limits of the email change requests, as the settings give them."""
+        return EmailChangePolicy(
+            window_seconds=self.rate_limit_email_change_window_seconds,
+            account_max=self.rate_limit_email_change_account_max,
+            email_max=self.rate_limit_email_change_email_max,
+        )
+
+    def rate_limit_policy(self, operation: ClientOperation) -> Policy:
+        """The limits of one operation counted per client address, as the settings give them."""
         match operation:
             case Operation.SIGN_IN:
                 return Policy(
@@ -518,6 +553,12 @@ class Settings(BaseSettings):
                     window_seconds=self.rate_limit_reset_window_seconds,
                     address_max=self.rate_limit_reset_address_max,
                     identifier_max=self.rate_limit_reset_email_max,
+                )
+            case Operation.REAUTHENTICATE:
+                return Policy(
+                    window_seconds=self.rate_limit_reauthenticate_window_seconds,
+                    address_max=self.rate_limit_reauthenticate_address_max,
+                    identifier_max=self.rate_limit_reauthenticate_account_max,
                 )
             case unreachable:
                 assert_never(unreachable)
