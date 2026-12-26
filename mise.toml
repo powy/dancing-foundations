@@ -17,6 +17,11 @@ pnpm = "12.29.0"
 uv = "0.13.13"
 zizmor = "1.33.1"
 
+# Rust is not in the list above: its one version is in `backend-rust/rust-toolchain.toml`, which mise
+# reads in that folder thanks to this line. A `rust` entry above would override the file (ADR-0181).
+[settings]
+idiomatic_version_file_enable_tools = ["rust"]
+
 # Docker Compose reads the services from `infra/`. `.env` holds a copy's own values
 # (ports, names); without it the defaults of the Compose file apply, which `.env.example` states.
 [env]
@@ -460,7 +465,7 @@ run = "uv run --locked --directory scripts pytest -m image"
 # The scanner asks osv.dev and deps.dev, so this task needs the network.
 [tasks."scan:dependencies"]
 description = "Scan the lockfiles for known vulnerabilities and refused licenses"
-run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense --lockfile=scripts/uv.lock {% if config_root ~ '/backend/pyproject.toml' is file %} --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock {% endif %} --lockfile=pnpm-lock.yaml"
+run = "osv-scanner scan source --config=osv-scanner.toml --licenses=MIT,MIT-0,0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,PSF-2.0,Python-2.0,MPL-2.0,BlueOak-1.0.0,Unlicense,Unicode-3.0 --lockfile=scripts/uv.lock {% if config_root ~ '/backend/pyproject.toml' is file %} --lockfile=backend/uv.lock --lockfile=packages/auth/uv.lock {% endif %} --lockfile=pnpm-lock.yaml --lockfile=backend-rust/Cargo.lock"
 
 # The development database and Mailpit. `--wait` returns once each service is healthy.
 [tasks."services:dev"]
@@ -486,6 +491,36 @@ run = "docker compose --profile storage up -d --wait storage"
 description = "Run the S3 contract tests of file storage against the emulator (needs Docker)"
 depends = ["services:storage"]
 run = "uv run --locked --directory backend pytest -m storage_s3"
+
+# The Rust backend's own tasks (ADR-0123: `<task>:<backend>`). They run in its folder, where mise
+# finds its toolchain and its tools; `setup` leaves both out, so `setup:rust` comes first. The
+# linker is the system's: Rust brings none, and mise has none to install.
+[tasks."setup:rust"]
+description = "Install the toolchain and the tools of the Rust backend (needs a C toolchain, such as the package build-essential)"
+dir = "backend-rust"
+run = [
+  "command -v cc > /dev/null || { echo 'The Rust backend needs a C toolchain, which provides cc: on Debian and Ubuntu, install the package build-essential.' >&2; exit 1; }",
+  "mise install",
+  "cargo fetch --locked",
+]
+
+# `CARGO_BUILD_WARNINGS` makes every warning an error, Cargo's own included (an unused dependency).
+# cargo-deny reads the advisory database from the network.
+[tasks."lint:rust"]
+description = "Check the format of the Rust backend, lint it, and check its dependencies (needs the network)"
+dir = "backend-rust"
+env = { CARGO_BUILD_WARNINGS = "deny" }
+run = [
+  "cargo fmt --all --check",
+  "cargo clippy --workspace --all-targets --all-features --locked",
+  "cargo deny --locked check",
+]
+
+# cargo-nextest does not run documentation tests: `cargo test --doc` does (ADR-0180).
+[tasks."test:rust"]
+description = "Run the tests of the Rust backend"
+dir = "backend-rust"
+run = ["cargo nextest run --workspace --locked", "cargo test --workspace --doc --locked"]
 
 # The test database is disposable and not durable (ADR-0032).
 [tasks."services:test"]

@@ -30,6 +30,8 @@ ALL_JOBS = frozenset(
         "image",
         "conformance",
         "clean-start",
+        "lint-rust",
+        "test-rust",
     }
 )
 NO_JOBS: frozenset[str] = frozenset()
@@ -40,6 +42,7 @@ TESTED_DOCUMENT_JOBS = frozenset({"unit"})
 # folder they could only fail. The other jobs check the whole repository or the chosen backend.
 JOBS_OF_ONE_BACKEND: Mapping[str, frozenset[str]] = {
     "backend": frozenset({"database", "storage", "migrations", "compatibility"}),
+    "backend-rust": frozenset({"lint-rust", "test-rust"}),
 }
 # Whatever the path: a secret can sit in any file, and a newly published advisory
 # concerns every pull request (ADR-0078).
@@ -137,12 +140,16 @@ E2E_STACK_JOBS = frozenset({"unit", "conformance"})
 # The mock identity provider's issuers: the services start it for the backend's tests, and the
 # conformance stack mounts the same configuration for its provider cases (CTR-R28).
 OIDC_PROVIDER_FOLDER = "infra/oidc/"
+# The Rust backend, which no job of another backend or of a client reads (ADR-0123, rule 8). Its
+# lockfile is scanned by the security job, which every change runs.
+RUST_FOLDER = "backend-rust/"
+RUST_JOBS = frozenset({"lint-rust", "test-rust"})
 # The contract folder and the conformance suite (ADR-0120, ADR-0123): a change runs the conformance job and the jobs of every
 # client. The conformance job runs the suite on the production image; the one client is the frontend's, whose lint (the
 # freshness of the document and of the client), types and tests run in these jobs. Each backend
 # or client added later is one more entry in the union, and the conformance job one more job.
 CONTRACT_PATHS = ("contract/", "conformance/")
-CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"}
+CONTRACT_JOBS = CHECKS_JOBS | {"web", "conformance"} | RUST_JOBS
 # The schema snapshot is produced by migrating a database of the test server: a change to it, to what
 # it leaves out, or to the code that makes it or compares a backend's schema with it also runs the
 # `database` job, where `check:schema` and `test:schema-compare` are (CTR-R17, CTR-R35).
@@ -251,15 +258,22 @@ def _jobs_for_service_path(changed_path: str) -> frozenset[str]:
     return _jobs_for_code_path(changed_path)
 
 
+def _jobs_for_migration(changed_path: str) -> frozenset[str]:
+    if changed_path.startswith(("backend/", AUTH_PACKAGE_FOLDER)):
+        return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
+    return MIGRATION_JOBS
+
+
 def _jobs_for_code_path(changed_path: str) -> frozenset[str]:
     if _is_migration_path(changed_path):
-        if changed_path.startswith(("backend/", AUTH_PACKAGE_FOLDER)):
-            return MIGRATION_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
-        return MIGRATION_JOBS
+        return _jobs_for_migration(changed_path)
     if changed_path.startswith(BACKEND_TESTS_FOLDER):
         return BACKEND_JOBS | STORAGE_JOBS
     if changed_path.startswith("backend/"):
         return BACKEND_JOBS | STORAGE_JOBS | {"image"} | CLEAN_START_JOBS | CONFORMANCE_JOBS
+    if changed_path.startswith(RUST_FOLDER):
+        # The unit tests compare its versions and its accepted licenses with the repository's.
+        return RUST_JOBS | {"unit"}
     if changed_path.startswith("frontend/") or changed_path.startswith(WORKSPACE_PATHS):
         return FRONTEND_JOBS
     if changed_path == GAPS_READER:

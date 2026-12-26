@@ -1,0 +1,5 @@
+# The tools only the Rust backend needs, installed by `mise run setup:rust` and not by
+# `mise run setup` (ADR-0123, rule 6). Rust itself is in `rust-toolchain.toml`.
+[tools]
+cargo-deny = "0.22.3"
+cargo-nextest = "0.9.152"
