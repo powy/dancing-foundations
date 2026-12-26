@@ -9,8 +9,8 @@ mod rust_r5 {
     use secrecy::{ExposeSecret, SecretString};
 
     use crate::settings::{
-        Environment, FileStorageLocation, LogLevel, Settings, TracesSampler, load_settings,
-        read_settings, settings_from,
+        EmailProvider, Environment, FileStorageLocation, LogLevel, Settings, TracesSampler,
+        load_settings, read_settings, settings_from,
     };
     use crate::variables::{InvalidVariable, Reader, Variables};
 
@@ -156,6 +156,10 @@ mod rust_r5 {
         ("APP_EMAIL_SMTP_PORT", "1026"),
         ("APP_EMAIL_SMTP_TIMEOUT_SECONDS", "8"),
         ("APP_EMAIL_FROM_ADDRESS", "app@example.org"),
+        ("APP_EMAIL_PROVIDER", "resend"),
+        ("APP_EMAIL_RESEND_API_KEY", "secret-7"),
+        ("APP_EMAIL_RESEND_BASE_URL", "https://mail.example.org/v1"),
+        ("APP_EMAIL_RESEND_TIMEOUT_SECONDS", "11"),
         ("APP_ARGON2_MEMORY_KIB", "160"),
         ("APP_ARGON2_TIME_COST", "13"),
         ("APP_ARGON2_PARALLELISM", "14"),
@@ -432,6 +436,18 @@ mod rust_r5 {
         assert_eq!(store.access_key_id, "key-id");
     }
 
+    #[test]
+    fn each_setting_of_the_email_provider_reaches_its_own() {
+        assert!(matches!(settings(&[]).email.provider, EmailProvider::Smtp));
+
+        let EmailProvider::Resend(resend) = settings(EVERY_VARIABLE).email.provider else {
+            panic!("the provider is not Resend");
+        };
+        assert_eq!(resend.api_key.expose_secret(), "secret-7");
+        assert_eq!(resend.base_url, "https://mail.example.org/v1");
+        assert_eq!(resend.timeout, Duration::from_secs(11));
+    }
+
     /// Values each variable refuses alone, beside those the bounds of its type give.
     const REFUSED: &[(&str, &[&str])] = &[
         ("APP_ENVIRONMENT", &["staging", "Production", ""]),
@@ -460,6 +476,13 @@ mod rust_r5 {
         ("APP_MAX_ORGANIZATIONS_PER_ACCOUNT", &["1001"]),
         ("APP_ITEM_ATTACHMENTS_MAX", &["51"]),
         ("APP_OIDC_TIMEOUT_SECONDS", &["60.1"]),
+        ("APP_EMAIL_PROVIDER", &["Resend", ""]),
+        ("APP_EMAIL_RESEND_API_KEY", &[""]),
+        (
+            "APP_EMAIL_RESEND_BASE_URL",
+            &["", "mail.example.org", "ftp://mail.example.org"],
+        ),
+        ("APP_EMAIL_RESEND_TIMEOUT_SECONDS", &["60.1"]),
         ("OTEL_TRACES_SAMPLER", &["sometimes"]),
         ("OTEL_TRACES_SAMPLER_ARG", &["1.1", "-0.1", "NaN"]),
         ("APP_HOST", &[""]),
@@ -565,6 +588,7 @@ mod rust_r5 {
             &[("APP_ITEM_ATTACHMENTS_MAX", "1")],
             &[("APP_ITEM_ATTACHMENTS_MAX", "50")],
             &[("APP_OIDC_TIMEOUT_SECONDS", "60")],
+            &[("APP_EMAIL_RESEND_TIMEOUT_SECONDS", "60")],
             &[("OTEL_TRACES_SAMPLER_ARG", "0")],
             &[("OTEL_TRACES_SAMPLER_ARG", "1")],
             &[("APP_SHUTDOWN_DRAIN_SECONDS", "0")],
@@ -633,6 +657,10 @@ mod rust_r5 {
                 &[("APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX", "2")],
                 "APP_RATE_LIMIT_EMAIL_CHANGE_ACCOUNT_MAX",
             ),
+            (
+                &[("APP_EMAIL_PROVIDER", "resend")],
+                "APP_EMAIL_RESEND_API_KEY",
+            ),
             (&[public_url, client, client_secret], "APP_OIDC_ISSUER"),
             (&[public_url, issuer, client_secret], "APP_OIDC_CLIENT_ID"),
             (&[public_url, issuer, client], "APP_OIDC_CLIENT_SECRET"),
@@ -665,6 +693,7 @@ mod rust_r5 {
             ("APP_RATE_LIMIT_SECRET", "hide-me"),
             ("APP_STORAGE_SIGNING_SECRET", "hide-me"),
             ("APP_OIDC_ISSUER", "hide-me"),
+            ("APP_EMAIL_RESEND_BASE_URL", "hide-me"),
             ("APP_STORAGE_S3_ENDPOINT", "hide-me"),
             ("APP_PUBLIC_URL", "https://name:hide-me@app.example.org"),
             ("APP_SESSION_COOKIE_NAME", "hide;me"),
