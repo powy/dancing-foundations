@@ -9,6 +9,7 @@ A project keeps one backend (ADR-0123). FastAPI is the reference: its code produ
 | Backend | Operations not built | Cases not kept | Tables missing | First end date |
 | --- | --- | --- | --- | --- |
 | `fastapi`, the reference | 0 | 0 | 0 | none |
+| `rust` | 0 | 0 | 0 | none |
 
 <!-- End of the parity table. -->
 
