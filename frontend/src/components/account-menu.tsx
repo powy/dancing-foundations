@@ -33,7 +33,7 @@ export function AccountMenu() {
       <ul
         id={linksId}
         hidden={!open}
-        className="space-y-2 rounded-md border border-neutral-300 bg-white p-4 text-sm"
+        className="space-y-2 rounded-md border border-input bg-background p-4 text-sm"
       >
         <li>
           <Link to="/account/profile">{m.profile_title()}</Link>
