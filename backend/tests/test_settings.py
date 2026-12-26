@@ -1,8 +1,10 @@
 """The settings are typed, read from `APP_*` variables and immutable (ADR-0047)."""
 
 import base64
+from datetime import timedelta
 
 import pytest
+from foundation_auth.sessions import SessionLifetimes
 from pydantic import SecretStr, ValidationError
 
 from app.core.config import Environment, Settings, invalid_setting_names, load_settings
@@ -142,6 +144,24 @@ def test_the_key_of_the_authenticator_secrets_is_read_and_never_shown() -> None:
 def test_a_key_that_is_not_32_bytes_in_base64_stops_the_start(value: str) -> None:
     with pytest.raises(ValidationError, match="APP_OPERATOR_TOTP_KEY"):
         Settings(environment=Environment.TEST, operator_totp_key=SecretStr(value))
+
+
+@pytest.mark.req("BKO-R6")
+def test_the_lifetimes_of_an_operators_session_can_only_be_shortened() -> None:
+    names = ("operator_session_idle_lifetime_seconds", "operator_session_absolute_lifetime_seconds")
+
+    assert Settings().operator_session_lifetimes() == SessionLifetimes(
+        absolute=timedelta(hours=12), idle=timedelta(minutes=30)
+    )
+    shortest = Settings.model_validate(dict.fromkeys(names, 300))
+    assert shortest.operator_session_lifetimes() == SessionLifetimes(
+        absolute=timedelta(minutes=5), idle=timedelta(minutes=5)
+    )
+    for name, refused in zip(names, (1801, 43201), strict=True):
+        for seconds in (refused, 299):
+            with pytest.raises(ValidationError) as error:
+                Settings.model_validate({name: seconds})
+            assert invalid_setting_names(error.value) == [name]
 
 
 @pytest.mark.req("CASE-SESSION-003")

@@ -6,6 +6,7 @@ What the columns mean is in `contract/stored-formats.md`, "Operators"; every bac
 import datetime as dt
 import uuid
 from enum import StrEnum
+from typing import Literal
 
 from sqlalchemy import (
     BigInteger,
@@ -40,6 +41,10 @@ class OperatorStatus(StrEnum):
     INVITED = "invited"
     ACTIVE = "active"
     SUSPENDED = "suspended"
+
+
+# What proved the second factor: `ck_operator_sessions_second_factor_is_known`.
+SecondFactor = Literal["totp", "recovery_code"]
 
 
 class Operator(Base):
@@ -129,7 +134,7 @@ class OperatorFactor(Base):
     key_id: Mapped[str | None] = mapped_column(Text)
     # Empty until a first code is accepted: the authenticator is not confirmed before.
     last_accepted_step: Mapped[int | None] = mapped_column(BigInteger)
-    # The codes not used yet.
+    # The codes not used yet: a sign-in that uses one takes its hash out.
     recovery_code_hashes: Mapped[list[bytes] | None] = mapped_column(ARRAY(LargeBinary))
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -162,6 +167,29 @@ class OperatorSession(Base):
     )
     # The last fresh proof (ADR-0116, rule 11); the sign-in is the first one.
     second_factor_proved_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OperatorPendingSignIn(Base):
+    """A sign-in whose password was right and whose second factor is awaited (ADR-0116, rule 8).
+
+    It is no session and opens nothing but its second step; that step deletes the row.
+    """
+
+    __tablename__ = "operator_pending_sign_ins"
+    __table_args__ = (
+        CheckConstraint("length(token_hash) = 32", name="token_hash_is_a_sha256"),
+        CheckConstraint("expires_at > created_at", name="expires_after_creation"),
+        UniqueConstraint("token_hash"),
+        Index(None, "operator_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    operator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("operators.id"))
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))

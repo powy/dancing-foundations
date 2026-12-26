@@ -12,11 +12,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from foundation_auth.second_factor import (
-    EncryptedTotpSecret,
     TotpCodeRefused,
     TotpEncryptionKey,
-    check_totp_code,
-    decrypt_totp_secret,
     encrypt_totp_secret,
     hash_enrollment_code,
 )
@@ -34,6 +31,7 @@ from app.platform.audit.api import (
     operator_actor,
     record_event,
 )
+from app.platform.operators.factors import check_authenticator
 from app.platform.operators.models import (
     Operator,
     OperatorCredential,
@@ -172,11 +170,7 @@ async def confirm_authenticator(  # noqa: PLR0913 - what the last step needs, ea
     )
     if factor is None:
         return IncorrectCode()
-    # `ck_operator_factors_data_follows_type` holds both.
-    assert factor.encrypted_secret is not None  # noqa: S101
-    assert factor.key_id is not None  # noqa: S101
-    encrypted = EncryptedTotpSecret(factor.key_id, factor.encrypted_secret)
-    check = check_totp_code(decrypt_totp_secret([key], factor.id, encrypted), code, now, None)
+    check = check_authenticator(factor, key, code, now)
     if isinstance(check, TotpCodeRefused):
         return IncorrectCode()
     await session.execute(

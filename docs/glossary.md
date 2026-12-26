@@ -21,6 +21,8 @@ One concept, one name, everywhere: in code, database, API, interface, specs, tes
 | Operator invitation | A pending enrollment of an operator: the emailed link and the enrollment code are both needed to accept it (ADR-0116) | `OperatorInvitation`, `operator_invitations` | An invitation to an organization |
 | Enrollment code | The single-use code shown once to who invites an operator, and given to the person by another way than the email of the link (ADR-0116) | `issue_enrollment_code` | "Invitation code", "activation code"; not a recovery code |
 | Enrollment | What an invited operator does between accepting the invitation and confirming the authenticator: 30 minutes at most, carried by a cookie of its own (BKO-D44) | `platform/operators/enrollment.py` | "Session": an enrollment opens nothing but its own steps; "onboarding" |
+| Pending sign-in | An operator's sign-in between the right password and the second factor: 5 minutes at most, carried by a cookie of its own (BKO-D45) | `OperatorPendingSignIn`, `operator_pending_sign_ins` | "Session": it opens the second step and nothing else |
+| Operator session | What a completed sign-in opens in the backoffice, ended by 30 minutes without a request, by 12 hours or by the sign-out (ADR-0116) | `OperatorSession`, `operator_sessions` | "Session" alone, which is an account's |
 | Operator role | What an operator may do: `support`, `operations` or `lead` (ADR-0117) | `OperatorRole` | Role: a member's level in an organization |
 
 ## Organizations

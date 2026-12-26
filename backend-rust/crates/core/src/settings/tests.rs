@@ -145,6 +145,8 @@ mod rust_r5 {
             "APP_OPERATOR_TOTP_KEY",
             "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlcyE=",
         ),
+        ("APP_OPERATOR_SESSION_IDLE_LIFETIME_SECONDS", "301"),
+        ("APP_OPERATOR_SESSION_ABSOLUTE_LIFETIME_SECONDS", "302"),
         ("APP_DATABASE_URL", "secret-1"),
         ("APP_MIGRATION_DATABASE_URL", "secret-2"),
         ("APP_DATABASE_APPLICATION_ROLE", "role"),
@@ -496,6 +498,13 @@ mod rust_r5 {
             exposed(operators.totp_key.as_ref()),
             "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlcyE="
         );
+        assert_eq!(
+            [
+                operators.session_idle_lifetime,
+                operators.session_absolute_lifetime
+            ],
+            seconds([301.0, 302.0])
+        );
         let shown = format!("{operators:?}");
         assert!(
             !shown.contains("SECRET") && !shown.contains("VE9U"),
@@ -576,6 +585,14 @@ mod rust_r5 {
                 "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlcyE",
                 "VE9UUCBrZXkgb2YgdGhlIHRlc3RzLCAzMiBieXRlc!E=",
             ],
+        ),
+        (
+            "APP_OPERATOR_SESSION_IDLE_LIFETIME_SECONDS",
+            &["299", "1801"],
+        ),
+        (
+            "APP_OPERATOR_SESSION_ABSOLUTE_LIFETIME_SECONDS",
+            &["299", "43201"],
         ),
         ("APP_TERMS_VERSION", &["", "2 beta"]),
         ("APP_RATE_LIMIT_SECRET", &["fifteen-letters"]),

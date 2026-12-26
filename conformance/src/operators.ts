@@ -3,7 +3,7 @@
 // an authenticator application. The process is a production one, which refuses the fixed secret of
 // the tests: the codes come from the secret an enrollment shows, computed here.
 import { createHmac } from "node:crypto";
-import { newAddress, tokenInMail } from "./account.js";
+import { newAddress, PHRASE, tokenInMail } from "./account.js";
 import { containerOf, outputOf } from "./containers.js";
 import { call, operatorProcess, proofFor } from "./instances.js";
 
@@ -25,7 +25,7 @@ export async function inviteOperator(): Promise<OperatorInvitation> {
   return { email, token: await tokenInMail(email, "invitation"), enrollmentCode };
 }
 
-/** A request to the operators' API, with the enrollment's cookie when there is one. */
+/** A request to the operators' API that changes state, with a cookie when there is one. */
 export async function post(path: string, body?: unknown, cookie?: string): Promise<Response> {
   const base = operatorProcess();
   return call(base, `/api/operator/auth/${path}`, {
@@ -37,6 +37,42 @@ export async function post(path: string, body?: unknown, cookie?: string): Promi
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
+}
+
+/** The `name=value` pair of a cookie an answer sets, or an error that says what came instead. */
+export function cookieSetBy(response: Response, name: string): string {
+  const pair = response.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0] ?? "")
+    .find((candidate) => new RegExp(`^${name}=[A-Za-z0-9_-]{43}$`).test(candidate));
+  if (pair === undefined) throw new Error(`${response.status} and no cookie ${name}`);
+  return pair;
+}
+
+/** Everything of a refusal a person could tell two apart by, but the identifier of the request. */
+export async function refusalOf(response: Response): Promise<unknown> {
+  const { request_id: _, ...body } = (await response.json()) as { request_id: string };
+  return { status: response.status, cookies: response.headers.getSetCookie(), body };
+}
+
+export type EnrolledOperator = { email: string; secret: string; recoveryCodes: string[] };
+
+/** An active operator, whose password is `PHRASE`: invited, then enrolled as a person does. */
+export async function enrollOperator(): Promise<EnrolledOperator> {
+  const { email, token, enrollmentCode } = await inviteOperator();
+  const invitation = { token, enrollment_code: enrollmentCode, password: PHRASE };
+  const accepted = await post("invitations/accept", invitation);
+  const cookie = cookieSetBy(accepted, "__Host-operator-enrollment");
+  const shown = await post("factors/totp", undefined, cookie);
+  const { secret } = (await shown.json()) as { secret: string };
+  // It uses the current step up: a sign-in with an authenticator code then takes the next one.
+  const code = authenticatorCode(secret);
+  const confirmed = await post("factors/totp/confirm", { code }, cookie);
+  if (confirmed.status !== 200) throw new Error(`the enrollment answered ${confirmed.status}`);
+  const { recovery_codes: recoveryCodes } = (await confirmed.json()) as {
+    recovery_codes: string[];
+  };
+  return { email, secret, recoveryCodes };
 }
 
 /** The code of a base32 secret `steps` steps from now, as an authenticator application shows it (RFC 6238). */

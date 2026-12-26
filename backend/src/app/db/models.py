@@ -18,6 +18,7 @@ from app.platform.operators.models import (
     OperatorCredential,
     OperatorFactor,
     OperatorInvitation,
+    OperatorPendingSignIn,
     OperatorSession,
 )
 from app.platform.organizations.models import Membership, Organization
@@ -37,6 +38,7 @@ __all__ = [
     "OperatorCredential",
     "OperatorFactor",
     "OperatorInvitation",
+    "OperatorPendingSignIn",
     "OperatorSession",
     "Organization",
     "Profile",

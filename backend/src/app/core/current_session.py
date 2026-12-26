@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from fastapi import Request
 from foundation_auth.reauthentication import CurrentSession, find_current_session
-from foundation_auth.sessions import cookie_token, is_recent
+from foundation_auth.sessions import SessionCookieSettings, cookie_token, is_recent
 
 from app.core.clock import utc_now
 from app.core.config import Settings
@@ -21,10 +21,15 @@ from app.core.unit_of_work import engine_of, unit_of_work
 NO_STORE = {"Cache-Control": "no-store"}
 
 
-def session_token_of(request: Request, settings: Settings) -> str | None:
-    """The token of the session cookie, with a cookie split in several headers made one."""
+def token_in(request: Request, cookie: SessionCookieSettings) -> str | None:
+    """The token a request carries in `cookie`, with a cookie split in several headers made one."""
     header = "; ".join(request.headers.getlist("cookie")) or None
-    return cookie_token(header, settings.session_cookie())
+    return cookie_token(header, cookie)
+
+
+def session_token_of(request: Request, settings: Settings) -> str | None:
+    """The token of the session cookie."""
+    return token_in(request, settings.session_cookie())
 
 
 async def require_session(request: Request) -> CurrentSession:

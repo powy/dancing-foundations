@@ -4,9 +4,11 @@ import { operatorApiDocument } from "../src/contract.js";
 import { call, proofFor } from "../src/instances.js";
 import {
   authenticatorCode,
+  cookieSetBy,
   inviteOperator,
   type OperatorInvitation,
   post,
+  refusalOf,
 } from "../src/operators.js";
 import { applicationAddress } from "../src/wrapper.js";
 
@@ -14,6 +16,7 @@ const ACCEPT = "invitations/accept";
 const AUTHENTICATOR = "factors/totp";
 const CONFIRM = "factors/totp/confirm";
 const COOKIE = "__Host-operator-enrollment";
+const METHODS = ["get", "post", "put", "patch", "delete"];
 const UNKNOWN_TOKEN = "A".repeat(43);
 const UNKNOWN_CODE = "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA";
 // Each invitation starts the command line in a container, which takes seconds while the whole suite runs.
@@ -26,19 +29,10 @@ type Secrets = Pick<OperatorInvitation, "token" | "enrollmentCode">;
 const accept = ({ token, enrollmentCode }: Secrets, password = PHRASE): Promise<Response> =>
   post(ACCEPT, { token, enrollment_code: enrollmentCode, password });
 
-/** Everything of a refusal a person could tell two apart by, but the identifier of the request. */
-async function refusalOf(response: Response): Promise<unknown> {
-  const { request_id: _, ...body } = (await response.json()) as { request_id: string };
-  return { status: response.status, cookies: response.headers.getSetCookie(), body };
-}
-
 const REFUSED = { status: 400, cookies: [], body: { code: "invalid_invitation" } };
 
 async function openEnrollment(): Promise<string> {
-  const response = await accept(await inviteOperator());
-  const cookie = response.headers.getSetCookie()[0]?.split(";")[0];
-  if (response.status !== 204 || cookie === undefined) throw new Error(`${response.status}`);
-  return cookie;
+  return cookieSetBy(await accept(await inviteOperator()), COOKIE);
 }
 
 const codeOf = async (response: Response): Promise<string> =>
@@ -171,12 +165,17 @@ describe("the enrollment of an invited operator", () => {
 
   it("CONF-OPS-005: is not served at the public address", async () => {
     const base = applicationAddress();
-    const paths = Object.keys(operatorApiDocument.paths);
+    const operations = Object.entries(operatorApiDocument.paths).flatMap(([path, item]) =>
+      METHODS.filter((method) => method in item).map((method) => ({ path, method })),
+    );
 
-    expect(paths).not.toEqual([]);
-    for (const path of paths) {
-      const answer = await call(base, path, { method: "POST", headers: proofFor(base) });
-      expect(answer.status, path).toBe(404);
+    expect(operations).not.toEqual([]);
+    for (const { path, method } of operations) {
+      const answer = await call(base, path, {
+        method: method.toUpperCase(),
+        headers: proofFor(base),
+      });
+      expect(answer.status, `${method} ${path}`).toBe(404);
     }
   });
 });
