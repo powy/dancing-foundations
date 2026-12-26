@@ -991,6 +991,99 @@
         },
         "summary": "Sign Out"
       }
+    },
+    "/api/operator/auth/step-up": {
+      "post": {
+        "operationId": "operator_step_up",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorSecondFactorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionRequiredProblem"
+                }
+              }
+            },
+            "description": "Operator session required"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csrf_failed": "#/components/schemas/CsrfFailedProblem",
+                      "incorrect_second_factor": "#/components/schemas/IncorrectSecondFactorProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IncorrectSecondFactorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CsrfFailedProblem"
+                    }
+                  ],
+                  "title": "Response 403 Operator Step Up"
+                }
+              }
+            },
+            "description": "Incorrect second factor, Request refused"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFailedProblem"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsProblem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableProblem"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Give Fresh Proof"
+      }
     }
   }
 }

@@ -7,6 +7,7 @@ database, the clock or an operator's status shows.
 """
 
 import datetime as dt
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -141,6 +142,33 @@ def read_session(api: TestClient) -> httpx.Response:
 
 def count(database: ClonedDatabase, table: str) -> int:
     return int(str(owner_query(database, f"SELECT count(*) FROM {table}")[0][0]))
+
+
+def codes_left(database: ClonedDatabase) -> int:
+    ((left,),) = owner_query(
+        database,
+        "SELECT cardinality(recovery_code_hashes) FROM operator_factors"
+        " WHERE type = 'recovery_codes'",
+    )
+    return int(str(left))
+
+
+def end_windows(database: ClonedDatabase) -> None:
+    """Move every counter one window back, as if 15 minutes had passed."""
+    owner_query(
+        database,
+        "UPDATE rate_limit_counters SET window_start = window_start - interval '15 minutes',"
+        " window_end = window_end - interval '15 minutes'",
+    )
+
+
+def wait_for_time_in_window(database: ClonedDatabase) -> None:
+    """Wait for the next window of the attempts when the current one is about to end: a test that
+    counts must not straddle two. The windows are cut from the database's clock."""
+    ((left,),) = owner_query(database, "SELECT 900 - extract(epoch FROM clock_timestamp()) % 900")
+    seconds = float(str(left))
+    if seconds < 15:
+        time.sleep(seconds + 0.5)
 
 
 def refusal(response: httpx.Response) -> tuple[int, str]:
@@ -561,11 +589,7 @@ def test_two_codes_given_to_one_pending_sign_in_at_once_open_one_session(
     assert both_at_once(prove) == [200, 401]
     assert count(cloned_database, "operator_sessions") == 1
     # The code of the refused request is still usable.
-    assert owner_query(
-        cloned_database,
-        "SELECT cardinality(recovery_code_hashes) FROM operator_factors"
-        " WHERE type = 'recovery_codes'",
-    ) == [(9,)]
+    assert codes_left(cloned_database) == 9
 
 
 def test_a_code_of_any_confirmed_authenticator_signs_in_and_one_of_another_never(
