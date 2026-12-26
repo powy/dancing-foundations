@@ -1,97 +1,70 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { IdentityProofField } from "@/components/identity-proof-field";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
-import { authReauthenticate, organizationDelete, organizationLeave } from "@/lib/api";
+import { type IdentityProof, useIdentityProof } from "@/components/use-identity-proof";
+import { organizationDelete, organizationLeave } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { membersScope, organizationKey } from "./organization-keys";
 
 // What leaving or deleting came to; a refusal is a value, a failure is thrown (ADR-0091).
 type Left =
-  | { kind: "done" }
-  | { kind: "needs_confirmation" }
-  | { kind: "wrong_name" }
-  | { kind: "incorrect_password" }
-  | { kind: "last_owner" }
-  | { kind: "not_allowed" };
+  | "done"
+  | "needs_confirmation"
+  | "wrong_name"
+  | "last_owner"
+  | "not_allowed"
+  | "reauthentication_required";
 
-async function reauthenticate(password: string): Promise<boolean> {
-  const { response } = await authReauthenticate({ body: { password } });
-  if (response?.status === 204) {
-    return true;
-  }
-  if (response?.status === 403) {
-    return false;
-  }
-  throw new Error("unexpected answer");
-}
-
-type Confirmation = { password: string; name: string };
-
-// A first try carries no confirmation: the API asks for the proof and the name only when the
-// person is the last member, so only then is the form shown.
-async function leave(
-  organizationId: string,
-  confirmation: Confirmation | undefined,
-): Promise<Left> {
-  if (confirmation !== undefined && !(await reauthenticate(confirmation.password))) {
-    return { kind: "incorrect_password" };
-  }
-  const { response } = await organizationLeave({
+// A first try carries no name: the API asks for the proof and the name only when the person is the
+// last member, so only then is the form shown.
+async function leave(organizationId: string, name: string | undefined): Promise<Left> {
+  const { response, error } = await organizationLeave({
     path: { organization_id: organizationId },
-    ...(confirmation === undefined ? {} : { body: { name: confirmation.name } }),
+    ...(name === undefined ? {} : { body: { name } }),
   });
   switch (response?.status) {
     case 204:
-      return { kind: "done" };
+      return "done";
     case 403:
-      return confirmation === undefined ? { kind: "needs_confirmation" } : { kind: "not_allowed" };
+      if (name === undefined) {
+        return "needs_confirmation";
+      }
+      return error?.code === "reauthentication_required" ? error.code : "not_allowed";
     case 422:
-      return confirmation === undefined ? { kind: "needs_confirmation" } : { kind: "wrong_name" };
+      return name === undefined ? "needs_confirmation" : "wrong_name";
     case 409:
-      return { kind: "last_owner" };
+      return "last_owner";
     default:
       throw new Error("unexpected answer");
   }
 }
 
-async function deleteOrganization(
-  organizationId: string,
-  confirmation: Confirmation,
-): Promise<Left> {
-  // The proof is asked for again whatever the session's age: deleting cannot be undone.
-  if (!(await reauthenticate(confirmation.password))) {
-    return { kind: "incorrect_password" };
-  }
-  const { response } = await organizationDelete({
+async function deleteOrganization(organizationId: string, name: string): Promise<Left> {
+  const { response, error } = await organizationDelete({
     path: { organization_id: organizationId },
-    body: { name: confirmation.name },
+    body: { name },
   });
   switch (response?.status) {
     case 204:
-      return { kind: "done" };
+      return "done";
     case 422:
-      return { kind: "wrong_name" };
+      return "wrong_name";
     case 403:
-      return { kind: "not_allowed" };
+      return error?.code === "reauthentication_required" ? error.code : "not_allowed";
     default:
       throw new Error("unexpected answer");
   }
 }
 
-function Problem({ result }: { result: Left | undefined }) {
-  switch (result?.kind) {
+function Problem({ result }: { result: Left | "unproven" | undefined }) {
+  switch (result) {
     case "wrong_name":
       return (
         <p role="alert" className="mt-2">
           {m.organization_confirm_wrong_name()}
-        </p>
-      );
-    case "incorrect_password":
-      return (
-        <p role="alert" className="mt-2">
-          {m.organization_confirm_proof_refused()}
         </p>
       );
     case "last_owner":
@@ -114,20 +87,21 @@ function Problem({ result }: { result: Left | undefined }) {
 function ConfirmationForm({
   idPrefix,
   submitLabel,
+  proof,
   pending,
   onSubmit,
 }: {
   idPrefix: string;
   submitLabel: string;
+  proof: IdentityProof;
   pending: boolean;
-  onSubmit: (confirmation: Confirmation) => void;
+  onSubmit: (name: string) => void;
 }) {
-  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSubmit({ password, name });
+    onSubmit(name);
   }
 
   return (
@@ -140,16 +114,12 @@ function ConfirmationForm({
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
-      <TextField
-        id={`${idPrefix}-password`}
-        type="password"
-        autoComplete="current-password"
-        required
-        label={m.accounts_password_label()}
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
+      <IdentityProofField
+        proof={proof}
+        idPrefix={idPrefix}
+        passwordLabel={m.accounts_password_label()}
       />
-      <Button type="submit" variant="outline" className="mt-4" disabled={pending}>
+      <Button type="submit" variant="outline" className="mt-4" disabled={pending || !proof.isReady}>
         {submitLabel}
       </Button>
     </form>
@@ -170,28 +140,36 @@ function useGoHome(organizationId: string) {
 
 export function LeaveOrganization({ organizationId }: { organizationId: string }) {
   const goHome = useGoHome(organizationId);
+  const proof = useIdentityProof();
+  // The form stays while an attempt runs: what was typed, and the code sent, are kept.
+  const [isConfirming, setIsConfirming] = useState(false);
   const attempt = useMutation({
-    mutationFn: (confirmation: Confirmation | undefined) => leave(organizationId, confirmation),
+    mutationFn: (name: string | undefined) =>
+      name === undefined
+        ? leave(organizationId, undefined)
+        : proof.proveThen(() => leave(organizationId, name)),
     onSuccess: (result) => {
-      if (result.kind === "done") {
+      if (result === "done") {
         goHome();
+        return;
       }
+      setIsConfirming(
+        result === "needs_confirmation" || result === "wrong_name" || result === "unproven",
+      );
     },
   });
-  const result = attempt.data;
   return (
     <section>
       <h2 className="mt-8 text-lg font-semibold">{m.organization_leave_heading()}</h2>
-      {result?.kind === "needs_confirmation" ||
-      result?.kind === "wrong_name" ||
-      result?.kind === "incorrect_password" ? (
+      {isConfirming ? (
         <>
           <p className="mt-2">{m.organization_leave_last_member()}</p>
           <ConfirmationForm
             idPrefix="leave"
             submitLabel={m.organization_leave_confirm_submit()}
+            proof={proof}
             pending={attempt.isPending}
-            onSubmit={(confirmation) => attempt.mutate(confirmation)}
+            onSubmit={(name) => attempt.mutate(name)}
           />
         </>
       ) : (
@@ -205,7 +183,7 @@ export function LeaveOrganization({ organizationId }: { organizationId: string }
           {m.organization_leave_submit()}
         </Button>
       )}
-      <Problem result={result} />
+      <Problem result={attempt.data} />
       {attempt.isError && (
         <p role="alert" className="mt-2">
           {m.accounts_failed()}
@@ -217,10 +195,12 @@ export function LeaveOrganization({ organizationId }: { organizationId: string }
 
 export function DeleteOrganization({ organizationId }: { organizationId: string }) {
   const goHome = useGoHome(organizationId);
+  const proof = useIdentityProof();
+  // The proof is asked for again whatever the session's age: deleting cannot be undone.
   const deletion = useMutation({
-    mutationFn: (confirmation: Confirmation) => deleteOrganization(organizationId, confirmation),
+    mutationFn: (name: string) => proof.proveThen(() => deleteOrganization(organizationId, name)),
     onSuccess: (result) => {
-      if (result.kind === "done") {
+      if (result === "done") {
         goHome();
       }
     },
@@ -232,8 +212,9 @@ export function DeleteOrganization({ organizationId }: { organizationId: string 
       <ConfirmationForm
         idPrefix="delete"
         submitLabel={m.organization_delete_submit()}
+        proof={proof}
         pending={deletion.isPending}
-        onSubmit={(confirmation) => deletion.mutate(confirmation)}
+        onSubmit={(name) => deletion.mutate(name)}
       />
       <Problem result={deletion.data} />
       {deletion.isError && (
