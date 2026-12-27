@@ -24,7 +24,13 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foundation_auth.activity import activity_is_due, record_activity
-from foundation_auth.sessions import SessionActive, SessionLifetimes, session_state
+from foundation_auth.sessions import (
+    COOKIE_TRANSPORT,
+    SessionActive,
+    SessionLifetimes,
+    Transport,
+    session_state,
+)
 from foundation_auth.sign_in import LOCAL_METHOD_DETAILS, Occasion
 from foundation_auth.sign_up import ACCOUNT_ACTOR, ACCOUNT_TARGET, ACTIVE, LOCAL_ISSUER
 from foundation_auth.tables import accounts, auth_events, credentials, sessions, sign_in_methods
@@ -44,10 +50,19 @@ class CurrentSession:
 
 
 async def find_current_session(
-    session: AsyncSession, token_value: str | None, now: dt.datetime, lifetimes: SessionLifetimes
+    session: AsyncSession,
+    token_value: str | None,
+    now: dt.datetime,
+    lifetimes: SessionLifetimes,
+    *,
+    transport: Transport = COOKIE_TRANSPORT,
 ) -> CurrentSession | None:
-    """The session a token stands for, or `None` for no token, an unknown or malformed one, a
-    session past either of its expiries and one whose account may not sign in.
+    """The session a token stands for, or `None` for no token, an unknown or malformed one, one
+    sent on the other transport (ADR-0107), a session past either of its expiries and one whose
+    account may not sign in.
+
+    A caller that reads the `Authorization` header says so with `transport`; without it, only a
+    cookie session is found.
 
     `last_seen_at` is updated when it is due, by one statement that cannot move it backward.
     """
@@ -69,6 +84,7 @@ async def find_current_session(
             .join(accounts, accounts.c.id == sessions.c.account_id)
             .where(
                 sessions.c.token_hash == token_hash,
+                sessions.c.transport == transport,
                 sessions.c.revoked_at.is_(None),
                 accounts.c.status == ACTIVE,
             )
@@ -118,14 +134,19 @@ async def find_password_hash(session: AsyncSession, account_id: uuid.UUID) -> st
 
 
 async def find_session_with_password(
-    session: AsyncSession, token_value: str | None, now: dt.datetime, lifetimes: SessionLifetimes
+    session: AsyncSession,
+    token_value: str | None,
+    now: dt.datetime,
+    lifetimes: SessionLifetimes,
+    *,
+    transport: Transport = COOKIE_TRANSPORT,
 ) -> CurrentSession | SessionPassword | None:
     """The session of the request, with its account's password when it has one.
 
     `None` is no usable session. A `CurrentSession` is a usable session whose account has no
     password, which the caller treats like a wrong password.
     """
-    current = await find_current_session(session, token_value, now, lifetimes)
+    current = await find_current_session(session, token_value, now, lifetimes, transport=transport)
     if current is None:
         return None
     password_hash = await find_password_hash(session, current.account_id)

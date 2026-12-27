@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
-from app.core.current_session import session_token_of
+from app.core.current_session import no_session_headers, session_token_of
 from app.core.problem_codes import (
     INCORRECT_PASSWORD,
     SERVICE_UNAVAILABLE,
@@ -73,13 +73,19 @@ async def reauthenticate(body: ReauthenticationRequest, request: Request) -> Res
     settings: Settings = request.app.state.settings
     engine = engine_of(request)
 
+    token = session_token_of(request, settings)
+
     # First block: only read.
     async with unit_of_work(engine) as session:
         found = await find_session_with_password(
-            session, session_token_of(request, settings), utc_now(), settings.session_lifetimes()
+            session,
+            token.value,
+            utc_now(),
+            settings.session_lifetimes(),
+            transport=token.transport,
         )
     if found is None:
-        return problem(UNAUTHENTICATED, headers=NO_STORE)
+        return problem(UNAUTHENTICATED, headers=no_session_headers(settings))
     current: CurrentSession = found.current if isinstance(found, SessionPassword) else found
 
     # Before any hash, in a block of its own that commits: a refused attempt is counted (ADR-0085).

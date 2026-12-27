@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from app.core.clock import utc_now
 from app.core.conditional import NoIfMatch, etag_of, parse_if_match
 from app.core.contract_route import api_router
+from app.core.current_session import no_session_headers
 from app.core.problem_codes import PRECONDITION_FAILED, PRECONDITION_REQUIRED, UNAUTHENTICATED
 from app.core.problem_openapi import problem_responses
 from app.core.problems import problem
@@ -99,7 +100,7 @@ async def get_profile(
         stored = await read_profile(session, current.account_id)
     # No profile: the account is being deleted, and its sessions have ended.
     if stored is None:
-        return problem(UNAUTHENTICATED, headers=NO_STORE)
+        return problem(UNAUTHENTICATED, headers=no_session_headers(request.app.state.settings))
     return _answer(response, stored)
 
 
@@ -131,7 +132,7 @@ async def update_profile(
     async with unit_of_work(engine_of(request)) as session:
         stored = await read_profile(session, current.account_id)
         if stored is None:
-            return problem(UNAUTHENTICATED, headers=NO_STORE)
+            return problem(UNAUTHENTICATED, headers=no_session_headers(request.app.state.settings))
         # An early exit: the statement of `change_display_name` is the guard that decides a race.
         if stored.version not in tags.versions:
             return problem(PRECONDITION_FAILED, headers=NO_STORE)
