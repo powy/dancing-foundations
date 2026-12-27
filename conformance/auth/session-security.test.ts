@@ -33,9 +33,10 @@ import { FRESH_WINDOW_TIMEOUT, startInFreshWindow } from "../src/windows.js";
 // answers that never tell whether an address has an account, a link used once, and no token in
 // any response but the one that issues it. Each case signs up its own account through the email
 // of the mail catcher, so no case depends on another. The stack starts the backend from
-// `contract/conformance.env`: a session lives 30 seconds from its last use, which with the update interval of
+// `contract/conformance.env`: a cookie session lives 30 seconds from its last use, which with the update interval of
 // `CASE-SESSION-002` is 30 seconds from its creation, and 60 in all.
-const SESSION_IDLE_SECONDS = 30;
+const COOKIE_IDLE_SECONDS = 30;
+const COOKIE_ABSOLUTE_SECONDS = 60;
 // `APP_RATE_LIMIT_REAUTHENTICATE_ACCOUNT_MAX` of `conformance.env`, and the default window.
 const REAUTHENTICATIONS_PER_ACCOUNT = 3;
 const REAUTHENTICATION_WINDOW_SECONDS = 900;
@@ -68,7 +69,9 @@ describe("the session cookie", () => {
       expect.arrayContaining(["httponly", "path=/", "samesite=lax", "secure"]),
     );
     expect(attributes.some((attribute) => /^domain=/i.test(attribute))).toBe(false);
-    expect(attributes.some((attribute) => /^max-age=[1-9][0-9]*$/i.test(attribute))).toBe(true);
+    const maxAge = Number(/;\s*max-age=(\d+)(;|$)/i.exec(lines[0] ?? "")?.[1]);
+    expect(maxAge).toBeGreaterThan(0);
+    expect(maxAge).toBeLessThanOrEqual(COOKIE_ABSOLUTE_SECONDS);
     expect(JSON.stringify(data)).not.toContain(tokenOf(pair ?? ""));
     expect(response?.headers.get("cache-control")).toBe("no-store");
   });
@@ -187,7 +190,7 @@ describe("revocation and rotation", () => {
     const account = await signUpAccount();
     expect((await readAccount(account.cookie)).response?.status).toBe(200);
 
-    await new Promise((resolve) => setTimeout(resolve, (SESSION_IDLE_SECONDS + 2) * 1000));
+    await new Promise((resolve) => setTimeout(resolve, (COOKIE_IDLE_SECONDS + 2) * 1000));
     const expired = await readAccount(account.cookie);
     const unknown = await readAccount(`__Host-session=${"Y".repeat(43)}`);
 

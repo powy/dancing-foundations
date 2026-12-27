@@ -183,8 +183,10 @@ mod rust_r5 {
         ("APP_SESSION_COOKIE_NAME", "session"),
         ("APP_SESSION_COOKIE_SECURE", "False"),
         ("APP_BEARER_SESSIONS_ENABLED", "True"),
-        ("APP_SESSION_ABSOLUTE_LIFETIME_SECONDS", "101"),
-        ("APP_SESSION_IDLE_LIFETIME_SECONDS", "102"),
+        ("APP_SESSION_ABSOLUTE_LIFETIME_SECONDS", "102"),
+        ("APP_SESSION_IDLE_LIFETIME_SECONDS", "101"),
+        ("APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS", "118"),
+        ("APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS", "117"),
         ("APP_REAUTHENTICATION_MAX_AGE_SECONDS", "103"),
         ("APP_REAUTHENTICATION_CODE_LIFETIME_SECONDS", "115"),
         ("APP_SIGN_UP_LINK_LIFETIME_SECONDS", "104"),
@@ -408,8 +410,8 @@ mod rust_r5 {
         );
         assert_eq!(
             [
-                session.absolute_lifetime,
                 session.idle_lifetime,
+                session.absolute_lifetime,
                 session.reauthentication_max_age,
                 links.sign_up,
                 links.password_reset,
@@ -425,10 +427,12 @@ mod rust_r5 {
                 session.reauthentication_code_lifetime,
                 limits.reauthentication_code.window,
                 limits.operator.window,
+                session.bearer_idle_lifetime,
+                session.bearer_absolute_lifetime,
             ],
             seconds([
                 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0, 111.0, 112.0,
-                113.0, 114.0, 115.0, 116.0, 901.0,
+                113.0, 114.0, 115.0, 116.0, 901.0, 117.0, 118.0,
             ])
         );
     }
@@ -741,6 +745,14 @@ mod rust_r5 {
             (
                 &[development, ("APP_SESSION_COOKIE_SECURE", "false")],
                 "APP_SESSION_COOKIE_SECURE",
+            ),
+            (
+                &[("APP_SESSION_IDLE_LIFETIME_SECONDS", "7776001")],
+                "APP_SESSION_ABSOLUTE_LIFETIME_SECONDS",
+            ),
+            (
+                &[("APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS", "31536001")],
+                "APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS",
             ),
             (
                 &[
