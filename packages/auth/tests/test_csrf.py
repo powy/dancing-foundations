@@ -1,4 +1,7 @@
-"""The CSRF contract of ADR-0018: Origin check and custom header on every unsafe request."""
+"""The CSRF contract of ADR-0018: the custom header on every unsafe request, and the Origin check.
+
+A request with neither an `Origin` nor a cookie needs the header alone (ADR-0107).
+"""
 
 import pytest
 from foundation_auth.csrf import (
@@ -45,6 +48,36 @@ def test_an_unsafe_request_missing_a_proof_or_from_another_origin_is_refused(
     headers: dict[str, str],
 ) -> None:
     assert isinstance(check_csrf("POST", headers, OWN), CsrfRefused)
+
+
+@pytest.mark.req("CASE-SESSION-006")
+@pytest.mark.parametrize("own_origin", [OWN, None])
+def test_an_unsafe_request_with_neither_origin_nor_cookie_needs_the_header_alone(
+    own_origin: str | None,
+) -> None:
+    header = {CSRF_HEADER: "1"}
+
+    assert check_csrf("POST", header, own_origin, carries_cookie=False) == CsrfAccepted()
+    assert isinstance(check_csrf("POST", header, own_origin, carries_cookie=True), CsrfRefused)
+
+
+@pytest.mark.req("CASE-SESSION-006")
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {CSRF_HEADER: ""},
+        {CSRF_HEADER: "0"},
+        {"origin": OWN},
+        {"origin": "", CSRF_HEADER: "1"},
+        {"origin": "null", CSRF_HEADER: "1"},
+        {"origin": "https://evil.example", CSRF_HEADER: "1"},
+    ],
+)
+def test_a_request_with_no_cookie_is_refused_for_its_origin_or_its_missing_header(
+    headers: dict[str, str],
+) -> None:
+    assert isinstance(check_csrf("POST", headers, OWN, carries_cookie=False), CsrfRefused)
 
 
 @pytest.mark.req("CASE-SESSION-006")
