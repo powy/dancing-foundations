@@ -72,6 +72,8 @@ An organization has one open invitation per email: inviting the same address aga
 | Longest password | Account | 1,024 characters | `MAXIMUM_LENGTH` in `packages/auth/src/foundation_auth/password_policy.py` | `422` `validation_failed` on `password` |
 | Life of a session | Session | 90 days | `APP_SESSION_ABSOLUTE_LIFETIME_SECONDS` | `401` `unauthenticated`: the person signs in again |
 | Life of a session without a request | Session | 14 days | `APP_SESSION_IDLE_LIFETIME_SECONDS` | `401` `unauthenticated`: the person signs in again. The use of a session is recorded every 5 minutes at most, so a value that short ends sessions in use |
+| Life of a session of the mobile application | Bearer session | 365 days | `APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS` | `401` `unauthenticated`: the person signs in again |
+| Life of a session of the mobile application without a request | Bearer session | 90 days | `APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS` | `401` `unauthenticated`: the person signs in again |
 | Age of the proof of identity, for a sensitive change | Session | 10 minutes | `APP_REAUTHENTICATION_MAX_AGE_SECONDS` | `403` `reauthentication_required`: the person proves their identity again |
 | Life of a sign-up link | Link | 24 hours | `APP_SIGN_UP_LINK_LIFETIME_SECONDS` | `400` `invalid_link`; the person asks for another |
 | Life of a password reset link | Link | 30 minutes | `APP_RESET_LINK_LIFETIME_SECONDS` | `400` `invalid_link`; the person asks for another |

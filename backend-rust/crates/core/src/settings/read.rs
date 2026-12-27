@@ -268,6 +268,16 @@ fn read_session(reader: &mut Reader) -> Result<SessionSettings, InvalidVariable>
             "1209600",
             AT_LEAST_ONE,
         )?,
+        bearer_absolute_lifetime: reader.whole_seconds(
+            "APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS",
+            "31536000",
+            AT_LEAST_ONE,
+        )?,
+        bearer_idle_lifetime: reader.whole_seconds(
+            "APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS",
+            "7776000",
+            AT_LEAST_ONE,
+        )?,
         reauthentication_max_age: reader.whole_seconds(
             "APP_REAUTHENTICATION_MAX_AGE_SECONDS",
             "600",
@@ -284,6 +294,19 @@ fn read_session(reader: &mut Reader) -> Result<SessionSettings, InvalidVariable>
         return Err(InvalidVariable::new(
             "APP_SESSION_COOKIE_SECURE",
             "be true when APP_SESSION_COOKIE_NAME starts with __Host-",
+        ));
+    }
+    // An idle lifetime above the absolute one never applies: it is a mistake.
+    if session.absolute_lifetime < session.idle_lifetime {
+        return Err(InvalidVariable::new(
+            "APP_SESSION_ABSOLUTE_LIFETIME_SECONDS",
+            "be at least APP_SESSION_IDLE_LIFETIME_SECONDS",
+        ));
+    }
+    if session.bearer_absolute_lifetime < session.bearer_idle_lifetime {
+        return Err(InvalidVariable::new(
+            "APP_BEARER_SESSION_ABSOLUTE_LIFETIME_SECONDS",
+            "be at least APP_BEARER_SESSION_IDLE_LIFETIME_SECONDS",
         ));
     }
     Ok(session)
