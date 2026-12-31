@@ -45,6 +45,13 @@ mod support {
         socket.local_addr().unwrap().port()
     }
 
+    /// What the program says, before the system's reason, when it cannot listen on its port.
+    const PORT_TAKEN: &str = "cannot listen on APP_HOST and APP_PORT: Address already in use";
+
+    /// A free port, kept for the program: as long as the socket is open, the system gives the port
+    /// to nobody who asks for any free one. The program names it, and can still listen on it: both
+    /// sockets have `SO_REUSEADDR`, and this one never listens. Its address is not the program's
+    /// own because macOS would refuse the same one twice.
     pub(crate) fn free_port() -> TcpSocket {
         let socket = TcpSocket::new_v4().unwrap();
         socket.set_reuseaddr(true).unwrap();
@@ -54,30 +61,60 @@ mod support {
 
     /// The program with these settings, once it answers on a port of its own.
     pub(crate) async fn start(arguments: &[&str], settings: &[(&str, &str)]) -> Running {
-        start_on(repeat_with(free_port), arguments, settings)
+        start_on(repeat_with(free_port).take(5), arguments, settings)
             .await
-            .unwrap()
+            .unwrap_or_else(|reason| panic!("the program did not answer, and wrote: {reason:?}"))
     }
 
-    /// The program on one of these ports; or, when it does not start, why.
+    /// The program on the first of these ports that nobody else has taken; or, when it does not
+    /// start, what it wrote. It is started again for a taken port only.
     pub(crate) async fn start_on(
-        mut ports: impl Iterator<Item = TcpSocket>,
+        ports: impl Iterator<Item = TcpSocket>,
         arguments: &[&str],
         settings: &[(&str, &str)],
     ) -> Result<Running, String> {
-        let port = port_of(&ports.next().unwrap());
-        let process = program(arguments, settings)
-            .env("APP_PORT", port.to_string())
-            .spawn()
-            .unwrap();
-        let running = Running { process, port };
-        for _ in 0..100 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            if request(port, "/healthz").is_ok_and(|answer| answer.starts_with("HTTP/1.1 200 ")) {
+        let mut last_refusal = "no port to start on".to_owned();
+        for kept in ports {
+            let port = port_of(&kept);
+            let process = program(arguments, settings)
+                .env("APP_PORT", port.to_string())
+                .spawn()
+                .unwrap();
+            let mut running = Running { process, port };
+            if answers(&mut running).await {
                 return Ok(running);
             }
+            last_refusal = written_until_its_end(running);
+            if !last_refusal.contains(PORT_TAKEN) {
+                break;
+            }
         }
-        Err(request(port, "/healthz").unwrap_err().to_string())
+        Err(last_refusal)
+    }
+
+    /// Whether the program answers, once it does, stops, or has had the time to.
+    async fn answers(running: &mut Running) -> bool {
+        for _ in 0..100 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let answer = request(running.port, "/healthz");
+            // Read after the answer: on a taken port, the answer is another program's.
+            if running.process.try_wait().unwrap().is_some() {
+                return false;
+            }
+            if answer.is_ok_and(|answer| answer.starts_with("HTTP/1.1 200 ")) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The standard error of a program, which is stopped if it still runs.
+    fn written_until_its_end(mut running: Running) -> String {
+        let mut standard_error = running.process.stderr.take().unwrap();
+        drop(running);
+        let mut text = String::new();
+        standard_error.read_to_string(&mut text).unwrap();
+        text
     }
 
     pub(crate) fn request(port: u16, address: &str) -> std::io::Result<String> {
