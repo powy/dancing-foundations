@@ -27,8 +27,8 @@ from app.core.problems import PROBLEM_MEDIA_TYPE, FieldError
 
 SCHEMA_PREFIX = "#/components/schemas/"
 FIRST_ERROR_STATUS = 400
-# The answers to a JSON body that cannot be decoded: `malformed_json` when the text is not JSON,
-# `bad_request` when the bytes are not UTF-8 text.
+# The answers to a JSON body that cannot be read: `malformed_json` when the text is not JSON,
+# `bad_request` for another reason (bytes that are not UTF-8, a nesting too deep, a number too long).
 UNREADABLE_BODY_CODES = (MALFORMED_JSON, BAD_REQUEST)
 UNREADABLE_BODY_STATUS = "400"
 
@@ -94,41 +94,42 @@ def json_body_operations(routes: Sequence[BaseRoute]) -> frozenset[tuple[str, st
     )
 
 
-def _add_component(components: dict[str, Any], code: ProblemCode) -> str:
-    """Put the schema of a code's problem in the components, and return the reference to it."""
+def _reference(code: ProblemCode) -> str:
+    return SCHEMA_PREFIX + problem_model(code).__name__
+
+
+def _add_component(components: dict[str, Any], code: ProblemCode) -> None:
+    """Put the schema of a code's problem, and those it names, in the components."""
     model = problem_model(code)
     generated = model.model_json_schema(ref_template=SCHEMA_PREFIX + "{model}")
     for name, definition in generated.pop("$defs", {}).items():
         components.setdefault(name, definition)
     components.setdefault(model.__name__, generated)
-    return SCHEMA_PREFIX + model.__name__
 
 
 def _declare_unreadable_body(responses: dict[str, Any], components: dict[str, Any]) -> None:
-    """Add the refusals of a body that cannot be decoded to the `400` of a route, or make one."""
-    references: list[str] = []
-    descriptions: list[str] = []
-    declared = responses.get(UNREADABLE_BODY_STATUS)
-    if declared is not None:
-        schema = declared["content"][PROBLEM_MEDIA_TYPE]["schema"]
-        references += [option["$ref"] for option in schema.get("oneOf", [schema])]
-        descriptions.append(declared["description"])
+    """Add the refusals of a body that cannot be read to the `400` of a route, or make one."""
+    declared = responses.get(UNREADABLE_BODY_STATUS, {})
+    schema = declared.get("content", {}).get(PROBLEM_MEDIA_TYPE, {}).get("schema")
+    options = [] if schema is None else schema.get("oneOf", [schema])
+    names = [option["$ref"].removeprefix(SCHEMA_PREFIX) for option in options]
+    own = {components[name]["properties"]["code"]["const"]: SCHEMA_PREFIX + name for name in names}
     for code in UNREADABLE_BODY_CODES:
-        reference = _add_component(components, code)
-        if reference not in references:
-            references.append(reference)
-            descriptions.append(code.title)
-    mapping = {
-        components[reference.removeprefix(SCHEMA_PREFIX)]["properties"]["code"]["const"]: reference
-        for reference in references
-    }
-    union = {
-        "oneOf": [{"$ref": reference} for reference in references],
-        "discriminator": {"propertyName": "code", "mapping": mapping},
-    }
+        _add_component(components, code)
+    # Keyed by code: a reference listed twice under `oneOf` would match no answer.
+    mapping = own | {code.code: _reference(code) for code in UNREADABLE_BODY_CODES}
+    titles = [code.title for code in UNREADABLE_BODY_CODES if code.code not in own]
     responses[UNREADABLE_BODY_STATUS] = {
-        "description": ", ".join(descriptions),
-        "content": {PROBLEM_MEDIA_TYPE: {"schema": union}},
+        **declared,
+        "description": ", ".join([*([declared["description"]] if declared else []), *titles]),
+        "content": {
+            PROBLEM_MEDIA_TYPE: {
+                "schema": {
+                    "oneOf": [{"$ref": reference} for reference in mapping.values()],
+                    "discriminator": {"propertyName": "code", "mapping": mapping},
+                }
+            }
+        },
     }
 
 
@@ -153,8 +154,9 @@ def document_problems(
                     continue
                 if _is_default_validation_error(response):
                     uses_default_validation = True
-                    reference = SCHEMA_PREFIX + problem_model(VALIDATION_FAILED).__name__
-                    response["content"][JSON_MEDIA_TYPE]["schema"] = {"$ref": reference}
+                    response["content"][JSON_MEDIA_TYPE]["schema"] = {
+                        "$ref": _reference(VALIDATION_FAILED)
+                    }
                     response["description"] = VALIDATION_FAILED.title
                 _as_problem_media_type(response)
             if (path, method) in json_operations:

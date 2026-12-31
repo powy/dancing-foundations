@@ -1,10 +1,11 @@
-"""The names in the API document follow the contract's rules (ADR-0120, rule 3)."""
+"""The API document follows the contract's rules: its names (ADR-0120, rule 3) and the refusals its
+routes declare (ADR-0083)."""
 
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import Body, FastAPI
 from pydantic import BaseModel, computed_field
 
 from app.backoffice import create_backoffice_app
@@ -191,6 +192,27 @@ def test_a_new_route_with_a_json_body_declares_them_by_itself(test_settings: Set
     document = application.openapi()
 
     operation = operations_of(document)["planted_create"]
+    assert declared_codes(document, operation, "400") == {"malformed_json", "bad_request"}
+
+
+def test_a_route_that_names_another_json_media_type_declares_them_too(
+    test_settings: Settings,
+) -> None:
+    class Planted(BaseModel):
+        name: str
+
+    router = api_router()
+
+    @router.patch("/api/planted", operation_id="planted_update")
+    async def update(
+        body: Annotated[Planted, Body(media_type="application/merge-patch+json")],
+    ) -> None: ...
+
+    application = create_app(test_settings)
+    application.include_router(router)
+    document = application.openapi()
+
+    operation = operations_of(document)["planted_update"]
     assert declared_codes(document, operation, "400") == {"malformed_json", "bad_request"}
 
 

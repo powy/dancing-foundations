@@ -68,7 +68,8 @@ def declared_query_names(dependant: Dependant) -> frozenset[str]:
 def reads_json_body(body_field: object) -> bool:
     """Whether a route's `body_field` (`None` without a body) is one FastAPI decodes as JSON."""
     field_info = getattr(body_field, "field_info", None)
-    return getattr(field_info, "media_type", None) == JSON_MEDIA_TYPE
+    media_type = getattr(field_info, "media_type", None)
+    return isinstance(media_type, str) and is_json_media_type(media_type)
 
 
 class ContractRoute(APIRoute):
