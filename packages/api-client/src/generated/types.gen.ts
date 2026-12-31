@@ -200,6 +200,37 @@ export type AttachmentLimitReachedProblem = {
 };
 
 /**
+ * BadRequestProblem
+ */
+export type BadRequestProblem = {
+    /**
+     * Code
+     */
+    code: 'bad_request';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 400;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/bad-request';
+};
+
+/**
  * BearerSession
  *
  * The session's token, sent this once, with the account the cookie route answers.
@@ -854,6 +885,37 @@ export type Liveness = {
      * Status
      */
     status: 'ok';
+};
+
+/**
+ * MalformedJsonProblem
+ */
+export type MalformedJsonProblem = {
+    /**
+     * Code
+     */
+    code: 'malformed_json';
+    /**
+     * Errors
+     */
+    errors: Array<FieldError>;
+    params: NoParams;
+    /**
+     * Request Id
+     */
+    request_id: string | null;
+    /**
+     * Status
+     */
+    status: 400;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: '/problems/malformed-json';
 };
 
 /**
@@ -1768,6 +1830,14 @@ export type AccountDeleteData = {
 
 export type AccountDeleteErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -1939,6 +2009,14 @@ export type AccountProfileUpdateData = {
 
 export type AccountProfileUpdateErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -2009,6 +2087,14 @@ export type AccountSettingsUpdateData = {
 
 export type AccountSettingsUpdateErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -2071,6 +2157,14 @@ export type AuthEmailChangeData = {
 
 export type AuthEmailChangeErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -2110,9 +2204,15 @@ export type AuthEmailChangeCompleteData = {
 
 export type AuthEmailChangeCompleteErrors = {
     /**
-     * Invalid link
+     * Invalid link, Malformed JSON, Bad request
      */
-    400: InvalidLinkProblem;
+    400: ({
+        code: 'invalid_link';
+    } & InvalidLinkProblem) | ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Conflict
      */
@@ -2160,6 +2260,10 @@ export type AuthOidcCallbackData = {
 
 export type AuthOidcCallbackErrors = {
     /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
      * Validation failed
      */
     422: ValidationFailedProblem;
@@ -2183,6 +2287,10 @@ export type AuthOidcStartLinkErrors = {
      * Recent sign-in required
      */
     403: ReauthenticationRequiredProblem;
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
     /**
      * Too many requests
      */
@@ -2217,6 +2325,10 @@ export type AuthOidcStartReauthenticationErrors = {
      */
     401: UnauthenticatedProblem;
     /**
+     * Not found
+     */
+    404: NotFoundProblem;
+    /**
      * Too many requests
      */
     429: TooManyRequestsProblem;
@@ -2245,6 +2357,10 @@ export type AuthOidcStartSignInData = {
 };
 
 export type AuthOidcStartSignInErrors = {
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
     /**
      * Too many requests
      */
@@ -2275,9 +2391,19 @@ export type AuthOidcSignUpCompleteData = {
 
 export type AuthOidcSignUpCompleteErrors = {
     /**
-     * Invalid link
+     * Invalid link, Malformed JSON, Bad request
      */
-    400: InvalidLinkProblem;
+    400: ({
+        code: 'invalid_link';
+    } & InvalidLinkProblem) | ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
+     * Not found
+     */
+    404: NotFoundProblem;
     /**
      * Conflict
      */
@@ -2307,6 +2433,14 @@ export type AuthPasswordResetData = {
 };
 
 export type AuthPasswordResetErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Validation failed
      */
@@ -2339,9 +2473,15 @@ export type AuthPasswordResetCompleteData = {
 
 export type AuthPasswordResetCompleteErrors = {
     /**
-     * Invalid link
+     * Invalid link, Malformed JSON, Bad request
      */
-    400: InvalidLinkProblem;
+    400: ({
+        code: 'invalid_link';
+    } & InvalidLinkProblem) | ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Validation failed
      */
@@ -2371,6 +2511,14 @@ export type AuthReauthenticateData = {
 };
 
 export type AuthReauthenticateErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -2413,6 +2561,14 @@ export type AuthReauthenticateCodeData = {
 
 export type AuthReauthenticateCodeErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -2451,6 +2607,14 @@ export type AuthReauthenticateCodeCompleteData = {
 };
 
 export type AuthReauthenticateCodeCompleteErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -2499,6 +2663,14 @@ export type AuthSignInData = {
 
 export type AuthSignInErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -2535,6 +2707,14 @@ export type AuthSignInBearerData = {
 };
 
 export type AuthSignInBearerErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -2618,6 +2798,14 @@ export type AuthSignUpData = {
 
 export type AuthSignUpErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Validation failed
      */
     422: ValidationFailedProblem;
@@ -2649,9 +2837,15 @@ export type AuthSignUpCompleteData = {
 
 export type AuthSignUpCompleteErrors = {
     /**
-     * Invalid link
+     * Invalid link, Malformed JSON, Bad request
      */
-    400: InvalidLinkProblem;
+    400: ({
+        code: 'invalid_link';
+    } & InvalidLinkProblem) | ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Conflict
      */
@@ -2698,9 +2892,15 @@ export type InvitationAcceptData = {
 
 export type InvitationAcceptErrors = {
     /**
-     * Invalid link
+     * Invalid link, Malformed JSON, Bad request
      */
-    400: InvalidLinkProblem;
+    400: ({
+        code: 'invalid_link';
+    } & InvalidLinkProblem) | ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -2739,9 +2939,15 @@ export type InvitationLookupData = {
 
 export type InvitationLookupErrors = {
     /**
-     * Invalid link
+     * Invalid link, Malformed JSON, Bad request
      */
-    400: InvalidLinkProblem;
+    400: ({
+        code: 'invalid_link';
+    } & InvalidLinkProblem) | ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Validation failed
      */
@@ -2775,6 +2981,14 @@ export type OrganizationCreateData = {
 };
 
 export type OrganizationCreateErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -2875,6 +3089,14 @@ export type OrganizationUpdateData = {
 };
 
 export type OrganizationUpdateErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -2985,6 +3207,14 @@ export type OrganizationDeleteData = {
 
 export type OrganizationDeleteErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -3036,6 +3266,14 @@ export type FilesStartUploadData = {
 };
 
 export type FilesStartUploadErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -3396,6 +3634,14 @@ export type OrganizationInvitationCreateData = {
 
 export type OrganizationInvitationCreateErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -3647,6 +3893,14 @@ export type ItemsCreateData = {
 
 export type ItemsCreateErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -3819,6 +4073,14 @@ export type ItemsUpdateData = {
 
 export type ItemsUpdateErrors = {
     /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
+    /**
      * Authentication required
      */
     401: UnauthenticatedProblem;
@@ -3931,6 +4193,14 @@ export type ItemsAttachFileData = {
 };
 
 export type ItemsAttachFileErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -4090,6 +4360,14 @@ export type OrganizationLeaveData = {
 };
 
 export type OrganizationLeaveErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */
@@ -4257,6 +4535,14 @@ export type OrganizationMemberUpdateData = {
 };
 
 export type OrganizationMemberUpdateErrors = {
+    /**
+     * Malformed JSON, Bad request
+     */
+    400: ({
+        code: 'malformed_json';
+    } & MalformedJsonProblem) | ({
+        code: 'bad_request';
+    } & BadRequestProblem);
     /**
      * Authentication required
      */

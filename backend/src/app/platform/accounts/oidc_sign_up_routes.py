@@ -20,7 +20,7 @@ from app.core.clock import utc_now
 from app.core.config import Settings
 from app.core.contract_route import api_router
 from app.core.form_errors import invalid_field, refuse_fields
-from app.core.problem_codes import CONFLICT, FIELD_INVALID_CHOICE, INVALID_LINK
+from app.core.problem_codes import CONFLICT, FIELD_INVALID_CHOICE, INVALID_LINK, NOT_FOUND
 from app.core.problem_openapi import problem_responses
 from app.core.request_id import current_request_id
 from app.core.unit_of_work import RollBack, engine_of, unit_of_work
@@ -30,7 +30,7 @@ from app.platform.accounts.routes import AccountCreated, ProviderSignUpCompleteR
 from app.platform.accounts.terms import is_current_version, record_acceptance
 from app.platform.organizations.api import create_personal_organization
 
-router = api_router(dependencies=[Depends(require_oidc)])
+router = api_router(dependencies=[Depends(require_oidc)], responses=problem_responses(NOT_FOUND))
 
 
 @router.post(

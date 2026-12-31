@@ -65,16 +65,19 @@ def declared_query_names(dependant: Dependant) -> frozenset[str]:
     return frozenset(names)
 
 
+def reads_json_body(body_field: object) -> bool:
+    """Whether a route's `body_field` (`None` without a body) is one FastAPI decodes as JSON."""
+    field_info = getattr(body_field, "field_info", None)
+    return getattr(field_info, "media_type", None) == JSON_MEDIA_TYPE
+
+
 class ContractRoute(APIRoute):
     """An API route that also makes the two refusals of the contract."""
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handle = super().get_route_handler()
         declared = declared_query_names(self.dependant)
-        body = self.body_field
-        expects_json = body is not None and getattr(body.field_info, "media_type", None) == (
-            JSON_MEDIA_TYPE
-        )
+        expects_json = reads_json_body(self.body_field)
 
         async def contract_handler(request: Request) -> Response:
             unknown = unknown_parameters(request.query_params.keys(), declared)

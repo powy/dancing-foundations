@@ -352,6 +352,61 @@
         "title": "AttachmentLimitReachedProblem",
         "type": "object"
       },
+      "BadRequestProblem": {
+        "properties": {
+          "code": {
+            "const": "bad_request",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 400,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/bad-request",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "BadRequestProblem",
+        "type": "object"
+      },
       "BearerSession": {
         "description": "The session's token, sent this once, with the account the cookie route answers.",
         "properties": {
@@ -1436,6 +1491,61 @@
           "status"
         ],
         "title": "Liveness",
+        "type": "object"
+      },
+      "MalformedJsonProblem": {
+        "properties": {
+          "code": {
+            "const": "malformed_json",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 400,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/malformed-json",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "MalformedJsonProblem",
         "type": "object"
       },
       "MemberListItem": {
@@ -2959,6 +3069,30 @@
           "202": {
             "description": "The account is blocked and its deletion is under way."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -3281,6 +3415,30 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -3423,6 +3581,30 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -3520,6 +3702,30 @@
           "202": {
             "description": "A link is on its way if the address can be used."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -3595,11 +3801,29 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidLinkProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "invalid_link": "#/components/schemas/InvalidLinkProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidLinkProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Invalid link"
+            "description": "Invalid link, Malformed JSON, Bad request"
           },
           "409": {
             "content": {
@@ -3692,6 +3916,16 @@
           "302": {
             "description": "Always a redirect: to the main page when the person is signed in or has re-authenticated, to the sign-in methods page after a linking that came back in its session, to the sign-in page otherwise (with a notice when an email was sent to the address the provider announced)."
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -3739,6 +3973,16 @@
               }
             },
             "description": "Recent sign-in required"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
           },
           "429": {
             "content": {
@@ -3788,6 +4032,16 @@
             },
             "description": "Authentication required"
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
+          },
           "429": {
             "content": {
               "application/problem+json": {
@@ -3825,6 +4079,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
           },
           "429": {
             "content": {
@@ -3878,11 +4142,39 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidLinkProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "invalid_link": "#/components/schemas/InvalidLinkProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidLinkProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Invalid link"
+            "description": "Invalid link, Malformed JSON, Bad request"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundProblem"
+                }
+              }
+            },
+            "description": "Not found"
           },
           "409": {
             "content": {
@@ -3924,6 +4216,30 @@
         "responses": {
           "202": {
             "description": "A link is on its way if the address can use one."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "422": {
             "content": {
@@ -3980,11 +4296,29 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidLinkProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "invalid_link": "#/components/schemas/InvalidLinkProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidLinkProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Invalid link"
+            "description": "Invalid link, Malformed JSON, Bad request"
           },
           "422": {
             "content": {
@@ -4026,6 +4360,30 @@
         "responses": {
           "204": {
             "description": "The password is right: the session's proof of identity is recent."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -4098,6 +4456,30 @@
           "202": {
             "description": "A code is on its way to the account's address."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -4168,6 +4550,30 @@
         "responses": {
           "204": {
             "description": "The code is right: the session's proof of identity is recent."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -4262,6 +4668,30 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -4329,6 +4759,30 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -4433,6 +4887,30 @@
           "202": {
             "description": "A link is on its way if the address can use one."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -4495,11 +4973,29 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidLinkProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "invalid_link": "#/components/schemas/InvalidLinkProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidLinkProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Invalid link"
+            "description": "Invalid link, Malformed JSON, Bad request"
           },
           "409": {
             "content": {
@@ -4572,11 +5068,29 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidLinkProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "invalid_link": "#/components/schemas/InvalidLinkProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidLinkProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Invalid link"
+            "description": "Invalid link, Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -4651,11 +5165,29 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidLinkProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "invalid_link": "#/components/schemas/InvalidLinkProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidLinkProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Invalid link"
+            "description": "Invalid link, Malformed JSON, Bad request"
           },
           "422": {
             "content": {
@@ -4735,6 +5267,30 @@
                 }
               }
             }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -4949,6 +5505,30 @@
                 }
               }
             }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -5169,6 +5749,30 @@
           "204": {
             "description": "The organization and everything in it no longer exist."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -5281,6 +5885,30 @@
                 }
               }
             }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -6031,6 +6659,30 @@
             },
             "description": "The invitation, sent by email to the address."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -6551,6 +7203,30 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -6907,6 +7583,30 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -7147,6 +7847,30 @@
                 }
               }
             }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -7453,6 +8177,30 @@
         "responses": {
           "204": {
             "description": "The caller has no place in the organization any more."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -7781,6 +8529,30 @@
               }
             },
             "description": "The member with the role it holds now."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
