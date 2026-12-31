@@ -30,7 +30,7 @@ mod support {
 
     /// A program that answers on this port, stopped at the end of the test, failed or not.
     pub(crate) struct Running {
-        pub(crate) process: Child,
+        process: Child,
         pub(crate) port: u16,
     }
 
@@ -45,14 +45,14 @@ mod support {
         socket.local_addr().unwrap().port()
     }
 
-    /// What the program says, before the system's reason, when it cannot listen on its port.
+    /// What the program writes when its port is taken: its own text, then the system's reason.
     const PORT_TAKEN: &str = "cannot listen on APP_HOST and APP_PORT: Address already in use";
 
     /// A free port, kept for the program: as long as the socket is open, the system gives the port
     /// to nobody who asks for any free one. The program names it, and can still listen on it: both
     /// sockets have `SO_REUSEADDR`, and this one never listens. Its address is not the program's
-    /// own because macOS would refuse the same one twice.
-    pub(crate) fn free_port() -> TcpSocket {
+    /// own, since macOS (not tested) is said to refuse the same one twice.
+    pub(crate) fn reserve_port() -> TcpSocket {
         let socket = TcpSocket::new_v4().unwrap();
         socket.set_reuseaddr(true).unwrap();
         socket.bind("0.0.0.0:0".parse().unwrap()).unwrap();
@@ -61,9 +61,9 @@ mod support {
 
     /// The program with these settings, once it answers on a port of its own.
     pub(crate) async fn start(arguments: &[&str], settings: &[(&str, &str)]) -> Running {
-        start_on(repeat_with(free_port).take(5), arguments, settings)
+        start_on(repeat_with(reserve_port).take(5), arguments, settings)
             .await
-            .unwrap_or_else(|reason| panic!("the program did not answer, and wrote: {reason:?}"))
+            .unwrap_or_else(|reason| panic!("the program did not answer, and wrote:\n{reason}"))
     }
 
     /// The program on the first of these ports that nobody else has taken; or, when it does not
@@ -74,17 +74,17 @@ mod support {
         settings: &[(&str, &str)],
     ) -> Result<Running, String> {
         let mut last_refusal = "no port to start on".to_owned();
-        for kept in ports {
-            let port = port_of(&kept);
+        for reserved in ports {
+            let port = port_of(&reserved);
             let process = program(arguments, settings)
                 .env("APP_PORT", port.to_string())
                 .spawn()
                 .unwrap();
             let mut running = Running { process, port };
-            if answers(&mut running).await {
+            if wait_for_answer(&mut running).await {
                 return Ok(running);
             }
-            last_refusal = written_until_its_end(running);
+            last_refusal = stop_and_read_standard_error(running);
             if !last_refusal.contains(PORT_TAKEN) {
                 break;
             }
@@ -92,12 +92,16 @@ mod support {
         Err(last_refusal)
     }
 
-    /// Whether the program answers, once it does, stops, or has had the time to.
-    async fn answers(running: &mut Running) -> bool {
+    /// Waits until the program answers (true), or until it stops or runs out of time (false).
+    ///
+    /// A program that names the reserved port itself could still answer in the place of ours,
+    /// between the start of ours and its refusal; no test does that.
+    async fn wait_for_answer(running: &mut Running) -> bool {
         for _ in 0..100 {
             tokio::time::sleep(Duration::from_millis(50)).await;
-            let answer = request(running.port, "/healthz");
-            // Read after the answer: on a taken port, the answer is another program's.
+            // Little time, since a listener that never answers may have taken the port.
+            let answer = request_within(Duration::from_millis(500), running.port, "/healthz");
+            // Read after the answer, which was then another program's.
             if running.process.try_wait().unwrap().is_some() {
                 return false;
             }
@@ -108,8 +112,8 @@ mod support {
         false
     }
 
-    /// The standard error of a program, which is stopped if it still runs.
-    fn written_until_its_end(mut running: Running) -> String {
+    /// Stops the program, if it still runs, and reads what it wrote on standard error.
+    pub(crate) fn stop_and_read_standard_error(mut running: Running) -> String {
         let mut standard_error = running.process.stderr.take().unwrap();
         drop(running);
         let mut text = String::new();
@@ -118,8 +122,12 @@ mod support {
     }
 
     pub(crate) fn request(port: u16, address: &str) -> std::io::Result<String> {
+        request_within(Duration::from_secs(5), port, address)
+    }
+
+    fn request_within(limit: Duration, port: u16, address: &str) -> std::io::Result<String> {
         let mut connection = TcpStream::connect(("127.0.0.1", port))?;
-        connection.set_read_timeout(Some(Duration::from_secs(5)))?;
+        connection.set_read_timeout(Some(limit))?;
         write!(
             connection,
             "GET {address} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
@@ -130,19 +138,19 @@ mod support {
     }
 }
 
-/// How the tests start the program: another test may want the same port.
+/// How the tests start the program. A reserved port can still be taken by what names it itself.
 #[cfg(test)]
 mod starting {
-    use std::iter::{once, repeat_with};
+    use std::iter::repeat_with;
     use std::net::TcpListener;
 
-    use super::support::{NO_DATABASE, free_port, port_of, request, start_on};
+    use super::support::{NO_DATABASE, port_of, request, reserve_port, start_on};
 
     #[tokio::test]
     async fn a_port_taken_before_the_program_listens_is_replaced_by_another() {
-        let port = free_port();
-        let taken = TcpListener::bind(("127.0.0.1", port_of(&port))).unwrap();
-        let ports = once(port).chain(repeat_with(free_port));
+        let reserved = reserve_port();
+        let taken = TcpListener::bind(("127.0.0.1", port_of(&reserved))).unwrap();
+        let ports = [reserved, reserve_port()].into_iter();
 
         let running = start_on(ports, &["serve"], &[("APP_DATABASE_URL", NO_DATABASE)])
             .await
@@ -158,8 +166,9 @@ mod starting {
         let mut starts = 0;
         let ports = repeat_with(|| {
             starts += 1;
-            free_port()
-        });
+            reserve_port()
+        })
+        .take(2);
 
         let refused = start_on(ports, &["serve"], &[]).await.err().unwrap();
 
@@ -283,7 +292,7 @@ mod rust_r25 {
     use serde_json::Value;
     use tokio::time::Instant;
 
-    use super::support::{NO_DATABASE, refusal, request, start};
+    use super::support::{NO_DATABASE, refusal, request, start, stop_and_read_standard_error};
 
     /// The head and the body of a request to the collector.
     type Export = (String, Vec<u8>);
@@ -405,8 +414,7 @@ mod rust_r25 {
             ("OTEL_BSP_SCHEDULE_DELAY", "100"),
             ("OTEL_METRIC_EXPORT_INTERVAL", "100"),
         ];
-        let mut running = start(&["serve"], &settings).await;
-        let mut standard_error = running.process.stderr.take().unwrap();
+        let running = start(&["serve"], &settings).await;
 
         // A route that the start of the program does not call: what is exported is this request's.
         request(running.port, "/readyz?token=marker-7c1f").unwrap();
@@ -423,9 +431,7 @@ mod rust_r25 {
                 && holds(&body, "/readyz");
         }
 
-        drop(running);
-        let mut text = String::new();
-        standard_error.read_to_string(&mut text).unwrap();
+        let text = stop_and_read_standard_error(running);
         assert!(!text.contains("marker-7c1f"), "{text}");
         let lines: Vec<Value> = text
             .lines()
@@ -451,10 +457,10 @@ mod rust_r25 {
             ("OTEL_BSP_SCHEDULE_DELAY", "100"),
             ("OTEL_METRIC_EXPORT_INTERVAL", "100"),
         ];
-        let mut running = start(&["serve"], &settings).await;
-        let mut standard_error = running.process.stderr.take().unwrap();
+        let running = start(&["serve"], &settings).await;
 
-        request(running.port, "/healthz").unwrap();
+        // Not the route that the start of the program calls, as above.
+        request(running.port, "/readyz").unwrap();
 
         // Once the request is measured, its span would come within these exports.
         let mut exports_with_the_request = 0;
@@ -462,14 +468,12 @@ mod rust_r25 {
         while exports_with_the_request < 5 {
             let (head, body) = next_export(&received, deadline);
             assert!(head.starts_with("post /v1/metrics "), "{head}");
-            if holds(&body, "http.server.request.duration") {
+            if holds(&body, "http.server.request.duration") && holds(&body, "/readyz") {
                 exports_with_the_request += 1;
             }
         }
 
-        drop(running);
-        let mut text = String::new();
-        standard_error.read_to_string(&mut text).unwrap();
+        let text = stop_and_read_standard_error(running);
         assert!(!text.contains("app.access"), "{text}");
     }
 }
