@@ -22,6 +22,7 @@ References: ADR-0083, ADR-0120, ADR-0124, CTR-R32.
 - To confirm: a future route that declares a `+json` media type is treated as a JSON route, in the document and for the `415` refusal. No route does today. The alternative leaves such a route without its refusals.
 
 - To confirm: the `500` of a NUL character in the email of a sign-in is left as it is and proposed below, since this change alters no answer of the API. The alternative is to correct it here.
+- Correction (2027-01-01): the five expired image-scan exceptions are not renewed, since `main` no longer needs them (#312) → `main` is merged into the branch, which brings the updated image packages and js-yaml 4.3.3. The work itself does not change; this report gives the new result of the check.
 
 ## Findings
 - **A server error, found once the noise was gone.** `POST /api/auth/sign-in` and `POST /api/auth/sign-in/bearer` answer `500` when the email holds a NUL character (`a\u0000@b.org`): PostgreSQL cannot hold it in a text, and the address reaches the query. The server then drops the connection, so the proxy may answer `502` to the next request. Anyone can cause it without an account. Sign-up and the password reset refuse the same address with `422 invalid_format`. Proposal: a separate change that refuses it at sign-in too, with a test.
@@ -31,6 +32,9 @@ References: ADR-0083, ADR-0120, ADR-0124, CTR-R32.
 ## Open points
 - A session cookie sent with an `Authorization` header is answered `400 bad_request` on any route (`CONF-SESSION-005`). It is not declared on the routes without a JSON body; the fuzzing run sends no cookie, so it never meets it.
 - The opening comment of `conformance/errors/invalid-inputs.ts` says that no route reads a body yet, which is no longer true: the cases `CONF-ERR-003` to `CONF-ERR-008` still lack their rows for bodies.
+- The document still leaves out the `415 unsupported_media_type` of a route with a JSON body (`CONF-ERR-008`; three file operations declare one), the `403 csrf_failed` of the public routes that change state, and the `422` of an unknown query parameter on a route that declares no `422` (`CONF-ERR-009`). The `415` could be added in the same place as the two `400`.
+- `test_a_body_that_is_not_utf_8_is_a_bad_request_problem` asserts the present answer: the change that answers `malformed_json` instead has to change it.
+- The first route with a `+json` body needs `takes_json()` of `tests/test_openapi_contract.py` to recognize that media type, and a test of its `415`.
 
 ## How to check
 - `mise run fuzz:api` (needs Docker): no undeclared `400` or `404` is reported. A `500` or `502` on a sign-in route is the fault under "Findings". A failing input is kept in `fuzzing-reports/.hypothesis` and sent again by the next runs: set that folder aside for an independent run.
@@ -45,6 +49,8 @@ References: ADR-0083, ADR-0120, ADR-0124, CTR-R32.
 - The fault was then reproduced on a test database: `500` on the two sign-in routes, `422` on sign-up and on the password reset.
 - Red tests: the arbiter first refused them and asked for three changes: a new route that declares nothing, a narrower check against declaring too much, and no assertion on the disputed list of errors. It then approved them: 5 failed and 37 passed on the code before the change. The implementation had been started before that verdict. The test of a `+json` route was approved later and seen failing before its correction.
 - Reviews: nothing blocking from behavior, code quality or security. The arbiter judged every finding minor. Five were corrected; the conformance case is left to the proposal above; one was rejected, since it would have fixed the disputed answer in a test.
+- The four reviews were run again after the merge of `main`: nothing blocking. The arbiter judged every finding minor; those that matter later are under "Open points", and the code is unchanged.
 - General review: done, findings in .agent-review/round-1/general-review.md
 - Size: about 250 added lines of code, tests and documentation, without this report and the generated files.
-- Full check, on the commit before this line: one job failed, `exception-dates`, and every other job of the fast check passed. The five exceptions of `.trivyignore` expired on 2026-12-31; this branch does not touch that file, and `main` holds the same dates. The newest base images (`python:3.14.10-alpine` and `python:3.14.11-alpine`) still hold the packages they name, so a new date is a decision to take. Backend tests: 1,873 passed; authentication package: 292; frontend: 273; Rust: 121; conformance: 285; end-to-end smoke test: 7.
+- Full check before the merge of `main`: one job failed, `exception-dates`, since five exceptions of `.trivyignore` had expired on 2026-12-31.
+- Full check after the merge: `exception-dates` passes, and one job failed, `rust-test`, on `the_process_is_ready_while_the_database_answers`. That test allows 500 ms for the database to answer and the machine was running other work; this branch changes nothing in `backend-rust/`. Run again alone, `mise run test:rust` passed, 121 tests, that one in 0.19 s.
