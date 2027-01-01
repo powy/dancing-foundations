@@ -58,6 +58,10 @@ RUN uv sync --locked --no-dev \
 # Node, no uv, no pip, no compiler: nothing that builds (pip also carries libraries of its own
 # that the scan reports). It runs as an account with no rights and no home, and writes nothing.
 FROM python:3.14.10-alpine@sha256:9585527f17c3a40b81ccc6ddaedf7c50752e761dab54968009f7a4b634d4cc67
+# The packages with a fix that Alpine publishes before the base image is built again: they are updated
+# here instead of let through in `.trivyignore` (ADR-0100). Remove a package from the line once the
+# pinned base has its fix. No version: Alpine keeps only the newest build of a package.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs
 RUN addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app -s /sbin/nologin app \
     && rm -rf /usr/local/lib/python3.*/site-packages/pip* /usr/local/bin/pip* /usr/local/bin/idle*
