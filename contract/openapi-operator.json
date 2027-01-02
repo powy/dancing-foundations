@@ -1,6 +1,61 @@
 {
   "components": {
     "schemas": {
+      "BadRequestProblem": {
+        "properties": {
+          "code": {
+            "const": "bad_request",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 400,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/bad-request",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "BadRequestProblem",
+        "type": "object"
+      },
       "ConflictProblem": {
         "properties": {
           "code": {
@@ -318,6 +373,61 @@
           "request_id"
         ],
         "title": "InvalidInvitationProblem",
+        "type": "object"
+      },
+      "MalformedJsonProblem": {
+        "properties": {
+          "code": {
+            "const": "malformed_json",
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "params": {
+            "$ref": "#/components/schemas/NoParams"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "const": 400,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "/problems/malformed-json",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "params",
+          "errors",
+          "request_id"
+        ],
+        "title": "MalformedJsonProblem",
         "type": "object"
       },
       "NoParams": {
@@ -1133,6 +1243,30 @@
           "204": {
             "description": "The signed-in operator has one more authenticator."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -1295,11 +1429,29 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidInvitationProblem"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "invalid_invitation": "#/components/schemas/InvalidInvitationProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidInvitationProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Invalid invitation"
+            "description": "Invalid invitation, Malformed JSON, Bad request"
           },
           "422": {
             "content": {
@@ -1331,6 +1483,30 @@
         "responses": {
           "204": {
             "description": "The password is changed and the operator's other sessions ended."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -1577,6 +1753,30 @@
           "204": {
             "description": "The password is right; the cookie carries the pending sign-in."
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
+          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -1644,6 +1844,30 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
@@ -1748,6 +1972,30 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_request": "#/components/schemas/BadRequestProblem",
+                      "malformed_json": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedJsonProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BadRequestProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Malformed JSON, Bad request"
           },
           "401": {
             "content": {
