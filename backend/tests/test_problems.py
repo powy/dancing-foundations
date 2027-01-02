@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import Environment, Settings
 from app.core.logs import configure_logging
 from app.core.problem_codes import (
+    BAD_REQUEST,
     CONFLICT,
     FORBIDDEN,
     MALFORMED_JSON,
@@ -171,6 +172,14 @@ def test_an_unreadable_body_is_a_malformed_json_problem(api: TestClient) -> None
     assert [(error["location"], error["code"]) for error in body["errors"]] == [
         (["body"], "invalid_json")
     ]
+
+
+def test_a_body_that_is_not_utf_8_is_a_bad_request_problem(api: TestClient) -> None:
+    response = api.post(
+        "/api/signup", content=b'{"password": "\xff"}', headers={"content-type": "application/json"}
+    )
+
+    assert_is_problem(response, BAD_REQUEST)
 
 
 def test_an_unknown_route_and_a_wrong_method_are_problems_that_keep_their_headers(

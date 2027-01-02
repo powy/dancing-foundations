@@ -294,6 +294,19 @@ export const zAttachmentLimitReachedProblem = z.object({
 });
 
 /**
+ * BadRequestProblem
+ */
+export const zBadRequestProblem = z.object({
+    code: z.literal('bad_request'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(400),
+    title: z.string(),
+    type: z.literal('/problems/bad-request')
+});
+
+/**
  * ConflictProblem
  */
 export const zConflictProblem = z.object({
@@ -382,6 +395,19 @@ export const zInvalidLinkProblem = z.object({
     status: z.literal(400),
     title: z.string(),
     type: z.literal('/problems/invalid-link')
+});
+
+/**
+ * MalformedJsonProblem
+ */
+export const zMalformedJsonProblem = z.object({
+    code: z.literal('malformed_json'),
+    errors: z.array(zFieldError),
+    params: zNoParams,
+    request_id: z.string().nullable(),
+    status: z.literal(400),
+    title: z.string(),
+    type: z.literal('/problems/malformed-json')
 });
 
 /**
