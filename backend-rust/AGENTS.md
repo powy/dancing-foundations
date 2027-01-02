@@ -64,4 +64,5 @@ To run it: `cargo run -p app -- serve` in `backend-rust/`, with the development 
 - **Rust's version** is in `rust-toolchain.toml`, repeated in `rust-version` of `Cargo.toml`; the versions of the Cargo tools are in `mise.toml` of this folder.
 - **Banned calls** (environment, clock, identifiers, `thread::sleep`) are in `clippy.toml`; a rule added there or in `[workspace.lints]` comes with its deliberate fault in `tests/lint_rules.rs`.
 - **Dependencies** follow `deny.toml`: its licenses are ADR-0094's list, crates come from crates.io only, TLS is rustls. It holds no exception; the first one brings the check of its date (ADR-0078).
+- **A test that needs the program to answer** starts it with `start()` of `crates/app/tests/serve.rs`, which gives it a port no other test can be given. Never find a free port, release it, then use its number.
 - **Test names:** a test of a requirement or of a `CASE-` identifier is in a module of that name, `rust_r28` for `RUST-R28` (ADR-0180).
