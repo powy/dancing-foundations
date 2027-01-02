@@ -85,6 +85,7 @@ from app.core.current_session import (
     require_recent_authentication,
 )
 from app.core.problem_codes import (
+    NOT_FOUND,
     REAUTHENTICATION_REQUIRED,
     SERVICE_UNAVAILABLE,
     TOO_MANY_REQUESTS,
@@ -143,7 +144,7 @@ def require_oidc(request: Request) -> OidcAdapter:
     return adapter
 
 
-router = api_router(dependencies=[Depends(require_oidc)])
+router = api_router(dependencies=[Depends(require_oidc)], responses=problem_responses(NOT_FOUND))
 
 
 class OidcAuthorization(BaseModel):
